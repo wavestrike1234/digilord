@@ -7,6 +7,19 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# Linux-only: disable optional X11 features whose dev headers may be absent on
+# headless build boxes. No effect on macOS/Windows (these flags gate Linux code
+# only), so the shipped macOS build is unaffected — this just lets the plugin
+# compile for local verification here.
+if(UNIX AND NOT APPLE)
+  add_compile_definitions(
+    JUCE_USE_XRANDR=0
+    JUCE_USE_XINERAMA=0
+    JUCE_USE_XCURSOR=0
+    JUCE_USE_XRENDER=0
+    JUCE_USE_XCOMPOSITE=0)
+endif()
+
 include(FetchContent)
 FetchContent_Declare(JUCE
   GIT_REPOSITORY https://github.com/juce-framework/JUCE.git

@@ -94,22 +94,40 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     drawPanel (rMix,   "MIX");
     drawPanel (rSeq,   "SEQUENCER");
 
-    // step indicator inside rSeq
+    // editable step grid inside rSeq
     const int cur = proc.currentStep.load();
     const bool run = proc.running.load();
-    const int sx = rSeq.getX() + 14;
-    const int sy = rSeq.getBottom() - 30;
-    const int cw = (rSeq.getWidth() - 28) / 16;
-    for (int i = 0; i < 16; ++i)
+    const char* rowNames[kRows] = { "NOTE", "KICK", "SNR", "HAT" };
+
+    for (int r = 0; r < kRows; ++r)
     {
-        juce::Rectangle<int> cell (sx + i * cw, sy, cw - 3, 14);
-        const bool here = run && (i == cur);
-        g.setColour (here ? dl::orangeLit : juce::Colour (0xff262626));
-        g.fillRoundedRectangle (cell.toFloat(), 2.0f);
-        if (i % 4 == 0)
+        auto first = cellRect (r, 0);
+        g.setColour (dl::inkDim);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+        g.drawText (rowNames[r], rGrid.getX() - 36, first.getY(), 32, first.getHeight(),
+                    juce::Justification::right);
+
+        auto* data = rowData (r);
+        for (int c = 0; c < 16; ++c)
         {
-            g.setColour (dl::inkDim);
-            g.drawRect (cell.expanded (1, 1), 1);
+            auto cell = cellRect (r, c);
+            const bool on   = (r == 0) ? (data[c].load() >= 0) : (data[c].load() != 0);
+            const bool here = run && (c == cur);
+            juce::Colour col = on ? (r == 0 ? dl::orangeLit : dl::orange) : juce::Colour (0xff242424);
+            if (here) col = col.brighter (0.35f);
+            g.setColour (col);
+            g.fillRoundedRectangle (cell.toFloat(), 2.0f);
+            if (here)
+            {
+                g.setColour (juce::Colours::white);
+                g.drawRoundedRectangle (cell.toFloat(), 2.0f, 1.0f);
+            }
+            if (c % 4 == 0)
+            {
+                g.setColour (dl::inkDim.withAlpha (0.35f));
+                g.drawLine ((float) cell.getX() - 1.0f, (float) cell.getY(),
+                            (float) cell.getX() - 1.0f, (float) cell.getBottom());
+            }
         }
     }
 
@@ -159,13 +177,59 @@ void DigilordAudioProcessorEditor::resized()
     place (rEnv,   9, 4);
     place (rMix,  13, 3);
 
-    // tempo knob in the seq panel (top-right area)
+    // tempo knob (right) + editable grid (centre) in the seq panel
     auto seqInner = rSeq.reduced (10);
     seqInner.removeFromTop (18);
     auto tempoCol = seqInner.removeFromRight (90);
     auto tLbl = tempoCol.removeFromBottom (16);
     knobs[16]->slider.setBounds (tempoCol.reduced (6).removeFromTop (70));
     knobs[16]->label.setBounds (tLbl);
+
+    seqInner.removeFromLeft (40);  // row-label gutter
+    seqInner.removeFromRight (8);
+    rGrid = seqInner.reduced (0, 4);
+}
+
+juce::Rectangle<int> DigilordAudioProcessorEditor::cellRect (int row, int col) const
+{
+    const int cw = rGrid.getWidth() / 16;
+    const int ch = rGrid.getHeight() / kRows;
+    return { rGrid.getX() + col * cw, rGrid.getY() + row * ch,
+             juce::jmax (2, cw - 2), juce::jmax (2, ch - 2) };
+}
+
+std::atomic<int>* DigilordAudioProcessorEditor::rowData (int row) const
+{
+    switch (row)
+    {
+        case 0:  return proc.noteSeq;
+        case 1:  return proc.kickSeq;
+        case 2:  return proc.snrSeq;
+        default: return proc.hatSeq;
+    }
+}
+
+void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
+{
+    static const int scale[7] { 0, 3, 5, 7, 10, 12, 14 }; // minor-ish
+    const auto p = e.getPosition();
+    for (int r = 0; r < kRows; ++r)
+        for (int c = 0; c < 16; ++c)
+            if (cellRect (r, c).contains (p))
+            {
+                auto* data = rowData (r);
+                if (r == 0)
+                {
+                    const int v = data[c].load();
+                    data[c].store (v >= 0 ? -1 : 48 + scale[c % 7]);
+                }
+                else
+                {
+                    data[c].store (data[c].load() ? 0 : 1);
+                }
+                repaint (rSeq);
+                return;
+            }
 }
 
 void DigilordAudioProcessorEditor::timerCallback()

@@ -44,6 +44,12 @@ public:
     std::atomic<int>  currentStep { 0 };
     std::atomic<bool> running     { false };
 
+    // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
+    std::atomic<int> noteSeq[16];   // midi note, or -1 for rest
+    std::atomic<int> kickSeq[16];
+    std::atomic<int> snrSeq [16];
+    std::atomic<int> hatSeq [16];
+
 private:
     float getParam (const char* id) const
     {
@@ -67,12 +73,6 @@ private:
     struct DrumVoice { int type = 0; double t = 0.0; double phase = 0.0; bool active = false; };
     DrumVoice kick, snare, hat;
     juce::Random rng;
-
-    // ---- patterns (16 steps) ----
-    int noteSeq[16] { 48,-1,51,-1,55,-1,48,-1, 53,-1,48,-1,46,-1,48,-1 };
-    int kickSeq[16] { 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,1,0 };
-    int snrSeq [16] { 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0 };
-    int hatSeq [16] { 1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1 };
 
     void triggerDrum (DrumVoice& d, int type);
     float renderDrum (DrumVoice& d);

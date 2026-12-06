@@ -14,9 +14,12 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
 
 private:
     void timerCallback() override;
+    juce::Rectangle<int> cellRect (int row, int col) const;
+    std::atomic<int>* rowData (int row) const; // which processor pattern a grid row edits
 
     struct Knob
     {
@@ -33,7 +36,9 @@ private:
     juce::OwnedArray<Knob> knobs;
 
     // section rectangles filled in resized()
-    juce::Rectangle<int> rJuno, rSynth, rEnv, rMix, rSeq;
+    juce::Rectangle<int> rJuno, rSynth, rEnv, rMix, rSeq, rGrid;
+
+    static constexpr int kRows = 4; // NOTE, KICK, SNR, HAT
 
     int lastStep = -1;
 

@@ -8,6 +8,16 @@ DigilordAudioProcessor::DigilordAudioProcessor()
       apvts (*this, nullptr, "PARAMS", createParameterLayout())
 {
     isStandalone = (wrapperType == wrapperType_Standalone);
+
+    const int n[16] { 48,-1,51,-1,55,-1,48,-1, 53,-1,48,-1,46,-1,48,-1 };
+    const int k[16] { 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,1,0 };
+    const int s[16] { 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0 };
+    const int h[16] { 1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1 };
+    for (int i = 0; i < 16; ++i)
+    {
+        noteSeq[i].store (n[i]); kickSeq[i].store (k[i]);
+        snrSeq[i].store (s[i]);  hatSeq[i].store (h[i]);
+    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout
@@ -104,13 +114,13 @@ void DigilordAudioProcessor::advanceStep()
     step = (step + 1) % 16;
     currentStep.store (step);
 
-    const int note = noteSeq[step];
+    const int note = noteSeq[step].load();
     if (seqNote >= 0) { juno.noteOff (seqNote); seqNote = -1; }
     if (note >= 0)    { juno.noteOn (note); seqNote = note; }
 
-    if (kickSeq[step]) triggerDrum (kick, 0);
-    if (snrSeq [step]) triggerDrum (snare, 1);
-    if (hatSeq [step]) triggerDrum (hat, 2);
+    if (kickSeq[step].load()) triggerDrum (kick, 0);
+    if (snrSeq [step].load()) triggerDrum (snare, 1);
+    if (hatSeq [step].load()) triggerDrum (hat, 2);
 }
 
 //==============================================================================
