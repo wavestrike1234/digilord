@@ -6,22 +6,30 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 {
     setLookAndFeel (&lnf);
 
+    // 0..5  JUNO DCO
+    addKnob ("sub",     "SUB");
+    addKnob ("pulse",   "PULSE");
+    addKnob ("pwm",     "PWM");
+    addKnob ("noise",   "NOISE");
+    addKnob ("hpf",     "HPF");
+    addKnob ("chorus",  "CHORUS");
+    // 6..8  SYNTH FILTER
     addKnob ("cutoff",  "CUTOFF");
     addKnob ("reso",    "RESO");
     addKnob ("drive",   "DRIVE");
-
+    // 9..12 ENVELOPE
     addKnob ("attack",  "A");
     addKnob ("decay",   "D");
     addKnob ("sustain", "S");
     addKnob ("release", "R");
-
+    // 13..15 MIX
     addKnob ("synth",   "SYNTH");
     addKnob ("drum",    "DRUMS");
     addKnob ("gain",    "MASTER");
-
+    // 16 TEMPO
     addKnob ("tempo",   "TEMPO");
 
-    setSize (1120, 560);
+    setSize (1180, 620);
     startTimerHz (30);
 }
 
@@ -80,6 +88,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     juce::Justification::left);
     };
 
+    drawPanel (rJuno,  "JUNO 60 DCO");
     drawPanel (rSynth, "SYNTH FILTER");
     drawPanel (rEnv,   "ENVELOPE");
     drawPanel (rMix,   "MIX");
@@ -116,13 +125,17 @@ void DigilordAudioProcessorEditor::resized()
     area.removeFromTop (34); // branding
 
     const int gap = 12;
-    auto top = area.removeFromTop (190);
 
-    rSynth = top.removeFromLeft (300);
-    top.removeFromLeft (gap);
-    rEnv = top.removeFromLeft (360);
-    top.removeFromLeft (gap);
-    rMix = top;
+    auto row1 = area.removeFromTop (180);
+    rJuno  = row1.removeFromLeft (640);
+    row1.removeFromLeft (gap);
+    rSynth = row1;
+
+    area.removeFromTop (gap);
+    auto row2 = area.removeFromTop (180);
+    rEnv = row2.removeFromLeft (440);
+    row2.removeFromLeft (gap);
+    rMix = row2;
 
     area.removeFromTop (gap);
     rSeq = area.removeFromTop (150);
@@ -141,17 +154,18 @@ void DigilordAudioProcessorEditor::resized()
         }
     };
 
-    place (rSynth, 0, 3);
-    place (rEnv,   3, 4);
-    place (rMix,   7, 3);
+    place (rJuno,  0, 6);
+    place (rSynth, 6, 3);
+    place (rEnv,   9, 4);
+    place (rMix,  13, 3);
 
     // tempo knob in the seq panel (top-right area)
     auto seqInner = rSeq.reduced (10);
     seqInner.removeFromTop (18);
     auto tempoCol = seqInner.removeFromRight (90);
     auto tLbl = tempoCol.removeFromBottom (16);
-    knobs[10]->slider.setBounds (tempoCol.reduced (6).removeFromTop (70));
-    knobs[10]->label.setBounds (tLbl);
+    knobs[16]->slider.setBounds (tempoCol.reduced (6).removeFromTop (70));
+    knobs[16]->label.setBounds (tLbl);
 }
 
 void DigilordAudioProcessorEditor::timerCallback()

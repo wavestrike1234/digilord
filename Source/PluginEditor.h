@@ -33,7 +33,7 @@ private:
     juce::OwnedArray<Knob> knobs;
 
     // section rectangles filled in resized()
-    juce::Rectangle<int> rSynth, rEnv, rMix, rSeq;
+    juce::Rectangle<int> rJuno, rSynth, rEnv, rMix, rSeq;
 
     int lastStep = -1;
 

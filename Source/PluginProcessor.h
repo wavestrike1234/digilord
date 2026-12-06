@@ -2,11 +2,12 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include "JunoVoice.h"
 
 //==============================================================================
-// DIGILORD — groovebox synth. v0.1: internal 16-step sequencer drives a mono
-// synth voice (saw + sub through a ladder filter + ADSR) plus kick/snare/hat
-// drums. Clocked by the host transport when playing, free-running otherwise.
+// DIGILORD — groovebox synth.
+// Synth engine: Juno-60 flavoured poly voice (see JunoVoice.h), played by MIDI
+// and by an internal 16-step sequencer, plus kick/snare/hat drums.
 //==============================================================================
 class DigilordAudioProcessor : public juce::AudioProcessor
 {
@@ -26,7 +27,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 1.0; }
+    double getTailLengthSeconds() const override { return 2.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -40,7 +41,6 @@ public:
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-    // state the editor reads for its LEDs / step indicator
     std::atomic<int>  currentStep { 0 };
     std::atomic<bool> running     { false };
 
@@ -54,20 +54,14 @@ private:
     void advanceStep();
 
     double sampleRate  = 44100.0;
-    double stepSamples = 0.0;     // samples per 16th-note step
+    double stepSamples = 0.0;
     double stepCounter = 0.0;
     int    step        = 0;
+    int    seqNote     = -1;
     bool   isStandalone = false;
 
-    // ---- mono synth voice ----
-    bool   voiceOn   = false;
-    double oscPhase  = 0.0;
-    double subPhase  = 0.0;
-    double voiceFreq = 0.0;
-    juce::ADSR env;
-    juce::ADSR::Parameters envParams;
-    juce::dsp::LadderFilter<float> ladder;
-    juce::AudioBuffer<float> synthBuf;
+    dljuno::Engine juno;
+    juce::AudioBuffer<float> junoBuf;
 
     // ---- drum voices ----
     struct DrumVoice { int type = 0; double t = 0.0; double phase = 0.0; bool active = false; };
@@ -75,7 +69,7 @@ private:
     juce::Random rng;
 
     // ---- patterns (16 steps) ----
-    int bassSeq[16] { 36,-1,39,-1,43,-1,36,-1, 41,-1,36,-1,34,-1,36,-1 };
+    int noteSeq[16] { 48,-1,51,-1,55,-1,48,-1, 53,-1,48,-1,46,-1,48,-1 };
     int kickSeq[16] { 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,1,0 };
     int snrSeq [16] { 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0 };
     int hatSeq [16] { 1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1 };

@@ -14,19 +14,28 @@ juce::AudioProcessorValueTreeState::ParameterLayout
 DigilordAudioProcessor::createParameterLayout()
 {
     using P = juce::AudioParameterFloat;
+    using R = juce::NormalisableRange<float>;
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    params.push_back (std::make_unique<P> ("gain",    "Master",    juce::NormalisableRange<float>(0.0f, 1.0f), 0.8f));
-    params.push_back (std::make_unique<P> ("cutoff",  "Cutoff",    juce::NormalisableRange<float>(20.0f, 12000.0f, 1.0f, 0.3f), 1800.0f));
-    params.push_back (std::make_unique<P> ("reso",    "Resonance", juce::NormalisableRange<float>(0.0f, 1.0f), 0.3f));
-    params.push_back (std::make_unique<P> ("drive",   "Drive",     juce::NormalisableRange<float>(0.0f, 1.0f), 0.25f));
-    params.push_back (std::make_unique<P> ("attack",  "Attack",    juce::NormalisableRange<float>(1.0f, 500.0f, 1.0f, 0.4f), 5.0f));
-    params.push_back (std::make_unique<P> ("decay",   "Decay",     juce::NormalisableRange<float>(1.0f, 1000.0f, 1.0f, 0.4f), 180.0f));
-    params.push_back (std::make_unique<P> ("sustain", "Sustain",   juce::NormalisableRange<float>(0.0f, 1.0f), 0.6f));
-    params.push_back (std::make_unique<P> ("release", "Release",   juce::NormalisableRange<float>(1.0f, 1500.0f, 1.0f, 0.4f), 220.0f));
-    params.push_back (std::make_unique<P> ("synth",   "Synth Lvl", juce::NormalisableRange<float>(0.0f, 1.0f), 0.8f));
-    params.push_back (std::make_unique<P> ("drum",    "Drum Lvl",  juce::NormalisableRange<float>(0.0f, 1.0f), 0.9f));
-    params.push_back (std::make_unique<P> ("tempo",   "Tempo",     juce::NormalisableRange<float>(40.0f, 200.0f, 0.1f), 128.0f));
+    params.push_back (std::make_unique<P> ("gain",    "Master",    R (0.0f, 1.0f), 0.8f));
+    params.push_back (std::make_unique<P> ("cutoff",  "Cutoff",    R (20.0f, 12000.0f, 1.0f, 0.3f), 1800.0f));
+    params.push_back (std::make_unique<P> ("reso",    "Resonance", R (0.0f, 1.0f), 0.28f));
+    params.push_back (std::make_unique<P> ("drive",   "Drive",     R (0.0f, 1.0f), 0.25f));
+    params.push_back (std::make_unique<P> ("attack",  "Attack",    R (1.0f, 500.0f, 1.0f, 0.4f), 5.0f));
+    params.push_back (std::make_unique<P> ("decay",   "Decay",     R (1.0f, 1000.0f, 1.0f, 0.4f), 200.0f));
+    params.push_back (std::make_unique<P> ("sustain", "Sustain",   R (0.0f, 1.0f), 0.65f));
+    params.push_back (std::make_unique<P> ("release", "Release",   R (1.0f, 2000.0f, 1.0f, 0.4f), 300.0f));
+    // Juno DCO
+    params.push_back (std::make_unique<P> ("sub",     "Sub",       R (0.0f, 1.0f), 0.7f));
+    params.push_back (std::make_unique<P> ("pulse",   "Pulse",     R (0.0f, 1.0f), 0.5f));
+    params.push_back (std::make_unique<P> ("pwm",     "PWM",       R (0.0f, 1.0f), 0.25f));
+    params.push_back (std::make_unique<P> ("noise",   "Noise",     R (0.0f, 1.0f), 0.0f));
+    params.push_back (std::make_unique<P> ("hpf",     "HPF",       R (0.0f, 1.0f), 0.0f));
+    params.push_back (std::make_unique<P> ("chorus",  "Chorus",    R (0.0f, 1.0f), 0.5f));
+    // mix / transport
+    params.push_back (std::make_unique<P> ("synth",   "Synth Lvl", R (0.0f, 1.0f), 0.85f));
+    params.push_back (std::make_unique<P> ("drum",    "Drum Lvl",  R (0.0f, 1.0f), 0.9f));
+    params.push_back (std::make_unique<P> ("tempo",   "Tempo",     R (40.0f, 200.0f, 0.1f), 128.0f));
 
     return { params.begin(), params.end() };
 }
@@ -37,16 +46,10 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     sampleRate  = sr;
     stepSamples = sr * 60.0 / 128.0 / 4.0;
     stepCounter = 0.0;
-    step = 0;
+    step = 0; seqNote = -1;
 
-    env.setSampleRate (sr);
-
-    juce::dsp::ProcessSpec spec { sr, (juce::uint32) samplesPerBlock, 1 };
-    ladder.prepare (spec);
-    ladder.setMode (juce::dsp::LadderFilterMode::LPF24);
-    ladder.reset();
-
-    synthBuf.setSize (1, samplesPerBlock);
+    juno.prepare (sr, samplesPerBlock);
+    junoBuf.setSize (2, samplesPerBlock);
     kick = snare = hat = {};
 }
 
@@ -70,8 +73,8 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
 
     if (d.type == 0) // kick
     {
-        const double f  = 48.0 + 110.0 * std::exp (-d.t * 36.0);
-        const float  a  = (float) std::exp (-d.t * 15.0);
+        const double f = 48.0 + 110.0 * std::exp (-d.t * 36.0);
+        const float  a = (float) std::exp (-d.t * 15.0);
         out = std::sin ((float) (2.0 * juce::MathConstants<double>::pi * d.phase)) * a;
         d.phase += f / sr;
         if (a < 0.001f) d.active = false;
@@ -101,17 +104,9 @@ void DigilordAudioProcessor::advanceStep()
     step = (step + 1) % 16;
     currentStep.store (step);
 
-    const int note = bassSeq[step];
-    if (note >= 0)
-    {
-        voiceFreq = 440.0 * std::pow (2.0, (note - 69) / 12.0);
-        voiceOn = true;
-        env.noteOn();
-    }
-    else
-    {
-        env.noteOff();
-    }
+    const int note = noteSeq[step];
+    if (seqNote >= 0) { juno.noteOff (seqNote); seqNote = -1; }
+    if (note >= 0)    { juno.noteOn (note); seqNote = note; }
 
     if (kickSeq[step]) triggerDrum (kick, 0);
     if (snrSeq [step]) triggerDrum (snare, 1);
@@ -120,93 +115,83 @@ void DigilordAudioProcessor::advanceStep()
 
 //==============================================================================
 void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
-                                           juce::MidiBuffer&)
+                                           juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
 
+    // --- live MIDI into the Juno engine ---
+    for (const auto meta : midi)
+    {
+        const auto m = meta.getMessage();
+        if (m.isNoteOn())       juno.noteOn (m.getNoteNumber());
+        else if (m.isNoteOff()) juno.noteOff (m.getNoteNumber());
+    }
+
     // --- transport / tempo ---
     double tempo = getParam ("tempo");
     bool hostPlaying = false;
     if (auto* ph = getPlayHead())
-    {
         if (auto pos = ph->getPosition())
         {
-            if (auto bpm = pos->getBpm())      tempo = *bpm;
+            if (auto bpm = pos->getBpm()) tempo = *bpm;
             hostPlaying = pos->getIsPlaying();
         }
-    }
+
     const bool seqRun = hostPlaying || isStandalone;
     running.store (seqRun);
     stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / 4.0;
 
-    // --- envelope params ---
-    envParams.attack  = getParam ("attack")  / 1000.0f;
-    envParams.decay   = getParam ("decay")   / 1000.0f;
-    envParams.sustain = getParam ("sustain");
-    envParams.release = getParam ("release") / 1000.0f;
-    env.setParameters (envParams);
+    if (! seqRun && seqNote >= 0) { juno.noteOff (seqNote); seqNote = -1; }
 
-    // --- render synth into mono buffer, drums into local accumulation ---
-    synthBuf.setSize (1, numSamples, false, false, true);
-    synthBuf.clear();
-    float* sb = synthBuf.getWritePointer (0);
+    // --- Juno params ---
+    dljuno::Params jp;
+    jp.cutoff = getParam ("cutoff");
+    jp.reso   = getParam ("reso");
+    jp.sub    = getParam ("sub");
+    jp.pulse  = getParam ("pulse");
+    jp.pwm    = getParam ("pwm");
+    jp.noise  = getParam ("noise");
+    jp.hpf    = getParam ("hpf");
+    jp.drive  = getParam ("drive");
+    jp.atk    = getParam ("attack")  / 1000.0f;
+    jp.dec    = getParam ("decay")   / 1000.0f;
+    jp.sus    = getParam ("sustain");
+    jp.rel    = getParam ("release") / 1000.0f;
 
+    // --- drums into a scratch buffer, advancing the sequencer clock per sample ---
     juce::HeapBlock<float> drumScratch (numSamples);
-    for (int i = 0; i < numSamples; ++i) drumScratch[i] = 0.0f;
-
     for (int i = 0; i < numSamples; ++i)
     {
         if (seqRun)
         {
-            if (stepCounter <= 0.0)
-            {
-                advanceStep();
-                stepCounter += stepSamples;
-            }
+            if (stepCounter <= 0.0) { advanceStep(); stepCounter += stepSamples; }
             stepCounter -= 1.0;
         }
-
-        // synth oscillator (saw + square sub)
-        float s = 0.0f;
-        const float e = env.getNextSample();
-        if (e > 0.0001f)
-        {
-            const float saw = 2.0f * (float) oscPhase - 1.0f;
-            const float sub = (subPhase < 0.5 ? 1.0f : -1.0f);
-            s = (saw * 0.6f + sub * 0.5f) * e;
-            oscPhase += voiceFreq / sampleRate;
-            if (oscPhase >= 1.0) oscPhase -= 1.0;
-            subPhase += (voiceFreq * 0.5) / sampleRate;
-            if (subPhase >= 1.0) subPhase -= 1.0;
-        }
-        sb[i] = s;
-
         drumScratch[i] = renderDrum (kick) + renderDrum (snare) + renderDrum (hat);
     }
 
-    // --- filter the synth ---
-    ladder.setCutoffFrequencyHz (juce::jlimit (20.0f, 16000.0f, getParam ("cutoff")));
-    ladder.setResonance (juce::jlimit (0.0f, 0.95f, getParam ("reso")));
-    ladder.setDrive (1.0f + getParam ("drive") * 6.0f);
-    {
-        juce::dsp::AudioBlock<float> block (synthBuf);
-        juce::dsp::ProcessContextReplacing<float> ctx (block);
-        ladder.process (ctx);
-    }
+    // --- Juno synth into its stereo buffer ---
+    junoBuf.setSize (2, numSamples, false, false, true);
+    junoBuf.clear();
+    juno.renderBlock (junoBuf, jp, getParam ("chorus"));
 
-    // --- mix to stereo output ---
+    // --- mix to output ---
     const float synthLvl = getParam ("synth");
     const float drumLvl  = getParam ("drum");
     const float master   = getParam ("gain");
     const int   numCh    = buffer.getNumChannels();
+    const float* jL = junoBuf.getReadPointer (0);
+    const float* jR = junoBuf.getReadPointer (junoBuf.getNumChannels() > 1 ? 1 : 0);
 
     for (int i = 0; i < numSamples; ++i)
     {
-        float out = (sb[i] * synthLvl + drumScratch[i] * drumLvl) * master;
-        for (int ch = 0; ch < numCh; ++ch)
-            buffer.getWritePointer (ch)[i] += out;
+        const float d = drumScratch[i] * drumLvl;
+        const float l = (jL[i] * synthLvl + d) * master;
+        const float r = (jR[i] * synthLvl + d) * master;
+        if (numCh > 0) buffer.getWritePointer (0)[i] += l;
+        if (numCh > 1) buffer.getWritePointer (1)[i] += r;
     }
 }
 
