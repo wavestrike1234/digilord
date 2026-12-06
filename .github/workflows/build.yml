@@ -1,0 +1,32 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+
+      - name: Build
+        run: cmake --build build --config Release -j 3
+
+      - name: Collect artefacts
+        run: |
+          mkdir -p dist
+          cp -R build/DIGILORD_artefacts/Release/VST3/*.vst3 dist/ 2>/dev/null || true
+          cp -R build/DIGILORD_artefacts/Release/AU/*.component dist/ 2>/dev/null || true
+          cp -R build/DIGILORD_artefacts/Release/Standalone/*.app dist/ 2>/dev/null || true
+          ls -R dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: DIGILORD-macOS
+          path: dist
