@@ -84,6 +84,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     juno2Buf.setSize (2, samplesPerBlock);
     sampler.prepare (sr, samplesPerBlock);
     samplerBuf.setSize (2, samplesPerBlock);
+    masterFx.prepare (sr, samplesPerBlock);
     for (auto& d : drums) d = {};
 }
 
@@ -474,7 +475,6 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         l += spL[i] * sS.gL;              r += spR[i] * sS.gR;               // SAMPLE (its own vol baked in)
         l *= gSyn; r *= gSyn;
         l += drumL[i] * gDrm; r += drumR[i] * gDrm;                          // DRUMS
-        l *= master; r *= master;
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
@@ -482,6 +482,36 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         scEnv *= scCoef;
     }
     scReduction.store (scPeak);
+
+    // ===== master bus FX: DJ filter / gate / delay / reverb / tape / drive =====
+    dlmaster::Params mp;
+    mp.djFilter  = getParam ("dj_filter");
+    mp.djReso    = getParam ("dj_filter_reso");
+    mp.gateOn    = getParam ("fx_gate_mute") > 0.5f;   // GATE activator
+    mp.gatePattern = (int) std::round (getParam ("fx_gate_pattern"));
+    mp.gateLen   = getParam ("fx_gate_length");
+    mp.gateDepth = getParam ("fx_gate_depth");
+    mp.delayOn   = getParam ("fx_tape_mute") < 0.5f;   // mute buttons: on when NOT muted
+    mp.delayTime = getParam ("fx_tape_time");
+    mp.delayFb   = getParam ("fx_tape_feedback");
+    mp.delayAge  = getParam ("fx_tape_age");
+    mp.delayLevel= getParam ("fx_tape_level");
+    mp.pingpong  = getParam ("fx_ping_pong") > 0.5f;
+    mp.reverbOn  = getParam ("fx_reverb_mute") < 0.5f;
+    mp.revSize   = getParam ("fx_reverb_size");
+    mp.revDecay  = getParam ("fx_reverb_decay");
+    mp.revTone   = getParam ("fx_reverb_tone");
+    mp.revLevel  = getParam ("fx_reverb_level");
+    mp.wow       = getParam ("tape_wow");
+    mp.flutter   = getParam ("tape_flutter");
+    mp.hiss      = getParam ("tape_hiss");
+    mp.analog    = getParam ("master_analog");
+    mp.stretch   = getParam ("tape_stretch");
+    mp.drive     = getParam ("master_drive");
+    masterFx.process (buffer, mp, stepSamples, seqRun);
+
+    // master volume
+    buffer.applyGain (juce::jlimit (0.0f, 1.0f, master));
 }
 
 //==============================================================================

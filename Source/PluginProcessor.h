@@ -6,6 +6,7 @@
 #include "Sh101Voice.h"
 #include "Tb303Voice.h"
 #include "SamplePoly.h"
+#include "MasterFx.h"
 
 //==============================================================================
 // DIGILORD — groovebox synth.
@@ -94,6 +95,7 @@ private:
     dlsample::Engine sampler;                   // SAMPLE voice (poly sample player)
     juce::AudioBuffer<float> samplerBuf;
     juce::String loadedRollSample;              // path currently loaded into the sampler
+    dlmaster::Engine masterFx;                  // DJ filter / gate / delay / reverb / tape
 
     // ---- drum voices: 8 lanes (Kick,Snare,MidTom,Rim,Clap,C.Hat,O.Hat,Cowbell) ----
     struct DrumVoice
