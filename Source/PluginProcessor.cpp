@@ -89,31 +89,37 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     samplerBuf.setSize (2, samplesPerBlock);
     masterFx.prepare (sr, samplesPerBlock);
     setLatencySamples (masterFx.stretchLatency());   // tape time-stretch grain latency
-    loadKit7();
+    loadKits();
     for (auto& d : drums) d = {};
 }
 
-void DigilordAudioProcessor::loadKit7()
+void DigilordAudioProcessor::loadKits()
 {
-    static const char* names[8] = { "kit7_kick_wav","kit7_snare_wav","kit7_midtom_wav","kit7_rim_wav",
-                                    "kit7_clap_wav","kit7_chat_wav","kit7_ohat_wav","kit7_cowbell_wav" };
+    // kit index: 0 KIT DS, 1 KIT 9, 2 KIT 8 (808), 3 KIT 7 (707)
+    static const char* lanes[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
     juce::AudioFormatManager fm; fm.registerBasicFormats();
-    for (int l = 0; l < 8; ++l)
+    auto loadInto = [&] (int kit, const char* prefix)
     {
-        int size = 0;
-        const void* data = BinaryData::getNamedResource (names[l], size);
-        if (data == nullptr || size <= 0) continue;
-        auto is = std::make_unique<juce::MemoryInputStream> (data, (size_t) size, false);
-        std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (std::move (is)));
-        if (rd == nullptr) continue;
-        kitSample[l].setSize (1, (int) rd->lengthInSamples);
-        kitSample[l].clear();
-        juce::AudioBuffer<float> tmp ((int) rd->numChannels, (int) rd->lengthInSamples);
-        rd->read (&tmp, 0, (int) rd->lengthInSamples, 0, true, true);
-        for (int ch = 0; ch < tmp.getNumChannels(); ++ch)
-            kitSample[l].addFrom (0, 0, tmp, ch, 0, tmp.getNumSamples(), 1.0f / tmp.getNumChannels());
-        kitFileRate = rd->sampleRate > 0 ? rd->sampleRate : 48000.0;
-    }
+        for (int l = 0; l < 8; ++l)
+        {
+            const juce::String res = juce::String (prefix) + lanes[l] + "_wav";
+            int size = 0;
+            const void* data = BinaryData::getNamedResource (res.toRawUTF8(), size);
+            if (data == nullptr || size <= 0) continue;
+            auto is = std::make_unique<juce::MemoryInputStream> (data, (size_t) size, false);
+            std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (std::move (is)));
+            if (rd == nullptr) continue;
+            auto& dst = kitSample[kit][l];
+            dst.setSize (1, (int) rd->lengthInSamples); dst.clear();
+            juce::AudioBuffer<float> tmp ((int) rd->numChannels, (int) rd->lengthInSamples);
+            rd->read (&tmp, 0, (int) rd->lengthInSamples, 0, true, true);
+            for (int ch = 0; ch < tmp.getNumChannels(); ++ch)
+                dst.addFrom (0, 0, tmp, ch, 0, tmp.getNumSamples(), 1.0f / tmp.getNumChannels());
+            kitFileRate = rd->sampleRate > 0 ? rd->sampleRate : 48000.0;
+        }
+    };
+    loadInto (3, "kit7_");   // KIT 7  = TR-707
+    loadInto (2, "kit8_");   // KIT 8  = TR-808
 }
 
 bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -130,7 +136,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float accent)
     d.lane = lane; d.t = 0.0; d.phase = 0.0; d.phase2 = 0.0; d.active = true;
     d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
     d.amp = 0.6f + 0.4f * accent;
-    d.useSample = false; d.sPos = 0.0; d.sRate = 1.0f;
+    d.useSample = false; d.sPos = 0.0; d.sRate = 1.0f; d.sBuf = nullptr;
 
     auto pr = [this] (const char* id) { return getParam (id); };
     static const char* pfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
@@ -138,11 +144,12 @@ void DigilordAudioProcessor::triggerDrum (int lane, float accent)
     const float rp = getParam (rpId.toRawUTF8());
     const float detune = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * rp * 0.03f;
 
-    // KIT 7 (drum_kit index 3): play the embedded TR-707 sample for this lane
-    const int kit = (int) std::round (getParam ("drum_kit"));
-    if (kit == 3 && kitSample[lane].getNumSamples() > 2)
+    // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample
+    const int kit = juce::jlimit (0, 3, (int) std::round (getParam ("drum_kit")));
+    if (kitSample[kit][lane].getNumSamples() > 2)
     {
         d.useSample = true;
+        d.sBuf = &kitSample[kit][lane];
         // TUNE knob -> playback pitch. Hz-ranged lanes map around their default.
         float pitch = 1.0f;
         switch (lane)
@@ -178,9 +185,9 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     const double sr = sampleRate;
 
     // ---- sample playback (kits) ----
-    if (d.useSample)
+    if (d.useSample && d.sBuf != nullptr)
     {
-        auto& buf = kitSample[d.lane];
+        auto& buf = *d.sBuf;
         const int len = buf.getNumSamples();
         const double rp = d.sPos;
         const int i0 = (int) rp;

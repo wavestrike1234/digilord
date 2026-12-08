@@ -112,14 +112,15 @@ private:
         float hp = 0.0f, lp = 0.0f;                 // simple noise filter states
         int   burst = 0; double burstT = 0.0;        // clap retrigger bursts
         bool  useSample = false; double sPos = 0.0; float sRate = 1.0f;   // sample playback (kits)
+        const juce::AudioBuffer<float>* sBuf = nullptr;
     };
     DrumVoice drums[8];
     juce::Random rng;
 
-    // embedded drum-kit samples, one buffer per lane (empty = synthesize)
-    juce::AudioBuffer<float> kitSample[8];
+    // embedded drum-kit samples [kit index 0..3 = DS/9/8/7][lane] (empty = synthesize)
+    juce::AudioBuffer<float> kitSample[4][8];
     double kitFileRate = 48000.0;
-    void loadKit7();
+    void loadKits();
 
     void triggerDrum (int lane, float accent);
     float renderDrum (DrumVoice& d);

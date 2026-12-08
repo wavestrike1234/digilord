@@ -49,7 +49,15 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/kits/kit7/kit7_clap.wav
   Source/kits/kit7/kit7_chat.wav
   Source/kits/kit7/kit7_ohat.wav
-  Source/kits/kit7/kit7_cowbell.wav)
+  Source/kits/kit7/kit7_cowbell.wav
+  Source/kits/kit8/kit8_kick.wav
+  Source/kits/kit8/kit8_snare.wav
+  Source/kits/kit8/kit8_midtom.wav
+  Source/kits/kit8/kit8_rim.wav
+  Source/kits/kit8/kit8_clap.wav
+  Source/kits/kit8/kit8_chat.wav
+  Source/kits/kit8/kit8_ohat.wav
+  Source/kits/kit8/kit8_cowbell.wav)
 set_target_properties(DigilordSamples PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 target_sources(DIGILORD PRIVATE
