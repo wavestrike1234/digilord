@@ -46,42 +46,49 @@ public:
             g.drawLine (c.x - 2.0f, c.y, c.x + 2.0f, c.y, 0.9f);   // screw slot
         }
 
-        // reels (sized from the reference so they do NOT touch in the middle)
-        const float rR = juce::jmin (shell.getHeight() * 0.30f, shell.getWidth() * 0.185f);
-        const float cy = shell.getCentreY() - shell.getHeight() * 0.04f;
-        const float lx = shell.getX() + shell.getWidth() * 0.275f;
-        const float rx = shell.getRight() - shell.getWidth() * 0.275f;
+        // reels — measured from the TEAC photo: diameter ~0.42x shell width /
+        // ~0.65x shell height, gap ~0.17x reel radius
+        const float capx = shell.getCentreX();
+        const float rR = juce::jmin (shell.getHeight() * 0.325f, shell.getWidth() * 0.21f);
+        const float gap = rR * 0.17f;
+        const float cy = shell.getCentreY() - shell.getHeight() * 0.03f;
+        const float lx = capx - rR - gap * 0.5f;
+        const float rx = capx + rR + gap * 0.5f;
         drawReel (g, lx, cy, rR, phase,         ph);
         drawReel (g, rx, cy, rR, phase * 1.3f,  ph);
 
-        // tape path (straight under tension): outside-left of the left reel,
-        // straight down to the left wheel, up and over the head inserted in the
-        // centre, down to the right wheel, under it, up to outside-right of reel.
-        const float capx = shell.getCentreX();
-        const float hy  = cy + rR * 1.12f;                  // head top: below the reel bottoms
-        const float wy  = juce::jmin (cy + rR * 1.5f, shell.getBottom() - 14.0f);  // wheels low
-        const float ax  = lx - rR * 0.92f;                  // outside left of left reel
-        const float zx  = rx + rR * 0.92f;                  // outside right of right reel
+        // tape path: outside-left down, AROUND the left wheel, up over the head,
+        // down AROUND the right wheel, up outside-right (tape wraps the wheels)
+        const float wR  = juce::jmax (7.0f, rR * 0.17f);     // larger guide wheels
+        const float wy  = juce::jmin (cy + rR * 1.35f, shell.getBottom() - wR * 1.8f - 3.0f);
+        const float hy  = wy - rR * 0.16f;                   // head tip: small tape deflection
+        const float ax  = lx - rR - 6.0f;                    // outside left of left reel
+        const float zx  = rx + rR + 6.0f;                    // outside right of right reel
+        const float lwc = ax + wR, rwc = zx - wR;            // wheel centres
         g.setColour (ph.withAlpha (0.85f));
         juce::Path tape;
         tape.startNewSubPath (ax, cy);
-        tape.lineTo (ax, wy);                               // straight down to left wheel
-        tape.lineTo (capx, hy);                             // up and over the head
-        tape.lineTo (zx, wy);                               // down to the right wheel
-        tape.lineTo (zx, cy);                               // up outside-right of right reel
+        tape.lineTo (ax, wy);                                       // down, tangent to left wheel
+        tape.quadraticTo (lwc, wy + wR * 1.6f, ax + 2.0f * wR, wy); // around the left wheel
+        tape.lineTo (capx, hy);                                     // up over the head
+        tape.lineTo (zx - 2.0f * wR, wy);                           // down to the right wheel
+        tape.quadraticTo (rwc, wy + wR * 1.6f, zx, wy);            // under the right wheel
+        tape.lineTo (zx, cy);                                       // up outside-right
         g.strokePath (tape, juce::PathStrokeType (1.4f));
-        for (float gx : { ax, zx })                         // guide wheels (low)
+        for (float wx : { lwc, rwc })                               // guide wheels (larger)
         {
-            g.drawEllipse (gx - 4.5f, wy - 4.5f, 9.0f, 9.0f, 1.2f);
-            g.fillEllipse (gx - 1.3f, wy - 1.3f, 2.6f, 2.6f);
+            g.drawEllipse (wx - wR, wy - wR, wR * 2.0f, wR * 2.0f, 1.3f);
+            g.drawEllipse (wx - wR * 0.4f, wy - wR * 0.4f, wR * 0.8f, wR * 0.8f, 1.0f);
         }
-        // small tape head inserted into the cassette's centre slot, below the reels
+        // record/play head: inserted up from a slot in the bottom-centre of the
+        // shell during play; its tip deflects the tape slightly (the small bump)
         g.setColour (ph.withAlpha (0.5f));
-        g.drawRoundedRectangle (juce::Rectangle<float> (capx - 15.0f, hy + 2.0f, 30.0f, 13.0f), 2.0f, 1.0f);
+        g.drawLine (capx - 12.0f, shell.getBottom(), capx - 12.0f, shell.getBottom() - 7.0f, 1.0f);  // slot sides
+        g.drawLine (capx + 12.0f, shell.getBottom(), capx + 12.0f, shell.getBottom() - 7.0f, 1.0f);
         g.setColour (ph.withAlpha (0.9f));
-        juce::Rectangle<float> head (capx - 9.0f, hy, 18.0f, 15.0f);
+        juce::Rectangle<float> head (capx - 8.0f, hy, 16.0f, (shell.getBottom() - 2.0f) - hy);
         g.drawRoundedRectangle (head, 2.0f, 1.3f);
-        g.drawLine (capx, hy + 2.0f, capx, head.getBottom() - 2.0f, 0.8f);   // head gap
+        g.drawLine (capx, hy + 2.0f, capx, hy + 11.0f, 0.8f);   // head gap
     }
 
 private:
@@ -97,8 +104,9 @@ private:
         g.setColour (col.withAlpha (0.30f));
         g.drawEllipse (cx - r * 0.93f, cy - r * 0.93f, r * 1.86f, r * 1.86f, 0.8f); // inner rim line
 
-        // 3 small curved slot windows near the rim
-        const float ro = r * 0.78f, ri = r * 0.56f, span = 0.5f;
+        // 3 large curved window cut-outs (measured from the photo: radial
+        // 0.40-0.80 R, ~57 deg wide, 120 deg apart)
+        const float ro = r * 0.80f, ri = r * 0.40f, span = 1.0f;
         g.setColour (col.withAlpha (0.9f));
         for (int k = 0; k < 3; ++k)
         {
@@ -111,25 +119,27 @@ private:
             g.strokePath (w, juce::PathStrokeType (1.1f));
         }
 
-        // small balance holes between the slots
+        // small balance holes near the rim, in the gaps between windows
         for (int k = 0; k < 3; ++k)
         {
             const float a = ang + (float) k * twoPi / 3.0f + twoPi / 6.0f;
-            g.drawEllipse (cx + std::cos (a) * r * 0.66f - 1.6f,
-                           cy + std::sin (a) * r * 0.66f - 1.6f, 3.2f, 3.2f, 1.0f);
+            g.drawEllipse (cx + std::cos (a) * r * 0.88f - 1.5f,
+                           cy + std::sin (a) * r * 0.88f - 1.5f, 3.0f, 3.0f, 0.9f);
         }
 
-        // small centre hub + spindle
-        const float hr = r * 0.17f;
+        // centre hole + hub ring + spindle
+        const float hole = r * 0.26f;
         g.setColour (col.withAlpha (0.95f));
-        g.drawEllipse (cx - hr, cy - hr, hr * 2.0f, hr * 2.0f, 1.3f);
-        g.drawEllipse (cx - hr * 0.45f, cy - hr * 0.45f, hr * 0.9f, hr * 0.9f, 1.0f);
+        g.drawEllipse (cx - hole, cy - hole, hole * 2.0f, hole * 2.0f, 1.3f);
+        const float hr = r * 0.15f;
+        g.drawEllipse (cx - hr, cy - hr, hr * 2.0f, hr * 2.0f, 1.0f);
         for (int i = 0; i < 6; ++i)      // hub drive teeth
         {
             const float a = ang + (float) i / 6.0f * twoPi;
-            g.drawLine (cx + std::cos (a) * hr, cy + std::sin (a) * hr,
-                        cx + std::cos (a) * hr * 1.35f, cy + std::sin (a) * hr * 1.35f, 1.0f);
+            g.drawLine (cx + std::cos (a) * hr * 0.7f, cy + std::sin (a) * hr * 0.7f,
+                        cx + std::cos (a) * hr,        cy + std::sin (a) * hr, 1.0f);
         }
+        g.fillEllipse (cx - 1.6f, cy - 1.6f, 3.2f, 3.2f);
     }
 
     void timerCallback() override
