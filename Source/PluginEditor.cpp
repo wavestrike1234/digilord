@@ -210,7 +210,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto& s = synthSel["melody_tb_mode"]) s->setHideFirst (true);
     mkSel ("melody_pwmsrc",   { "LFO", "MAN", "ENV" });
     mkSel ("melody_suboct",   { "-1", "-2", " 0" });   // leading space aligns the digit
-    mkSel ("melody_env_trig", { "GATE", "AUTO", "OFF" });
+    mkSel ("melody_env_trig", { "GATE", "GATE + TRIG", "LFO" });
     mkSel ("melody_vca",      { "ENV", "GATE" });
     mkSel ("melody_transpose",{ "-12", "0", "+12" });
     mkSel ("melody_oct_jump", { "OFF", "1", "2" });
