@@ -93,23 +93,60 @@ public:
         const float cx = (float) x + (float) width * 0.5f;
         // recessed slot
         juce::Rectangle<float> slot (cx - 2.0f, (float) y + 4.0f, 4.0f, (float) height - 8.0f);
-        g.setColour (juce::Colour (0xff2a2622));
+        g.setColour (juce::Colour (0xff232022));
         g.fillRoundedRectangle (slot, 2.0f);
-        g.setColour (juce::Colour (0xff585049));
+        g.setColour (juce::Colour (0xff4a443e));
         g.drawRoundedRectangle (slot, 2.0f, 0.6f);
-        // metal fader cap
-        const float capW = juce::jmin ((float) width, 16.0f), capH = 13.0f;
+
+        // Jupiter-8 travel scale: tick marks on both sides (when there is room)
+        if (width >= 38)
+        {
+            const int nTicks = 7;
+            const float top = (float) y + 7.0f, bot = (float) y + (float) height - 7.0f;
+            g.setColour (juce::Colours::white.withAlpha (0.60f));
+            for (int i = 0; i < nTicks; ++i)
+            {
+                const float ty = top + (bot - top) * (float) i / (float) (nTicks - 1);
+                g.fillRect (cx - 15.0f, ty - 0.75f, 8.0f, 1.5f);
+                g.fillRect (cx +  7.0f, ty - 0.75f, 8.0f, 1.5f);
+            }
+        }
+
+        // dark beveled-corner fader cap (Roland Jupiter-8)
+        const float capW = juce::jlimit (14.0f, 24.0f, (float) width - 2.0f), capH = 15.0f;
+        const float b = 3.0f;
         juce::Rectangle<float> cap (cx - capW * 0.5f, sliderPos - capH * 0.5f, capW, capH);
-        g.setColour (juce::Colours::black.withAlpha (0.28f));
-        g.fillRoundedRectangle (cap.translated (0, 1.0f), 2.0f);
-        juce::ColourGradient cg (juce::Colour (0xffeaeaec), cap.getX(), cap.getY(),
-                                 juce::Colour (0xff8c8c90), cap.getX(), cap.getBottom(), false);
+        auto octagon = [b] (juce::Rectangle<float> r)
+        {
+            juce::Path p;
+            p.startNewSubPath (r.getX() + b, r.getY());
+            p.lineTo (r.getRight() - b, r.getY());
+            p.lineTo (r.getRight(),      r.getY() + b);
+            p.lineTo (r.getRight(),      r.getBottom() - b);
+            p.lineTo (r.getRight() - b,  r.getBottom());
+            p.lineTo (r.getX() + b,      r.getBottom());
+            p.lineTo (r.getX(),          r.getBottom() - b);
+            p.lineTo (r.getX(),          r.getY() + b);
+            p.closeSubPath();
+            return p;
+        };
+        // drop shadow
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.fillPath (octagon (cap.translated (0.0f, 2.0f)));
+        // body: dark vertical gradient
+        juce::ColourGradient cg (juce::Colour (0xff343236), cap.getX(), cap.getY(),
+                                 juce::Colour (0xff0d0c0e), cap.getX(), cap.getBottom(), false);
+        cg.addColour (0.5, juce::Colour (0xff1b1a1d));
         g.setGradientFill (cg);
-        g.fillRoundedRectangle (cap, 2.0f);
-        g.setColour (juce::Colour (0xff3a3a3a));
-        g.drawRoundedRectangle (cap, 2.0f, 0.8f);
-        g.setColour (juce::Colour (0xff202022));
-        g.drawLine (cap.getX() + 2.0f, cap.getCentreY(), cap.getRight() - 2.0f, cap.getCentreY(), 1.2f);
+        g.fillPath (octagon (cap));
+        // lit top bevel + dark base edge
+        g.setColour (juce::Colours::white.withAlpha (0.30f));
+        g.drawLine (cap.getX() + b, cap.getY() + 0.6f, cap.getRight() - b, cap.getY() + 0.6f, 1.1f);
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.drawLine (cap.getX() + b, cap.getBottom() - 0.6f, cap.getRight() - b, cap.getBottom() - 0.6f, 1.1f);
+        // white indicator line across the middle
+        g.setColour (juce::Colour (0xfff2f2f4));
+        g.fillRect (cap.getX() - 1.0f, cap.getCentreY() - 1.0f, cap.getWidth() + 2.0f, 2.0f);
     }
 
     juce::Font getLabelFont (juce::Label& l) override
