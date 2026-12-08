@@ -210,7 +210,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto& s = synthSel["melody_tb_mode"]) s->setHideFirst (true);
     mkSel ("melody_pwmsrc",   { "LFO", "MAN", "ENV" });
     mkSel ("melody_suboct",   { "-1", "-2", " 0" });   // leading space aligns the digit
-    mkSel ("melody_env_trig", { "GATE", "GATE + TRIG", "LFO" });
+    mkSel ("melody_env_trig", { "GATE + TRIG", "GATE", "LFO" });
     mkSel ("melody_vca",      { "ENV", "GATE" });
     mkSel ("melody_transpose",{ "-12", "0", "+12" });
     mkSel ("melody_oct_jump", { "OFF", "1", "2" });
@@ -1147,11 +1147,12 @@ void DigilordAudioProcessorEditor::resized()
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
             return -1; };
         auto bd = rT.reduced (8); bd.removeFromTop (16);
-        auto topRow = bd.removeFromTop (bd.getHeight() / 2);
-        if (int s = tid ("transpose_speed"); s >= 0) placeKnob (*ctls[s], topRow.removeFromLeft (76), 36, 48, "SPEED");
+        const int cw = bd.getWidth() / 4;
+        // SPEED: top, same size as the bar knobs, aligned to the first bar column
+        {   auto speedCell = bd.removeFromTop (56).removeFromLeft (cw); speedCell.removeFromRight (14);
+            if (int s = tid ("transpose_speed"); s >= 0) placeKnob (*ctls[s], speedCell, 32, 44, "SPEED"); }
         barLedRects.clear();
         const char* bars[4] = { "transpose_bar_1", "transpose_bar_2", "transpose_bar_3", "transpose_bar_4" };
-        const int cw = bd.getWidth() / 4;
         for (int k = 0; k < 4; ++k)
         {
             juce::Rectangle<int> cell (bd.getX() + k * cw, bd.getY(), cw, bd.getHeight());
