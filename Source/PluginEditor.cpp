@@ -148,7 +148,6 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("chords_env_polarity", { "+", "-" });
     mkSel ("chords_vca_mode",     { "ENV", "GATE" });
     mkSel ("chords_chorus",       { "OFF", "I", "II" });
-    mkSel ("chords_hpf",          { "0", "1", "2", "3" });
     mkSel ("chords_lfo_wave",     { "TRI", "SQR", "RND", "NOI" });   // SH-101 LFO waveshape
     mkSel ("chords_lfo_sync",     { "HZ", "SYNC" });                 // rate mode
     mkSel ("chords_lfo_trig",     { "FREE", "RET" });                // free-run / key retrigger
@@ -316,7 +315,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         // CHORDS Juno switches are drawn as LED selectors; octave/porta-on dropped
         if (cid == "chords_range" || cid == "chords_pwm_mode" || cid == "chords_pulse"
             || cid == "chords_saw" || cid == "chords_env_polarity" || cid == "chords_vca_mode"
-            || cid == "chords_chorus" || cid == "chords_hpf") vis = false;
+            || cid == "chords_chorus") vis = false;
         if (cid == "chords_porta_on" || cid == "chords_octave" || cid == "chords_pano") vis = false;
         if (cid == "chords_preset") vis = false;                   // -> PRESET dropdown
         if (cid == "chords_lfo_wave" || cid == "chords_lfo_sync" || cid == "chords_lfo_trig")
@@ -492,7 +491,7 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("chords_lfo_sync", bd.removeFromTop (bd.getHeight() / 2), "SYNC");
           putSel ("chords_lfo_trig", bd, "TRIG"); }
         // DCO: RANGE sel, DCO LFO, PWM, PWM MODE / PULSE, SAW, SUB, NOISE
-        { auto bd = panel ("DCO", 206); int h; twoRows (bd, h);
+        { auto bd = panel ("DCO", 190); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 4;
           putSel ("chords_range",    { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "RANGE");
@@ -503,11 +502,12 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("chords_saw",      { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "SAW");
           knob   ("chords_sub",      { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "SUB");
           knob   ("chords_noise",    { r2.getX() + 3 * cw, r2.getY(), cw, r2.getHeight() }, "NOISE"); }
-        // HPF
-        { auto bd = panel ("HPF", 46);
-          putSel ("chords_hpf", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 76)), "HPF"); }
+        // HPF: smooth cutoff + resonance
+        { auto bd = panel ("HPF", 92); int h; twoRows (bd, h);
+          knob ("chords_hpf",     bd.removeFromTop (h), "FREQ");
+          knob ("chords_hpf_res", bd, "RES"); }
         // VCF: FREQ / RES / KYBD + ENV / LFO / ENV POL
-        { auto bd = panel ("VCF", 168); int h; twoRows (bd, h);
+        { auto bd = panel ("VCF", 156); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
           knob   ("chords_vcf_freq",     { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "FREQ");
@@ -517,13 +517,13 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("chords_vcf_lfo",      { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "LFO");
           putSel ("chords_env_polarity", { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "POL"); }
         // VCA: MODE sel / LEVEL / VOLUME
-        { auto bd = panel ("VCA", 106); int h; twoRows (bd, h);
+        { auto bd = panel ("VCA", 98); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h);
           putSel ("chords_vca_mode", r1.removeFromLeft (r1.getWidth() / 2), "MODE");
           knob   ("chords_vca_level", r1, "LEVEL");
           knob   ("chords_volume",    bd, "VOLUME"); }
         // ENV: A D S R
-        { auto bd = panel ("ENV", 132);
+        { auto bd = panel ("ENV", 122);
           const int cw = bd.getWidth() / 4;
           knob ("chords_attack",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
           knob ("chords_decay",   { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
