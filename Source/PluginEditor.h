@@ -65,7 +65,7 @@ private:
 
     // section rects (filled in resized)
     juce::Rectangle<int> rVoice, rRoll, rRollGrid, rDrums, rDrumCtl, rGrid,
-                         rMixer, rFX, rGlobal, rXfade;
+                         rMixer, rFX, rGlobal, rXfade, rTempo;
 
     static constexpr int kSeqRows = 4; // NOTE, KICK, SNR, HAT (shared grid for now)
     int lastStep = -1;
