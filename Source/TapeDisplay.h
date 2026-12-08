@@ -59,24 +59,50 @@ public:
 
         // tape path: outside-left down, AROUND the left wheel, up over the head,
         // down AROUND the right wheel, up outside-right (tape wraps the wheels)
-        const float wR  = juce::jmax (7.0f, rR * 0.17f);     // larger guide wheels
+        const float wR  = juce::jmax (7.0f, rR * 0.17f);     // guide wheels
         const float wy  = juce::jmin (cy + rR * 1.35f, shell.getBottom() - wR * 1.8f - 3.0f);
         const float hy  = wy - rR * 0.16f;                   // head tip: small tape deflection
-        const float ax  = lx - rR - 6.0f;                    // outside left of left reel
-        const float zx  = rx + rR + 6.0f;                    // outside right of right reel
-        const float lwc = ax + wR, rwc = zx - wR;            // wheel centres
+        const float lwc = lx - rR - 6.0f + wR;               // left wheel centre
+        const float rwc = rx + rR + 6.0f - wR;               // right wheel centre
+        const float pL  = rR * 0.60f, pR = rR * 0.74f;       // tape-stack radii (supply / take-up)
+
+        // straight tape, tangent to the wound-tape stack on each reel
+        auto tangent = [] (juce::Point<float> C, float r, juce::Point<float> P, bool left)
+        {
+            const float dx = P.x - C.x, dy = P.y - C.y, dist = std::sqrt (dx * dx + dy * dy);
+            const float base = std::atan2 (dy, dx);
+            const float off  = std::acos (juce::jlimit (-1.0f, 1.0f, r / dist));
+            juce::Point<float> T1 { C.x + r * std::cos (base + off), C.y + r * std::sin (base + off) };
+            juce::Point<float> T2 { C.x + r * std::cos (base - off), C.y + r * std::sin (base - off) };
+            return left ? (T1.x < T2.x ? T1 : T2) : (T1.x > T2.x ? T1 : T2);
+        };
+        const juce::Point<float> CL { lx, cy }, CR { rx, cy };
+        const juce::Point<float> VbL { lwc, wy + wR + 2.0f }, VbR { rwc, wy + wR + 2.0f };
+        const juce::Point<float> TL = tangent (CL, pL, VbL, true);
+        const juce::Point<float> TR = tangent (CR, pR, VbR, false);
+
+        // straight-line tape; the only curve is the small bump over the head
         g.setColour (ph.withAlpha (0.85f));
         juce::Path tape;
-        tape.startNewSubPath (ax, cy);
-        tape.lineTo (ax, wy);                                       // down, tangent to left wheel
-        tape.quadraticTo (lwc, wy + wR * 1.6f, ax + 2.0f * wR, wy); // around the left wheel
-        tape.lineTo (capx, hy);                                     // up over the head
-        tape.lineTo (zx - 2.0f * wR, wy);                           // down to the right wheel
-        tape.quadraticTo (rwc, wy + wR * 1.6f, zx, wy);            // under the right wheel
-        tape.lineTo (zx, cy);                                       // up outside-right
+        tape.startNewSubPath (TL);                             // into the left tape stack
+        tape.lineTo (VbL);                                     // straight to the left wheel
+        tape.lineTo (capx - 9.0f, hy);                         // straight to the head
+        tape.quadraticTo (capx, hy - 3.0f, capx + 9.0f, hy);   // over the head (bump)
+        tape.lineTo (VbR);                                     // straight to the right wheel
+        tape.lineTo (TR);                                      // into the right tape stack
         g.strokePath (tape, juce::PathStrokeType (1.4f));
-        for (float wx : { lwc, rwc })                               // guide wheels (larger)
+
+        // wound-tape stack edges (where the straight tape meets the reel)
+        g.setColour (ph.withAlpha (0.45f));
+        g.drawEllipse (lx - pL, cy - pL, pL * 2.0f, pL * 2.0f, 1.0f);
+        g.drawEllipse (rx - pR, cy - pR, pR * 2.0f, pR * 2.0f, 1.0f);
+
+        // guide wheels: mask the tape behind them, then outline (tape wraps around)
+        for (float wx : { lwc, rwc })
         {
+            g.setColour (dl::oledBg);
+            g.fillEllipse (wx - wR, wy - wR, wR * 2.0f, wR * 2.0f);
+            g.setColour (ph.withAlpha (0.9f));
             g.drawEllipse (wx - wR, wy - wR, wR * 2.0f, wR * 2.0f, 1.3f);
             g.drawEllipse (wx - wR * 0.4f, wy - wR * 0.4f, wR * 0.8f, wR * 0.8f, 1.0f);
         }
