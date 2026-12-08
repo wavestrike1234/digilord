@@ -30,6 +30,10 @@ public:
 
     std::function<void (int)> onChange;   // UI-only mode
 
+    // when set, the first option is an "off" state with no LED row; the LED list
+    // shows options[1..] and lights one only when the current index > 0
+    void setHideFirst (bool b) { hideFirst = b; repaint(); }
+
     void mouseDown (const juce::MouseEvent&) override
     {
         if (options.size() < 2) return;
@@ -40,9 +44,11 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const int first = hideFirst ? 1 : 0;
         const int n = options.size();
+        const int rows = n - first;
         const float btnSz = 15.0f, rowH = 12.0f;
-        const float listH = rowH * (float) n;
+        const float listH = rowH * (float) rows;
         auto b = getLocalBounds().toFloat();
         const float midY = b.getCentreY();
 
@@ -63,9 +69,9 @@ public:
         const float lx = btn.getRight() + 5.0f;
         float ly = midY - listH * 0.5f;
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f)).boldened());
-        for (int i = 0; i < n; ++i)
+        for (int i = first; i < n; ++i)
         {
-            const float cyr = ly + rowH * ((float) i + 0.5f);
+            const float cyr = ly + rowH * ((float) (i - first) + 0.5f);
             const bool on = (i == index);
             if (on)
             {
@@ -85,6 +91,7 @@ public:
 private:
     juce::StringArray options;
     int index { 0 };
+    bool hideFirst { false };
     std::unique_ptr<juce::ParameterAttachment> attachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LedSelector)

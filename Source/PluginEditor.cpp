@@ -145,7 +145,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("chords_pwm_mode",     { "L", "M", "E" });                // LFO / Manual / Envelope PWM source
     mkSel ("chords_env_polarity", { "+", "-" });
     mkSel ("chords_vca_mode",     { "ENV", "GATE" });
-    mkSel ("chords_chorus",       { "OFF", "I", "II" });
+    mkSel ("chords_chorus",       { "OFF", "1", "2" });
+    if (auto& s = synthSel["chords_chorus"]) s->setHideFirst (true);   // off = no LED lit
     mkSel ("chords_lfo_wave",     { "TRI", "SQR", "RND", "NOI" });   // SH-101 LFO waveshape
     mkSel ("chords_lfo_sync",     { "HZ", "SYNC" });                 // rate mode
     mkSel ("chords_lfo_trig",     { "FREE", "RET" });                // free-run / key retrigger
