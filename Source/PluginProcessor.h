@@ -43,7 +43,7 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
     // CUSTOM-kit sample paths, persisted inside the apvts state tree
-    static constexpr int kCustomKitSlots = 7;
+    static constexpr int kCustomKitSlots = 8;
     void setCustomKitSample (int slot, const juce::String& fullPath);
     juce::String getCustomKitSample (int slot) const;
 

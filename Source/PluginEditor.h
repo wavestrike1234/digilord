@@ -71,8 +71,8 @@ private:
     std::unique_ptr<LedSelector> euclidSel;        // NORMAL / EUC multi-press switch
     juce::OwnedArray<juce::TextButton> kitBtns;    // KIT DS / 9 / 8 / 7 / CUSTOM above the grid
     std::unique_ptr<juce::ParameterAttachment> kitAttach;
-    SampleSlots sampleSlots { juce::StringArray { "KICK", "RIM", "SNARE", "CLAP",
-                                                  "C.HAT", "O.HAT", "COWBELL" } };
+    SampleSlots sampleSlots { juce::StringArray { "BD", "SD", "MT", "RS",
+                                                  "HC", "CH", "OH", "CB" } };
     bool customKit { false };
     void updateKitButtons();
 

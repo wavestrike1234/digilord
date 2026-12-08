@@ -5,7 +5,8 @@ namespace {
     const char* kVoiceSection[4] = { "Chords", "Bass", "Melody", "Melody 2" };
     const char* kVoiceLabel  [4] = { "CHORDS", "BASS", "MELODY", "MEL 2" };
     const char* kDrumSection [8] = { "Kick","Rim","Snare","Clap","C.Hat","O.Hat","Cowbell","Break" };
-    const char* kDrumLabel   [8] = { "KICK","RIM","SNARE","CLAP","C.HAT","O.HAT","COWB","BRK" };
+    // Roland TR-1000 naming convention (display only; param sections keep their keys)
+    const char* kDrumLabel   [8] = { "BD","SD","MT","RS","HC","CH","OH","CB" };
 
     bool isVoice (const juce::String& s)
     { for (auto* v : kVoiceSection) if (s == v) return true; return false; }
@@ -700,7 +701,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawText ("REV",  gutter.getX(), gutter.getY() + 22, 26, 20, juce::Justification::right);
         g.drawText ("DLY",  gutter.getX(), gutter.getY() + 46, 26, 20, juce::Justification::right);
         g.drawText ("PAN",  gutter.getX(), gutter.getY() + 70, 26, 20, juce::Justification::right);
-        static const char* nm[12] = { "KICK","RIM","SNARE","CLAP","C.HAT","O.HAT","COWB","BASS","CHORDS","MEL","MEL2","SAMP" };
+        static const char* nm[12] = { "BD","SD","MT","RS","HC","CH","OH","BASS","CHORDS","MEL","MEL2","SAMP" };
         const int cw = inner.getWidth() / 12;
         g.setColour (dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
