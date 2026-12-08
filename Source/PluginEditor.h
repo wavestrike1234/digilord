@@ -96,6 +96,7 @@ private:
     juce::TextButton timeStraight { "STRAIGHT" }, timeTriplet { "TRIPLET" }, timeHalf { "HALF" };
     std::unique_ptr<juce::ParameterAttachment> timeModeAttach;   // TIME: 3 radio buttons
     juce::Rectangle<int> rReverbHd, rDelayHd, rGateHd;  // FX section headings (drawn in paint)
+    std::vector<juce::Rectangle<int>> barLedRects;      // TRANSPOSE per-bar red LEDs (drawn in paint)
 
     // per-voice switch selectors (keyed by param id, e.g. CHORDS Juno-60 switches)
     std::map<juce::String, std::unique_ptr<LedSelector>> synthSel;
@@ -105,6 +106,8 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> chordsPresetAttach;
     juce::ComboBox bassPresetBox;                    // BASS PRESET dropdown
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> bassPresetAttach;
+    juce::ComboBox melodyPresetBox;                  // MELODY PRESET dropdown
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> melodyPresetAttach;
     void updateKitButtons();
 
     // piano-roll header: draggable number-box outlines + small captions (drawn in paint)
