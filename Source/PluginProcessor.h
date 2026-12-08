@@ -75,6 +75,12 @@ private:
 
     void advanceStep();
     dlsample::Params sampleParams() const;
+    void generatePattern();                     // GENERATE: build drum grid + note sequence
+    bool genPrev = false;                        // rising-edge latch for the GENERATE button
+
+    // chord arpeggiator (CHORDS voice)
+    std::vector<int> arpHeld;                     // currently held notes
+    int  arpIndex = 0, arpLastNote = -1;
 
     double sampleRate  = 44100.0;
     double stepSamples = 0.0;

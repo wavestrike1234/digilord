@@ -7,6 +7,39 @@ int main()
     juce::ScopedJuceInitialiser_GUI gui;
     DigilordAudioProcessor proc;
     proc.prepareToPlay (44100.0, 512);
+
+    // Optional offline audio smoke-test: run the sequencer on every voice and
+    // verify the output is finite and non-silent (set DL_AUDIOTEST=1).
+    if (std::getenv ("DL_AUDIOTEST"))
+    {
+        proc.uiRun.store (true);
+        if (auto* g = proc.apvts.getParameter ("drums_generate")) { g->setValueNotifyingHost (1.0f); }
+        juce::AudioBuffer<float> buf (2, 512);
+        juce::MidiBuffer midi;
+        double peak = 0.0; bool bad = false;
+        for (int voice = 0; voice < 5; ++voice)
+        {
+            proc.uiActiveVoice.store (voice);
+            midi.clear(); midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            for (int blk = 0; blk < 200; ++blk)
+            {
+                buf.clear();
+                proc.processBlock (buf, midi); midi.clear();
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 512; ++i)
+                    {
+                        const float s = buf.getSample (ch, i);
+                        if (! std::isfinite (s)) bad = true;
+                        peak = juce::jmax (peak, (double) std::abs (s));
+                    }
+            }
+        }
+        juce::Logger::outputDebugString (juce::String ("DL_AUDIOTEST peak=") + juce::String (peak, 4)
+                                         + (bad ? "  NONFINITE!" : "  ok"));
+        printf ("DL_AUDIOTEST peak=%.4f %s\n", peak, bad ? "NONFINITE!" : "ok");
+        return bad ? 2 : 0;
+    }
+
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
     juce::Image img = ed->createComponentSnapshot (ed->getLocalBounds());

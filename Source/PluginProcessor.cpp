@@ -1,6 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "DigilordParams.h"
+#include <algorithm>
+#include <vector>
 
 //==============================================================================
 DigilordAudioProcessor::DigilordAudioProcessor()
@@ -190,6 +192,53 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     return out * d.amp;
 }
 
+void DigilordAudioProcessor::generatePattern()
+{
+    const float gd = getParam ("generate_dens");
+    const bool  acid = getParam ("generate_acid") > 0.5f;
+
+    // ---- drum grid: per-lane density with musical weighting ----
+    static const char* dens[8] = { "kick_density","snare_density","midtom_density","rim_density",
+                                   "clap_density","chat_density","ohat_density","cowbell_density" };
+    for (int lane = 0; lane < 8; ++lane)
+    {
+        const float d = juce::jlimit (0.0f, 1.0f, getParam (dens[lane]) * (0.5f + gd));
+        for (int s = 0; s < 16; ++s)
+        {
+            float w = d;                                   // base probability
+            const bool down = (s % 4 == 0), back = (s == 4 || s == 12), off = (s % 2 == 1);
+            switch (lane)
+            {
+                case 0: w = down ? 0.55f + d * 0.4f : d * 0.25f; break;        // kick on downbeats
+                case 1: w = back ? 0.9f : d * 0.15f; break;                   // snare backbeat
+                case 5: w = 0.4f + d * 0.6f; break;                           // closed hat busy
+                case 6: w = off ? 0.3f + d * 0.4f : d * 0.1f; break;          // open hat offbeats
+                default: w = d * 0.5f; break;
+            }
+            drumGrid[lane][s].store (rng.nextFloat() < w ? 1 : 0);
+        }
+    }
+
+    // ---- note sequence from the master key/scale ----
+    static const int scales[5][7] = {
+        { 0,2,4,5,7,9,11 },   // major
+        { 0,2,3,5,7,8,10 },   // minor
+        { 0,2,3,5,7,9,10 },   // dorian
+        { 0,3,5,6,7,10,12 },  // blues-ish
+        { 0,2,4,7,9,12,14 } };// major pentatonic spread
+    const int key = (int) std::round (getParam ("master_key"));
+    const int sc  = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
+    const int span = (int) std::round (getParam ("generate_notes"));   // 1..12 scale steps
+    for (int s = 0; s < 16; ++s)
+    {
+        if (rng.nextFloat() > (0.25f + gd * 0.7f)) { noteSeq[s].store (-1); continue; }
+        const int deg = rng.nextInt (juce::jmax (1, span));
+        int oct = acid ? (rng.nextFloat() < 0.3f ? 12 : 0) : 0;
+        const int semi = scales[sc][deg % 7] + 12 * (deg / 7);
+        noteSeq[s].store (48 + key + semi + oct);
+    }
+}
+
 dlsample::Params DigilordAudioProcessor::sampleParams() const
 {
     dlsample::Params p;
@@ -225,22 +274,37 @@ void DigilordAudioProcessor::advanceStep()
 
     const int note = noteSeq[step].load();
     const int av = uiActiveVoice.load();
-    if (seqNote >= 0)
+
+    // CHORDS arpeggiator: step held notes through the Juno instead of the sequencer line
+    if (av == 0 && getParam ("chords_arp") > 0.5f && ! arpHeld.empty())
     {
-        juno.noteOff (seqNote); sh101.noteOff (seqNote); tb303.noteOff (seqNote);
-        juno2.noteOff (seqNote); sampler.noteOff (seqNote); seqNote = -1;
+        if (arpLastNote >= 0) { juno.noteOff (arpLastNote); arpLastNote = -1; }
+        std::vector<int> seq = arpHeld; std::sort (seq.begin(), seq.end());
+        const int pat = (int) std::round (getParam ("chords_arp_pattern"));
+        if (pat == 1) std::reverse (seq.begin(), seq.end());                 // down
+        else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // up-down
+        const int n = seq[arpIndex % (int) seq.size()];
+        juno.noteOn (n); arpLastNote = n; ++arpIndex;
     }
-    if (note >= 0)
+    else
     {
-        switch (av)
+        if (seqNote >= 0)
         {
-            case 1: tb303.noteOn (note, getParam ("bass_accent") > 0.5f); break;
-            case 2: sh101.noteOn (note); break;
-            case 3: juno2.noteOn (note); break;
-            case 4: sampler.noteOn (note, sampleParams()); break;
-            default: juno.noteOn (note); break;   // CHORDS
+            juno.noteOff (seqNote); sh101.noteOff (seqNote); tb303.noteOff (seqNote);
+            juno2.noteOff (seqNote); sampler.noteOff (seqNote); seqNote = -1;
         }
-        seqNote = note;
+        if (note >= 0)
+        {
+            switch (av)
+            {
+                case 1: tb303.noteOn (note, getParam ("bass_accent") > 0.5f); break;
+                case 2: sh101.noteOn (note); break;
+                case 3: juno2.noteOn (note); break;
+                case 4: sampler.noteOn (note, sampleParams()); break;
+                default: juno.noteOn (note); break;   // CHORDS
+            }
+            seqNote = note;
+        }
     }
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
@@ -279,9 +343,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
+        const bool arpOn = getParam ("chords_arp") > 0.5f;
         if (m.isNoteOn())
         {
             const int nn = m.getNoteNumber();
+            if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
             switch (activeVoice) { case 0: juno.noteOn (nn); break; case 1: tb303.noteOn (nn); break;
                                    case 2: sh101.noteOn (nn); break; case 3: juno2.noteOn (nn); break;
                                    case 4: sampler.noteOn (nn, smp); break; }
@@ -289,6 +355,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         else if (m.isNoteOff())
         {
             const int nn = m.getNoteNumber();
+            if (activeVoice == 0 && arpOn)
+            {
+                arpHeld.erase (std::remove (arpHeld.begin(), arpHeld.end(), nn), arpHeld.end());
+                if (arpHeld.empty() && arpLastNote >= 0) { juno.noteOff (arpLastNote); arpLastNote = -1; }
+                continue;
+            }
             switch (activeVoice) { case 0: juno.noteOff (nn); break; case 1: tb303.noteOff (nn); break;
                                    case 2: sh101.noteOff (nn); break; case 3: juno2.noteOff (nn); break;
                                    case 4: sampler.noteOff (nn); break; }
@@ -304,6 +376,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (auto bpm = pos->getBpm()) tempo = *bpm;
             hostPlaying = pos->getIsPlaying();
         }
+
+    // GENERATE button (rising edge) -> build a fresh drum grid + note sequence
+    {
+        const bool now = getParam ("drums_generate") > 0.5f;
+        if (now && ! genPrev) generatePattern();
+        genPrev = now;
+    }
 
     const bool seqRun = hostPlaying || uiRun.load();
     running.store (seqRun);
@@ -416,7 +495,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         if (seqRun)
         {
-            if (stepCounter <= 0.0) { advanceStep(); stepCounter += stepSamples; }
+            if (stepCounter <= 0.0)
+            {
+                advanceStep();
+                const double sw = getParam ("master_swing") * 0.5;      // shuffle the offbeats
+                stepCounter += stepSamples * ((step % 2 == 0) ? (1.0 + sw) : (1.0 - sw));
+            }
             stepCounter -= 1.0;
         }
         float dl = 0.0f, dr = 0.0f;
@@ -510,8 +594,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.drive     = getParam ("master_drive");
     masterFx.process (buffer, mp, stepSamples, seqRun);
 
-    // master volume
+    // master volume + gentle safety soft-clip (keeps a busy full mix from hard-clipping)
     buffer.applyGain (juce::jlimit (0.0f, 1.0f, master));
+    for (int ch = 0; ch < numCh; ++ch)
+    {
+        auto* w = buffer.getWritePointer (ch);
+        for (int i = 0; i < numSamples; ++i)
+            w[i] = std::tanh (w[i] * 1.2f) * 0.84f;
+    }
 }
 
 //==============================================================================
