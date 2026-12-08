@@ -224,6 +224,22 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     melodyPresetAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "melody_preset", melodyPresetBox);
 
+    // SAMPLE voice: sample player dressed as a (poly SH-101-style) synth voice
+    mkSel ("sample_porta",    { "OFF", "" });        // PORTA: single LED on/off
+    if (auto& s = synthSel["sample_porta"])    s->setHideFirst (true);
+    mkSel ("sample_keytrack", { "OFF", "" });        // KEY TRK: single LED on/off
+    if (auto& s = synthSel["sample_keytrack"]) s->setHideFirst (true);
+    mkSel ("sample_lfo_wave", { "TRI", "SAW", "SQR", "RND" });
+    mkSel ("sample_lfo_sync", { "HZ", "SYNC" });
+    mkSel ("sample_lfo_trig", { "FREE", "RET" });
+    mkSel ("sample_loop",     { "OFF", "" });         // LOOP: single LED on/off
+    if (auto& s = synthSel["sample_loop"])     s->setHideFirst (true);
+    mkSel ("sample_reverse",  { "OFF", "" });         // REV: single LED on/off
+    if (auto& s = synthSel["sample_reverse"])  s->setHideFirst (true);
+    mkSel ("sample_vcf_mod",  { "OFF", "" });         // MOD: single LED on/off
+    if (auto& s = synthSel["sample_vcf_mod"])  s->setHideFirst (true);
+    mkSel ("sample_env_trig", { "GATE + TRIG", "GATE", "LFO" });
+
     // SAMPLE instrument drop zone (piano roll)
     addChildComponent (rollSampler);
     rollSampler.onAssign = [this] (const juce::String& p) { proc.setRollSample (p); };
@@ -411,6 +427,10 @@ void DigilordAudioProcessorEditor::updateVisibility()
             || cid == "melody_lfo_clock" || cid == "melody_tb_mode" || cid == "melody_pwmsrc"
             || cid == "melody_suboct" || cid == "melody_env_trig" || cid == "melody_vca"
             || cid == "melody_transpose" || cid == "melody_oct_jump" || cid == "melody_preset") vis = false;
+        // SAMPLE voice switches rendered as LED selectors
+        if (cid == "sample_porta" || cid == "sample_keytrack" || cid == "sample_lfo_wave"
+            || cid == "sample_lfo_sync" || cid == "sample_lfo_trig" || cid == "sample_loop"
+            || cid == "sample_reverse" || cid == "sample_vcf_mod" || cid == "sample_env_trig") vis = false;
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -418,7 +438,8 @@ void DigilordAudioProcessorEditor::updateVisibility()
     for (auto& kv : synthSel)
         if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
                                            || (activeVoice == 1 && kv.first.startsWith ("bass_"))
-                                           || (activeVoice == 2 && kv.first.startsWith ("melody_")));
+                                           || (activeVoice == 2 && kv.first.startsWith ("melody_"))
+                                           || (activeVoice == kSampleVoice && kv.first.startsWith ("sample_")));
     for (auto& kv : synthToggle)
         if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
                                            || (activeVoice == 1 && kv.first.startsWith ("bass_")));
@@ -820,6 +841,91 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("melody_level", bd, "LEVEL"); }
     };
 
+    // SAMPLE voice: sample player treated as a poly SH-101-style synth voice
+    //   HEADER / TUNE / LFO / SAMPLE(SRC) / VCF / ENV / VCA
+    auto laySample = [this] (juce::Rectangle<int> band)
+    {
+        synthCaps.clear();
+        auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
+            auto r = band.removeFromLeft (w);
+            gPanels.push_back ({ r.reduced (1), title });
+            auto bd = r.reduced (4); bd.removeFromTop (12);
+            return bd; };
+        auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 34, 46, lov); return; } };
+        auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
+            auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
+            const int labH = (cap && *cap) ? 11 : 0;
+            const int cwid = juce::jmin (cell.getWidth(), it->second->contentWidth());
+            const int bx = cell.getCentreX() - cwid / 2;
+            if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
+            const int selH = it->second->contentHeight();
+            it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, selH) }); };
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+        auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
+
+        // HEADER
+        { auto bd = panel ("", 112);
+          auto rowM = bd.removeFromTop (24);
+          putBtnLocal ("sample_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
+          putBtnLocal ("sample_solo", rowM.reduced (2, 1), "SOLO"); }
+        // TUNE: PORTA / TIME (top), TUNE / FINE (mid), KEY TRK (bottom)
+        { auto bd = panel ("TUNE", 176);
+          const int rh = bd.getHeight() / 3;
+          auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
+          { const int cw = top.getWidth() / 2;
+            putSel ("sample_porta",      { top.getX(),      top.getY(), cw, top.getHeight() }, "PORTA");
+            knob   ("sample_porta_time", { top.getX() + cw, top.getY(), cw, top.getHeight() }, "TIME"); }
+          { const int cw = mid.getWidth() / 2;
+            knob ("sample_tune", { mid.getX(),      mid.getY(), cw, mid.getHeight() }, "TUNE");
+            knob ("sample_fine", { mid.getX() + cw, mid.getY(), cw, mid.getHeight() }, "FINE"); }
+          putSel ("sample_keytrack", bot, "KEY TRK"); }
+        // LFO: WAVE / RATE / AMT  +  SYNC / TRIG
+        { auto bd = panel ("LFO", 180); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          { const int cw = r1.getWidth() / 3;
+            putSel ("sample_lfo_wave", { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "WAVE");
+            knob   ("sample_lfo_rate", { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "RATE");
+            knob   ("sample_lfo_amt",  { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "AMT"); }
+          { const int cw = r2.getWidth() / 2;
+            putSel ("sample_lfo_sync", { r2.getX(),      r2.getY(), cw, r2.getHeight() }, "SYNC");
+            putSel ("sample_lfo_trig", { r2.getX() + cw, r2.getY(), cw, r2.getHeight() }, "TRIG"); } }
+        // SAMPLE source: START / GAIN / LOOP / REV
+        { auto bd = panel ("SAMPLE", 200);
+          const int cw = bd.getWidth() / 4;
+          auto c = [&] (int k) { return juce::Rectangle<int> (bd.getX() + k * cw, bd.getY(), cw, bd.getHeight()); };
+          knob   ("sample_start",   c (0), "START");
+          knob   ("sample_gain",    c (1), "GAIN");
+          putSel ("sample_loop",    c (2), "LOOP");
+          putSel ("sample_reverse", c (3), "REV"); }
+        // VCF: CUTOFF / RESO / ENV  +  KEYF / MOD
+        { auto bd = panel ("VCF", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 3;
+          auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
+          knob   ("sample_cutoff",  c (r1, 0), "CUTOFF");
+          knob   ("sample_reso",    c (r1, 1), "RESO");
+          knob   ("sample_env_mod", c (r1, 2), "ENV");
+          knob   ("sample_keyf",    c (r2, 0), "KEYF");
+          putSel ("sample_vcf_mod", c (r2, 1), "MOD"); }
+        // ENV: A D S R  +  TRIGGER
+        { auto bd = panel ("ENV", 156); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 4;
+          knob ("sample_a", { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "A");
+          knob ("sample_d", { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "D");
+          knob ("sample_s", { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "S");
+          knob ("sample_r", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "R");
+          putSel ("sample_env_trig", r2, "TRIGGER"); }
+        // VCA: VOL / OD / PAN
+        { auto bd = panel ("VCA", 134);
+          const int cw = bd.getWidth() / 3;
+          knob ("sample_vol", { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "VOL");
+          knob ("sample_overdrive", { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "OD");
+          knob ("sample_pan", { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "PAN"); }
+    };
+
     // TEMPO / MEAS VFD lives in the header (drawn in paint)
     rTempo = { 338, 6, 346, 54 };
 
@@ -1134,7 +1240,9 @@ void DigilordAudioProcessorEditor::resized()
           layBassTB303 (b);                   // BASS = TB-303 arrangement
       else if (activeVoice == 2)
           layMelody (b);                      // MELODY = Juno-106 arrangement
-      else if (activeVoice != kSampleVoice)   // SAMPLE has no synth controls (drop zone is in the piano roll)
+      else if (activeVoice == kSampleVoice)
+          laySample (b);                      // SAMPLE = sample player as a poly SH-101 voice
+      else
           layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
                              {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
     rDJ = { 1164, top + 598, 124, 250 };
@@ -1454,14 +1562,6 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
     }
 
-    // SAMPLE voice: hint in the (otherwise empty) voice panel
-    if (activeVoice == kSampleVoice && ! rVoice.isEmpty())
-    {
-        g.setColour (dl::inkDim);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)));
-        g.drawText ("Drag a sample into the piano-roll window  -  played polyphonically",
-                    rVoice.reduced (20), juce::Justification::centred, false);
-    }
 
     // PIANO ROLL header: draggable number-box bodies + outlines
     for (auto& r : dragBoxRects)
