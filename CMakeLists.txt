@@ -40,6 +40,18 @@ juce_add_plugin(DIGILORD
   FORMATS AU VST3 Standalone
   PRODUCT_NAME "DIGILORD")
 
+# Embedded drum-kit samples (KIT 7 = TR-707). Adds a BinaryData target.
+juce_add_binary_data(DigilordSamples SOURCES
+  Source/kits/kit7/kit7_kick.wav
+  Source/kits/kit7/kit7_snare.wav
+  Source/kits/kit7/kit7_midtom.wav
+  Source/kits/kit7/kit7_rim.wav
+  Source/kits/kit7/kit7_clap.wav
+  Source/kits/kit7/kit7_chat.wav
+  Source/kits/kit7/kit7_ohat.wav
+  Source/kits/kit7/kit7_cowbell.wav)
+set_target_properties(DigilordSamples PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
 target_sources(DIGILORD PRIVATE
   Source/PluginProcessor.cpp
   Source/PluginEditor.cpp)
@@ -54,6 +66,7 @@ target_compile_definitions(DIGILORD PUBLIC
 # the shared compile, so the VST3 target builds on headless Linux too).
 target_link_libraries(DIGILORD
   PRIVATE
+    DigilordSamples
     juce::juce_audio_processors
     juce::juce_dsp
     juce::juce_gui_basics
@@ -76,6 +89,7 @@ if(UNIX AND NOT APPLE AND DEFINED DL_RENDER)
   target_compile_definitions(dl_render PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
     JUCE_STANDALONE_APPLICATION=0 JUCE_MODAL_LOOPS_PERMITTED=1)
   target_link_libraries(dl_render PRIVATE
+    DigilordSamples
     juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_gui_extra
     juce::juce_graphics
     PUBLIC juce::juce_recommended_config_flags)

@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "DigilordParams.h"
+#include "BinaryData.h"
 #include <algorithm>
 #include <vector>
 
@@ -88,7 +89,31 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     samplerBuf.setSize (2, samplesPerBlock);
     masterFx.prepare (sr, samplesPerBlock);
     setLatencySamples (masterFx.stretchLatency());   // tape time-stretch grain latency
+    loadKit7();
     for (auto& d : drums) d = {};
+}
+
+void DigilordAudioProcessor::loadKit7()
+{
+    static const char* names[8] = { "kit7_kick_wav","kit7_snare_wav","kit7_midtom_wav","kit7_rim_wav",
+                                    "kit7_clap_wav","kit7_chat_wav","kit7_ohat_wav","kit7_cowbell_wav" };
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    for (int l = 0; l < 8; ++l)
+    {
+        int size = 0;
+        const void* data = BinaryData::getNamedResource (names[l], size);
+        if (data == nullptr || size <= 0) continue;
+        auto is = std::make_unique<juce::MemoryInputStream> (data, (size_t) size, false);
+        std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (std::move (is)));
+        if (rd == nullptr) continue;
+        kitSample[l].setSize (1, (int) rd->lengthInSamples);
+        kitSample[l].clear();
+        juce::AudioBuffer<float> tmp ((int) rd->numChannels, (int) rd->lengthInSamples);
+        rd->read (&tmp, 0, (int) rd->lengthInSamples, 0, true, true);
+        for (int ch = 0; ch < tmp.getNumChannels(); ++ch)
+            kitSample[l].addFrom (0, 0, tmp, ch, 0, tmp.getNumSamples(), 1.0f / tmp.getNumChannels());
+        kitFileRate = rd->sampleRate > 0 ? rd->sampleRate : 48000.0;
+    }
 }
 
 bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -105,12 +130,31 @@ void DigilordAudioProcessor::triggerDrum (int lane, float accent)
     d.lane = lane; d.t = 0.0; d.phase = 0.0; d.phase2 = 0.0; d.active = true;
     d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
     d.amp = 0.6f + 0.4f * accent;
+    d.useSample = false; d.sPos = 0.0; d.sRate = 1.0f;
 
     auto pr = [this] (const char* id) { return getParam (id); };
     static const char* pfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
     const juce::String rpId = juce::String (pfx[juce::jlimit (0, 7, lane)]) + "_random_pitch";
     const float rp = getParam (rpId.toRawUTF8());
     const float detune = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * rp * 0.03f;
+
+    // KIT 7 (drum_kit index 3): play the embedded TR-707 sample for this lane
+    const int kit = (int) std::round (getParam ("drum_kit"));
+    if (kit == 3 && kitSample[lane].getNumSamples() > 2)
+    {
+        d.useSample = true;
+        // TUNE knob -> playback pitch. Hz-ranged lanes map around their default.
+        float pitch = 1.0f;
+        switch (lane)
+        {
+            case 0: pitch = pr ("kick_tune")   / 55.0f;  break;
+            case 1: pitch = pr ("snare_tune")  / 200.0f; break;
+            case 2: pitch = pr ("midtom_tune") / 120.0f; break;
+            default: pitch = pr ((juce::String (pfx[lane]) + "_tune").toRawUTF8()); break;  // 0.5..2 ratio
+        }
+        d.sRate = (float) (kitFileRate / sampleRate) * juce::jlimit (0.25f, 4.0f, pitch * detune);
+        return;
+    }
 
     switch (lane)
     {
@@ -132,6 +176,22 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
 {
     if (! d.active) return 0.0f;
     const double sr = sampleRate;
+
+    // ---- sample playback (kits) ----
+    if (d.useSample)
+    {
+        auto& buf = kitSample[d.lane];
+        const int len = buf.getNumSamples();
+        const double rp = d.sPos;
+        const int i0 = (int) rp;
+        if (i0 >= len - 1) { d.active = false; return 0.0f; }
+        const float* b = buf.getReadPointer (0);
+        const float fr = (float) (rp - i0);
+        float s = b[i0] + (b[i0 + 1] - b[i0]) * fr;
+        d.sPos += d.sRate;
+        return s * d.amp;                 // 707 samples carry their own decay
+    }
+
     const double TWO_PI = 2.0 * juce::MathConstants<double>::pi;
     auto sinp = [&] (double ph) { return (float) std::sin (TWO_PI * ph); };
     auto noise = [&] { return rng.nextFloat() * 2.0f - 1.0f; };

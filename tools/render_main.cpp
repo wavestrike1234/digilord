@@ -14,6 +14,7 @@ int main()
     {
         proc.uiRun.store (true);
         if (auto* g = proc.apvts.getParameter ("drums_generate")) { g->setValueNotifyingHost (1.0f); }
+        if (auto* k = proc.apvts.getParameter ("drum_kit")) { k->setValueNotifyingHost (1.0f); }  // KIT 7 samples
         juce::AudioBuffer<float> buf (2, 512);
         juce::MidiBuffer midi;
         double peak = 0.0; bool bad = false;
