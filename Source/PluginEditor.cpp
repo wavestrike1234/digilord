@@ -67,6 +67,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // KIT DS / 9 / 8 / 7 / CUSTOM selector buttons above the drum grid
     addChildComponent (sampleSlots);                 // shown only in CUSTOM mode
+    sampleSlots.onAssign = [this] (int slot, const juce::String& path) { proc.setCustomKitSample (slot, path); };
+    loadCustomKit();                                 // restore any saved paths
+    proc.addChangeListener (this);                   // refresh on host state restore
     if (auto* kp = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter ("drum_kit")))
     {
         static const char* kn[5] = { "KIT DS", "KIT 9", "KIT 8", "KIT 7", "CUSTOM" };
@@ -101,7 +104,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     startTimerHz (30);
 }
 
-DigilordAudioProcessorEditor::~DigilordAudioProcessorEditor() { setLookAndFeel (nullptr); }
+DigilordAudioProcessorEditor::~DigilordAudioProcessorEditor() { proc.removeChangeListener (this); setLookAndFeel (nullptr); }
 
 //==============================================================================
 void DigilordAudioProcessorEditor::buildControls()
@@ -192,6 +195,17 @@ void DigilordAudioProcessorEditor::updateKitButtons()
         const bool on = customKit ? (i == 4) : (i == kv);
         kitBtns[i]->setColour (juce::TextButton::buttonColourId, on ? dl::orange : dl::blue);
     }
+}
+
+void DigilordAudioProcessorEditor::loadCustomKit()
+{
+    for (int i = 0; i < DigilordAudioProcessor::kCustomKitSlots; ++i)
+        sampleSlots.setSlotPath (i, proc.getCustomKitSample (i));
+}
+
+void DigilordAudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    loadCustomKit();                 // host restored project state
 }
 
 //==============================================================================

@@ -17,7 +17,8 @@
 // strip are always visible.
 //==============================================================================
 class DigilordAudioProcessorEditor : public juce::AudioProcessorEditor,
-                                     private juce::Timer
+                                     private juce::Timer,
+                                     private juce::ChangeListener
 {
 public:
     explicit DigilordAudioProcessorEditor (DigilordAudioProcessor&);
@@ -29,6 +30,8 @@ public:
 
 private:
     void timerCallback() override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void loadCustomKit();
 
     struct Ctl
     {
@@ -69,7 +72,7 @@ private:
     juce::OwnedArray<juce::TextButton> kitBtns;    // KIT DS / 9 / 8 / 7 / CUSTOM above the grid
     std::unique_ptr<juce::ParameterAttachment> kitAttach;
     SampleSlots sampleSlots { juce::StringArray { "KICK", "RIM", "SNARE", "CLAP",
-                                                  "C.HAT", "O.HAT", "COWBELL", "BREAK" } };
+                                                  "C.HAT", "O.HAT", "COWBELL" } };
     bool customKit { false };
     void updateKitButtons();
 

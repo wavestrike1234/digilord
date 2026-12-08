@@ -9,7 +9,8 @@
 // Synth engine: Juno-60 flavoured poly voice (see JunoVoice.h), played by MIDI
 // and by an internal 16-step sequencer, plus kick/snare/hat drums.
 //==============================================================================
-class DigilordAudioProcessor : public juce::AudioProcessor
+class DigilordAudioProcessor : public juce::AudioProcessor,
+                               public juce::ChangeBroadcaster
 {
 public:
     DigilordAudioProcessor();
@@ -40,6 +41,11 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
+    // CUSTOM-kit sample paths, persisted inside the apvts state tree
+    static constexpr int kCustomKitSlots = 7;
+    void setCustomKitSample (int slot, const juce::String& fullPath);
+    juce::String getCustomKitSample (int slot) const;
 
     std::atomic<int>  currentStep { 0 };
     std::atomic<bool> running     { false };

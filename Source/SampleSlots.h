@@ -36,10 +36,21 @@ public:
     {
         const int s = slotAt (x, y);
         if (s >= 0 && dropped.size() > 0)
-            files.set (s, juce::File (dropped[0]).getFileNameWithoutExtension());
+        {
+            files.set (s, dropped[0]);               // store the full path
+            if (onAssign) onAssign (s, dropped[0]);
+        }
         hover = -1;
         repaint();
     }
+
+    // called by the editor to restore persisted paths (no callback fired)
+    void setSlotPath (int slot, const juce::String& fullPath)
+    {
+        if (juce::isPositiveAndBelow (slot, files.size())) { files.set (slot, fullPath); repaint(); }
+    }
+
+    std::function<void (int, const juce::String&)> onAssign;   // (slot, full path)
 
     void paint (juce::Graphics& g) override
     {
@@ -68,7 +79,7 @@ public:
             if (files[i].isNotEmpty())
             {
                 g.setColour (juce::Colour (0xffff7a2f));
-                g.drawText (files[i], cell, juce::Justification::centred, true);
+                g.drawText (juce::File (files[i]).getFileNameWithoutExtension(), cell, juce::Justification::centred, true);
             }
             else
             {

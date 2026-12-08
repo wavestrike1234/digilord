@@ -237,7 +237,22 @@ void DigilordAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 void DigilordAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
+    {
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        sendChangeMessage();                 // let an open editor refresh custom-kit slots
+    }
+}
+
+void DigilordAudioProcessor::setCustomKitSample (int slot, const juce::String& fullPath)
+{
+    auto tree = apvts.state.getOrCreateChildWithName ("customKit", nullptr);
+    tree.setProperty ("slot" + juce::String (slot), fullPath, nullptr);
+}
+
+juce::String DigilordAudioProcessor::getCustomKitSample (int slot) const
+{
+    auto tree = apvts.state.getChildWithName ("customKit");
+    return tree.isValid() ? tree.getProperty ("slot" + juce::String (slot)).toString() : juce::String();
 }
 
 //==============================================================================
