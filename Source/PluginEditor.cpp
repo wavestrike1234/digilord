@@ -82,6 +82,15 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                                  sampleSlots.setVisible (customKit || sampleMode); resized(); repaint(); };
     addAndMakeVisible (sampleBtn);
 
+    // ARP pattern dropdown
+    arpPatternBox.addItemList ({ "UP", "DOWN", "UP/DN", "RANDOM", "CHORD", "CUSTOM" }, 1);
+    arpPatternBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
+    arpPatternBox.setColour (juce::ComboBox::textColourId,       dl::ink);
+    arpPatternBox.setColour (juce::ComboBox::outlineColourId,    dl::phos.withAlpha (0.5f));
+    arpPatternBox.setColour (juce::ComboBox::arrowColourId,      dl::phos);
+    addAndMakeVisible (arpPatternBox);
+    arpPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (proc.apvts, "chords_arp_pattern", arpPatternBox);
+
     // ARP custom pattern: 8 clickable step LEDs (arp_step_1..8)
     {
         std::array<juce::RangedAudioParameter*, 8> sp { };
@@ -208,7 +217,8 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
         if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
         if (cid.startsWith ("arp_step") || cid.startsWith ("arp_repeat")) vis = false;  // -> ArpPatternLeds
-        if (cid == "chords_arp" || cid == "chords_arp_pattern") vis = true;   // arp panel
+        if (cid == "chords_arp") vis = true;                       // ARP ON button
+        if (cid == "chords_arp_pattern") vis = false;              // -> ARP pattern dropdown
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -426,9 +436,11 @@ void DigilordAudioProcessorEditor::resized()
         if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (62, 34)); }
         if (rate >= 0) { auto kr = topR.removeFromRight (84); auto lb = kr.removeFromTop (12); ctls[rate]->showLabel = true; ctls[rate]->label.setBounds (lb); styleValueBox (ctls[rate]->slider, juce::jmin (kr.getWidth() - 6, 52), 12); int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight() - 12), 36); ctls[rate]->slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 12, 52), sz + 12).withCentre (kr.getCentre())); }
         inner.removeFromTop (6);
-        // PATTERN selector
-        auto patR = inner.removeFromTop (54);
-        if (pat >= 0) { auto lb = patR.removeFromTop (12); ctls[pat]->showLabel = true; ctls[pat]->label.setBounds (lb); ctls[pat]->label.setText ("PATTERN", juce::dontSendNotification); styleValueBox (ctls[pat]->slider, juce::jmin (patR.getWidth() - 6, 52), 12); int sz = juce::jmin (juce::jmin (patR.getWidth(), patR.getHeight() - 12), 34); ctls[pat]->slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 12, 52), sz + 12).withCentre (patR.getCentre())); }
+        // PATTERN dropdown
+        juce::ignoreUnused (pat);
+        auto patR = inner.removeFromTop (44);
+        patR.removeFromTop (13);   // "PATTERN" caption (drawn in paint)
+        arpPatternBox.setBounds (patR.reduced (18, 2).withHeight (24));
         inner.removeFromTop (16);   // "CUSTOM PATTERN" caption (drawn in paint)
         // 8 clickable pattern LEDs (replacing the step buttons + repeat sliders)
         if (arpLeds) arpLeds->setBounds (inner.removeFromTop (46).reduced (4, 0));
@@ -741,14 +753,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
     }
 
-    // ARP custom-pattern caption
+    // ARP pattern + custom-pattern captions
+    g.setColour (dl::inkDim);
+    g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+    if (! arpPatternBox.getBounds().isEmpty())
+        g.drawText ("PATTERN", arpPatternBox.getBounds().translated (0, -13).withHeight (12),
+                    juce::Justification::centred, false);
     if (arpLeds != nullptr && ! arpLeds->getBounds().isEmpty())
-    {
-        g.setColour (dl::inkDim);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
         g.drawText ("CUSTOM PATTERN", arpLeds->getBounds().translated (0, -13).withHeight (12),
                     juce::Justification::centred, false);
-    }
 
     // mixer row labels (gutter) + channel names
     if (! rMixer.isEmpty())

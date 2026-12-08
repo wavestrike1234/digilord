@@ -78,6 +78,8 @@ private:
     juce::TextButton sampleBtn { "SAMPLE" };        // swaps the drum area to the sample manager
     bool sampleMode { false };
     std::unique_ptr<ArpPatternLeds> arpLeds;        // 8 clickable pattern LEDs
+    juce::ComboBox arpPatternBox;                   // ARP pattern dropdown
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpPatternAttach;
     void updateKitButtons();
 
     // active voice: index into kVoices; active drum: index into kDrums
