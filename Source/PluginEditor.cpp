@@ -797,22 +797,23 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("melody_sub",    c (r2, 2), "SUB");
           putSel ("melody_suboct", c (r2, 3), "SUB OCT");
           knob   ("melody_noi",    c (r2, 4), "NOISE"); }
-        // VCF: CUTOFF / RESO / ENV  +  KEYF / VCF MOD / ENV TRIG
-        { auto bd = panel ("VCF", 176); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        // VCF: CUTOFF / RESO / ENV  +  KEYF / VCF MOD
+        { auto bd = panel ("VCF", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
           knob   ("melody_cutoff",  c (r1, 0), "CUTOFF");
           knob   ("melody_reso",    c (r1, 1), "RESO");
           knob   ("melody_env",     c (r1, 2), "ENV");
           knob   ("melody_keyf",    c (r2, 0), "KEYF");
-          knob   ("melody_vcf_mod", c (r2, 1), "VCF MOD");
-          putSel ("melody_env_trig",c (r2, 2), "TRIG"); }
-        // ENV: A D S R
-        { auto bd = panel ("ENV", 130); const int cw = bd.getWidth() / 4;
-          knob ("melody_a", { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
-          knob ("melody_d", { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
-          knob ("melody_s", { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "S");
-          knob ("melody_r", { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, "R"); }
+          knob   ("melody_vcf_mod", c (r2, 1), "VCF MOD"); }
+        // ENV: A D S R  +  TRIGGER (GATE / AUTO / OFF)
+        { auto bd = panel ("ENV", 156); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 4;
+          knob ("melody_a", { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "A");
+          knob ("melody_d", { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "D");
+          knob ("melody_s", { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "S");
+          knob ("melody_r", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "R");
+          putSel ("melody_env_trig", r2, "TRIGGER"); }
         // VCA: VCA mode + LEVEL
         { auto bd = panel ("VCA", 100);
           putSel ("melody_vca",   bd.removeFromTop (half (bd)), "VCA");
