@@ -42,6 +42,8 @@ namespace dl
 #endif
     const juce::Colour red               { 0xffc01808 };
     const juce::Colour green              { 0xff2fae3a };
+    const juce::Colour oledBg             { 0xff050607 };   // OLED screen black
+    const juce::Colour phos               { 0xffd6e4ff };   // cool-white phosphor
 #if DL_VIRUS
     const juce::Colour blue               { 0xff303236 };   // dark buttons
     const juce::Colour blueLit             { 0xff44464a };

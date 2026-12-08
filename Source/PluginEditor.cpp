@@ -56,6 +56,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     runButton.setColour (juce::TextButton::buttonOnColourId, dl::green);
     runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
     addAndMakeVisible (runButton);
+    addAndMakeVisible (tapeDisplay);
 
     setSize (1600, 1236);
     updateVisibility();
@@ -333,7 +334,15 @@ void DigilordAudioProcessorEditor::resized()
             }
         }
     }
-    layBox ("TAPE", { 1048, top + 856, 300, 290 }, group ("Tape"), 2);
+    // TAPE: OLED reel-to-reel monitor up top, WOW/FLUTTER/HISS/STRETCH knobs below
+    rTape = { 1048, top + 856, 300, 290 };
+    gPanels.push_back ({ rTape, "TAPE" });
+    {
+        auto body = rTape.reduced (7); body.removeFromTop (16);
+        tapeDisplay.setBounds (body.removeFromTop (104));
+        body.removeFromTop (6);
+        layoutGroup (group ("Tape"), body, 2);
+    }
     layBox ("SIDECHAIN", { 1356, top + 856, 204, 140 }, group ("Sidechain"), 2);
     rXfade = { 1356, top + 1000, 204, 146 };
     gPanels.push_back ({ rXfade, "BREAKDOWN" });
@@ -519,25 +528,25 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.drawText (nm[ch], inner.getX() + ch * cw, nameStrip.getY(), cw, 12, juce::Justification::centred);
     }
 
-    // piano-roll grid (empty lanes for now; sequencing wires in a later phase)
+    // piano-roll grid — OLED screen (black with phosphor grid lines)
     if (! rRollGrid.isEmpty())
     {
-        g.setColour (juce::Colour (0xfff3efe4));
+        g.setColour (dl::oledBg);
         g.fillRect (rRollGrid);
         const int lanes = 12;
         const float lh = (float) rRollGrid.getHeight() / (float) lanes;
-        g.setColour (juce::Colour (0xffcbc5b5));
+        g.setColour (dl::phos.withAlpha (0.16f));
         for (int i = 1; i < lanes; ++i)
             g.drawHorizontalLine (rRollGrid.getY() + (int) ((float) i * lh),
                                   (float) rRollGrid.getX(), (float) rRollGrid.getRight());
         const float sw = (float) rRollGrid.getWidth() / 16.0f;
         for (int s = 0; s <= 16; ++s)
         {
-            g.setColour ((s % 4 == 0) ? juce::Colour (0xff9c968a) : juce::Colour (0xffd8d2c3));
+            g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? 0.30f : 0.12f));
             g.drawVerticalLine (rRollGrid.getX() + (int) ((float) s * sw),
                                 (float) rRollGrid.getY(), (float) rRollGrid.getBottom());
         }
-        g.setColour (juce::Colour (0xff8d887b));
+        g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rRollGrid, 1);
     }
 
@@ -548,23 +557,29 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
         const float cw = (float) rGrid.getWidth() / 16.0f;
-        // lane backgrounds (active lane tinted)
+        // OLED screen
+        g.setColour (dl::oledBg);
+        g.fillRect (rGrid);
+        // lane backgrounds (active lane a faint phosphor wash) + separators
         for (int lane = 0; lane < kDrumLanes; ++lane)
         {
             juce::Rectangle<float> laneR ((float) rGrid.getX(), rGrid.getY() + (float) lane * ch,
                                           (float) rGrid.getWidth(), ch);
-            g.setColour (lane == activeDrum ? juce::Colour (0xffeae4d1) : juce::Colour (0xffd7d2c3));
-            g.fillRect (laneR);
-            g.setColour (juce::Colour (0x14000000));
+            if (lane == activeDrum)
+            {
+                g.setColour (dl::phos.withAlpha (0.07f));
+                g.fillRect (laneR);
+            }
+            g.setColour (dl::phos.withAlpha (0.12f));
             g.drawHorizontalLine ((int) laneR.getY(), (float) rGrid.getX(), (float) rGrid.getRight());
         }
         // playhead column
         if (run)
         {
-            g.setColour (dl::orange.withAlpha (0.16f));
+            g.setColour (dl::orange.withAlpha (0.22f));
             g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) cur * cw, (float) rGrid.getY(), cw, (float) rGrid.getHeight()));
         }
-        // trigger cells
+        // trigger cells (lit = orange phosphor with glow)
         for (int lane = 0; lane < kDrumLanes; ++lane)
         {
             auto* data = rowData (lane);
@@ -573,23 +588,25 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 auto cell = cellRect (lane, s);
                 if (data[s].load() != 0)
                 {
-                    g.setColour (dl::orange);
+                    g.setColour (dl::orange.withAlpha (0.30f));
+                    g.fillRoundedRectangle (cell.toFloat().expanded (1.5f), 2.0f);   // glow
+                    g.setColour (dl::orangeLit);
                     g.fillRoundedRectangle (cell.toFloat(), 1.0f);
-                    g.setColour (dl::orange.darker (0.35f));
-                    g.drawRoundedRectangle (cell.toFloat(), 1.0f, 0.5f);
                 }
                 else
                 {
-                    g.setColour (juce::Colour (0xffbbb5a4));
+                    g.setColour (dl::phos.withAlpha (0.20f));
                     g.drawRoundedRectangle (cell.toFloat(), 1.0f, 0.6f);
                 }
             }
         }
         // bar separators every 4 steps
-        g.setColour (juce::Colour (0x40000000));
         for (int b = 0; b <= 16; b += 4)
+        {
+            g.setColour (dl::phos.withAlpha (0.28f));
             g.drawVerticalLine (rGrid.getX() + (int) ((float) b * cw), (float) rGrid.getY(), (float) rGrid.getBottom());
-        g.setColour (juce::Colour (0xff7d7d78));
+        }
+        g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rGrid, 1);
     }
     g.setColour (run ? dl::green : juce::Colour (0xff204020));
@@ -633,4 +650,5 @@ void DigilordAudioProcessorEditor::timerCallback()
 {
     const int cur = proc.currentStep.load();
     if (cur != lastStep) { lastStep = cur; repaint (rDrums); }
+    tapeDisplay.setRunning (proc.running.load());
 }

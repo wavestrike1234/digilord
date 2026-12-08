@@ -4,6 +4,7 @@
 #include "PluginProcessor.h"
 #include "DigilordLookAndFeel.h"
 #include "DigilordParams.h"
+#include "TapeDisplay.h"
 #include <vector>
 
 //==============================================================================
@@ -59,6 +60,7 @@ private:
     juce::OwnedArray<juce::TextButton> voiceSel;   // CHORDS / BASS / MELODY / MEL 2
     juce::OwnedArray<juce::TextButton> drumSel;     // KICK / RIM / ... / COWB
     juce::TextButton runButton { "RUN" };
+    TapeDisplay tapeDisplay;
 
     // active voice: index into kVoices; active drum: index into kDrums
     int activeVoice = 2;   // default MELODY
@@ -66,7 +68,7 @@ private:
 
     // section rects (filled in resized)
     juce::Rectangle<int> rVoice, rRoll, rRollGrid, rDrums, rDrumCtl, rGrid,
-                         rMixer, rFX, rGlobal, rXfade, rTempo;
+                         rMixer, rFX, rGlobal, rXfade, rTempo, rTape;
 
     static constexpr int kDrumLanes = 8; // KICK..SAMP, one lane per drum-voice button
     int lastStep = -1;
