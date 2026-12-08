@@ -249,6 +249,13 @@ public:
 
     // chamfered square keycap seen from directly above: dark side-walls around a
     // raised, glossy top face with a lit top-left bevel and shadowed bottom-right.
+    juce::Font getTextButtonFont (juce::TextButton& b, int buttonHeight) override
+    {
+        if (b.getProperties().getWithDefault ("bigGlyph", false))
+            return juce::Font (juce::FontOptions().withHeight (juce::jmin (26.0f, (float) buttonHeight * 0.95f)));
+        return juce::LookAndFeel_V4::getTextButtonFont (b, buttonHeight);
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {

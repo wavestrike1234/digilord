@@ -110,6 +110,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     }
     // GENERATE: play-once (1) / loop (infinity) buttons, driving generate_loop
     genLoopInf.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x221E));  // infinity
+    genLoopInf.getProperties().set ("bigGlyph", true);                                  // larger infinity symbol
     genOnce.setColour (juce::TextButton::buttonOnColourId, dl::orange);
     genLoopInf.setColour (juce::TextButton::buttonOnColourId, dl::orange);
     if (auto* pl = proc.apvts.getParameter ("generate_loop"))
@@ -134,11 +135,22 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         addAndMakeVisible (*revTypeSel);
     }
 
-    // TIME: STRAIGHT / TRIPLET / HALF selector
+    // TIME: STRAIGHT / TRIPLET / HALF as three radio buttons
+    for (auto* b : { &timeStraight, &timeTriplet, &timeHalf })
+    { b->setColour (juce::TextButton::buttonOnColourId, dl::orange); addAndMakeVisible (*b); }
     if (auto* pt = proc.apvts.getParameter ("time_mode"))
     {
-        timeModeSel = std::make_unique<LedSelector> (*pt, juce::StringArray { "STRAIGHT", "TRIPLET", "HALF" });
-        addAndMakeVisible (*timeModeSel);
+        timeModeAttach = std::make_unique<juce::ParameterAttachment> (*pt,
+            [this] (float v) { const int i = (int) std::round (v);
+                timeStraight.setToggleState (i == 0, juce::dontSendNotification);
+                timeTriplet .setToggleState (i == 1, juce::dontSendNotification);
+                timeHalf    .setToggleState (i == 2, juce::dontSendNotification); });
+        timeModeAttach->sendInitialUpdate();
+        auto setMode = [this] (float val) { if (auto* p = proc.apvts.getParameter ("time_mode"))
+                                                p->setValueNotifyingHost (p->convertTo0to1 (val)); };
+        timeStraight.onClick = [setMode] { setMode (0.0f); };
+        timeTriplet .onClick = [setMode] { setMode (1.0f); };
+        timeHalf    .onClick = [setMode] { setMode (2.0f); };
     }
 
     // CHORDS = Juno-60 switch selectors (shown only when the CHORDS voice is active)
@@ -627,7 +639,7 @@ void DigilordAudioProcessorEditor::resized()
           bd.removeFromTop (6);
           putBtnLocal ("bass_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
         // OSC: WAVE (SAW/SQUARE) + OSC2 PITCH + OCT JUMP/SUSTAIN/RR pattern controls
-        { auto bd = panel ("OSC", 300);
+        { auto bd = panel ("OSC", 330);
           // left column: WAVE (upper left), OSC2 (lower left)
           auto leftCol = bd.removeFromLeft (96);
           { int lh = half (leftCol);
@@ -651,29 +663,29 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("bass_env_mod", { r2.getX() + cw,      r2.getY(), cw, r2.getHeight() }, "ENV MOD");
           knob   ("bass_drive",   { r2.getX() + 2 * cw,  r2.getY(), cw, r2.getHeight() }, "DRIVE"); }
         // HPF: HPF / HP RES / HP LFO / HP DEPTH (2x2)
-        { auto bd = panel ("HPF", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        { auto bd = panel ("HPF", 170); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 2;
           knob ("bass_hpf",      { r1.getX(),      r1.getY(), cw, r1.getHeight() }, "FREQ");
           knob ("bass_hp_res",   { r1.getX() + cw, r1.getY(), cw, r1.getHeight() }, "RES");
           knob ("bass_hp_lfo",   { r2.getX(),      r2.getY(), cw, r2.getHeight() }, "LFO");
           knob ("bass_hp_depth", { r2.getX() + cw, r2.getY(), cw, r2.getHeight() }, "DEPTH"); }
         // ENV: DECAY / ACCENT / SLIDE stacked in a column
-        { auto bd = panel ("ENV", 86); const int rh = bd.getHeight() / 3;
+        { auto bd = panel ("ENV", 90); const int rh = bd.getHeight() / 3;
           knob ("bass_decay",  { bd.getX(), bd.getY(),            bd.getWidth(), rh }, "DECAY");
           knob ("bass_accent", { bd.getX(), bd.getY() + rh,       bd.getWidth(), rh }, "ACCENT");
           knob ("bass_slide",  { bd.getX(), bd.getY() + 2 * rh,   bd.getWidth(), rh }, "SLIDE"); }
-        // MOD: two LFO groups stacked — FILTER (heading, RATE/AMT, SINE/S&H) and RESONANCE (heading, RATE/AMT)
-        { auto bd = panel ("MOD", 204);
-          auto lg = bd.removeFromLeft (bd.getWidth() / 2); auto rg = bd;
-          { synthCaps.push_back ({ lg.removeFromTop (13), "FILTER" });
-            auto krow = lg.removeFromTop (lg.getHeight() / 2); const int cw = krow.getWidth() / 2;
-            knob ("bass_lfo1_rate", { krow.getX(),      krow.getY(), cw, krow.getHeight() }, "RATE");
-            knob ("bass_lfo1_amt",  { krow.getX() + cw, krow.getY(), cw, krow.getHeight() }, "AMT");
-            putSel ("bass_lfo1_sandh", lg, ""); }
-          { synthCaps.push_back ({ rg.removeFromTop (13), "RESONANCE" });
-            auto krow = rg.removeFromTop (rg.getHeight() / 2); const int cw = krow.getWidth() / 2;
-            knob ("bass_lfo2_rate", { krow.getX(),      krow.getY(), cw, krow.getHeight() }, "RATE");
-            knob ("bass_lfo2_amt",  { krow.getX() + cw, krow.getY(), cw, krow.getHeight() }, "AMT"); } }
+        // MOD: FILTER on top (RATE / AMT / SINE·S&H), RESONANCE at the bottom (RATE / AMT)
+        { auto bd = panel ("MOD", 150);
+          auto topH = bd.removeFromTop (bd.getHeight() / 2); auto botH = bd;
+          { synthCaps.push_back ({ topH.removeFromTop (13), "FILTER" });
+            const int cw = topH.getWidth() / 3;
+            knob   ("bass_lfo1_rate",  { topH.getX(),          topH.getY(), cw, topH.getHeight() }, "RATE");
+            knob   ("bass_lfo1_amt",   { topH.getX() + cw,     topH.getY(), cw, topH.getHeight() }, "AMT");
+            putSel ("bass_lfo1_sandh", { topH.getX() + 2 * cw, topH.getY(), cw, topH.getHeight() }, ""); }
+          { synthCaps.push_back ({ botH.removeFromTop (13), "RESONANCE" });
+            const int cw = botH.getWidth() / 3;
+            knob ("bass_lfo2_rate", { botH.getX(),      botH.getY(), cw, botH.getHeight() }, "RATE");
+            knob ("bass_lfo2_amt",  { botH.getX() + cw, botH.getY(), cw, botH.getHeight() }, "AMT"); } }
         // AMP: VOL + OVERDRIVE (guitar-pedal overdrive)
         { auto bd = panel ("AMP", 86); const int rh = bd.getHeight() / 2;
           knob ("bass_volume",    { bd.getX(), bd.getY(),      bd.getWidth(), rh }, "VOL");
@@ -921,17 +933,17 @@ void DigilordAudioProcessorEditor::resized()
         // two columns: left = ACID / DENSITY / PLAY, right = 1·inf / NOTES / RECORD
         auto gL = gcol.removeFromLeft (gcol.getWidth() / 2);
         auto gR = gcol;
-        auto squareIn = [] (juce::Rectangle<int> r) {
-            const int sq = juce::jmin (38, juce::jmin (r.getHeight() - 4, r.getWidth() - 8));
+        auto squareIn = [] (juce::Rectangle<int> r) {        // fixed-size square, centred
+            const int sq = 36;
             return juce::Rectangle<int> (0, 0, sq, sq).withCentre (r.getCentre()); };
-        // left column
-        if (genModeSel) genModeSel->setBounds (gL.removeFromTop (44).reduced (6, 4));
-        encBox (rid ("generate_dens"), gL.removeFromTop (74), "DENSITY");
-        runButton.setBounds (squareIn (gL.removeFromTop (54)));
-        // right column
-        { auto ir = gR.removeFromTop (44).reduced (8, 10); const int bw2 = (ir.getWidth() - 6) / 2;
+        // left column: 1 / infinity, DENSITY, PLAY
+        { auto ir = gL.removeFromTop (44).reduced (8, 10); const int bw2 = (ir.getWidth() - 6) / 2;
           genOnce.setBounds    (ir.getX(),             ir.getY(), bw2, ir.getHeight());
           genLoopInf.setBounds (ir.getX() + bw2 + 6,   ir.getY(), bw2, ir.getHeight()); }
+        encBox (rid ("generate_dens"), gL.removeFromTop (74), "DENSITY");
+        runButton.setBounds (squareIn (gL.removeFromTop (54)));
+        // right column: NORMAL/ACID, NOTES, REC
+        if (genModeSel) genModeSel->setBounds (gR.removeFromTop (44).reduced (6, 4));
         encBox (rid ("generate_notes"), gR.removeFromTop (74), "NOTES");
         putBtn (rid ("record"), squareIn (gR.removeFromTop (54)), "REC");
     }
@@ -956,30 +968,30 @@ void DigilordAudioProcessorEditor::resized()
         auto inner = rFX.reduced (8); inner.removeFromTop (16);
         const int secH = inner.getHeight() / 3;
 
-        // ---- REVERB ----
+        // ---- REVERB ---- (heading sits over the encoders)
         { auto sec = inner.removeFromTop (secH);
-          rReverbHd = sec.removeFromTop (14);
           auto left = sec.removeFromLeft (34);
-          mBtn (fid ("fx_reverb_mute"), juce::Rectangle<int> (left.getX() + 2, left.getY() + 6, 26, 24), "M");
+          mBtn (fid ("fx_reverb_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 12, 26, 24), "M");
           auto selc = sec.removeFromRight (92);
           if (revTypeSel) revTypeSel->setBounds (selc.reduced (6, 8));
+          rReverbHd = sec.removeFromTop (14);
           encRow (sec.reduced (2, 2), { {"fx_reverb_size","SIZE"}, {"fx_reverb_decay","DECAY"},
                                         {"fx_reverb_tone","TONE"}, {"fx_reverb_level","LEVEL"} }); }
 
         // ---- DELAY ----
         { auto sec = inner.removeFromTop (secH);
-          rDelayHd = sec.removeFromTop (14);
           auto left = sec.removeFromLeft (34);
-          mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getY() + 4,  26, 20), "M");
-          mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getY() + 28, 26, 20), "PP");
+          mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 23, 26, 20), "M");
+          mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() + 1,  26, 20), "PP");
+          rDelayHd = sec.removeFromTop (14);
           encRow (sec.reduced (2, 2), { {"fx_tape_time","TIME"}, {"fx_tape_feedback","F.BACK"},
                                         {"fx_tape_age","AGE"}, {"fx_tape_level","LEVEL"} }); }
 
         // ---- GATE ----
         { auto sec = inner;
-          rGateHd = sec.removeFromTop (14);
           auto left = sec.removeFromLeft (34);
-          mBtn (fid ("fx_gate_mute"), juce::Rectangle<int> (left.getX() + 2, left.getY() + 6, 26, 24), "M");
+          mBtn (fid ("fx_gate_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 12, 26, 24), "M");
+          rGateHd = sec.removeFromTop (14);
           encRow (sec.reduced (2, 2), { {"fx_gate_pattern","PATT"}, {"fx_gate_length","LEN"},
                                         {"fx_gate_depth","DEPTH"}, {"fx_gate_target","TARGET"} }); }
     }
@@ -996,15 +1008,18 @@ void DigilordAudioProcessorEditor::resized()
       else if (activeVoice != kSampleVoice)   // SAMPLE has no synth controls (drop zone is in the piano roll)
           layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
                              {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
-    rDJ = { 1168, top + 598, 118, 250 };
+    rDJ = { 1164, top + 598, 124, 250 };
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);
     layBox ("TRANSPOSE", { 1294, top + 598, 266, 120 }, group ("Transpose"), 3);
-    {   // TIME: STRAIGHT / TRIPLET / HALF buttons with LEDs
+    {   // TIME: three radio buttons (STRAIGHT / TRIPLET / HALF)
         juce::Rectangle<int> rTime { 1294, top + 726, 266, 122 };
         gPanels.push_back ({ rTime, "TIME" });
         auto bd = rTime.reduced (8); bd.removeFromTop (16);
-        if (timeModeSel) timeModeSel->setBounds (bd.withSizeKeepingCentre (juce::jmin (bd.getWidth(), 150),
-                                                                           juce::jmin (bd.getHeight(), 70)));
+        auto row = bd.withSizeKeepingCentre (bd.getWidth() - 8, 36);
+        const int gap = 8, bw = (row.getWidth() - 2 * gap) / 3;
+        timeStraight.setBounds (row.getX(),                  row.getY(), bw, 36);
+        timeTriplet .setBounds (row.getX() + bw + gap,       row.getY(), bw, 36);
+        timeHalf    .setBounds (row.getX() + 2 * (bw + gap), row.getY(), bw, 36);
     }
 
     // ===== ROW 4: MIXER | TAPE | SIDECHAIN + BREAKDOWN =====
@@ -1312,14 +1327,14 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             if (! cap.first.isEmpty()) g.drawText (cap.second, cap.first, juce::Justification::centred, false);
     }
 
-    // DJ FILTER: LP (left) / HP (right) either side of the bipolar filter knob
+    // DJ FILTER: LP / HP right beside the bipolar filter knob, aligned with its bottom
     if (! rDJ.isEmpty())
     {
         g.setColour (dl::inkDim);
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
-        const int ky = rDJ.getY() + 86;
-        g.drawText ("LP", rDJ.getX() + 5,      ky, 22, 12, juce::Justification::centredLeft,  false);
-        g.drawText ("HP", rDJ.getRight() - 27, ky, 22, 12, juce::Justification::centredRight, false);
+        const int kcx = rDJ.getCentreX(), kr = 22, ky = rDJ.getY() + 64;
+        g.drawText ("LP", kcx - kr - 24, ky, 22, 12, juce::Justification::centredRight, false);
+        g.drawText ("HP", kcx + kr + 2,  ky, 22, 12, juce::Justification::centredLeft,  false);
     }
 
     // FX section headings (REVERB / DELAY / GATE)
