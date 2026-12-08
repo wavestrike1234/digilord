@@ -58,6 +58,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (runButton);
     addAndMakeVisible (tapeDisplay);
 
+    // NORMAL / EUC multi-press LED switch (Virus-style)
+    if (auto* ep = proc.apvts.getParameter ("drums_euclid"))
+    {
+        euclidSel = std::make_unique<LedSelector> (*ep, juce::StringArray { "NORMAL", "EUC" });
+        addAndMakeVisible (*euclidSel);
+    }
+
     // TAPE varispeed/tape-stop buttons (visual parity with the Max; wired later)
     {
         static const char* tb[9] = { "1 BAR", "1/2", "1/4", "1/8", "1/16",
@@ -136,11 +143,16 @@ void DigilordAudioProcessorEditor::updateVisibility()
     for (auto* c : ctls)
     {
         const juce::String s = dlp::PARAMS[c->def].section;
+        const juce::String cid = dlp::PARAMS[c->def].id;
         bool vis = true;
         if (isVoice (s)) vis = (s == av);
         else if (isDrum (s)) vis = (s == ad);
-        const juce::String cid = dlp::PARAMS[c->def].id;   // arp on/pattern live in the ARP panel
-        if (cid == "chords_arp" || cid == "chords_arp_pattern") vis = true;
+        // Break controls shown globally in the DRUMS columns (not only when Break is selected)
+        if (s == "Break")
+            vis = (cid == "break_bounce" || cid == "break_bounce_time" || cid == "break_random_pitch"
+                   || cid == "break_bounce_sync" || cid == "break_bounce_rev");
+        if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
+        if (cid == "chords_arp" || cid == "chords_arp_pattern") vis = true;   // arp panel
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -231,11 +243,74 @@ void DigilordAudioProcessorEditor::resized()
     rDrums = { 40, top, 1000, 316 };
     gPanels.push_back ({ rDrums, "DRUMS" });
     {
+        auto byId = [this] (const char* id) -> int {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
+            return -1; };
+        auto drumP = [this] (const char* label) -> int {
+            const juce::String sec = kDrumSection[activeDrum];
+            for (int i = 0; i < ctls.size(); ++i) {
+                auto& p = dlp::PARAMS[ctls[i]->def];
+                if (sec == juce::String (p.section) && juce::String (p.label) == label) return i; }
+            return -1; };
+        auto placeCtl = [this] (int idx, juce::Rectangle<int> cell, const char* lov = nullptr) {
+            if (idx < 0) return;
+            auto& c = *ctls[idx];
+            if (c.isButton) {
+                if (lov) c.button.setButtonText (lov);
+                c.button.setBounds (cell.reduced (4, 8).withSizeKeepingCentre (
+                    juce::jmin (cell.getWidth() - 6, 72), juce::jmin (cell.getHeight() - 10, 22)));
+            } else {
+                auto lbl = cell.removeFromTop (11);
+                const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight()), 42);
+                c.slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (cell.getCentre()));
+                c.label.setBounds (lbl);
+                c.showLabel = true;
+                if (lov) c.label.setText (lov, juce::dontSendNotification);
+            } };
+        auto slot = [] (juce::Rectangle<int> col, int i, int n) {
+            const int h = col.getHeight() / n;
+            return juce::Rectangle<int> (col.getX(), col.getY() + i * h, col.getWidth(), h); };
+
         auto inner = rDrums.reduced (8); inner.removeFromTop (16);
-        layoutGroup (group ("Drums"), inner.removeFromRight (118), 2);     // pattern/store/clear/reset/gen
-        layoutGroup (group (kDrumSection[activeDrum]), inner.removeFromRight (300), 5);
-        layoutGroup (group ("Drum"), inner.removeFromTop (36), 4);          // kit / edit / drive / accent
-        // selector buttons act as row labels: one per grid lane, vertically aligned
+
+        // six control columns on the right
+        auto colArea = inner.removeFromRight (552);
+        const int cw = colArea.getWidth() / 6;
+        juce::Rectangle<int> C[6];
+        for (int i = 0; i < 6; ++i) C[i] = colArea.removeFromLeft (i < 5 ? cw : colArea.getWidth());
+
+        // col 1: TUNE / DECAY / POLYMETER (active drum)
+        placeCtl (drumP ("TUNE"),   slot (C[0], 0, 3));
+        placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
+        placeCtl (drumP ("LENGTH"), slot (C[0], 2, 3), "POLYMETER");
+        // col 2: DENSITY + NORMAL/EUC multi-press switch
+        placeCtl (drumP ("DENSITY"), slot (C[1], 0, 2));
+        if (euclidSel) euclidSel->setBounds (slot (C[1], 1, 2).reduced (6, 10));
+        // col 3: DRIVE / ACCENT
+        placeCtl (byId ("drum_drive"),  slot (C[2], 0, 2));
+        placeCtl (byId ("drum_accent"), slot (C[2], 1, 2));
+        // col 4: BOUNCE / TIME / RANDOM PITCH
+        placeCtl (byId ("break_bounce"),       slot (C[3], 0, 3), "BOUNCE");
+        placeCtl (byId ("break_bounce_time"),  slot (C[3], 1, 3), "TIME");
+        placeCtl (byId ("break_random_pitch"), slot (C[3], 2, 3), "R.PITCH");
+        // col 5: SYNC / REV
+        placeCtl (byId ("break_bounce_sync"), slot (C[4], 0, 2), "SYNC");
+        placeCtl (byId ("break_bounce_rev"),  slot (C[4], 1, 2), "REV");
+        // col 6: PATTERN / STORE / CLEAR GRID / RESET / GENERATE
+        placeCtl (byId ("drums_preset"),       slot (C[5], 0, 5), "PATTERN");
+        placeCtl (byId ("drums_preset_store"), slot (C[5], 1, 5), "STORE");
+        placeCtl (byId ("drums_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
+        placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "RESET");
+        placeCtl (byId ("drums_generate"),     slot (C[5], 4, 5), "GENERATE");
+
+        // KIT / EDIT / ON / MUTE / SOLO strip above the grid
+        std::vector<int> topRow;
+        for (int id : { byId ("drum_kit"), byId ("drum_edit"), drumP ("ON"), byId ("drums_mute"), byId ("drums_solo") })
+            if (id >= 0) topRow.push_back (id);
+        layoutGroup (topRow, inner.removeFromTop (34), (int) topRow.size());
+
+        // grid + selector buttons (left remainder)
         auto selCol = inner.removeFromRight (58);
         rGrid = inner.reduced (2);
         const int laneH = rGrid.getHeight() / kDrumLanes;

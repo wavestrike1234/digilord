@@ -5,7 +5,9 @@
 #include "DigilordLookAndFeel.h"
 #include "DigilordParams.h"
 #include "TapeDisplay.h"
+#include "LedSelector.h"
 #include <vector>
+#include <memory>
 
 //==============================================================================
 // Data-driven editor. Every Max-device control (DigilordParams.h) gets a widget.
@@ -62,6 +64,7 @@ private:
     juce::TextButton runButton { "RUN" };
     TapeDisplay tapeDisplay;
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport
+    std::unique_ptr<LedSelector> euclidSel;        // NORMAL / EUC multi-press switch
 
     // active voice: index into kVoices; active drum: index into kDrums
     int activeVoice = 2;   // default MELODY
