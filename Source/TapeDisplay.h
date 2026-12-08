@@ -47,53 +47,60 @@ public:
         }
 
         // reels
-        const float cy = shell.getCentreY() + shell.getHeight() * 0.02f;
-        const float rR = juce::jmin (shell.getHeight() * 0.33f, shell.getWidth() * 0.21f);
+        const float cy = shell.getCentreY() - shell.getHeight() * 0.05f;
+        const float rR = juce::jmin (shell.getHeight() * 0.34f, shell.getWidth() * 0.22f);
         const float lx = shell.getX() + shell.getWidth() * 0.27f;
         const float rx = shell.getRight() - shell.getWidth() * 0.27f;
-        drawReel (g, lx, cy, rR, phase,         ph, 0.58f);
-        drawReel (g, rx, cy, rR, phase * 1.3f,  ph, 0.40f);
+        drawReel (g, lx, cy, rR, phase,         ph);
+        drawReel (g, rx, cy, rR, phase * 1.3f,  ph);
 
-        // tape threaded: reel -> guide roller -> capstan -> guide roller -> reel
-        const float py = shell.getBottom() - shell.getHeight() * 0.10f;
-        const float g1x = juce::jmap (0.40f, shell.getX(), shell.getRight());
-        const float g2x = juce::jmap (0.60f, shell.getX(), shell.getRight());
+        // tape path: down around left wheel -> horizontal over the head top ->
+        // down a little to the right wheel -> up into the right reel
+        const float hy   = cy + rR * 0.95f;                 // horizontal tape level (head top)
+        const float ry2  = hy + rR * 0.22f;                 // right side a little lower
+        const float lrx  = lx + rR * 0.78f;                 // left guide wheel
+        const float rrx  = rx - rR * 0.78f;                 // right guide wheel
         const float capx = shell.getCentreX();
-        g.setColour (ph.withAlpha (0.8f));
+        g.setColour (ph.withAlpha (0.85f));
         juce::Path tape;
-        tape.startNewSubPath (lx - rR * 0.7f, cy + rR * 0.72f);
-        tape.quadraticTo (lx - rR, py, g1x, py);
-        tape.lineTo (capx - 7.0f, py);
-        tape.lineTo (capx + 7.0f, py);
-        tape.lineTo (g2x, py);
-        tape.quadraticTo (rx + rR, py, rx + rR * 0.7f, cy + rR * 0.72f);
-        g.strokePath (tape, juce::PathStrokeType (1.3f));
-        for (float gx : { g1x, g2x })      // guide rollers
+        tape.startNewSubPath (lx, cy + rR);                 // out of the left reel
+        tape.quadraticTo (lx + rR * 0.2f, hy, lrx, hy);     // down around the left wheel
+        tape.lineTo (capx, hy);                             // horizontal over the head
+        tape.lineTo (rrx, ry2);                             // down a bit to the right wheel
+        tape.quadraticTo (rx - rR * 0.2f, ry2, rx, cy + rR); // up into the right reel
+        g.strokePath (tape, juce::PathStrokeType (1.4f));
+        // guide wheels
+        for (auto w : { juce::Point<float> (lrx, hy), juce::Point<float> (rrx, ry2) })
         {
-            g.drawEllipse (gx - 4.0f, py - 4.0f, 8.0f, 8.0f, 1.1f);
-            g.fillEllipse (gx - 1.2f, py - 1.2f, 2.4f, 2.4f);
+            g.drawEllipse (w.x - 4.5f, w.y - 4.5f, 9.0f, 9.0f, 1.2f);
+            g.fillEllipse (w.x - 1.3f, w.y - 1.3f, 2.6f, 2.6f);
         }
-        g.drawRect (capx - 4.0f, py - 7.0f, 8.0f, 14.0f, 1.3f);   // capstan/head
+        // tape head (trapezoid block) under the horizontal run, tape over its top
+        juce::Path head;
+        head.startNewSubPath (capx - 9.0f, hy + 2.0f);
+        head.lineTo (capx + 9.0f, hy + 2.0f);
+        head.lineTo (capx + 6.0f, hy + 15.0f);
+        head.lineTo (capx - 6.0f, hy + 15.0f);
+        head.closeSubPath();
+        g.strokePath (head, juce::PathStrokeType (1.2f));
+        g.drawLine (capx, hy + 2.0f, capx, hy + 15.0f, 0.9f);   // head gap
     }
 
 private:
-    // open-reel flange: rim, 3 window cut-outs with spokes, wound tape pack, toothed hub
+    // near-solid reel flange: rim, small slot windows near the rim, small centre
+    // hub with spindle, a few balance holes (TEAC open-cassette style)
     void drawReel (juce::Graphics& g, float cx, float cy, float r, float ang,
-                   juce::Colour col, float packR)
+                   juce::Colour col)
     {
         const float twoPi = juce::MathConstants<float>::twoPi;
 
         g.setColour (col.withAlpha (0.95f));
         g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 1.6f);                 // flange rim
-        g.setColour (col.withAlpha (0.35f));
-        g.drawEllipse (cx - r * 0.9f, cy - r * 0.9f, r * 1.8f, r * 1.8f, 0.8f);   // inner rim line
+        g.setColour (col.withAlpha (0.30f));
+        g.drawEllipse (cx - r * 0.93f, cy - r * 0.93f, r * 1.86f, r * 1.86f, 0.8f); // inner rim line
 
-        // wound tape pack
-        g.setColour (col.withAlpha (0.55f));
-        g.drawEllipse (cx - r * packR, cy - r * packR, r * packR * 2.0f, r * packR * 2.0f, 1.1f);
-
-        // 3 window cut-outs (spokes are the gaps between them)
-        const float ro = r * 0.82f, ri = r * 0.5f, span = 1.5f;
+        // 3 small curved slot windows near the rim
+        const float ro = r * 0.78f, ri = r * 0.56f, span = 0.5f;
         g.setColour (col.withAlpha (0.9f));
         for (int k = 0; k < 3; ++k)
         {
@@ -106,17 +113,25 @@ private:
             g.strokePath (w, juce::PathStrokeType (1.1f));
         }
 
-        // toothed hub + spindle
-        const float hr = r * 0.22f;
-        g.setColour (col.withAlpha (0.95f));
-        g.drawEllipse (cx - hr, cy - hr, hr * 2.0f, hr * 2.0f, 1.2f);
-        for (int i = 0; i < 8; ++i)
+        // small balance holes between the slots
+        for (int k = 0; k < 3; ++k)
         {
-            const float a = ang + (float) i / 8.0f * twoPi;
-            g.drawLine (cx + std::cos (a) * hr * 0.8f, cy + std::sin (a) * hr * 0.8f,
-                        cx + std::cos (a) * hr * 1.25f, cy + std::sin (a) * hr * 1.25f, 1.0f);
+            const float a = ang + (float) k * twoPi / 3.0f + twoPi / 6.0f;
+            g.drawEllipse (cx + std::cos (a) * r * 0.66f - 1.6f,
+                           cy + std::sin (a) * r * 0.66f - 1.6f, 3.2f, 3.2f, 1.0f);
         }
-        g.fillEllipse (cx - 1.6f, cy - 1.6f, 3.2f, 3.2f);
+
+        // small centre hub + spindle
+        const float hr = r * 0.17f;
+        g.setColour (col.withAlpha (0.95f));
+        g.drawEllipse (cx - hr, cy - hr, hr * 2.0f, hr * 2.0f, 1.3f);
+        g.drawEllipse (cx - hr * 0.45f, cy - hr * 0.45f, hr * 0.9f, hr * 0.9f, 1.0f);
+        for (int i = 0; i < 6; ++i)      // hub drive teeth
+        {
+            const float a = ang + (float) i / 6.0f * twoPi;
+            g.drawLine (cx + std::cos (a) * hr, cy + std::sin (a) * hr,
+                        cx + std::cos (a) * hr * 1.35f, cy + std::sin (a) * hr * 1.35f, 1.0f);
+        }
     }
 
     void timerCallback() override
