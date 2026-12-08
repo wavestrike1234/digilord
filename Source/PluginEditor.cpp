@@ -503,7 +503,7 @@ void DigilordAudioProcessorEditor::layoutGroup (const std::vector<int>& idx,
         }
         else
         {
-            placeKnob (*c, cell, 40, 50);                 // label hugs the encoder
+            placeKnob (*c, cell, 36, 48);                 // label hugs the encoder
         }
     }
 }
@@ -761,7 +761,7 @@ void DigilordAudioProcessorEditor::resized()
             return bd; };
         auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
             for (int i = 0; i < ctls.size(); ++i)
-                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 34, 46, lov); return; } };
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 46, lov); return; } };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
             const int labH = (cap && *cap) ? 11 : 0;
@@ -857,7 +857,7 @@ void DigilordAudioProcessorEditor::resized()
             return bd; };
         auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
             for (int i = 0; i < ctls.size(); ++i)
-                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 34, 46, lov); return; } };
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 46, lov); return; } };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
             const int labH = (cap && *cap) ? 11 : 0;
@@ -1033,7 +1033,7 @@ void DigilordAudioProcessorEditor::resized()
         // ON/OFF button (lights when on) + RATE knob
         auto topR = inner.removeFromTop (60);
         if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (62, 34)); }
-        if (rate >= 0) { placeKnob (*ctls[rate], topR.removeFromRight (84), 36, 52); }
+        if (rate >= 0) { placeKnob (*ctls[rate], topR.removeFromRight (84), 36, 48); }
         inner.removeFromTop (6);
         // PATTERN dropdown
         juce::ignoreUnused (pat);
@@ -1167,7 +1167,7 @@ void DigilordAudioProcessorEditor::resized()
         gcol.removeFromTop (18);                        // room for the GENERATE heading
         auto encBox = [this] (int ip, juce::Rectangle<int> cell, const char* lov)
         {
-            if (ip < 0) return; placeKnob (*ctls[ip], cell, 46, 52, lov);
+            if (ip < 0) return; placeKnob (*ctls[ip], cell, 36, 48, lov);
         };
 
         // two columns: left = ACID / DENSITY / PLAY, right = 1·inf / NOTES / RECORD
