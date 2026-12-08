@@ -219,6 +219,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid.startsWith ("arp_step") || cid.startsWith ("arp_repeat")) vis = false;  // -> ArpPatternLeds
         if (cid == "chords_arp") vis = true;                       // ARP ON button
         if (cid == "chords_arp_pattern") vis = false;              // -> ARP pattern dropdown
+        if (cid == "roll_view") vis = false;                       // VIEW hidden in the Max piano roll
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -466,13 +467,40 @@ void DigilordAudioProcessorEditor::resized()
     // ===== ROW 2: PIANO ROLL | GENERATE | RUN | FX =====
     rRoll = { 40, top + 324, 820, 266 };
     gPanels.push_back ({ rRoll, "PIANO ROLL" });
-    {
+    {   // layout mirrors the Max: left column (CLEAR/COPY/PASTE + PAGE), a
+        // PATTERN/SAVE/SONG MODE strip above the grid, grid filling the rest
         auto inner = rRoll.reduced (8); inner.removeFromTop (16);
         auto selR = inner.removeFromTop (24);
         const int bw = (selR.getWidth() - 12) / 4;
         for (int i = 0; i < 4; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + 3), selR.getY(), bw, 22);
-        layoutGroup (group ("Roll"), inner.removeFromLeft (120), 2);
-        layoutGroup (group ("Song"), inner.removeFromBottom (30), juce::jmax (1, (int) group ("Song").size()));
+        inner.removeFromTop (4);
+
+        auto rid = [this] (const char* id) -> int {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
+            return -1; };
+        auto putBtn = [this] (int idx, juce::Rectangle<int> r, const char* lov) {
+            if (idx < 0) return; auto& c = *ctls[idx];
+            if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r.reduced (2)); } };
+        auto putSel = [this] (int idx, juce::Rectangle<int> r, const char* lov) {
+            if (idx < 0) return; auto& c = *ctls[idx];
+            c.showLabel = true; c.label.setBounds (r.removeFromTop (11)); c.label.setText (lov, juce::dontSendNotification);
+            const int sz = juce::jmin (juce::jmin (r.getWidth(), r.getHeight()), 34);
+            c.slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (r.getCentre())); };
+
+        // left control column
+        auto leftCol = inner.removeFromLeft (168);
+        auto crow = leftCol.removeFromTop (48); crow.removeFromTop (8);
+        const int cbw = crow.getWidth() / 3;
+        putBtn (rid ("roll_clear"), { crow.getX(),             crow.getY(), cbw, crow.getHeight() }, "CLEAR");
+        putBtn (rid ("roll_copy"),  { crow.getX() + cbw,       crow.getY(), cbw, crow.getHeight() }, "COPY");
+        putBtn (rid ("roll_paste"), { crow.getX() + 2 * cbw,   crow.getY(), cbw, crow.getHeight() }, "PASTE");
+        leftCol.removeFromTop (8);
+        putSel (rid ("roll_page"), leftCol.removeFromTop (52).reduced (44, 0), "PAGE");
+
+        // PATTERN / SAVE / SONG MODE strip above the grid
+        layoutGroup (group ("Song"), inner.removeFromTop (30), (int) group ("Song").size());
+
         rRollGrid = inner.reduced (2);
     }
     layBox ("GENERATE", { 868, top + 324, 154, 266 }, grp ("Generate", { "Record" }), 2);
