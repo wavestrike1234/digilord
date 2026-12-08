@@ -142,15 +142,23 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             synthSel[id] = std::move (s);
         } };
     mkSel ("chords_range",        { "16", "8", "4" });
-    mkSel ("chords_pwm_mode",     { "LFO", "MAN" });
-    mkSel ("chords_pulse",        { "OFF", "ON" });
-    mkSel ("chords_saw",          { "OFF", "ON" });
+    mkSel ("chords_pwm_mode",     { "L", "E" });                     // LFO / ENV PWM source
     mkSel ("chords_env_polarity", { "+", "-" });
     mkSel ("chords_vca_mode",     { "ENV", "GATE" });
     mkSel ("chords_chorus",       { "OFF", "I", "II" });
     mkSel ("chords_lfo_wave",     { "TRI", "SQR", "RND", "NOI" });   // SH-101 LFO waveshape
     mkSel ("chords_lfo_sync",     { "HZ", "SYNC" });                 // rate mode
     mkSel ("chords_lfo_trig",     { "FREE", "RET" });                // free-run / key retrigger
+
+    // single on/off LEDs (no labels): DCO PULSE / SAW
+    auto mkToggle = [this] (const char* id) {
+        if (auto* p = proc.apvts.getParameter (id)) {
+            auto t = std::make_unique<LedToggle> (*p);
+            addChildComponent (*t);
+            synthToggle[id] = std::move (t);
+        } };
+    mkToggle ("chords_pulse");
+    mkToggle ("chords_saw");
 
     // CHORDS PRESET dropdown (16 slots) + SAVE button
     for (int i = 1; i <= 16; ++i) chordsPresetBox.addItem ("PRESET " + juce::String (i), i);
@@ -343,6 +351,8 @@ void DigilordAudioProcessorEditor::updateVisibility()
     }
     for (auto& kv : synthSel)
         if (kv.second) kv.second->setVisible (activeVoice == 0);   // CHORDS switches
+    for (auto& kv : synthToggle)
+        if (kv.second) kv.second->setVisible (activeVoice == 0);   // CHORDS on/off LEDs
     chordsPresetBox.setVisible (activeVoice == 0);
     for (int i = 0; i < voiceSel.size(); ++i)
         voiceSel[i]->setColour (juce::TextButton::buttonColourId,
@@ -465,6 +475,11 @@ void DigilordAudioProcessorEditor::resized()
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
             if (cap && *cap) synthCaps.push_back ({ cell.removeFromTop (11), cap });
             it->second->setBounds (cell.reduced (2, 2)); };
+        auto putTog = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
+            auto it = synthToggle.find (id); if (it == synthToggle.end() || ! it->second) return;
+            if (cap && *cap) synthCaps.push_back ({ cell.removeFromTop (11), cap });
+            it->second->setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth(), 26),
+                                                               juce::jmin (cell.getHeight(), 26))); };
         auto twoRows = [] (juce::Rectangle<int> bd, int& topH) {
             topH = bd.getHeight() / 2; };
         auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
@@ -507,8 +522,8 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("chords_dco_lfo",  { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "LFO");
           knob   ("chords_pwm",      { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PWM");
           putSel ("chords_pwm_mode", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "PWM MOD");
-          putSel ("chords_pulse",    { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "PULSE");
-          putSel ("chords_saw",      { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "SAW");
+          putTog ("chords_pulse",    { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "PULSE");
+          putTog ("chords_saw",      { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "SAW");
           knob   ("chords_sub",      { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "SUB");
           knob   ("chords_noise",    { r2.getX() + 3 * cw, r2.getY(), cw, r2.getHeight() }, "NOISE"); }
         // HPF: smooth cutoff + resonance
