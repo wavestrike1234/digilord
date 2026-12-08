@@ -87,6 +87,8 @@ private:
     std::unique_ptr<LedSelector> genModeSel;         // GENERATE: NORMAL / ACID selector
     juce::TextButton genOnce { "1" }, genLoopInf;    // GENERATE: play-once / loop (1 / infinity)
     std::unique_ptr<juce::ParameterAttachment> genLoopAttach;
+    std::unique_ptr<LedSelector> revTypeSel;         // FX REVERB: SPRING / PLATE selector
+    juce::Rectangle<int> rReverbHd, rDelayHd, rGateHd;  // FX section headings (drawn in paint)
     void updateKitButtons();
 
     // piano-roll header: draggable number-box outlines + small captions (drawn in paint)

@@ -125,6 +125,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (genOnce);
     addAndMakeVisible (genLoopInf);
 
+    // FX REVERB: SPRING / PLATE type selector (button + 2 LEDs)
+    if (auto* pt = proc.apvts.getParameter ("fx_reverb_type"))
+    {
+        revTypeSel = std::make_unique<LedSelector> (*pt, juce::StringArray { "SPRING", "PLATE" });
+        addAndMakeVisible (*revTypeSel);
+    }
+
     // SAMPLE instrument drop zone (piano roll)
     addChildComponent (rollSampler);
     rollSampler.onAssign = [this] (const juce::String& p) { proc.setRollSample (p); };
@@ -274,6 +281,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "generate_acid")    vis = false;                // -> NORMAL/ACID LED selector
         if (cid == "generate_loop")    vis = false;                // -> 1 / infinity buttons
         if (cid == "generate_arrange") vis = false;                // not surfaced in the Max generate panel
+        if (cid == "fx_reverb_type")   vis = false;                // -> SPRING/PLATE LED selector
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -660,7 +668,61 @@ void DigilordAudioProcessorEditor::resized()
         runButton.setBounds (row3.getX(),           row3.getY(), pbw, row3.getHeight());
         putBtn (rid ("record"), { row3.getX() + pbw + 8, row3.getY(), pbw, row3.getHeight() }, "RECORD");
     }
-    layBox ("FX", { 1134, top + 324, 426, 266 }, group ("FX"), 4);
+    // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
+    rFX = { 1134, top + 324, 426, 266 };
+    gPanels.push_back ({ rFX, "FX" });
+    {
+        auto fid = [this] (const char* id) -> int {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
+            return -1; };
+        auto mBtn = [this] (int idx, juce::Rectangle<int> r, const char* lov) {
+            if (idx < 0) return; auto& c = *ctls[idx];
+            if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } };
+        auto fxEnc = [this] (int idx, juce::Rectangle<int> cell, const char* lov) {
+            if (idx < 0) return; auto& c = *ctls[idx];
+            auto lbl = cell.removeFromTop (11); c.showLabel = true;
+            c.label.setBounds (lbl); c.label.setText (lov, juce::dontSendNotification);
+            c.label.setJustificationType (juce::Justification::centred);
+            const int boxH = 13;
+            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 36);
+            styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, 48), boxH);
+            c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 10, sz + boxH).withCentre (cell.getCentre())); };
+        auto encRow = [&] (juce::Rectangle<int> row, std::initializer_list<std::pair<const char*, const char*>> ids) {
+            const int n = (int) ids.size(); if (n == 0) return;
+            const int w = row.getWidth() / n; int i = 0;
+            for (auto& it : ids) { fxEnc (fid (it.first), { row.getX() + i * w, row.getY(), w, row.getHeight() }, it.second); ++i; } };
+
+        auto inner = rFX.reduced (8); inner.removeFromTop (16);
+        const int secH = inner.getHeight() / 3;
+
+        // ---- REVERB ----
+        { auto sec = inner.removeFromTop (secH);
+          rReverbHd = sec.removeFromTop (14);
+          auto left = sec.removeFromLeft (34);
+          mBtn (fid ("fx_reverb_mute"), juce::Rectangle<int> (left.getX() + 2, left.getY() + 6, 26, 24), "M");
+          auto selc = sec.removeFromRight (92);
+          if (revTypeSel) revTypeSel->setBounds (selc.reduced (6, 8));
+          encRow (sec.reduced (2, 2), { {"fx_reverb_size","SIZE"}, {"fx_reverb_decay","DECAY"},
+                                        {"fx_reverb_tone","TONE"}, {"fx_reverb_level","LEVEL"} }); }
+
+        // ---- DELAY ----
+        { auto sec = inner.removeFromTop (secH);
+          rDelayHd = sec.removeFromTop (14);
+          auto left = sec.removeFromLeft (34);
+          mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getY() + 4,  26, 20), "M");
+          mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getY() + 28, 26, 20), "PP");
+          encRow (sec.reduced (2, 2), { {"fx_tape_time","TIME"}, {"fx_tape_feedback","F.BACK"},
+                                        {"fx_tape_age","AGE"}, {"fx_tape_level","LEVEL"} }); }
+
+        // ---- GATE ----
+        { auto sec = inner;
+          rGateHd = sec.removeFromTop (14);
+          auto left = sec.removeFromLeft (34);
+          mBtn (fid ("fx_gate_mute"), juce::Rectangle<int> (left.getX() + 2, left.getY() + 6, 26, 24), "M");
+          encRow (sec.reduced (2, 2), { {"fx_gate_pattern","PATT"}, {"fx_gate_length","LEN"},
+                                        {"fx_gate_depth","DEPTH"}, {"fx_gate_target","TARGET"} }); }
+    }
 
     // ===== ROW 3: VOICE (one wide strip) | DJ FILTER | TRANSPOSE / TIME =====
     rVoice = { 40, top + 598, 1058, 250 };
@@ -967,6 +1029,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
         g.drawText ("GENERATE", rGenerate.getX(), rGenerate.getY(), rGenerate.getWidth(), 15,
                     juce::Justification::centredLeft, false);
+    }
+
+    // FX section headings (REVERB / DELAY / GATE)
+    {
+        g.setColour (juce::Colours::white);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)).boldened());
+        if (! rReverbHd.isEmpty()) g.drawText ("REVERB", rReverbHd, juce::Justification::centredLeft, false);
+        if (! rDelayHd .isEmpty()) g.drawText ("DELAY",  rDelayHd,  juce::Justification::centredLeft, false);
+        if (! rGateHd  .isEmpty()) g.drawText ("GATE",   rGateHd,   juce::Justification::centredLeft, false);
     }
 
     // PIANO ROLL PAGE caption (above the LED selector)
