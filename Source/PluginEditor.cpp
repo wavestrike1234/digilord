@@ -206,7 +206,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("melody_lfo_wave", { "TRI", "SAW", "SQR", "RND" });
     mkSel ("melody_lfo_sync", { "HZ", "SYNC" });
     mkSel ("melody_lfo_clock",{ "FREE", "RET" });   // LFO trigger
-    mkSel ("melody_tb_mode",  { "POLY", "TB" });
+    mkSel ("melody_tb_mode",  { "OFF", "" });        // TB MODE: single LED on/off
+    if (auto& s = synthSel["melody_tb_mode"]) s->setHideFirst (true);
     mkSel ("melody_pwmsrc",   { "LFO", "MAN", "ENV" });
     mkSel ("melody_suboct",   { "-1", "-2", "0" });
     mkSel ("melody_env_trig", { "GATE", "AUTO", "OFF" });
@@ -760,15 +761,17 @@ void DigilordAudioProcessorEditor::resized()
           melodyPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
           bd.removeFromTop (6);
           putBtnLocal ("melody_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
-        // TUNE: PORTA / TRANSPOSE / TB  +  OCT JUMP / EVERY
-        { auto bd = panel ("TUNE", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
-          const int cw = r1.getWidth() / 3;
-          auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
-          knob   ("melody_glide",         c (r1, 0), "PORTA");
-          putSel ("melody_transpose",     c (r1, 1), "TRANSP");
-          putSel ("melody_tb_mode",       c (r1, 2), "TB");
-          putSel ("melody_oct_jump",      c (r2, 0), "OCT JUMP");
-          knob   ("melody_oct_jump_every",c (r2, 1), "EVERY"); }
+        // TUNE: PORTA / TRANSP (top), OCT JUMP / EVERY (centred), TB MODE (bottom, single LED)
+        { auto bd = panel ("TUNE", 150);
+          const int rh = bd.getHeight() / 3;
+          auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
+          { const int cw = top.getWidth() / 2;
+            knob   ("melody_glide",     { top.getX(),      top.getY(), cw, top.getHeight() }, "PORTA");
+            putSel ("melody_transpose", { top.getX() + cw, top.getY(), cw, top.getHeight() }, "TRANSP"); }
+          { const int cw = 64, gx = mid.getCentreX() - cw;   // OCT JUMP + EVERY centred
+            putSel ("melody_oct_jump",       { gx,      mid.getY(), cw, mid.getHeight() }, "OCT JUMP");
+            knob   ("melody_oct_jump_every", { gx + cw, mid.getY(), cw, mid.getHeight() }, "EVERY"); }
+          putSel ("melody_tb_mode", bot, "TB MODE"); }
         // LFO: WAVE / RATE  +  SYNC / TRIGGER (no VIB)
         { auto bd = panel ("LFO", 160); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 2;
