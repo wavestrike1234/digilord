@@ -4,6 +4,8 @@
 #include <juce_dsp/juce_dsp.h>
 #include "JunoVoice.h"
 #include "Sh101Voice.h"
+#include "Tb303Voice.h"
+#include "SamplePoly.h"
 
 //==============================================================================
 // DIGILORD — groovebox synth.
@@ -71,6 +73,7 @@ private:
     }
 
     void advanceStep();
+    dlsample::Params sampleParams() const;
 
     double sampleRate  = 44100.0;
     double stepSamples = 0.0;
@@ -84,6 +87,13 @@ private:
     juce::AudioBuffer<float> junoBuf;
     dlsh101::Engine sh101;                      // MELODY voice
     juce::AudioBuffer<float> sh101Buf;
+    dltb303::Engine tb303;                      // BASS voice (TB-303)
+    juce::AudioBuffer<float> tb303Buf;
+    dljuno::Engine juno2;                       // MELODY 2 voice (second poly synth)
+    juce::AudioBuffer<float> juno2Buf;
+    dlsample::Engine sampler;                   // SAMPLE voice (poly sample player)
+    juce::AudioBuffer<float> samplerBuf;
+    juce::String loadedRollSample;              // path currently loaded into the sampler
 
     // ---- drum voices: 8 lanes (Kick,Snare,MidTom,Rim,Clap,C.Hat,O.Hat,Cowbell) ----
     struct DrumVoice

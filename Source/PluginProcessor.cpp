@@ -78,6 +78,12 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     junoBuf.setSize (2, samplesPerBlock);
     sh101.prepare (sr, samplesPerBlock);
     sh101Buf.setSize (2, samplesPerBlock);
+    tb303.prepare (sr, samplesPerBlock);
+    tb303Buf.setSize (2, samplesPerBlock);
+    juno2.prepare (sr, samplesPerBlock);
+    juno2Buf.setSize (2, samplesPerBlock);
+    sampler.prepare (sr, samplesPerBlock);
+    samplerBuf.setSize (2, samplesPerBlock);
     for (auto& d : drums) d = {};
 }
 
@@ -183,6 +189,34 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     return out * d.amp;
 }
 
+dlsample::Params DigilordAudioProcessor::sampleParams() const
+{
+    dlsample::Params p;
+    p.porta     = getParam ("sample_porta") > 0.5f;
+    p.portaTime = getParam ("sample_porta_time");
+    p.tune      = getParam ("sample_tune");
+    p.fine      = getParam ("sample_fine");
+    p.keytrack  = getParam ("sample_keytrack") > 0.5f;
+    p.start     = getParam ("sample_start");
+    p.loop      = getParam ("sample_loop") > 0.5f;
+    p.reverse   = getParam ("sample_reverse") > 0.5f;
+    p.gain      = getParam ("sample_gain");
+    p.cutoff    = getParam ("sample_cutoff");
+    p.reso      = getParam ("sample_reso");
+    p.envMod    = getParam ("sample_env_mod");
+    p.keyf      = getParam ("sample_keyf");
+    p.a = getParam ("sample_a"); p.d = getParam ("sample_d");
+    p.s = getParam ("sample_s"); p.r = getParam ("sample_r");
+    p.vol       = getParam ("sample_vol");
+    p.overdrive = getParam ("sample_overdrive");
+    p.pan       = getParam ("sample_pan");
+    p.poly      = getParam ("sample_poly") < 0.5f;   // 0 = POLY, 1 = MONO
+    p.lfoRate   = 0.1f + getParam ("sample_lfo_rate");
+    p.lfoAmt    = getParam ("sample_lfo_amt");
+    p.lfoWave   = (int) std::round (getParam ("sample_lfo_wave"));
+    return p;
+}
+
 void DigilordAudioProcessor::advanceStep()
 {
     step = (step + 1) % 16;
@@ -190,11 +224,21 @@ void DigilordAudioProcessor::advanceStep()
 
     const int note = noteSeq[step].load();
     const int av = uiActiveVoice.load();
-    if (seqNote >= 0) { juno.noteOff (seqNote); sh101.noteOff (seqNote); seqNote = -1; }
+    if (seqNote >= 0)
+    {
+        juno.noteOff (seqNote); sh101.noteOff (seqNote); tb303.noteOff (seqNote);
+        juno2.noteOff (seqNote); sampler.noteOff (seqNote); seqNote = -1;
+    }
     if (note >= 0)
     {
-        if (av == 2) sh101.noteOn (note);   // MELODY -> SH-101
-        else         juno.noteOn (note);    // CHORDS -> Juno
+        switch (av)
+        {
+            case 1: tb303.noteOn (note, getParam ("bass_accent") > 0.5f); break;
+            case 2: sh101.noteOn (note); break;
+            case 3: juno2.noteOn (note); break;
+            case 4: sampler.noteOn (note, sampleParams()); break;
+            default: juno.noteOn (note); break;   // CHORDS
+        }
         seqNote = note;
     }
 
@@ -218,13 +262,36 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
 
-    // --- live MIDI into the selected voice's engine (CHORDS->Juno, MELODY->SH-101) ---
+    // --- load the SAMPLE voice's sample if the UI changed it ---
+    {
+        const juce::String rp = getRollSample();
+        if (rp != loadedRollSample)
+        {
+            loadedRollSample = rp;
+            if (rp.isNotEmpty()) sampler.loadFile (juce::File (rp));
+        }
+    }
+    dlsample::Params smp = sampleParams();
+
+    // --- live MIDI into the selected voice's engine ---
     const int activeVoice = uiActiveVoice.load();
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
-        if (m.isNoteOn())       { if (activeVoice == 2) sh101.noteOn (m.getNoteNumber());  else juno.noteOn (m.getNoteNumber()); }
-        else if (m.isNoteOff()) { if (activeVoice == 2) sh101.noteOff (m.getNoteNumber()); else juno.noteOff (m.getNoteNumber()); }
+        if (m.isNoteOn())
+        {
+            const int nn = m.getNoteNumber();
+            switch (activeVoice) { case 0: juno.noteOn (nn); break; case 1: tb303.noteOn (nn); break;
+                                   case 2: sh101.noteOn (nn); break; case 3: juno2.noteOn (nn); break;
+                                   case 4: sampler.noteOn (nn, smp); break; }
+        }
+        else if (m.isNoteOff())
+        {
+            const int nn = m.getNoteNumber();
+            switch (activeVoice) { case 0: juno.noteOff (nn); break; case 1: tb303.noteOff (nn); break;
+                                   case 2: sh101.noteOff (nn); break; case 3: juno2.noteOff (nn); break;
+                                   case 4: sampler.noteOff (nn); break; }
+        }
     }
 
     // --- transport / tempo ---
@@ -241,7 +308,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     running.store (seqRun);
     stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / 4.0;
 
-    if (! seqRun && seqNote >= 0) { juno.noteOff (seqNote); sh101.noteOff (seqNote); seqNote = -1; }
+    if (! seqRun && seqNote >= 0)
+    {
+        juno.noteOff (seqNote); sh101.noteOff (seqNote); tb303.noteOff (seqNote);
+        juno2.noteOff (seqNote); sampler.noteOff (seqNote); seqNote = -1;
+    }
 
     // --- CHORDS voice -> Juno engine ---
     dljuno::Params jp;
@@ -282,8 +353,64 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     sp.lfoWave = (int) std::round (getParam ("melody_lfo_wave"));
     sp.mod     = getParam ("melody_vib");
 
-    // --- drums into a scratch buffer, advancing the sequencer clock per sample ---
-    juce::HeapBlock<float> drumScratch (numSamples);
+    // --- BASS voice -> TB-303 engine ---
+    dltb303::Params bp;
+    bp.cutoff = getParam ("bass_cutoff");
+    bp.reso   = getParam ("bass_reso");
+    bp.envMod = getParam ("bass_env_mod");
+    bp.decay  = getParam ("bass_decay");
+    bp.accent = getParam ("bass_accent");
+    bp.drive  = getParam ("bass_drive");
+    bp.slideMs= getParam ("bass_slide");
+    bp.wave   = (int) std::round (getParam ("bass_wave"));
+    bp.osc2   = getParam ("bass_osc2_pitch");
+    bp.overdrive = getParam ("bass_overdrive");
+
+    // --- MELODY 2 voice -> second (poly) Juno engine ---
+    dljuno::Params jp2;
+    jp2.cutoff = juce::jlimit (30.0f, 16000.0f, getParam ("melody_2_cutoff"));
+    jp2.reso   = getParam ("melody_2_reso");
+    jp2.sub    = getParam ("melody_2_sub");
+    jp2.pulse  = getParam ("melody_2_pls");
+    jp2.pwm    = getParam ("melody_2_pwm");
+    jp2.noise  = getParam ("melody_2_noi");
+    jp2.hpf    = 0.0f;
+    jp2.drive  = getParam ("master_drive");
+    jp2.atk    = 0.001f + getParam ("melody_2_a") * 0.4f;
+    jp2.dec    = 0.010f + getParam ("melody_2_d") * 0.6f;
+    jp2.sus    = getParam ("melody_2_s");
+    jp2.rel    = 0.010f + getParam ("melody_2_r") * 0.8f;
+
+    // ===== mixer channel strips (vol / pan / mute / solo) =====
+    // channel order matches the UI: Kick,Rim,Snare,Clap,C.Hat,O.Hat,Cowbell,Break,Bass,Chords,Melody,Melody2,Sample
+    static const char* mixBase[13] = { "kick","rim","snare","clap","chat","ohat","cowbell",
+                                       "break","bass","chords","melody","melody_2","sample" };
+    bool anySolo = false;
+    for (auto* b : mixBase) if (getParam ((juce::String ("mixer_") + b + "_solo").toRawUTF8()) > 0.5f) anySolo = true;
+    struct Strip { float gL = 1.0f, gR = 1.0f; };
+    auto strip = [&] (const char* base) -> Strip
+    {
+        const juce::String pre = juce::String ("mixer_") + base + "_";
+        const bool mute = getParam ((pre + "mute").toRawUTF8()) > 0.5f;
+        const bool solo = getParam ((pre + "solo").toRawUTF8()) > 0.5f;
+        float v = getParam ((pre + "volume").toRawUTF8());
+        float pan = getParam ((pre + "pan").toRawUTF8());
+        if (mute || (anySolo && ! solo)) v = 0.0f;
+        const float a = (pan * 0.5f + 0.5f) * juce::MathConstants<float>::halfPi;
+        return { v * std::cos (a) * 1.4142f, v * std::sin (a) * 1.4142f };
+    };
+    // drum lane -> mixer base ("" = no strip, plays at unity/centre)
+    static const char* drumChan[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
+    Strip drumStrip[8];
+    for (int l = 0; l < 8; ++l)
+        drumStrip[l] = (juce::String (drumChan[l]) == "midtom") ? Strip{} : strip (drumChan[l]);
+    const Strip sB = strip ("bass"), sC = strip ("chords"), sM = strip ("melody"),
+                sM2 = strip ("melody_2"), sS = strip ("sample");
+
+    // --- drums: clock + per-lane render with channel strip, into a stereo bus ---
+    juce::HeapBlock<float> drumL (numSamples), drumR (numSamples);
+    const float drive = 1.0f + getParam ("drum_drive") * 0.04f;   // 1..5
+    const float driveNorm = std::tanh (drive);
     for (int i = 0; i < numSamples; ++i)
     {
         if (seqRun)
@@ -291,49 +418,64 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (stepCounter <= 0.0) { advanceStep(); stepCounter += stepSamples; }
             stepCounter -= 1.0;
         }
-        float dsum = 0.0f;
-        for (int l = 0; l < 8; ++l) dsum += renderDrum (drums[l]);
-        drumScratch[i] = dsum;
-    }
-    // drum bus drive (TR-style soft saturation)
-    {
-        const float drive = 1.0f + getParam ("drum_drive") * 0.04f;   // 1..5
-        for (int i = 0; i < numSamples; ++i)
-            drumScratch[i] = std::tanh (drumScratch[i] * drive) / std::tanh (drive);
+        float dl = 0.0f, dr = 0.0f;
+        for (int l = 0; l < 8; ++l)
+        {
+            float s = renderDrum (drums[l]);
+            if (s != 0.0f) { s = std::tanh (s * drive) / driveNorm; dl += s * drumStrip[l].gL; dr += s * drumStrip[l].gR; }
+        }
+        drumL[i] = dl; drumR[i] = dr;
     }
 
-    // --- CHORDS (Juno) + MELODY (SH-101) into their stereo buffers ---
+    // --- synth voices into their stereo buffers ---
     junoBuf.setSize (2, numSamples, false, false, true);  junoBuf.clear();
     juno.renderBlock (junoBuf, jp, getParam ("chords_chorus") > 0.5f ? 0.5f : 0.0f);
     sh101Buf.setSize (2, numSamples, false, false, true); sh101Buf.clear();
     sh101.renderBlock (sh101Buf, sp, 0.0f);
+    tb303Buf.setSize (2, numSamples, false, false, true); tb303Buf.clear();
+    tb303.renderBlock (tb303Buf, bp);
+    juno2Buf.setSize (2, numSamples, false, false, true); juno2Buf.clear();
+    juno2.renderBlock (juno2Buf, jp2, getParam ("melody_2_tb_mode") > 0.5f ? 0.4f : 0.0f);
+    samplerBuf.setSize (2, numSamples, false, false, true); samplerBuf.clear();
+    sampler.renderBlock (samplerBuf, smp);
 
-    // --- mix to output ---
+    // --- per-voice level trims (the voice-panel VCA controls) ---
     const float chordsLvl = getParam ("chords_vca_level");
     const float melodyLvl = juce::Decibels::decibelsToGain (juce::jlimit (-70.0f, 6.0f, getParam ("melody_level")));
-    const float drumLvl   = 0.9f;
+    const float mel2Lvl   = juce::Decibels::decibelsToGain (juce::jlimit (-70.0f, 6.0f, getParam ("melody_2_level")));
+    const float bassLvl   = getParam ("bass_volume");
     const float master    = getParam ("master_volume");
     const int   numCh     = buffer.getNumChannels();
-    const float* jL = junoBuf.getReadPointer (0);
-    const float* jR = junoBuf.getReadPointer (junoBuf.getNumChannels() > 1 ? 1 : 0);
-    const float* sL = sh101Buf.getReadPointer (0);
-    const float* sR = sh101Buf.getReadPointer (sh101Buf.getNumChannels() > 1 ? 1 : 0);
+    auto rd = [] (const juce::AudioBuffer<float>& b, int ch) { return b.getReadPointer (b.getNumChannels() > ch ? ch : 0); };
+    const float* jL = rd (junoBuf, 0);  const float* jR = rd (junoBuf, 1);
+    const float* sL = rd (sh101Buf, 0); const float* sR = rd (sh101Buf, 1);
+    const float* bL = rd (tb303Buf, 0); const float* bR = rd (tb303Buf, 1);
+    const float* m2L = rd (juno2Buf, 0);const float* m2R = rd (juno2Buf, 1);
+    const float* spL = rd (samplerBuf, 0); const float* spR = rd (samplerBuf, 1);
 
-    // --- sidechain duck: kick-triggered envelope with exponential release ---
-    const float scDepth   = getParam ("sidechain_depth");
-    const float scRelMs   = juce::jlimit (10.0f, 1000.0f, getParam ("sidechain_release"));
-    const float scCoef    = std::exp (-1.0f / (float) (scRelMs * 0.001 * sampleRate));
-    const int   scTarget  = (int) std::round (getParam ("sidechain_target"));  // 0 synths 1 drums 2 all 3 off
+    // --- sidechain duck ---
+    const float scDepth  = getParam ("sidechain_depth");
+    const float scRelMs  = juce::jlimit (10.0f, 1000.0f, getParam ("sidechain_release"));
+    const float scCoef   = std::exp (-1.0f / (float) (scRelMs * 0.001 * sampleRate));
+    const int   scTarget = (int) std::round (getParam ("sidechain_target"));  // 0 synths 1 drums 2 all 3 off
     float scPeak = 0.0f;
 
     for (int i = 0; i < numSamples; ++i)
     {
-        const float duck = (scTarget == 3) ? 0.0f : scDepth * scEnv;   // 0..depth gain reduction
-        const float gSyn = (scTarget == 1) ? 1.0f : (1.0f - duck);     // ducks synths (and 'all')
-        const float gDrm = (scTarget == 0 || scTarget == 3) ? 1.0f : (1.0f - duck); // ducks drums for 'drums'/'all'
-        const float d = drumScratch[i] * drumLvl * gDrm;
-        const float l = ((jL[i] * chordsLvl + sL[i] * melodyLvl) * gSyn + d) * master;
-        const float r = ((jR[i] * chordsLvl + sR[i] * melodyLvl) * gSyn + d) * master;
+        const float duck = (scTarget == 3) ? 0.0f : scDepth * scEnv;
+        const float gSyn = (scTarget == 1) ? 1.0f : (1.0f - duck);
+        const float gDrm = (scTarget == 0 || scTarget == 3) ? 1.0f : (1.0f - duck);
+
+        float l = 0.0f, r = 0.0f;
+        l += jL[i]  * chordsLvl * sC.gL;  r += jR[i]  * chordsLvl * sC.gR;   // CHORDS
+        l += sL[i]  * melodyLvl * sM.gL;  r += sR[i]  * melodyLvl * sM.gR;   // MELODY
+        l += bL[i]  * bassLvl   * sB.gL;  r += bR[i]  * bassLvl   * sB.gR;   // BASS
+        l += m2L[i] * mel2Lvl   * sM2.gL; r += m2R[i] * mel2Lvl   * sM2.gR;  // MELODY 2
+        l += spL[i] * sS.gL;              r += spR[i] * sS.gR;               // SAMPLE (its own vol baked in)
+        l *= gSyn; r *= gSyn;
+        l += drumL[i] * gDrm; r += drumR[i] * gDrm;                          // DRUMS
+        l *= master; r *= master;
+
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
         scPeak = juce::jmax (scPeak, duck);
