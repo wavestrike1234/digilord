@@ -3,19 +3,26 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 //==============================================================================
-// MC-505 inspired look: silver chassis, black recessed panels, black knobs with
-// a white pointer and a light tick ring, orange as the active-value colour.
+// Roland MC-style look: cream/beige faceplate, real wood end-cheeks, brushed
+// silver knobs with a dark pointer and printed tick ring, black header blocks
+// with light text, orange as the active colour.
 //==============================================================================
 namespace dl
 {
-    const juce::Colour chassis   { 0xffc6c6c0 };
-    const juce::Colour panel      { 0xff141414 };
-    const juce::Colour ink        { 0xffeceae4 };
-    const juce::Colour inkDim      { 0xff9a9a94 };
-    const juce::Colour orange      { 0xffe24e12 };
-    const juce::Colour orangeLit   { 0xffff7a2f };
-    const juce::Colour red         { 0xffff3a2a };
-    const juce::Colour green       { 0xff36d24a };
+    const juce::Colour cream      { 0xffd3d3ce };   // cool brushed-silver faceplate
+    const juce::Colour creamHi     { 0xffdedeD9 };
+    const juce::Colour creamLo     { 0xffc5c5c0 };
+    const juce::Colour woodDark     { 0xff6a3417 };   // mahogany end-cheeks
+    const juce::Colour woodLite      { 0xffa05f33 };
+    const juce::Colour panel        { 0xff141414 };  // black header blocks
+    const juce::Colour ink           { 0xff1c1c18 };  // dark text on cream
+    const juce::Colour headerInk      { 0xfff0ece2 };  // light text on black
+    const juce::Colour inkDim         { 0xff6a655c };
+    const juce::Colour orange          { 0xffe24e12 };
+    const juce::Colour orangeLit        { 0xffff7a2f };
+    const juce::Colour red               { 0xffc01808 };
+    const juce::Colour green              { 0xff2fae3a };
+    const juce::Colour gridBg             { 0xffcfc9ba };  // light sequencer cells
 }
 
 class DigilordLookAndFeel : public juce::LookAndFeel_V4
@@ -23,47 +30,81 @@ class DigilordLookAndFeel : public juce::LookAndFeel_V4
 public:
     DigilordLookAndFeel()
     {
+        setColour (juce::Label::textColourId, dl::ink);
         setColour (juce::Slider::textBoxTextColourId, dl::ink);
         setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-        setColour (juce::Label::textColourId, dl::ink);
+        setColour (juce::TextButton::textColourOffId, dl::ink);
+        setColour (juce::TextButton::textColourOnId, juce::Colours::white);
     }
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                            float pos, float startAngle, float endAngle,
                            juce::Slider&) override
     {
-        auto bounds = juce::Rectangle<float> (x, y, width, height).reduced (3.0f);
-        const auto cx = bounds.getCentreX();
-        const auto cy = bounds.getCentreY();
-        const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
-        const float angle = startAngle + pos * (endAngle - startAngle);
+        auto b = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (2.0f);
+        const float cx = b.getCentreX(), cy = b.getCentreY();
+        const float R  = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
+        const float ang = startAngle + pos * (endAngle - startAngle);
 
-        // tick ring
-        g.setColour (juce::Colour (0xff8f8f8a));
+        // printed tick ring on the faceplate
+        g.setColour (juce::Colour (0xff3b3833));
         const int ticks = 11;
         for (int i = 0; i < ticks; ++i)
         {
             const float a = startAngle + (float) i / (ticks - 1) * (endAngle - startAngle);
-            const float r0 = radius * 0.98f, r1 = radius * 0.80f;
-            juce::Line<float> line (cx + std::sin (a) * r1, cy - std::cos (a) * r1,
-                                    cx + std::sin (a) * r0, cy - std::cos (a) * r0);
-            g.drawLine (line, 1.4f);
+            const float r0 = R * 0.98f, r1 = R * 0.80f;
+            g.drawLine (cx + std::sin (a) * r1, cy - std::cos (a) * r1,
+                        cx + std::sin (a) * r0, cy - std::cos (a) * r0, 1.2f);
         }
 
-        // knob body
-        const float kr = radius * 0.70f;
-        juce::ColourGradient grad (juce::Colour (0xff555555), cx, cy - kr,
-                                   juce::Colour (0xff191919), cx, cy + kr, false);
+        // brushed-aluminium knob body
+        const float kr = R * 0.72f;
+        g.setColour (juce::Colour (0x40000000));
+        g.fillEllipse (cx - kr + 0.8f, cy - kr + 1.4f, kr * 2.0f, kr * 2.0f); // shadow
+        juce::ColourGradient grad (juce::Colour (0xffe8e8ea), cx - kr, cy - kr,
+                                   juce::Colour (0xff8f8f92), cx + kr, cy + kr, false);
+        grad.addColour (0.5, juce::Colour (0xffbfbfc2));
         g.setGradientFill (grad);
         g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
-        g.setColour (juce::Colours::black);
+        g.setColour (juce::Colour (0xff6b6b6e));
         g.drawEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f, 1.0f);
+        // inner cap
+        g.setColour (juce::Colour (0x22000000));
+        g.drawEllipse (cx - kr * 0.55f, cy - kr * 0.55f, kr * 1.1f, kr * 1.1f, 1.0f);
 
-        // pointer
-        g.setColour (juce::Colour (0xfff0f0ec));
-        const float pr0 = kr * 0.15f, pr1 = kr * 0.92f;
-        juce::Line<float> ptr (cx + std::sin (angle) * pr0, cy - std::cos (angle) * pr0,
-                               cx + std::sin (angle) * pr1, cy - std::cos (angle) * pr1);
-        g.drawLine (ptr, 2.4f);
+        // dark pointer groove
+        g.setColour (juce::Colour (0xff202022));
+        g.drawLine (cx + std::sin (ang) * (kr * 0.15f), cy - std::cos (ang) * (kr * 0.15f),
+                    cx + std::sin (ang) * (kr * 0.92f), cy - std::cos (ang) * (kr * 0.92f), 2.6f);
+    }
+
+    juce::Font getLabelFont (juce::Label& l) override
+    {
+        return juce::Font (juce::FontOptions().withHeight (juce::jmin (11.0f, (float) l.getHeight())));
+    }
+
+    void drawButtonBackground (juce::Graphics& g, juce::Button& b,
+                               const juce::Colour& backgroundColour,
+                               bool, bool isDown) override
+    {
+        auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+        const bool on = b.getToggleState();
+        juce::Colour base = on ? b.findColour (juce::TextButton::buttonOnColourId)
+                               : backgroundColour;
+        if (isDown) base = base.darker (0.15f);
+        juce::ColourGradient grad (base.brighter (0.12f), 0, r.getY(),
+                                   base.darker (0.12f), 0, r.getBottom(), false);
+        g.setGradientFill (grad);
+        g.fillRoundedRectangle (r, 3.0f);
+        g.setColour (juce::Colour (0xff2a2a2a));
+        g.drawRoundedRectangle (r, 3.0f, 1.0f);
+    }
+
+    void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool) override
+    {
+        g.setColour (b.getToggleState() ? juce::Colours::white : dl::ink);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (
+            juce::jmin (11.0f, (float) b.getHeight() * 0.55f))).boldened());
+        g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, false);
     }
 };
