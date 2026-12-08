@@ -485,6 +485,10 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("chords_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE");
           bd.removeFromTop (4);
           knob ("chords_voices_ui", bd.removeFromTop (juce::jmin (bd.getHeight(), 60)), "VOICES"); }
+        // PORTAMENTO: amount (turning it up turns it on) + glide time
+        { auto bd = panel ("PORTA", 88);
+          knob ("chords_portamento", bd.removeFromTop (bd.getHeight() / 2), "PORTA");
+          knob ("chords_porta_time", bd, "TIME"); }
         // LFO (SH-101): RATE / DELAY knobs + WAVE (4-LED) / SYNC (HZ·SYNC) / TRIG (FREE·RET) selectors
         { auto bd = panel ("LFO", 156);
           auto left = bd.removeFromLeft (56);
@@ -496,7 +500,7 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("chords_lfo_sync", bd.removeFromTop (bd.getHeight() / 2), "SYNC");
           putSel ("chords_lfo_trig", bd, "TRIG"); }
         // DCO: RANGE sel, DCO LFO, PWM, PWM MODE / PULSE, SAW, SUB, NOISE
-        { auto bd = panel ("DCO", 190); int h; twoRows (bd, h);
+        { auto bd = panel ("DCO", 178); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 4;
           putSel ("chords_range",    { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "RANGE");
@@ -526,7 +530,7 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("chords_vca_mode", bd.removeFromTop (bd.getHeight() / 2), "MODE");
           knob   ("chords_vca_level", bd, "LEVEL"); }
         // ENV: A D S R
-        { auto bd = panel ("ENV", 122);
+        { auto bd = panel ("ENV", 116);
           const int cw = bd.getWidth() / 4;
           knob ("chords_attack",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
           knob ("chords_decay",   { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
@@ -535,9 +539,6 @@ void DigilordAudioProcessorEditor::resized()
         // CHORUS
         { auto bd = panel ("CHORUS", 56);
           putSel ("chords_chorus", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 60)), ""); }
-        // PORTAMENTO (single encoder; turning it up turns it on)
-        { auto bd = panel ("PORTA", 58);
-          knob ("chords_portamento", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 70)), "PORTA"); }
         juce::ignoreUnused (cid);
     };
 

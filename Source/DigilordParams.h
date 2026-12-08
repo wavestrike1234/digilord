@@ -78,6 +78,7 @@ namespace dlp
         { "polyphony", "polyphony", "polyphony", "MISC", "POLYPHONY", Number, 1.0f, 6.0f, 3.0f },
         { "level", "level", "level", "MISC", "LEVEL", Slider, -70.0f, 6.0f, 0.0f },
         { "chords_portamento", "Chords Portamento", "Chords", "ENV", "PORTAMENTO", Knob, 0.0f, 1.0f, 0.0f },
+        { "chords_porta_time", "Chords Porta Time", "Chords", "ENV", "PORTA TIME", Knob, 0.0f, 1.0f, 0.3f },
         { "chords_lfo_rate", "Chords LFO Rate", "Chords", "MOD", "LFO RATE", Slider, 0.0f, 1.0f, 0.54f },
         { "chords_lfo_delay", "Chords LFO Delay", "Chords", "MOD", "LFO DELAY", Slider, 0.0f, 1.0f, 0.0f },
         { "chords_lfo_wave", "Chords LFO Wave", "Chords", "MOD", "LFO WAVE", Choice, 0.0f, 3.0f, 0.0f },
@@ -402,5 +403,5 @@ namespace dlp
         { "midtom_decay", "MidTom Decay", "MidTom", "ENV", "DECAY", Knob, 20.0f, 1500.0f, 300.0f },
         { "midtom_length", "MidTom Length", "MidTom", "MISC", "LENGTH", Knob, 1.0f, 32.0f, 32.0f },
     };
-    static constexpr int NUM_PARAMS = 393;
+    static constexpr int NUM_PARAMS = 394;
 }
