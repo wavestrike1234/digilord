@@ -135,9 +135,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         addAndMakeVisible (*revTypeSel);
     }
 
-    // TIME: STRAIGHT / TRIPLET / HALF as three radio buttons
+    // TIME: STRAIGHT / TRIPLET / HALF as three square radio buttons (captions drawn above)
     for (auto* b : { &timeStraight, &timeTriplet, &timeHalf })
-    { b->setColour (juce::TextButton::buttonOnColourId, dl::orange); addAndMakeVisible (*b); }
+    { b->setButtonText (""); b->setColour (juce::TextButton::buttonOnColourId, dl::orange); addAndMakeVisible (*b); }
     if (auto* pt = proc.apvts.getParameter ("time_mode"))
     {
         timeModeAttach = std::make_unique<juce::ParameterAttachment> (*pt,
@@ -1015,11 +1015,14 @@ void DigilordAudioProcessorEditor::resized()
         juce::Rectangle<int> rTime { 1294, top + 726, 266, 122 };
         gPanels.push_back ({ rTime, "TIME" });
         auto bd = rTime.reduced (8); bd.removeFromTop (16);
-        auto row = bd.withSizeKeepingCentre (bd.getWidth() - 8, 36);
-        const int gap = 8, bw = (row.getWidth() - 2 * gap) / 3;
-        timeStraight.setBounds (row.getX(),                  row.getY(), bw, 36);
-        timeTriplet .setBounds (row.getX() + bw + gap,       row.getY(), bw, 36);
-        timeHalf    .setBounds (row.getX() + 2 * (bw + gap), row.getY(), bw, 36);
+        bd.removeFromTop (14);                              // caption row (drawn in paint)
+        const int sq = 36, gap = 28;
+        const int total = 3 * sq + 2 * gap;
+        const int y = bd.getCentreY() - sq / 2;
+        int x = bd.getCentreX() - total / 2;
+        timeStraight.setBounds (x, y, sq, sq); x += sq + gap;
+        timeTriplet .setBounds (x, y, sq, sq); x += sq + gap;
+        timeHalf    .setBounds (x, y, sq, sq);
     }
 
     // ===== ROW 4: MIXER | TAPE | SIDECHAIN + BREAKDOWN =====
@@ -1159,7 +1162,16 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     p.closeSubPath();
 
     g.setColour (juce::Colour (0xff000000));            // clear the bg behind the protruding tab
-    if (hasTab) g.fillRect (juce::Rectangle<float> (bx1 - 1.0f, tTop - 1.0f, tw + slant + 2.0f, prot + 2.0f));
+    if (hasTab)                                         // follow the angled right edge (no black corner)
+    {
+        juce::Path clear;
+        clear.startNewSubPath (bx1 - 1.0f, tTop - 1.0f);
+        clear.lineTo (bxt, tTop - 1.0f);
+        clear.lineTo (bxt + slant, by1 + 1.0f);
+        clear.lineTo (bx1 - 1.0f, by1 + 1.0f);
+        clear.closeSubPath();
+        g.fillPath (clear);
+    }
     g.setColour (dl::cream);
     g.fillPath (p);
     g.setColour (juce::Colours::white.withAlpha (0.92f));
@@ -1325,6 +1337,18 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
         for (auto& cap : synthCaps)
             if (! cap.first.isEmpty()) g.drawText (cap.second, cap.first, juce::Justification::centred, false);
+    }
+
+    // TIME: STRAIGHT / TRIPLET / HALF captions above the square buttons
+    if (! timeStraight.getBounds().isEmpty())
+    {
+        g.setColour (dl::ink);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
+        auto cap = [&] (juce::Component& b, const char* t) {
+            g.drawText (t, b.getX() - 14, b.getY() - 13, b.getWidth() + 28, 11, juce::Justification::centred, false); };
+        cap (timeStraight, "STRAIGHT");
+        cap (timeTriplet,  "TRIPLET");
+        cap (timeHalf,     "HALF");
     }
 
     // DJ FILTER: LP / HP right beside the bipolar filter knob, aligned with its bottom
