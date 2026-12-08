@@ -4,8 +4,10 @@
 #include "DigilordLookAndFeel.h"
 
 //==============================================================================
-// OLED reel-to-reel tape monitor: two spinning reels, a running timecode and
-// the tape path threaded through guide rollers.  Animates on a timer.
+// OLED line-drawing of the DIGILORD open-reel tape: a screwed shell, two spoked
+// reel flanges with their window cut-outs and toothed hubs, the wound tape pack,
+// and the tape threaded through guide rollers and a capstan.  Reels spin on a
+// timer (faster when the transport runs) and a timecode counts up.
 //==============================================================================
 class TapeDisplay : public juce::Component,
                     private juce::Timer
@@ -30,91 +32,103 @@ public:
         g.fillRoundedRectangle (scr, 4.0f);
 
         const juce::Colour ph = dl::phos;
-        const float cy = scr.getCentreY() - scr.getHeight() * 0.04f;
-        const float rR = juce::jmin (scr.getHeight() * 0.34f, scr.getWidth() * 0.20f);
-        const float lx = scr.getX() + scr.getWidth() * 0.26f;
-        const float rx = scr.getRight() - scr.getWidth() * 0.26f;
 
-        // timecode counter (frames-based, MM:SS:FF)
-        const int totalF = frame;
-        const int ff = totalF % 30;
-        const int ss = (totalF / 30) % 60;
-        const int mm = (totalF / 1800) % 100;
-        auto two = [] (int v) { return juce::String (v).paddedLeft ('0', 2); };
-        g.setColour (ph);
-        g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                                  juce::jmin (scr.getHeight() * 0.17f, 20.0f), juce::Font::bold)));
-        g.drawText ("00:" + two (mm) + ":" + two (ss) + ":" + two (ff),
-                    scr.withTrimmedBottom (scr.getHeight() * 0.68f),
-                    juce::Justification::centred, false);
-
-        // reels: supply (left) and take-up (right); take-up winds a touch faster
-        drawReel (g, lx, cy, rR, phase,            ph, 0.58f);
-        drawReel (g, rx, cy, rR, phase * 1.35f,    ph, 0.34f);
-
-        // tape path: reel -> guide rollers along the bottom -> capstan -> reel
-        const float py = scr.getBottom() - scr.getHeight() * 0.14f;
-        const float g1x = juce::jmap (0.30f, scr.getX(), scr.getRight());
-        const float g2x = juce::jmap (0.70f, scr.getX(), scr.getRight());
-        const float capx = scr.getCentreX();
-        g.setColour (ph.withAlpha (0.75f));
-        juce::Path tape;
-        tape.startNewSubPath (lx, cy + rR);
-        tape.quadraticTo (lx, py, g1x, py);
-        tape.lineTo (capx - 6.0f, py);
-        tape.lineTo (capx + 6.0f, py);
-        tape.lineTo (g2x, py);
-        tape.quadraticTo (rx, py, rx, cy + rR);
-        g.strokePath (tape, juce::PathStrokeType (1.4f));
-        // guide rollers + capstan
-        for (float gx : { g1x, g2x })
+        // tape-deck shell with corner screws
+        auto shell = scr.reduced (scr.getWidth() * 0.035f, scr.getHeight() * 0.07f);
+        g.setColour (ph.withAlpha (0.55f));
+        g.drawRoundedRectangle (shell, 7.0f, 1.3f);
+        for (auto corner : { shell.getTopLeft(), shell.getTopRight(),
+                             shell.getBottomLeft(), shell.getBottomRight() })
         {
-            g.setColour (ph.withAlpha (0.85f));
-            g.drawEllipse (gx - 4.0f, py - 4.0f, 8.0f, 8.0f, 1.2f);
-            g.fillEllipse (gx - 1.3f, py - 1.3f, 2.6f, 2.6f);
+            juce::Point<float> c = corner + (shell.getCentre() - corner) * 0.10f;
+            g.setColour (ph.withAlpha (0.7f));
+            g.drawEllipse (c.x - 3.0f, c.y - 3.0f, 6.0f, 6.0f, 1.0f);
+            g.drawLine (c.x - 2.0f, c.y, c.x + 2.0f, c.y, 0.9f);   // screw slot
         }
-        g.setColour (ph);
-        g.drawRect (capx - 4.0f, py - 4.0f, 8.0f, 8.0f, 1.4f);
 
-        // frame/leader counter box, top-left
-        g.setColour (ph.withAlpha (0.9f));
-        juce::Rectangle<float> cbox (scr.getX() + 4.0f, scr.getY() + 4.0f, 18.0f, 18.0f);
-        g.drawRect (cbox, 1.4f);
-        g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
-        g.drawText (juce::String (1 + (frame / 90) % 8), cbox, juce::Justification::centred, false);
+        // reels
+        const float cy = shell.getCentreY() + shell.getHeight() * 0.02f;
+        const float rR = juce::jmin (shell.getHeight() * 0.33f, shell.getWidth() * 0.21f);
+        const float lx = shell.getX() + shell.getWidth() * 0.27f;
+        const float rx = shell.getRight() - shell.getWidth() * 0.27f;
+        drawReel (g, lx, cy, rR, phase,         ph, 0.58f);
+        drawReel (g, rx, cy, rR, phase * 1.3f,  ph, 0.40f);
+
+        // tape threaded: reel -> guide roller -> capstan -> guide roller -> reel
+        const float py = shell.getBottom() - shell.getHeight() * 0.10f;
+        const float g1x = juce::jmap (0.40f, shell.getX(), shell.getRight());
+        const float g2x = juce::jmap (0.60f, shell.getX(), shell.getRight());
+        const float capx = shell.getCentreX();
+        g.setColour (ph.withAlpha (0.8f));
+        juce::Path tape;
+        tape.startNewSubPath (lx - rR * 0.7f, cy + rR * 0.72f);
+        tape.quadraticTo (lx - rR, py, g1x, py);
+        tape.lineTo (capx - 7.0f, py);
+        tape.lineTo (capx + 7.0f, py);
+        tape.lineTo (g2x, py);
+        tape.quadraticTo (rx + rR, py, rx + rR * 0.7f, cy + rR * 0.72f);
+        g.strokePath (tape, juce::PathStrokeType (1.3f));
+        for (float gx : { g1x, g2x })      // guide rollers
+        {
+            g.drawEllipse (gx - 4.0f, py - 4.0f, 8.0f, 8.0f, 1.1f);
+            g.fillEllipse (gx - 1.2f, py - 1.2f, 2.4f, 2.4f);
+        }
+        g.drawRect (capx - 4.0f, py - 7.0f, 8.0f, 14.0f, 1.3f);   // capstan/head
     }
 
 private:
+    // open-reel flange: rim, 3 window cut-outs with spokes, wound tape pack, toothed hub
     void drawReel (juce::Graphics& g, float cx, float cy, float r, float ang,
                    juce::Colour col, float packR)
     {
+        const float twoPi = juce::MathConstants<float>::twoPi;
+
         g.setColour (col.withAlpha (0.95f));
-        g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 1.6f);              // flange
-        g.setColour (col.withAlpha (0.45f));
-        g.drawEllipse (cx - r * packR, cy - r * packR,                        // tape pack
-                       r * packR * 2.0f, r * packR * 2.0f, 1.0f);
-        const float hr = r * 0.26f;
-        g.setColour (col.withAlpha (0.95f));
-        g.drawEllipse (cx - hr, cy - hr, hr * 2.0f, hr * 2.0f, 1.3f);         // hub
-        g.fillEllipse (cx - 1.6f, cy - 1.6f, 3.2f, 3.2f);                      // centre
-        for (int k = 0; k < 3; ++k)                                           // spokes
+        g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 1.6f);                 // flange rim
+        g.setColour (col.withAlpha (0.35f));
+        g.drawEllipse (cx - r * 0.9f, cy - r * 0.9f, r * 1.8f, r * 1.8f, 0.8f);   // inner rim line
+
+        // wound tape pack
+        g.setColour (col.withAlpha (0.55f));
+        g.drawEllipse (cx - r * packR, cy - r * packR, r * packR * 2.0f, r * packR * 2.0f, 1.1f);
+
+        // 3 window cut-outs (spokes are the gaps between them)
+        const float ro = r * 0.82f, ri = r * 0.5f, span = 1.5f;
+        g.setColour (col.withAlpha (0.9f));
+        for (int k = 0; k < 3; ++k)
         {
-            const float a = ang + (float) k * juce::MathConstants<float>::twoPi / 3.0f;
-            g.drawLine (cx + std::cos (a) * hr,        cy + std::sin (a) * hr,
-                        cx + std::cos (a) * r * 0.9f,  cy + std::sin (a) * r * 0.9f, 2.0f);
+            const float a0 = ang + (float) k * twoPi / 3.0f - span * 0.5f;
+            const float a1 = a0 + span;
+            juce::Path w;
+            w.addCentredArc (cx, cy, ro, ro, 0.0f, a0, a1, true);
+            w.addCentredArc (cx, cy, ri, ri, 0.0f, a1, a0, false);
+            w.closeSubPath();
+            g.strokePath (w, juce::PathStrokeType (1.1f));
         }
+
+        // toothed hub + spindle
+        const float hr = r * 0.22f;
+        g.setColour (col.withAlpha (0.95f));
+        g.drawEllipse (cx - hr, cy - hr, hr * 2.0f, hr * 2.0f, 1.2f);
+        for (int i = 0; i < 8; ++i)
+        {
+            const float a = ang + (float) i / 8.0f * twoPi;
+            g.drawLine (cx + std::cos (a) * hr * 0.8f, cy + std::sin (a) * hr * 0.8f,
+                        cx + std::cos (a) * hr * 1.25f, cy + std::sin (a) * hr * 1.25f, 1.0f);
+        }
+        g.fillEllipse (cx - 1.6f, cy - 1.6f, 3.2f, 3.2f);
     }
 
     void timerCallback() override
     {
-        phase += running ? 0.26f : 0.10f;        // spin faster when transport runs
+        phase += running ? 0.26f : 0.10f;
         if (phase > juce::MathConstants<float>::twoPi) phase -= juce::MathConstants<float>::twoPi;
         if (running) ++frame;
         repaint();
     }
 
     float phase { 0.0f };
-    int   frame { 317 };     // seed so the counter reads mid-roll like the ref
+    int   frame { 317 };
     bool  running { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TapeDisplay)
