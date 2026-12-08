@@ -175,6 +175,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
                    || cid == "break_bounce_sync" || cid == "break_bounce_rev");
         if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
+        if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
         if (cid == "chords_arp" || cid == "chords_arp_pattern") vis = true;   // arp panel
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
@@ -349,9 +350,9 @@ void DigilordAudioProcessorEditor::resized()
         placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "RESET");
         placeCtl (byId ("drums_generate"),     slot (C[5], 4, 5), "GENERATE");
 
-        // EDIT / ON / MUTE / SOLO strip at the top
+        // EDIT / MUTE / SOLO strip at the top (no per-drum ON button)
         std::vector<int> topRow;
-        for (int id : { byId ("drum_edit"), drumP ("ON"), byId ("drums_mute"), byId ("drums_solo") })
+        for (int id : { byId ("drum_edit"), byId ("drums_mute"), byId ("drums_solo") })
             if (id >= 0) topRow.push_back (id);
         layoutGroup (topRow, inner.removeFromTop (30), (int) topRow.size());
 
