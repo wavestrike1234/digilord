@@ -67,7 +67,6 @@ namespace dltb303
             auto* L = stereo.getWritePointer (0);
             auto* R = stereo.getNumChannels() > 1 ? stereo.getWritePointer (1) : L;
 
-            const double TWO_PI = 2.0 * juce::MathConstants<double>::pi;
             const double glideCoef = 1.0 - std::exp (-1.0 / (juce::jmax (1.0f, p.slideMs) * 0.001 * sampleRate));
             // envelope decay: 30ms..3s
             const double decSec = 0.03 + (double) p.decay * 2.5;
