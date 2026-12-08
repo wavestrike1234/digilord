@@ -65,6 +65,26 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         addAndMakeVisible (*euclidSel);
     }
 
+    // KIT DS / KIT 9 / KIT 8 / KIT 7 selector buttons above the drum grid
+    if (auto* kp = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter ("drum_kit")))
+    {
+        static const char* kn[4] = { "KIT DS", "KIT 9", "KIT 8", "KIT 7" };
+        for (int i = 0; i < 4; ++i)
+        {
+            auto* b = new juce::TextButton (kn[i]);
+            b->onClick = [kp, i] { kp->setValueNotifyingHost ((float) i / 3.0f); };
+            addAndMakeVisible (b);
+            kitBtns.add (b);
+        }
+        kitAttach = std::make_unique<juce::ParameterAttachment> (*kp, [this] (float v)
+        {
+            const int sel = juce::jlimit (0, 3, (int) std::round (v));
+            for (int i = 0; i < kitBtns.size(); ++i)
+                kitBtns[i]->setColour (juce::TextButton::buttonColourId, i == sel ? dl::orange : dl::blue);
+        });
+        kitAttach->sendInitialUpdate();
+    }
+
     // TAPE varispeed/tape-stop buttons (visual parity with the Max; wired later)
     {
         static const char* tb[9] = { "1 BAR", "1/2", "1/4", "1/8", "1/16",
@@ -152,6 +172,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
             vis = (cid == "break_bounce" || cid == "break_bounce_time" || cid == "break_random_pitch"
                    || cid == "break_bounce_sync" || cid == "break_bounce_rev");
         if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
+        if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
         if (cid == "chords_arp" || cid == "chords_arp_pattern") vis = true;   // arp panel
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
@@ -304,14 +325,19 @@ void DigilordAudioProcessorEditor::resized()
         placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "RESET");
         placeCtl (byId ("drums_generate"),     slot (C[5], 4, 5), "GENERATE");
 
-        // KIT / EDIT / ON / MUTE / SOLO strip above the grid
+        // EDIT / ON / MUTE / SOLO strip at the top
         std::vector<int> topRow;
-        for (int id : { byId ("drum_kit"), byId ("drum_edit"), drumP ("ON"), byId ("drums_mute"), byId ("drums_solo") })
+        for (int id : { byId ("drum_edit"), drumP ("ON"), byId ("drums_mute"), byId ("drums_solo") })
             if (id >= 0) topRow.push_back (id);
-        layoutGroup (topRow, inner.removeFromTop (34), (int) topRow.size());
+        layoutGroup (topRow, inner.removeFromTop (30), (int) topRow.size());
 
         // grid + selector buttons (left remainder)
         auto selCol = inner.removeFromRight (58);
+        // KIT DS / 9 / 8 / 7 buttons directly above the grid display
+        auto kitRow = inner.removeFromTop (24);
+        const int kbw = kitRow.getWidth() / juce::jmax (1, kitBtns.size());
+        for (int i = 0; i < kitBtns.size(); ++i)
+            kitBtns[i]->setBounds (juce::Rectangle<int> (kitRow.getX() + i * kbw, kitRow.getY(), kbw, kitRow.getHeight()).reduced (3, 3));
         rGrid = inner.reduced (2);
         const int laneH = rGrid.getHeight() / kDrumLanes;
         for (int i = 0; i < 8; ++i)

@@ -65,6 +65,8 @@ private:
     TapeDisplay tapeDisplay;
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport
     std::unique_ptr<LedSelector> euclidSel;        // NORMAL / EUC multi-press switch
+    juce::OwnedArray<juce::TextButton> kitBtns;    // KIT DS / 9 / 8 / 7 above the grid
+    std::unique_ptr<juce::ParameterAttachment> kitAttach;
 
     // active voice: index into kVoices; active drum: index into kDrums
     int activeVoice = 2;   // default MELODY
