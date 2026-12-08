@@ -391,6 +391,11 @@ namespace dlp
         { "bass_hp_res", "Bass HP Res", "Bass", "FILTER", "HP RES", Knob, 0.0f, 1.0f, 0.0f },
         { "bass_hp_lfo", "Bass HP LFO", "Bass", "FILTER", "HP LFO", Knob, 0.0f, 1.0f, 0.0f },
         { "bass_hp_depth", "Bass HP Depth", "Bass", "FILTER", "HP DEPTH", Knob, 0.0f, 1.0f, 0.0f },
+        { "midtom_on", "MidTom On", "MidTom", "MISC", "ON", Button, 0.0f, 1.0f, 1.0f },
+        { "midtom_density", "MidTom Density", "MidTom", "ENV", "DENSITY", Knob, 0.0f, 1.0f, 0.4f },
+        { "midtom_tune", "MidTom Tune", "MidTom", "MISC", "TUNE", Knob, 60.0f, 400.0f, 120.0f },
+        { "midtom_decay", "MidTom Decay", "MidTom", "ENV", "DECAY", Knob, 20.0f, 1500.0f, 300.0f },
+        { "midtom_length", "MidTom Length", "MidTom", "MISC", "LENGTH", Knob, 1.0f, 32.0f, 32.0f },
     };
-    static constexpr int NUM_PARAMS = 383;
+    static constexpr int NUM_PARAMS = 388;
 }
