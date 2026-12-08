@@ -84,6 +84,9 @@ private:
     SamplerPad rollSampler;                          // SAMPLE instrument drop zone
     std::unique_ptr<LedSelector> pageSel;            // PAGE 1 / 2 LED selector
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
+    std::unique_ptr<LedSelector> genModeSel;         // GENERATE: NORMAL / ACID selector
+    juce::TextButton genOnce { "1" }, genLoopInf;    // GENERATE: play-once / loop (1 / infinity)
+    std::unique_ptr<juce::ParameterAttachment> genLoopAttach;
     void updateKitButtons();
 
     // piano-roll header: draggable number-box outlines + small captions (drawn in paint)
@@ -95,7 +98,7 @@ private:
     int activeDrum  = 0;   // KICK
 
     // section rects (filled in resized)
-    juce::Rectangle<int> rVoice, rRoll, rRollGrid, rDrums, rDrumCtl, rGrid,
+    juce::Rectangle<int> rVoice, rRoll, rRollGrid, rGenerate, rDrums, rDrumCtl, rGrid,
                          rMixer, rFX, rGlobal, rXfade, rTempo, rTape, rTapeCap;
 
     static constexpr int kDrumLanes = 8; // KICK..SAMP, one lane per drum-voice button

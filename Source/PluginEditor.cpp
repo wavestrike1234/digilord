@@ -70,6 +70,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         drumSel.add (b);
     }
 
+    runButton.setButtonText ("PLAY");                 // PLAY = the old RUN transport
     runButton.setClickingTogglesState (true);
     runButton.setColour (juce::TextButton::buttonColourId, dl::blue);
     runButton.setColour (juce::TextButton::buttonOnColourId, dl::green);
@@ -98,6 +99,31 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     shiftR.onClick = [this] { proc.uiRollShift.store (1); };
     addAndMakeVisible (shiftL);
     addAndMakeVisible (shiftR);
+
+    // GENERATE: NORMAL / ACID selector (button + 2 LEDs)
+    if (auto* pa = proc.apvts.getParameter ("generate_acid"))
+    {
+        genModeSel = std::make_unique<LedSelector> (*pa, juce::StringArray { "NORMAL", "ACID" });
+        addAndMakeVisible (*genModeSel);
+    }
+    // GENERATE: play-once (1) / loop (infinity) buttons, driving generate_loop
+    genLoopInf.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x221E));  // infinity
+    genOnce.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+    genLoopInf.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+    if (auto* pl = proc.apvts.getParameter ("generate_loop"))
+    {
+        genLoopAttach = std::make_unique<juce::ParameterAttachment> (*pl,
+            [this] (float v) { const bool loop = v > 0.5f;
+                genOnce.setToggleState   (! loop, juce::dontSendNotification);
+                genLoopInf.setToggleState ( loop, juce::dontSendNotification); });
+        genLoopAttach->sendInitialUpdate();
+        genOnce.onClick    = [this] { if (auto* p = proc.apvts.getParameter ("generate_loop"))
+                                          p->setValueNotifyingHost (0.0f); };
+        genLoopInf.onClick = [this] { if (auto* p = proc.apvts.getParameter ("generate_loop"))
+                                          p->setValueNotifyingHost (1.0f); };
+    }
+    addAndMakeVisible (genOnce);
+    addAndMakeVisible (genLoopInf);
 
     // SAMPLE instrument drop zone (piano roll)
     addChildComponent (rollSampler);
@@ -245,6 +271,9 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "roll_view") vis = false;                       // VIEW hidden in the Max piano roll
         if (cid == "roll_page") vis = false;                       // -> PAGE LED selector
         if (cid.endsWith ("_steps")) vis = true;                   // LENGTH boxes always shown (all 4 voices)
+        if (cid == "generate_acid")    vis = false;                // -> NORMAL/ACID LED selector
+        if (cid == "generate_loop")    vis = false;                // -> 1 / infinity buttons
+        if (cid == "generate_arrange") vis = false;                // not surfaced in the Max generate panel
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -490,12 +519,16 @@ void DigilordAudioProcessorEditor::resized()
         }
     }
 
-    // ===== ROW 2: PIANO ROLL | GENERATE | RUN | FX =====
-    rRoll = { 40, top + 324, 820, 266 };
+    // ===== ROW 2: PIANO ROLL (with GENERATE sub-column) | FX =====
+    rRoll = { 40, top + 324, 1066, 266 };
     gPanels.push_back ({ rRoll, "PIANO ROLL" });
-    {   // layout mirrors the Max: left column (CLEAR/COPY/PASTE + PAGE), a
-        // PATTERN/SAVE/SONG MODE strip above the grid, grid filling the rest
+    {   // layout mirrors the Max: left column (CLEAR/COPY/PASTE), a
+        // PATTERN/SAVE/SONG MODE strip above the grid, grid filling the rest,
+        // and a borderless GENERATE sub-column on the right (part of the roll)
         auto inner = rRoll.reduced (8); inner.removeFromTop (16);
+        auto genCol = inner.removeFromRight (230);
+        inner.removeFromRight (12);                 // gutter between grid and GENERATE
+        rGenerate = genCol;
         auto selR = inner.removeFromTop (24);
         const int bw = (selR.getWidth() - 4 * 3) / kNumVoices;
         for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + 3), selR.getY(), bw, 22);
@@ -591,10 +624,42 @@ void DigilordAudioProcessorEditor::resized()
         rollSampler.setVisible (sampleVoice);
 
         rRollGrid = inner.reduced (2);
+
+        // ---- GENERATE sub-column (no tab; "GENERATE" heading drawn in paint) ----
+        auto gcol = genCol;
+        gcol.removeFromTop (18);                        // room for the GENERATE heading
+        auto encBox = [this] (int ip, juce::Rectangle<int> cell, const char* lov)
+        {
+            if (ip < 0) return; auto& c = *ctls[ip];
+            auto lbl = cell.removeFromTop (12); c.showLabel = true;
+            c.label.setBounds (lbl); c.label.setText (lov, juce::dontSendNotification);
+            c.label.setJustificationType (juce::Justification::centred);
+            const int boxH = 14;
+            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 46);
+            styleValueBox (c.slider, juce::jmin (cell.getWidth() - 6, 52), boxH);
+            c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 12, sz + boxH).withCentre (cell.getCentre()));
+        };
+
+        // row 1: NORMAL/ACID selector  +  1 / infinity buttons
+        auto row1 = gcol.removeFromTop (40);
+        if (genModeSel) genModeSel->setBounds (row1.removeFromLeft (108).reduced (4, 2));
+        { auto lr = row1.reduced (4, 6); const int bw2 = (lr.getWidth() - 6) / 2;
+          genOnce.setBounds    (lr.getX(),             lr.getY(), bw2, lr.getHeight());
+          genLoopInf.setBounds (lr.getX() + bw2 + 6,   lr.getY(), bw2, lr.getHeight()); }
+        gcol.removeFromTop (6);
+
+        // row 2: DENSITY + NOTES encoders with number boxes
+        auto row2 = gcol.removeFromTop (74);
+        encBox (rid ("generate_dens"),  row2.removeFromLeft (row2.getWidth() / 2), "DENSITY");
+        encBox (rid ("generate_notes"), row2,                                       "NOTES");
+        gcol.removeFromTop (8);
+
+        // row 3: PLAY (old RUN) + RECORD
+        auto row3 = gcol.removeFromTop (46).reduced (2, 4);
+        const int pbw = (row3.getWidth() - 8) / 2;
+        runButton.setBounds (row3.getX(),           row3.getY(), pbw, row3.getHeight());
+        putBtn (rid ("record"), { row3.getX() + pbw + 8, row3.getY(), pbw, row3.getHeight() }, "RECORD");
     }
-    layBox ("GENERATE", { 868, top + 324, 154, 266 }, grp ("Generate", { "Record" }), 2);
-    gPanels.push_back ({ { 1030, top + 324, 96, 130 }, "" });
-    runButton.setBounds (1042, top + 352, 72, 70);
     layBox ("FX", { 1134, top + 324, 426, 266 }, group ("FX"), 4);
 
     // ===== ROW 3: VOICE (one wide strip) | DJ FILTER | TRANSPOSE / TIME =====
@@ -894,6 +959,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     for (auto& cap : rollCaps)
         if (! cap.first.isEmpty())
             g.drawText (cap.second, cap.first, juce::Justification::centred, false);
+
+    // GENERATE sub-column heading (no tab; it is part of the piano roll)
+    if (! rGenerate.isEmpty())
+    {
+        g.setColour (juce::Colours::white);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
+        g.drawText ("GENERATE", rGenerate.getX(), rGenerate.getY(), rGenerate.getWidth(), 15,
+                    juce::Justification::centredLeft, false);
+    }
 
     // PIANO ROLL PAGE caption (above the LED selector)
     if (pageSel != nullptr && ! pageSel->getBounds().isEmpty())
