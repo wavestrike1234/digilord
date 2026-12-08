@@ -13,6 +13,22 @@ namespace {
     bool isDrum (const juce::String& s)
     { for (auto* d : kDrumSection) if (s == d) return true; return false; }
 
+    // value number-box under an encoder (matches the Max live.dial readouts)
+    void styleValueBox (juce::Slider& s, int boxW, int boxH)
+    {
+        s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, boxW, boxH);
+        // the parameter attachment formats with many decimals; show a clean value
+        s.textFromValueFunction = [] (double v)
+        {
+            if (std::abs (v - std::round (v)) < 1.0e-4) return juce::String ((int) std::round (v));
+            return juce::String (v, 2);
+        };
+        s.setColour (juce::Slider::textBoxTextColourId,       dl::ink);
+        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::black.withAlpha (0.35f));
+        s.setColour (juce::Slider::textBoxOutlineColourId,    dl::phos.withAlpha (0.4f));
+        s.updateText();
+    }
+
     // panels painted behind the controls (filled during resized)
     struct PanelRect { juce::Rectangle<int> r; juce::String title; };
     std::vector<PanelRect> gPanels;
@@ -250,9 +266,11 @@ void DigilordAudioProcessorEditor::layoutGroup (const std::vector<int>& idx,
         else
         {
             auto lbl = cell.removeFromTop (11);          // heading ABOVE the control (909 style)
-            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight()), 42);
-            c->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (cell.getCentre()));
             c->label.setBounds (lbl);
+            const int boxH = 12;
+            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 40);
+            styleValueBox (c->slider, juce::jmin (cell.getWidth() - 4, 50), boxH);
+            c->slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 10, 50), sz + boxH).withCentre (cell.getCentre()));
         }
     }
 }
@@ -324,11 +342,13 @@ void DigilordAudioProcessorEditor::resized()
                     juce::jmin (cell.getWidth() - 6, 72), juce::jmin (cell.getHeight() - 10, 22)));
             } else {
                 auto lbl = cell.removeFromTop (11);
-                const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight()), 42);
-                c.slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (cell.getCentre()));
                 c.label.setBounds (lbl);
                 c.showLabel = true;
                 if (lov) c.label.setText (lov, juce::dontSendNotification);
+                const int boxH = 13;
+                const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 40);
+                styleValueBox (c.slider, juce::jmin (cell.getWidth() - 6, 52), boxH);
+                c.slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 12, 54), sz + boxH).withCentre (cell.getCentre()));
             } };
         auto slot = [] (juce::Rectangle<int> col, int i, int n) {
             const int h = col.getHeight() / n;
@@ -404,16 +424,32 @@ void DigilordAudioProcessorEditor::resized()
         // ON/OFF button (lights when on) + RATE knob
         auto topR = inner.removeFromTop (60);
         if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (62, 34)); }
-        if (rate >= 0) { auto kr = topR.removeFromRight (80); auto lb = kr.removeFromTop (12); ctls[rate]->showLabel = true; int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), 44); ctls[rate]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre())); ctls[rate]->label.setBounds (lb); }
+        if (rate >= 0) { auto kr = topR.removeFromRight (84); auto lb = kr.removeFromTop (12); ctls[rate]->showLabel = true; ctls[rate]->label.setBounds (lb); styleValueBox (ctls[rate]->slider, juce::jmin (kr.getWidth() - 6, 52), 12); int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight() - 12), 36); ctls[rate]->slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 12, 52), sz + 12).withCentre (kr.getCentre())); }
         inner.removeFromTop (6);
         // PATTERN selector
-        auto patR = inner.removeFromTop (48);
-        if (pat >= 0) { auto lb = patR.removeFromTop (12); ctls[pat]->showLabel = true; ctls[pat]->label.setBounds (lb); ctls[pat]->label.setText ("PATTERN", juce::dontSendNotification); int sz = juce::jmin (juce::jmin (patR.getWidth(), patR.getHeight()), 40); ctls[pat]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (patR.getCentre())); }
+        auto patR = inner.removeFromTop (54);
+        if (pat >= 0) { auto lb = patR.removeFromTop (12); ctls[pat]->showLabel = true; ctls[pat]->label.setBounds (lb); ctls[pat]->label.setText ("PATTERN", juce::dontSendNotification); styleValueBox (ctls[pat]->slider, juce::jmin (patR.getWidth() - 6, 52), 12); int sz = juce::jmin (juce::jmin (patR.getWidth(), patR.getHeight() - 12), 34); ctls[pat]->slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 12, 52), sz + 12).withCentre (patR.getCentre())); }
         inner.removeFromTop (16);   // "CUSTOM PATTERN" caption (drawn in paint)
         // 8 clickable pattern LEDs (replacing the step buttons + repeat sliders)
         if (arpLeds) arpLeds->setBounds (inner.removeFromTop (46).reduced (4, 0));
     }
-    layBox ("MASTER", { 1286, top, 274, 316 }, group ("Master"), 2);
+    {   // MASTER: 6 encoders, each with a value number-box indicator
+        juce::Rectangle<int> rMaster (1286, top, 274, 316);
+        gPanels.push_back ({ rMaster, "MASTER" });
+        auto inner = rMaster.reduced (8); inner.removeFromTop (18);
+        std::vector<int> mp = group ("Master");
+        const int cols = 2, rows = 3;
+        const int cw = inner.getWidth() / cols, rh = inner.getHeight() / rows;
+        for (int n = 0; n < (int) mp.size(); ++n)
+        {
+            juce::Rectangle<int> cell (inner.getX() + (n % cols) * cw, inner.getY() + (n / cols) * rh, cw, rh);
+            auto& ct = *ctls[mp[n]];
+            ct.showLabel = true;
+            ct.label.setBounds (cell.removeFromTop (12));
+            styleValueBox (ct.slider, juce::jmin (cell.getWidth() - 10, 56), 15);
+            ct.slider.setBounds (cell.reduced (6, 2));
+        }
+    }
 
     // ===== ROW 2: PIANO ROLL | GENERATE | RUN | FX =====
     rRoll = { 40, top + 324, 820, 266 };
@@ -482,12 +518,14 @@ void DigilordAudioProcessorEditor::resized()
                     const int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), 38);
                     ctls[k]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre()));
                 }
-            if (vol >= 0)      // big VOL knob at the foot of the strip
+            if (vol >= 0)      // big VOL knob at the foot of the strip, with value box
             {
                 ctls[vol]->showLabel = false;
-                const int sz = juce::jmin (juce::jmin (c2.getWidth(), c2.getHeight()), 54);
-                ctls[vol]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz)
-                                                 .withCentre ({ c2.getCentreX(), c2.getBottom() - sz / 2 - 2 }));
+                const int boxH = 11;
+                const int sz = juce::jmin (juce::jmin (c2.getWidth(), c2.getHeight() - boxH), 46);
+                styleValueBox (ctls[vol]->slider, juce::jmin (c2.getWidth() - 2, 46), boxH);
+                ctls[vol]->slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 6, 46), sz + boxH)
+                                                 .withCentre ({ c2.getCentreX(), c2.getBottom() - (sz + boxH) / 2 - 1 }));
             }
         }
     }
@@ -524,7 +562,8 @@ void DigilordAudioProcessorEditor::resized()
         auto inner = rXfade.reduced (8); inner.removeFromTop (16);
         layoutGroup (group ("Xfade"), inner.removeFromBottom (40), juce::jmax (1, (int) group ("Xfade").size()));
         const int xsz = juce::jmin (juce::jmin (inner.getWidth(), inner.getHeight()), 56);
-        xfader.setBounds (juce::Rectangle<int> (0, 0, xsz, xsz).withCentre (inner.getCentre()));
+        styleValueBox (xfader, juce::jmin (inner.getWidth() - 6, 56), 12);
+        xfader.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (xsz + 10, 56), xsz + 12).withCentre (inner.getCentre()));
     }
 
     updateVisibility();
