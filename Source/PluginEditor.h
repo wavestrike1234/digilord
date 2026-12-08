@@ -94,6 +94,8 @@ private:
     // per-voice switch selectors (keyed by param id, e.g. CHORDS Juno-60 switches)
     std::map<juce::String, std::unique_ptr<LedSelector>> synthSel;
     std::vector<std::pair<juce::Rectangle<int>, juce::String>> synthCaps;  // small captions (paint)
+    juce::ComboBox chordsPresetBox;                  // CHORDS PRESET dropdown
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> chordsPresetAttach;
     void updateKitButtons();
 
     // piano-roll header: draggable number-box outlines + small captions (drawn in paint)

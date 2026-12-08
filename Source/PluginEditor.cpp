@@ -150,6 +150,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("chords_chorus",       { "OFF", "I", "II" });
     mkSel ("chords_hpf",          { "0", "1", "2", "3" });
 
+    // CHORDS PRESET dropdown (16 slots) + SAVE button
+    for (int i = 1; i <= 16; ++i) chordsPresetBox.addItem ("PRESET " + juce::String (i), i);
+    chordsPresetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
+    chordsPresetBox.setColour (juce::ComboBox::textColourId,       dl::ink);
+    chordsPresetBox.setColour (juce::ComboBox::outlineColourId,    dl::phos.withAlpha (0.5f));
+    chordsPresetBox.setColour (juce::ComboBox::arrowColourId,      dl::phos);
+    addChildComponent (chordsPresetBox);
+    chordsPresetAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        proc.apvts, "chords_preset", chordsPresetBox);
+
     // SAMPLE instrument drop zone (piano roll)
     addChildComponent (rollSampler);
     rollSampler.onAssign = [this] (const juce::String& p) { proc.setRollSample (p); };
@@ -305,12 +315,14 @@ void DigilordAudioProcessorEditor::updateVisibility()
             || cid == "chords_saw" || cid == "chords_env_polarity" || cid == "chords_vca_mode"
             || cid == "chords_chorus" || cid == "chords_hpf") vis = false;
         if (cid == "chords_porta_on" || cid == "chords_octave" || cid == "chords_pano") vis = false;
+        if (cid == "chords_preset") vis = false;                   // -> PRESET dropdown
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
     }
     for (auto& kv : synthSel)
         if (kv.second) kv.second->setVisible (activeVoice == 0);   // CHORDS switches
+    chordsPresetBox.setVisible (activeVoice == 0);
     for (int i = 0; i < voiceSel.size(); ++i)
         voiceSel[i]->setColour (juce::TextButton::buttonColourId,
                                 i == activeVoice ? dl::orange : dl::blue);
@@ -452,19 +464,24 @@ void DigilordAudioProcessorEditor::resized()
                     auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
 
         // widths tuned to fill the ~1046px band
-        // HEADER: MUTE / SOLO / PRESET / VOICES
-        { auto bd = panel ("", 74);
-          auto top2 = bd.removeFromTop (bd.getHeight() / 2);
-          putBtnLocal ("chords_mute", top2.removeFromTop (22).reduced (2, 1), "MUTE");
-          putBtnLocal ("chords_solo", top2.removeFromTop (22).reduced (2, 1), "SOLO");
-          knob ("chords_preset",    bd.removeFromTop (bd.getHeight() / 2 + 6), "PRESET");
-          knob ("chords_voices_ui", bd, "VOICES"); }
+        // HEADER: MUTE / SOLO / PRESET dropdown + SAVE / VOICES
+        { auto bd = panel ("", 120);
+          auto rowM = bd.removeFromTop (24);
+          putBtnLocal ("chords_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
+          putBtnLocal ("chords_solo", rowM.reduced (2, 1), "SOLO");
+          bd.removeFromTop (4);
+          synthCaps.push_back ({ bd.removeFromTop (11), "PRESET" });
+          chordsPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
+          bd.removeFromTop (4);
+          putBtnLocal ("chords_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE");
+          bd.removeFromTop (4);
+          knob ("chords_voices_ui", bd.removeFromTop (juce::jmin (bd.getHeight(), 60)), "VOICES"); }
         // LFO: RATE / DELAY
-        { auto bd = panel ("LFO", 88); int h; twoRows (bd, h);
+        { auto bd = panel ("LFO", 82); int h; twoRows (bd, h);
           knob ("chords_lfo_rate",  bd.removeFromTop (h), "RATE");
           knob ("chords_lfo_delay", bd, "DELAY"); }
         // DCO: RANGE sel, DCO LFO, PWM, PWM MODE / PULSE, SAW, SUB, NOISE
-        { auto bd = panel ("DCO", 250); int h; twoRows (bd, h);
+        { auto bd = panel ("DCO", 230); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 4;
           putSel ("chords_range",    { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "RANGE");
@@ -479,7 +496,7 @@ void DigilordAudioProcessorEditor::resized()
         { auto bd = panel ("HPF", 50);
           putSel ("chords_hpf", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 76)), "HPF"); }
         // VCF: FREQ / RES / KYBD + ENV / LFO / ENV POL
-        { auto bd = panel ("VCF", 196); int h; twoRows (bd, h);
+        { auto bd = panel ("VCF", 182); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
           knob   ("chords_vcf_freq",     { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "FREQ");
@@ -495,7 +512,7 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("chords_vca_level", r1, "LEVEL");
           knob   ("chords_volume",    bd, "VOLUME"); }
         // ENV: A D S R
-        { auto bd = panel ("ENV", 150);
+        { auto bd = panel ("ENV", 138);
           const int cw = bd.getWidth() / 4;
           knob ("chords_attack",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
           knob ("chords_decay",   { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
