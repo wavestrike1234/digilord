@@ -46,44 +46,51 @@ public:
             g.drawLine (c.x - 2.0f, c.y, c.x + 2.0f, c.y, 0.9f);   // screw slot
         }
 
-        // reels
-        const float cy = shell.getCentreY() - shell.getHeight() * 0.05f;
-        const float rR = juce::jmin (shell.getHeight() * 0.34f, shell.getWidth() * 0.22f);
-        const float lx = shell.getX() + shell.getWidth() * 0.27f;
-        const float rx = shell.getRight() - shell.getWidth() * 0.27f;
+        // reels (sized from the reference so they do NOT touch in the middle)
+        const float rR = juce::jmin (shell.getHeight() * 0.30f, shell.getWidth() * 0.185f);
+        const float cy = shell.getCentreY() - shell.getHeight() * 0.04f;
+        const float lx = shell.getX() + shell.getWidth() * 0.275f;
+        const float rx = shell.getRight() - shell.getWidth() * 0.275f;
         drawReel (g, lx, cy, rR, phase,         ph);
         drawReel (g, rx, cy, rR, phase * 1.3f,  ph);
 
-        // tape path: down around left wheel -> horizontal over the head top ->
-        // down a little to the right wheel -> up into the right reel
-        const float hy   = cy + rR * 0.95f;                 // horizontal tape level (head top)
-        const float ry2  = hy + rR * 0.22f;                 // right side a little lower
-        const float lrx  = lx + rR * 0.78f;                 // left guide wheel
-        const float rrx  = rx - rR * 0.78f;                 // right guide wheel
+        // tape path (straight under tension): outside-left of the left reel,
+        // straight down to the left wheel, up and over the head inserted in the
+        // centre, down to the right wheel, under it, up to outside-right of reel.
         const float capx = shell.getCentreX();
+        const float wy  = cy + rR * 1.02f;                  // guide-wheel level (below reels)
+        const float hy  = cy + rR * 0.12f;                  // head top (in the centre gap)
+        const float ax  = lx - rR * 0.92f;                  // outside left of left reel
+        const float zx  = rx + rR * 0.92f;                  // outside right of right reel
         g.setColour (ph.withAlpha (0.85f));
         juce::Path tape;
-        tape.startNewSubPath (lx, cy + rR);                 // out of the left reel
-        tape.quadraticTo (lx + rR * 0.2f, hy, lrx, hy);     // down around the left wheel
-        tape.lineTo (capx, hy);                             // horizontal over the head
-        tape.lineTo (rrx, ry2);                             // down a bit to the right wheel
-        tape.quadraticTo (rx - rR * 0.2f, ry2, rx, cy + rR); // up into the right reel
+        tape.startNewSubPath (ax, cy);
+        tape.lineTo (ax, wy);                               // straight down to left wheel
+        tape.lineTo (capx, hy);                             // up and over the head
+        tape.lineTo (zx, wy);                               // down to the right wheel
+        tape.lineTo (zx, cy);                               // up outside-right of right reel
         g.strokePath (tape, juce::PathStrokeType (1.4f));
         // guide wheels
-        for (auto w : { juce::Point<float> (lrx, hy), juce::Point<float> (rrx, ry2) })
+        for (float gx : { ax, zx })
         {
-            g.drawEllipse (w.x - 4.5f, w.y - 4.5f, 9.0f, 9.0f, 1.2f);
-            g.fillEllipse (w.x - 1.3f, w.y - 1.3f, 2.6f, 2.6f);
+            g.drawEllipse (gx - 4.5f, wy - 4.5f, 9.0f, 9.0f, 1.2f);
+            g.fillEllipse (gx - 1.3f, wy - 1.3f, 2.6f, 2.6f);
         }
-        // tape head (trapezoid block) under the horizontal run, tape over its top
-        juce::Path head;
-        head.startNewSubPath (capx - 9.0f, hy + 2.0f);
-        head.lineTo (capx + 9.0f, hy + 2.0f);
-        head.lineTo (capx + 6.0f, hy + 15.0f);
-        head.lineTo (capx - 6.0f, hy + 15.0f);
-        head.closeSubPath();
-        g.strokePath (head, juce::PathStrokeType (1.2f));
-        g.drawLine (capx, hy + 2.0f, capx, hy + 15.0f, 0.9f);   // head gap
+        // cassette head-slot: an opening in the bottom-centre of the shell
+        const float slotW = 40.0f;
+        juce::Rectangle<float> slot (capx - slotW * 0.5f, shell.getBottom() - 10.0f, slotW, 14.0f);
+        g.setColour (dl::oledBg);
+        g.fillRect (slot);                                   // break the shell outline
+        g.setColour (ph.withAlpha (0.55f));
+        g.drawLine (slot.getX(), shell.getBottom(), slot.getX(), slot.getBottom(), 1.1f);
+        g.drawLine (slot.getRight(), shell.getBottom(), slot.getRight(), slot.getBottom(), 1.1f);
+
+        // larger tape head, inserted up through the slot; tape passes over its top
+        g.setColour (ph.withAlpha (0.9f));
+        juce::Rectangle<float> head (capx - 15.0f, hy, 30.0f, (shell.getBottom() + 2.0f) - hy);
+        g.drawRoundedRectangle (head, 2.0f, 1.4f);
+        g.drawLine (capx - 15.0f, hy + 10.0f, capx + 15.0f, hy + 10.0f, 0.9f);   // head face line
+        g.drawLine (capx, hy + 3.0f, capx, hy + 20.0f, 0.9f);                     // head gap
     }
 
 private:
