@@ -6,6 +6,7 @@
 #include "DigilordParams.h"
 #include "TapeDisplay.h"
 #include "LedSelector.h"
+#include "SampleSlots.h"
 #include <vector>
 #include <memory>
 
@@ -65,8 +66,12 @@ private:
     TapeDisplay tapeDisplay;
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport
     std::unique_ptr<LedSelector> euclidSel;        // NORMAL / EUC multi-press switch
-    juce::OwnedArray<juce::TextButton> kitBtns;    // KIT DS / 9 / 8 / 7 above the grid
+    juce::OwnedArray<juce::TextButton> kitBtns;    // KIT DS / 9 / 8 / 7 / CUSTOM above the grid
     std::unique_ptr<juce::ParameterAttachment> kitAttach;
+    SampleSlots sampleSlots { juce::StringArray { "KICK", "RIM", "SNARE", "CLAP",
+                                                  "C.HAT", "O.HAT", "COWBELL", "BREAK" } };
+    bool customKit { false };
+    void updateKitButtons();
 
     // active voice: index into kVoices; active drum: index into kDrums
     int activeVoice = 2;   // default MELODY

@@ -65,23 +65,20 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         addAndMakeVisible (*euclidSel);
     }
 
-    // KIT DS / KIT 9 / KIT 8 / KIT 7 selector buttons above the drum grid
+    // KIT DS / 9 / 8 / 7 / CUSTOM selector buttons above the drum grid
+    addChildComponent (sampleSlots);                 // shown only in CUSTOM mode
     if (auto* kp = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter ("drum_kit")))
     {
-        static const char* kn[4] = { "KIT DS", "KIT 9", "KIT 8", "KIT 7" };
-        for (int i = 0; i < 4; ++i)
+        static const char* kn[5] = { "KIT DS", "KIT 9", "KIT 8", "KIT 7", "CUSTOM" };
+        for (int i = 0; i < 5; ++i)
         {
             auto* b = new juce::TextButton (kn[i]);
-            b->onClick = [kp, i] { kp->setValueNotifyingHost ((float) i / 3.0f); };
+            if (i < 4) b->onClick = [this, kp, i] { customKit = false; kp->setValueNotifyingHost ((float) i / 3.0f); sampleSlots.setVisible (false); updateKitButtons(); repaint(); };
+            else       b->onClick = [this]        { customKit = true;  sampleSlots.setVisible (true);  updateKitButtons(); repaint(); };
             addAndMakeVisible (b);
             kitBtns.add (b);
         }
-        kitAttach = std::make_unique<juce::ParameterAttachment> (*kp, [this] (float v)
-        {
-            const int sel = juce::jlimit (0, 3, (int) std::round (v));
-            for (int i = 0; i < kitBtns.size(); ++i)
-                kitBtns[i]->setColour (juce::TextButton::buttonColourId, i == sel ? dl::orange : dl::blue);
-        });
+        kitAttach = std::make_unique<juce::ParameterAttachment> (*kp, [this] (float) { updateKitButtons(); });
         kitAttach->sendInitialUpdate();
     }
 
@@ -184,6 +181,17 @@ void DigilordAudioProcessorEditor::updateVisibility()
     for (int i = 0; i < drumSel.size(); ++i)
         drumSel[i]->setColour (juce::TextButton::buttonColourId,
                                i == activeDrum ? dl::orange : dl::blue);
+}
+
+void DigilordAudioProcessorEditor::updateKitButtons()
+{
+    int kv = 0;
+    if (auto* p = proc.apvts.getRawParameterValue ("drum_kit")) kv = juce::jlimit (0, 3, (int) std::round (p->load()));
+    for (int i = 0; i < kitBtns.size(); ++i)
+    {
+        const bool on = customKit ? (i == 4) : (i == kv);
+        kitBtns[i]->setColour (juce::TextButton::buttonColourId, on ? dl::orange : dl::blue);
+    }
 }
 
 //==============================================================================
@@ -342,6 +350,8 @@ void DigilordAudioProcessorEditor::resized()
         const int laneH = rGrid.getHeight() / kDrumLanes;
         for (int i = 0; i < 8; ++i)
             drumSel[i]->setBounds (selCol.getX() + 2, rGrid.getY() + i * laneH + 1, 54, laneH - 2);
+        sampleSlots.setBounds (rGrid);                 // custom-kit drop boxes occupy the grid
+        sampleSlots.setVisible (customKit);
     }
     {   // ARP: ON button + pattern + rate knob, step buttons, repeat faders (period-correct)
         juce::Rectangle<int> rArp (1048, top, 230, 316);
@@ -709,7 +719,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     // 8-lane drum grid (lanes vertically aligned with the KICK..SAMP buttons)
     const int cur = proc.currentStep.load();
     const bool run = proc.running.load();
-    if (! rGrid.isEmpty())
+    if (! rGrid.isEmpty() && ! customKit)              // CUSTOM kit shows sample slots instead
     {
         const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
         const float cw = (float) rGrid.getWidth() / 16.0f;
