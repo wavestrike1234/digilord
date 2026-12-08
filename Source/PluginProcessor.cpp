@@ -27,25 +27,92 @@ DigilordAudioProcessor::createParameterLayout()
     using R = juce::NormalisableRange<float>;
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    params.push_back (std::make_unique<P> ("gain",    "Master",    R (0.0f, 1.0f), 0.8f));
-    params.push_back (std::make_unique<P> ("cutoff",  "Cutoff",    R (20.0f, 12000.0f, 1.0f, 0.3f), 1800.0f));
-    params.push_back (std::make_unique<P> ("reso",    "Resonance", R (0.0f, 1.0f), 0.28f));
-    params.push_back (std::make_unique<P> ("drive",   "Drive",     R (0.0f, 1.0f), 0.25f));
-    params.push_back (std::make_unique<P> ("attack",  "Attack",    R (1.0f, 500.0f, 1.0f, 0.4f), 5.0f));
-    params.push_back (std::make_unique<P> ("decay",   "Decay",     R (1.0f, 1000.0f, 1.0f, 0.4f), 200.0f));
-    params.push_back (std::make_unique<P> ("sustain", "Sustain",   R (0.0f, 1.0f), 0.65f));
-    params.push_back (std::make_unique<P> ("release", "Release",   R (1.0f, 2000.0f, 1.0f, 0.4f), 300.0f));
-    // Juno DCO
-    params.push_back (std::make_unique<P> ("sub",     "Sub",       R (0.0f, 1.0f), 0.7f));
-    params.push_back (std::make_unique<P> ("pulse",   "Pulse",     R (0.0f, 1.0f), 0.5f));
-    params.push_back (std::make_unique<P> ("pwm",     "PWM",       R (0.0f, 1.0f), 0.25f));
-    params.push_back (std::make_unique<P> ("noise",   "Noise",     R (0.0f, 1.0f), 0.0f));
-    params.push_back (std::make_unique<P> ("hpf",     "HPF",       R (0.0f, 1.0f), 0.0f));
-    params.push_back (std::make_unique<P> ("chorus",  "Chorus",    R (0.0f, 1.0f), 0.5f));
-    // mix / transport
-    params.push_back (std::make_unique<P> ("synth",   "Synth Lvl", R (0.0f, 1.0f), 0.85f));
-    params.push_back (std::make_unique<P> ("drum",    "Drum Lvl",  R (0.0f, 1.0f), 0.9f));
-    params.push_back (std::make_unique<P> ("tempo",   "Tempo",     R (40.0f, 200.0f, 0.1f), 128.0f));
+    auto add = [&params] (const char* id, const char* name, R range, float def)
+    {
+        params.push_back (std::make_unique<P> (id, name, range, def));
+    };
+    auto u   = [] { return R (0.0f, 1.0f); };                 // unit 0..1
+    auto bip = [] { return R (-1.0f, 1.0f); };                // bipolar
+
+    // ---- SYNTHESIZER voice (VCO / VCF / VCA / ENV / SOURCE MIX) ----
+    add ("cutoff",  "Cutoff",    R (20.0f, 12000.0f, 1.0f, 0.3f), 1800.0f);
+    add ("reso",    "Resonance", u(), 0.28f);
+    add ("drive",   "Drive",     u(), 0.25f);
+    add ("attack",  "Attack",    R (1.0f, 500.0f, 1.0f, 0.4f),  5.0f);
+    add ("decay",   "Decay",     R (1.0f, 1000.0f, 1.0f, 0.4f), 200.0f);
+    add ("sustain", "Sustain",   u(), 0.65f);
+    add ("release", "Release",   R (1.0f, 2000.0f, 1.0f, 0.4f), 300.0f);
+    add ("sub",     "Sub",       u(), 0.7f);
+    add ("pulse",   "Pulse",     u(), 0.5f);
+    add ("pwm",     "PWM",       u(), 0.25f);
+    add ("noise",   "Noise",     u(), 0.0f);
+    add ("hpf",     "HPF",       u(), 0.0f);
+    add ("chorus",  "Chorus",    u(), 0.5f);     // Juno-60 chorus mix
+    add ("porta",   "Portamento",u(), 0.0f);
+    add ("transpose","Transpose",R (-24.0f, 24.0f, 1.0f), 0.0f);
+    add ("mod",     "Mod",       u(), 0.0f);
+    add ("octjump", "Oct Jump",  R (0.0f, 2.0f, 1.0f), 0.0f);
+    add ("tbmode",  "TB Mode",   R (0.0f, 1.0f, 1.0f), 0.0f);
+    add ("vca",     "VCA",       u(), 0.85f);
+
+    // ---- MIX / MASTER / TRANSPORT ----
+    add ("synth",   "Synth Lvl", u(), 0.85f);
+    add ("drum",    "Drum Lvl",  u(), 0.9f);
+    add ("gain",    "Master",    u(), 0.8f);
+    add ("tempo",   "Tempo",     R (40.0f, 200.0f, 0.1f), 128.0f);
+
+    // ---- FX: REVERB / DELAY / GATE ----
+    add ("rev_size", "Reverb Size", u(), 0.4f);
+    add ("rev_decay","Reverb Decay",u(), 0.5f);
+    add ("rev_tone", "Reverb Tone", u(), 0.5f);
+    add ("rev_mix",  "Reverb Mix",  u(), 0.0f);
+    add ("dly_time", "Delay Time",  u(), 0.375f);
+    add ("dly_fb",   "Delay Fdbk",  u(), 0.35f);
+    add ("dly_tone", "Delay Tone",  u(), 0.5f);
+    add ("dly_mix",  "Delay Mix",   u(), 0.0f);
+    add ("gate_rate","Gate Rate",   u(), 0.5f);
+    add ("gate_dep", "Gate Depth",  u(), 0.0f);
+    add ("gate_shp", "Gate Shape",  u(), 0.5f);
+    add ("gate_mix", "Gate Mix",    u(), 1.0f);
+
+    // ---- ARPEGGIO ----
+    add ("arp_on",   "Arp On",   R (0.0f, 1.0f, 1.0f), 0.0f);
+    add ("arp_rate", "Arp Rate", u(), 0.5f);
+    add ("arp_oct",  "Arp Oct",  R (1.0f, 4.0f, 1.0f), 1.0f);
+    add ("arp_gate", "Arp Gate", u(), 0.6f);
+
+    // ---- TRANSPOSER (5 steps) ----
+    for (int i = 1; i <= 5; ++i)
+        add (("tr" + std::to_string (i)).c_str(),
+             ("Transpose " + std::to_string (i)).c_str(), bip(), 0.0f);
+
+    // ---- TIME ----
+    add ("swing",    "Swing",     u(), 0.5f);
+    add ("humanize", "Humanize",  u(), 0.0f);
+    add ("steplen",  "Step Len",  u(), 0.5f);
+
+    // ---- DJ FILTER (master) ----
+    add ("dj_cut",  "DJ Filter", bip(), 0.0f);   // -1 LP .. 0 off .. +1 HP
+    add ("dj_res",  "DJ Reso",   u(), 0.2f);
+
+    // ---- SIDECHAIN ----
+    add ("sc_src",  "SC Source", R (0.0f, 3.0f, 1.0f), 0.0f);
+    add ("sc_tgt",  "SC Target", R (0.0f, 3.0f, 1.0f), 0.0f);
+    add ("sc_rel",  "SC Release",u(), 0.4f);
+    add ("sc_dep",  "SC Depth",  u(), 0.0f);
+
+    // ---- MASTER key / scale ----
+    add ("key",     "Key",       R (0.0f, 11.0f, 1.0f), 0.0f);
+    add ("scale",   "Scale",     R (0.0f, 7.0f, 1.0f),  0.0f);
+
+    // ---- TAPE ----
+    add ("tape_wow", "Tape Wow",     u(), 0.2f);
+    add ("tape_flut","Tape Flutter", u(), 0.2f);
+    add ("tape_sat", "Tape Sat",     u(), 0.2f);
+    add ("tape_mix", "Tape Mix",     u(), 0.0f);
+
+    // ---- CROSSFADER (breakdown morph A/B/C/D) ----
+    add ("xfade",   "Crossfader", u(), 0.0f);
 
     return { params.begin(), params.end() };
 }
