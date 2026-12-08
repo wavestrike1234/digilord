@@ -333,6 +333,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
             || cid == "chords_saw" || cid == "chords_env_polarity" || cid == "chords_vca_mode"
             || cid == "chords_chorus") vis = false;
         if (cid == "chords_porta_on" || cid == "chords_octave" || cid == "chords_pano") vis = false;
+        if (cid == "chords_volume") vis = false;                   // VCA LEVEL is the voice volume
         if (cid == "chords_preset") vis = false;                   // -> PRESET dropdown
         if (cid == "chords_lfo_wave" || cid == "chords_lfo_sync" || cid == "chords_lfo_trig")
             vis = false;                                           // -> SH-101 LFO selectors
@@ -520,12 +521,10 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("chords_vcf_env",      { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "ENV");
           putSel ("chords_env_polarity", { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "POL");
           knob   ("chords_vcf_lfo",      { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "LFO"); }
-        // VCA: MODE sel / LEVEL / VOLUME
-        { auto bd = panel ("VCA", 98); int h; twoRows (bd, h);
-          auto r1 = bd.removeFromTop (h);
-          putSel ("chords_vca_mode", r1.removeFromLeft (r1.getWidth() / 2), "MODE");
-          knob   ("chords_vca_level", r1, "LEVEL");
-          knob   ("chords_volume",    bd, "VOLUME"); }
+        // VCA: MODE selector + LEVEL (VCA level is the voice volume; no separate VOLUME)
+        { auto bd = panel ("VCA", 92);
+          putSel ("chords_vca_mode", bd.removeFromTop (bd.getHeight() / 2), "MODE");
+          knob   ("chords_vca_level", bd, "LEVEL"); }
         // ENV: A D S R
         { auto bd = panel ("ENV", 122);
           const int cw = bd.getWidth() / 4;
