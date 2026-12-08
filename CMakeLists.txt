@@ -61,3 +61,10 @@ target_link_libraries(DIGILORD
   PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+
+# The Standalone target needs an audio-device backend (CoreAudio/ASIO). We skip
+# it on headless Linux (no ALSA dev headers), but link it on macOS/Windows so
+# the Standalone build succeeds there. VST3/AU don't require it.
+if(APPLE OR WIN32)
+  target_link_libraries(DIGILORD PRIVATE juce::juce_audio_utils)
+endif()
