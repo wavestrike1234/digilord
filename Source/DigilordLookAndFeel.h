@@ -91,6 +91,35 @@ public:
             return;
         }
         const float cx = (float) x + (float) width * 0.5f;
+
+        // ARP repeat faders: light cap with finger-grip ridges on a silver bed
+        if (s.getProperties().getWithDefault ("gripFader", false))
+        {
+            juce::Rectangle<float> slot (cx - 1.5f, (float) y + 4.0f, 3.0f, (float) height - 8.0f);
+            g.setColour (juce::Colour (0xff3a3a3d));
+            g.fillRoundedRectangle (slot, 1.5f);
+            const float capW = juce::jlimit (12.0f, 18.0f, (float) width), capH = 18.0f;
+            juce::Rectangle<float> cap (cx - capW * 0.5f, sliderPos - capH * 0.5f, capW, capH);
+            g.setColour (juce::Colours::black.withAlpha (0.40f));
+            g.fillRoundedRectangle (cap.translated (0.0f, 1.5f), 2.0f);
+            juce::ColourGradient cg (juce::Colour (0xfff2f2f4), cap.getX(), cap.getY(),
+                                     juce::Colour (0xffb7b7bb), cap.getX(), cap.getBottom(), false);
+            g.setGradientFill (cg);
+            g.fillRoundedRectangle (cap, 2.0f);
+            g.setColour (juce::Colour (0xff6c6c70));
+            g.drawRoundedRectangle (cap, 2.0f, 0.8f);
+            // finger-grip ridges: paired light/dark grooves above & below centre
+            for (int k = -2; k <= 2; ++k)
+            {
+                const float gy = cap.getCentreY() + (float) k * 3.0f;
+                g.setColour (juce::Colour (0xff86868a));
+                g.fillRect (cap.getX() + 2.0f, gy - 0.9f, cap.getWidth() - 4.0f, 0.9f);
+                g.setColour (juce::Colours::white.withAlpha (0.65f));
+                g.fillRect (cap.getX() + 2.0f, gy, cap.getWidth() - 4.0f, 0.9f);
+            }
+            return;
+        }
+
         // recessed slot
         juce::Rectangle<float> slot (cx - 2.0f, (float) y + 4.0f, 4.0f, (float) height - 8.0f);
         g.setColour (juce::Colour (0xff232022));

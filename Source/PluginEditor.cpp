@@ -263,12 +263,14 @@ void DigilordAudioProcessorEditor::resized()
             ctls[steps[s]]->button.setButtonText (juce::String (s + 1));
             ctls[steps[s]]->button.setBounds (stepsR.getX() + s * sw, stepsR.getY(), sw - 2, 20);
         }
+        rArpReps = inner;   // silver fader-bank backplate (drawn in paint)
         const int rw = inner.getWidth() / 8;
         for (int s = 0; s < (int) reps.size() && s < 8; ++s)
         {
             ctls[reps[s]]->showLabel = false;
-            const int fw = juce::jmin (rw - 3, 14);
-            ctls[reps[s]]->slider.setBounds (juce::Rectangle<int> (fw, inner.getHeight()).withCentre ({ inner.getX() + s * rw + rw / 2, inner.getCentreY() }));
+            ctls[reps[s]]->slider.getProperties().set ("gripFader", true);
+            const int fw = juce::jmin (rw - 3, 16);
+            ctls[reps[s]]->slider.setBounds (juce::Rectangle<int> (fw, inner.getHeight() - 4).withCentre ({ inner.getX() + s * rw + rw / 2, inner.getCentreY() }));
         }
     }
     layBox ("MASTER", { 1286, top, 274, 316 }, group ("Master"), 2);
@@ -462,6 +464,20 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     }
 
     for (auto& p : gPanels) panelBox (g, p.r, p.title);
+
+    // ARP repeat faders sit on a recessed silver backplate (period-correct)
+    if (! rArpReps.isEmpty())
+    {
+        auto plate = rArpReps.toFloat().expanded (3.0f, 2.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRoundedRectangle (plate.translated (0.0f, 1.0f), 4.0f);
+        juce::ColourGradient sg (juce::Colour (0xffd9d9dc), plate.getX(), plate.getY(),
+                                 juce::Colour (0xffa9a9ad), plate.getX(), plate.getBottom(), false);
+        g.setGradientFill (sg);
+        g.fillRoundedRectangle (plate, 4.0f);
+        g.setColour (juce::Colour (0xff6f6f73));
+        g.drawRoundedRectangle (plate, 4.0f, 1.0f);
+    }
 
     // mixer row labels (gutter) + channel names
     if (! rMixer.isEmpty())
