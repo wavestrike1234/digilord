@@ -209,7 +209,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("melody_tb_mode",  { "OFF", "" });        // TB MODE: single LED on/off
     if (auto& s = synthSel["melody_tb_mode"]) s->setHideFirst (true);
     mkSel ("melody_pwmsrc",   { "LFO", "MAN", "ENV" });
-    mkSel ("melody_suboct",   { "-1", "-2", "0" });
+    mkSel ("melody_suboct",   { "-1", "-2", " 0" });   // leading space aligns the digit
     mkSel ("melody_env_trig", { "GATE", "AUTO", "OFF" });
     mkSel ("melody_vca",      { "ENV", "GATE" });
     mkSel ("melody_transpose",{ "-12", "0", "+12" });
