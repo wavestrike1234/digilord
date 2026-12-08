@@ -4,9 +4,10 @@ namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
     const char* kVoiceSection[4] = { "Chords", "Bass", "Melody", "Melody 2" };
     const char* kVoiceLabel  [4] = { "CHORDS", "BASS", "MELODY", "MEL 2" };
-    const char* kDrumSection [8] = { "Kick","Rim","Snare","Clap","C.Hat","O.Hat","Cowbell","Break" };
-    // Roland TR-1000 naming convention (display only; param sections keep their keys)
-    const char* kDrumLabel   [8] = { "BD","SD","MT","RS","HC","CH","OH","CB" };
+    // Roland TR-1000 order: lanes remapped to the matching voice params.
+    // (MT has no dedicated tom params yet, so it maps to the spare Break voice.)
+    const char* kDrumSection [8] = { "Kick","Snare","Break","Rim","Clap","C.Hat","O.Hat","Cowbell" };
+    const char* kDrumLabel   [8] = { "BD",  "SD",   "MT",   "RS", "HC",  "CH",   "OH",   "CB" };
 
     bool isVoice (const juce::String& s)
     { for (auto* v : kVoiceSection) if (s == v) return true; return false; }
@@ -701,7 +702,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawText ("REV",  gutter.getX(), gutter.getY() + 22, 26, 20, juce::Justification::right);
         g.drawText ("DLY",  gutter.getX(), gutter.getY() + 46, 26, 20, juce::Justification::right);
         g.drawText ("PAN",  gutter.getX(), gutter.getY() + 70, 26, 20, juce::Justification::right);
-        static const char* nm[12] = { "BD","SD","MT","RS","HC","CH","OH","BASS","CHORDS","MEL","MEL2","SAMP" };
+        // labels aligned to each channel's voice param (chans order: Kick,Rim,Snare,
+        // Clap,C.Hat,O.Hat,Cowbell,Bass,Chords,Melody,Melody2,Break)
+        static const char* nm[12] = { "BD","RS","SD","HC","CH","OH","CB","BASS","CHORDS","MEL","MEL2","MT" };
         const int cw = inner.getWidth() / 12;
         g.setColour (dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
