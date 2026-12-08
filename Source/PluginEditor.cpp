@@ -142,7 +142,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             synthSel[id] = std::move (s);
         } };
     mkSel ("chords_range",        { "16", "8", "4" });
-    mkSel ("chords_pwm_mode",     { "L", "E" });                     // LFO / ENV PWM source
+    mkSel ("chords_pwm_mode",     { "L", "M", "E" });                // LFO / Manual / Envelope PWM source
     mkSel ("chords_env_polarity", { "+", "-" });
     mkSel ("chords_vca_mode",     { "ENV", "GATE" });
     mkSel ("chords_chorus",       { "OFF", "I", "II" });
@@ -150,15 +150,6 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("chords_lfo_sync",     { "HZ", "SYNC" });                 // rate mode
     mkSel ("chords_lfo_trig",     { "FREE", "RET" });                // free-run / key retrigger
 
-    // single on/off LEDs (no labels): DCO PULSE / SAW
-    auto mkToggle = [this] (const char* id) {
-        if (auto* p = proc.apvts.getParameter (id)) {
-            auto t = std::make_unique<LedToggle> (*p);
-            addChildComponent (*t);
-            synthToggle[id] = std::move (t);
-        } };
-    mkToggle ("chords_pulse");
-    mkToggle ("chords_saw");
 
     // CHORDS PRESET dropdown (16 slots) + SAVE button
     for (int i = 1; i <= 16; ++i) chordsPresetBox.addItem ("PRESET " + juce::String (i), i);
@@ -337,9 +328,8 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "generate_arrange") vis = false;                // not surfaced in the Max generate panel
         if (cid == "fx_reverb_type")   vis = false;                // -> SPRING/PLATE LED selector
         // CHORDS Juno switches are drawn as LED selectors; octave/porta-on dropped
-        if (cid == "chords_range" || cid == "chords_pwm_mode" || cid == "chords_pulse"
-            || cid == "chords_saw" || cid == "chords_env_polarity" || cid == "chords_vca_mode"
-            || cid == "chords_chorus") vis = false;
+        if (cid == "chords_range" || cid == "chords_pwm_mode" || cid == "chords_env_polarity"
+            || cid == "chords_vca_mode" || cid == "chords_chorus") vis = false;
         if (cid == "chords_porta_on" || cid == "chords_octave" || cid == "chords_pano") vis = false;
         if (cid == "chords_volume") vis = false;                   // VCA LEVEL is the voice volume
         if (cid == "chords_preset") vis = false;                   // -> PRESET dropdown
@@ -475,11 +465,6 @@ void DigilordAudioProcessorEditor::resized()
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
             if (cap && *cap) synthCaps.push_back ({ cell.removeFromTop (11), cap });
             it->second->setBounds (cell.reduced (2, 2)); };
-        auto putTog = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
-            auto it = synthToggle.find (id); if (it == synthToggle.end() || ! it->second) return;
-            if (cap && *cap) synthCaps.push_back ({ cell.removeFromTop (11), cap });
-            it->second->setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth(), 26),
-                                                               juce::jmin (cell.getHeight(), 26))); };
         auto twoRows = [] (juce::Rectangle<int> bd, int& topH) {
             topH = bd.getHeight() / 2; };
         auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
@@ -515,15 +500,17 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("chords_lfo_sync", bd.removeFromTop (bd.getHeight() / 2), "SYNC");
           putSel ("chords_lfo_trig", bd, "TRIG"); }
         // DCO: RANGE sel, DCO LFO, PWM, PWM MODE / PULSE, SAW, SUB, NOISE
-        { auto bd = panel ("DCO", 178); int h; twoRows (bd, h);
+        // row1 gives the LED selectors (RANGE / PWM MOD) wider columns so their labels fit
+        { auto bd = panel ("DCO", 182); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h); auto r2 = bd;
-          const int cw = r1.getWidth() / 4;
-          putSel ("chords_range",    { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "RANGE");
-          knob   ("chords_dco_lfo",  { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "LFO");
-          knob   ("chords_pwm",      { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PWM");
-          putSel ("chords_pwm_mode", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "PWM MOD");
-          putTog ("chords_pulse",    { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "PULSE");
-          putTog ("chords_saw",      { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "SAW");
+          const int selW = 50, kW = (r1.getWidth() - 2 * selW) / 2;
+          putSel ("chords_range",    { r1.getX(),                 r1.getY(), selW, r1.getHeight() }, "RANGE");
+          knob   ("chords_dco_lfo",  { r1.getX() + selW,          r1.getY(), kW,   r1.getHeight() }, "LFO");
+          knob   ("chords_pwm",      { r1.getX() + selW + kW,     r1.getY(), kW,   r1.getHeight() }, "PWM");
+          putSel ("chords_pwm_mode", { r1.getRight() - selW,      r1.getY(), selW, r1.getHeight() }, "PWM MOD");
+          const int cw = r2.getWidth() / 4;
+          knob   ("chords_pulse",    { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "PULSE");
+          knob   ("chords_saw",      { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "SAW");
           knob   ("chords_sub",      { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "SUB");
           knob   ("chords_noise",    { r2.getX() + 3 * cw, r2.getY(), cw, r2.getHeight() }, "NOISE"); }
         // HPF: smooth cutoff + resonance
