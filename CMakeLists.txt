@@ -68,3 +68,15 @@ target_link_libraries(DIGILORD
 if(APPLE OR WIN32)
   target_link_libraries(DIGILORD PRIVATE juce::juce_audio_utils)
 endif()
+
+# ---- Offscreen editor render harness (Linux self-check only) ----
+if(UNIX AND NOT APPLE AND DEFINED DL_RENDER)
+  juce_add_console_app(dl_render PRODUCT_NAME "dl_render")
+  target_sources(dl_render PRIVATE tools/render_main.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+  target_compile_definitions(dl_render PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    JUCE_STANDALONE_APPLICATION=0 JUCE_MODAL_LOOPS_PERMITTED=1)
+  target_link_libraries(dl_render PRIVATE
+    juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_gui_extra
+    juce::juce_graphics
+    PUBLIC juce::juce_recommended_config_flags)
+endif()

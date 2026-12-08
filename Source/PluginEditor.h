@@ -3,8 +3,14 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include "DigilordLookAndFeel.h"
+#include "DigilordParams.h"
 #include <vector>
 
+//==============================================================================
+// Data-driven editor. Every Max-device control (DigilordParams.h) gets a widget.
+// The PIANO ROLL voice selector chooses the active synth; the left VOICE panel
+// swaps to show only that synth's controls. Drums, mixer, FX and the global
+// strip are always visible.
 //==============================================================================
 class DigilordAudioProcessorEditor : public juce::AudioProcessorEditor,
                                      private juce::Timer
@@ -19,42 +25,50 @@ public:
 
 private:
     void timerCallback() override;
+
+    struct Ctl
+    {
+        int  def = -1;            // index into dlp::PARAMS
+        bool isButton = false;
+        juce::Slider slider;
+        juce::TextButton button;
+        juce::Label label;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> sa;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> ba;
+    };
+
+    void buildControls();
+    void updateVisibility();
+
+    // layout helpers
+    void panelBox (juce::Graphics&, juce::Rectangle<int>, const juce::String&);
+    void layoutGroup (const std::vector<int>& idx, juce::Rectangle<int> area, int cols);
+    std::vector<int> group (const char* section, const char* grp = nullptr) const;
     juce::Rectangle<int> cellRect (int row, int col) const;
     std::atomic<int>* rowData (int row) const;
-
-    struct Knob
-    {
-        juce::Slider slider;
-        juce::Label  label;
-        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attach;
-    };
-
-    // A titled panel holding a row (or rows) of knobs.
-    struct Panel
-    {
-        juce::String title;
-        juce::Rectangle<int> bounds;      // set in resized()
-        std::vector<int> knobIdx;         // indices into `knobs`
-        int cols = 0;                     // knobs per row (0 => all on one row)
-    };
-
-    int  addKnob (const juce::String& paramId, const juce::String& text);
-    Panel& addPanel (const juce::String& title, int cols,
-                     std::vector<std::pair<juce::String, juce::String>> items);
-    void layoutPanel (const Panel& p);
 
     DigilordAudioProcessor& proc;
     DigilordLookAndFeel lnf;
 
-    juce::OwnedArray<Knob> knobs;
-    std::vector<Panel>     panels;
+    juce::OwnedArray<Ctl> ctls;                 // parallel to dlp::PARAMS
+    int xfadeCtl = -1;                           // index of the crossfader ctl
 
-    // the crossfader is a real vertical fader, not a knob
     juce::Slider xfader;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> xfadeAttach;
-    juce::Rectangle<int> rXfade, rSeq, rGrid;
 
-    static constexpr int kRows = 4; // NOTE, KICK, SNR, HAT
+    juce::OwnedArray<juce::TextButton> voiceSel;   // CHORDS / BASS / MELODY / MEL 2
+    juce::OwnedArray<juce::TextButton> drumSel;     // KICK / RIM / ... / COWB
+    juce::TextButton runButton { "RUN" };
+
+    // active voice: index into kVoices; active drum: index into kDrums
+    int activeVoice = 2;   // default MELODY
+    int activeDrum  = 0;   // KICK
+
+    // section rects (filled in resized)
+    juce::Rectangle<int> rVoice, rRoll, rRollGrid, rDrums, rDrumCtl, rGrid,
+                         rMixer, rFX, rGlobal, rXfade;
+
+    static constexpr int kSeqRows = 4; // NOTE, KICK, SNR, HAT (shared grid for now)
     int lastStep = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DigilordAudioProcessorEditor)

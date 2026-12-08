@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "DigilordParams.h"
 
 //==============================================================================
 DigilordAudioProcessor::DigilordAudioProcessor()
@@ -23,96 +24,36 @@ DigilordAudioProcessor::DigilordAudioProcessor()
 juce::AudioProcessorValueTreeState::ParameterLayout
 DigilordAudioProcessor::createParameterLayout()
 {
-    using P = juce::AudioParameterFloat;
     using R = juce::NormalisableRange<float>;
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    auto add = [&params] (const char* id, const char* name, R range, float def)
+    // Build every control straight from the Max-device inventory (DigilordParams.h)
+    for (const auto& d : dlp::PARAMS)
     {
-        params.push_back (std::make_unique<P> (id, name, range, def));
-    };
-    auto u   = [] { return R (0.0f, 1.0f); };                 // unit 0..1
-    auto bip = [] { return R (-1.0f, 1.0f); };                // bipolar
+        const juce::ParameterID pid (d.id, 1);
+        switch (d.kind)
+        {
+            case dlp::Button:
+                params.push_back (std::make_unique<juce::AudioParameterBool> (
+                    pid, d.name, d.def > 0.5f));
+                break;
+            case dlp::Choice:
+            {
+                const int lo = (int) d.mn, hi = juce::jmax (lo + 1, (int) d.mx);
+                params.push_back (std::make_unique<juce::AudioParameterInt> (
+                    pid, d.name, lo, hi, juce::jlimit (lo, hi, (int) d.def)));
+                break;
+            }
+            default: // Knob, Number
+                params.push_back (std::make_unique<juce::AudioParameterFloat> (
+                    pid, d.name, R (d.mn, d.mx), d.def));
+                break;
+        }
+    }
 
-    // ---- SYNTHESIZER voice (VCO / VCF / VCA / ENV / SOURCE MIX) ----
-    add ("cutoff",  "Cutoff",    R (20.0f, 12000.0f, 1.0f, 0.3f), 1800.0f);
-    add ("reso",    "Resonance", u(), 0.28f);
-    add ("drive",   "Drive",     u(), 0.25f);
-    add ("attack",  "Attack",    R (1.0f, 500.0f, 1.0f, 0.4f),  5.0f);
-    add ("decay",   "Decay",     R (1.0f, 1000.0f, 1.0f, 0.4f), 200.0f);
-    add ("sustain", "Sustain",   u(), 0.65f);
-    add ("release", "Release",   R (1.0f, 2000.0f, 1.0f, 0.4f), 300.0f);
-    add ("sub",     "Sub",       u(), 0.7f);
-    add ("pulse",   "Pulse",     u(), 0.5f);
-    add ("pwm",     "PWM",       u(), 0.25f);
-    add ("noise",   "Noise",     u(), 0.0f);
-    add ("hpf",     "HPF",       u(), 0.0f);
-    add ("chorus",  "Chorus",    u(), 0.5f);     // Juno-60 chorus mix
-    add ("porta",   "Portamento",u(), 0.0f);
-    add ("transpose","Transpose",R (-24.0f, 24.0f, 1.0f), 0.0f);
-    add ("mod",     "Mod",       u(), 0.0f);
-    add ("octjump", "Oct Jump",  R (0.0f, 2.0f, 1.0f), 0.0f);
-    add ("tbmode",  "TB Mode",   R (0.0f, 1.0f, 1.0f), 0.0f);
-    add ("vca",     "VCA",       u(), 0.85f);
-
-    // ---- MIX / MASTER / TRANSPORT ----
-    add ("synth",   "Synth Lvl", u(), 0.85f);
-    add ("drum",    "Drum Lvl",  u(), 0.9f);
-    add ("gain",    "Master",    u(), 0.8f);
-    add ("tempo",   "Tempo",     R (40.0f, 200.0f, 0.1f), 128.0f);
-
-    // ---- FX: REVERB / DELAY / GATE ----
-    add ("rev_size", "Reverb Size", u(), 0.4f);
-    add ("rev_decay","Reverb Decay",u(), 0.5f);
-    add ("rev_tone", "Reverb Tone", u(), 0.5f);
-    add ("rev_mix",  "Reverb Mix",  u(), 0.0f);
-    add ("dly_time", "Delay Time",  u(), 0.375f);
-    add ("dly_fb",   "Delay Fdbk",  u(), 0.35f);
-    add ("dly_tone", "Delay Tone",  u(), 0.5f);
-    add ("dly_mix",  "Delay Mix",   u(), 0.0f);
-    add ("gate_rate","Gate Rate",   u(), 0.5f);
-    add ("gate_dep", "Gate Depth",  u(), 0.0f);
-    add ("gate_shp", "Gate Shape",  u(), 0.5f);
-    add ("gate_mix", "Gate Mix",    u(), 1.0f);
-
-    // ---- ARPEGGIO ----
-    add ("arp_on",   "Arp On",   R (0.0f, 1.0f, 1.0f), 0.0f);
-    add ("arp_rate", "Arp Rate", u(), 0.5f);
-    add ("arp_oct",  "Arp Oct",  R (1.0f, 4.0f, 1.0f), 1.0f);
-    add ("arp_gate", "Arp Gate", u(), 0.6f);
-
-    // ---- TRANSPOSER (5 steps) ----
-    for (int i = 1; i <= 5; ++i)
-        add (("tr" + std::to_string (i)).c_str(),
-             ("Transpose " + std::to_string (i)).c_str(), bip(), 0.0f);
-
-    // ---- TIME ----
-    add ("swing",    "Swing",     u(), 0.5f);
-    add ("humanize", "Humanize",  u(), 0.0f);
-    add ("steplen",  "Step Len",  u(), 0.5f);
-
-    // ---- DJ FILTER (master) ----
-    add ("dj_cut",  "DJ Filter", bip(), 0.0f);   // -1 LP .. 0 off .. +1 HP
-    add ("dj_res",  "DJ Reso",   u(), 0.2f);
-
-    // ---- SIDECHAIN ----
-    add ("sc_src",  "SC Source", R (0.0f, 3.0f, 1.0f), 0.0f);
-    add ("sc_tgt",  "SC Target", R (0.0f, 3.0f, 1.0f), 0.0f);
-    add ("sc_rel",  "SC Release",u(), 0.4f);
-    add ("sc_dep",  "SC Depth",  u(), 0.0f);
-
-    // ---- MASTER key / scale ----
-    add ("key",     "Key",       R (0.0f, 11.0f, 1.0f), 0.0f);
-    add ("scale",   "Scale",     R (0.0f, 7.0f, 1.0f),  0.0f);
-
-    // ---- TAPE ----
-    add ("tape_wow", "Tape Wow",     u(), 0.2f);
-    add ("tape_flut","Tape Flutter", u(), 0.2f);
-    add ("tape_sat", "Tape Sat",     u(), 0.2f);
-    add ("tape_mix", "Tape Mix",     u(), 0.0f);
-
-    // ---- CROSSFADER (breakdown morph A/B/C/D) ----
-    add ("xfade",   "Crossfader", u(), 0.0f);
+    // VST-only continuous breakdown crossfader (device stores A/B/C/D slots)
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID ("xfade", 1), "Crossfader", R (0.0f, 1.0f), 0.0f));
 
     return { params.begin(), params.end() };
 }
@@ -207,7 +148,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     }
 
     // --- transport / tempo ---
-    double tempo = getParam ("tempo");
+    double tempo = 120.0;
     bool hostPlaying = false;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
@@ -216,26 +157,27 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             hostPlaying = pos->getIsPlaying();
         }
 
-    const bool seqRun = hostPlaying || isStandalone;
+    const bool seqRun = hostPlaying || uiRun.load();
     running.store (seqRun);
     stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / 4.0;
 
     if (! seqRun && seqNote >= 0) { juno.noteOff (seqNote); seqNote = -1; }
 
-    // --- Juno params ---
+    // --- synth voice driven by the MELODY voice + MASTER controls (Phase 2 ports
+    //     the full per-voice DSP; for now one voice sounds so the UI is testable) ---
     dljuno::Params jp;
-    jp.cutoff = getParam ("cutoff");
-    jp.reso   = getParam ("reso");
-    jp.sub    = getParam ("sub");
-    jp.pulse  = getParam ("pulse");
-    jp.pwm    = getParam ("pwm");
-    jp.noise  = getParam ("noise");
-    jp.hpf    = getParam ("hpf");
-    jp.drive  = getParam ("drive");
-    jp.atk    = getParam ("attack")  / 1000.0f;
-    jp.dec    = getParam ("decay")   / 1000.0f;
-    jp.sus    = getParam ("sustain");
-    jp.rel    = getParam ("release") / 1000.0f;
+    jp.cutoff = 30.0f + getParam ("melody_cutoff") * 12000.0f;
+    jp.reso   = getParam ("melody_reso");
+    jp.sub    = getParam ("melody_sub");
+    jp.pulse  = getParam ("melody_pls");
+    jp.pwm    = getParam ("melody_pwm");
+    jp.noise  = getParam ("melody_noi");
+    jp.hpf    = 0.0f;
+    jp.drive  = getParam ("master_drive");
+    jp.atk    = 0.001f + getParam ("melody_a") * 0.4f;
+    jp.dec    = 0.010f + getParam ("melody_d") * 0.6f;
+    jp.sus    = getParam ("melody_s");
+    jp.rel    = 0.010f + getParam ("melody_r") * 0.8f;
 
     // --- drums into a scratch buffer, advancing the sequencer clock per sample ---
     juce::HeapBlock<float> drumScratch (numSamples);
@@ -252,12 +194,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // --- Juno synth into its stereo buffer ---
     junoBuf.setSize (2, numSamples, false, false, true);
     junoBuf.clear();
-    juno.renderBlock (junoBuf, jp, getParam ("chorus"));
+    juno.renderBlock (junoBuf, jp, 0.4f);
 
     // --- mix to output ---
-    const float synthLvl = getParam ("synth");
-    const float drumLvl  = getParam ("drum");
-    const float master   = getParam ("gain");
+    const float synthLvl = getParam ("melody_level");
+    const float drumLvl  = 0.9f;
+    const float master   = getParam ("master_volume");
     const int   numCh    = buffer.getNumChannels();
     const float* jL = junoBuf.getReadPointer (0);
     const float* jR = junoBuf.getReadPointer (junoBuf.getNumChannels() > 1 ? 1 : 0);

@@ -43,6 +43,7 @@ public:
 
     std::atomic<int>  currentStep { 0 };
     std::atomic<bool> running     { false };
+    std::atomic<bool> uiRun       { false };   // RUN button on the panel
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
     std::atomic<int> noteSeq[16];   // midi note, or -1 for rest
