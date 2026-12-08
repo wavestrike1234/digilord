@@ -36,8 +36,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         auto* b = new juce::TextButton (kVoiceLabel[i]);
         b->setClickingTogglesState (false);
-        b->setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2a3550));
-        b->setColour (juce::TextButton::buttonOnColourId, dl::orange);
+        b->setColour (juce::TextButton::buttonColourId, dl::blue);
         b->onClick = [this, i] { activeVoice = i; updateVisibility(); resized(); repaint(); };
         addAndMakeVisible (b);
         voiceSel.add (b);
@@ -53,6 +52,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     }
 
     runButton.setClickingTogglesState (true);
+    runButton.setColour (juce::TextButton::buttonColourId, dl::blue);
     runButton.setColour (juce::TextButton::buttonOnColourId, dl::green);
     runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
     addAndMakeVisible (runButton);
@@ -78,6 +78,7 @@ void DigilordAudioProcessorEditor::buildControls()
         {
             c->button.setButtonText (d.label);
             c->button.setClickingTogglesState (true);
+            c->button.setColour (juce::TextButton::buttonColourId, dl::blue);
             c->button.setColour (juce::TextButton::buttonOnColourId, dl::orange);
             addAndMakeVisible (c->button);
             c->ba = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
@@ -129,10 +130,10 @@ void DigilordAudioProcessorEditor::updateVisibility()
     }
     for (int i = 0; i < voiceSel.size(); ++i)
         voiceSel[i]->setColour (juce::TextButton::buttonColourId,
-                                i == activeVoice ? dl::orange : juce::Colour (0xff2a3550));
+                                i == activeVoice ? dl::orange : dl::blue);
     for (int i = 0; i < drumSel.size(); ++i)
         drumSel[i]->setColour (juce::TextButton::buttonColourId,
-                               i == activeDrum ? dl::orange : juce::Colour (0xff3a3a3a));
+                               i == activeDrum ? dl::orange : dl::blue);
 }
 
 //==============================================================================
@@ -351,10 +352,22 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     const int woodW = 34;
     const float W = (float) getWidth(), H = (float) getHeight();
 
-    // ---- ivory faceplate ----
+    // ---- brushed anodized-aluminium faceplate ----
+    juce::Rectangle<float> fp (woodW - 2.0f, 0, W - 2 * (woodW - 2.0f), H);
     juce::ColourGradient grad (dl::creamHi, 0, 0, dl::creamLo, 0, H, false);
     g.setGradientFill (grad);
-    g.fillRect (juce::Rectangle<float> (woodW - 2.0f, 0, W - 2 * (woodW - 2.0f), H));
+    g.fillRect (fp);
+    // fine horizontal brush grain
+    {
+        juce::Random rnd (7);
+        for (int yy = 0; yy < (int) H; yy += 2)
+        {
+            const float a = 0.018f + rnd.nextFloat() * 0.028f;
+            g.setColour ((yy & 2) ? juce::Colours::white.withAlpha (a)
+                                  : juce::Colours::black.withAlpha (a * 0.7f));
+            g.drawHorizontalLine (yy, fp.getX(), fp.getRight());
+        }
+    }
 
     // ---- mahogany wood end-cheeks ----
     auto drawWood = [&] (juce::Rectangle<float> r, bool leftSide)

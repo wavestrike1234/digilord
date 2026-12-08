@@ -9,9 +9,9 @@
 //==============================================================================
 namespace dl
 {
-    const juce::Colour cream      { 0xffd3d3ce };   // cool brushed-silver faceplate
-    const juce::Colour creamHi     { 0xffdedeD9 };
-    const juce::Colour creamLo     { 0xffc5c5c0 };
+    const juce::Colour cream      { 0xffcfd0cd };   // brushed anodized aluminium
+    const juce::Colour creamHi     { 0xffdcddda };
+    const juce::Colour creamLo     { 0xffbfc0bd };
     const juce::Colour woodDark     { 0xff6a3417 };   // mahogany end-cheeks
     const juce::Colour woodLite      { 0xffa05f33 };
     const juce::Colour panel        { 0xff141414 };  // black header blocks
@@ -22,6 +22,9 @@ namespace dl
     const juce::Colour orangeLit        { 0xffff7a2f };
     const juce::Colour red               { 0xffc01808 };
     const juce::Colour green              { 0xff2fae3a };
+    const juce::Colour blue               { 0xff2f72b0 };   // device square buttons
+    const juce::Colour blueLit             { 0xff4a93d6 };
+    const juce::Colour keycap              { 0xffcdc8bb };   // cream/key buttons
     const juce::Colour gridBg             { 0xffcfc9ba };  // light sequencer cells
 }
 
@@ -83,28 +86,42 @@ public:
         return juce::Font (juce::FontOptions().withHeight (juce::jmin (11.0f, (float) l.getHeight())));
     }
 
+    static juce::Colour buttonBase (juce::Button& b)
+    {
+        return b.getToggleState() ? b.findColour (juce::TextButton::buttonOnColourId)
+                                  : b.findColour (juce::TextButton::buttonColourId);
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
-                               const juce::Colour& backgroundColour,
-                               bool, bool isDown) override
+                               const juce::Colour&, bool, bool isDown) override
     {
         auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-        const bool on = b.getToggleState();
-        juce::Colour base = on ? b.findColour (juce::TextButton::buttonOnColourId)
-                               : backgroundColour;
-        if (isDown) base = base.darker (0.15f);
-        juce::ColourGradient grad (base.brighter (0.12f), 0, r.getY(),
-                                   base.darker (0.12f), 0, r.getBottom(), false);
+        juce::Colour base = buttonBase (b);
+        if (isDown) base = base.darker (0.18f);
+
+        // seat shadow
+        g.setColour (juce::Colours::black.withAlpha (0.28f));
+        g.fillRoundedRectangle (r.translated (0, 1.0f), 3.0f);
+        // glossy cap: bright top -> darker bottom
+        juce::ColourGradient grad (base.brighter (0.22f), 0, r.getY(),
+                                   base.darker (0.22f), 0, r.getBottom(), false);
+        grad.addColour (0.5, base);
         g.setGradientFill (grad);
         g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (juce::Colour (0xff2a2a2a));
+        // top highlight band
+        g.setColour (juce::Colours::white.withAlpha (0.22f));
+        g.fillRoundedRectangle (r.withTrimmedBottom (r.getHeight() * 0.55f).reduced (1.5f, 1.2f), 2.0f);
+        // border
+        g.setColour (base.darker (0.55f));
         g.drawRoundedRectangle (r, 3.0f, 1.0f);
     }
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool) override
     {
-        g.setColour (b.getToggleState() ? juce::Colours::white : dl::ink);
+        const bool lightText = buttonBase (b).getPerceivedBrightness() < 0.58f;
+        g.setColour (lightText ? juce::Colours::white : dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (
-            juce::jmin (11.0f, (float) b.getHeight() * 0.55f))).boldened());
+            juce::jmin (11.0f, (float) b.getHeight() * 0.56f))).boldened());
         g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, false);
     }
 };
