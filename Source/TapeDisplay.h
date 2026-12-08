@@ -58,8 +58,8 @@ public:
         // straight down to the left wheel, up and over the head inserted in the
         // centre, down to the right wheel, under it, up to outside-right of reel.
         const float capx = shell.getCentreX();
-        const float wy  = cy + rR * 1.02f;                  // guide-wheel level (below reels)
-        const float hy  = cy + rR * 0.12f;                  // head top (in the centre gap)
+        const float hy  = cy + rR * 1.12f;                  // head top: below the reel bottoms
+        const float wy  = juce::jmin (cy + rR * 1.5f, shell.getBottom() - 14.0f);  // wheels low
         const float ax  = lx - rR * 0.92f;                  // outside left of left reel
         const float zx  = rx + rR * 0.92f;                  // outside right of right reel
         g.setColour (ph.withAlpha (0.85f));
@@ -70,27 +70,18 @@ public:
         tape.lineTo (zx, wy);                               // down to the right wheel
         tape.lineTo (zx, cy);                               // up outside-right of right reel
         g.strokePath (tape, juce::PathStrokeType (1.4f));
-        // guide wheels
-        for (float gx : { ax, zx })
+        for (float gx : { ax, zx })                         // guide wheels (low)
         {
             g.drawEllipse (gx - 4.5f, wy - 4.5f, 9.0f, 9.0f, 1.2f);
             g.fillEllipse (gx - 1.3f, wy - 1.3f, 2.6f, 2.6f);
         }
-        // cassette head-slot: an opening in the bottom-centre of the shell
-        const float slotW = 40.0f;
-        juce::Rectangle<float> slot (capx - slotW * 0.5f, shell.getBottom() - 10.0f, slotW, 14.0f);
-        g.setColour (dl::oledBg);
-        g.fillRect (slot);                                   // break the shell outline
-        g.setColour (ph.withAlpha (0.55f));
-        g.drawLine (slot.getX(), shell.getBottom(), slot.getX(), slot.getBottom(), 1.1f);
-        g.drawLine (slot.getRight(), shell.getBottom(), slot.getRight(), slot.getBottom(), 1.1f);
-
-        // larger tape head, inserted up through the slot; tape passes over its top
+        // small tape head inserted into the cassette's centre slot, below the reels
+        g.setColour (ph.withAlpha (0.5f));
+        g.drawRoundedRectangle (juce::Rectangle<float> (capx - 15.0f, hy + 2.0f, 30.0f, 13.0f), 2.0f, 1.0f);
         g.setColour (ph.withAlpha (0.9f));
-        juce::Rectangle<float> head (capx - 15.0f, hy, 30.0f, (shell.getBottom() + 2.0f) - hy);
-        g.drawRoundedRectangle (head, 2.0f, 1.4f);
-        g.drawLine (capx - 15.0f, hy + 10.0f, capx + 15.0f, hy + 10.0f, 0.9f);   // head face line
-        g.drawLine (capx, hy + 3.0f, capx, hy + 20.0f, 0.9f);                     // head gap
+        juce::Rectangle<float> head (capx - 9.0f, hy, 18.0f, 15.0f);
+        g.drawRoundedRectangle (head, 2.0f, 1.3f);
+        g.drawLine (capx, hy + 2.0f, capx, head.getBottom() - 2.0f, 0.8f);   // head gap
     }
 
 private:
