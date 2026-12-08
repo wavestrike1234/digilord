@@ -204,7 +204,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("melody_range",    { "16", "8", "4", "2" });
     mkSel ("melody_lfo_wave", { "TRI", "SAW", "SQR", "RND" });
     mkSel ("melody_lfo_sync", { "HZ", "SYNC" });
-    mkSel ("melody_lfo_clock",{ "x1", "x2" });
+    mkSel ("melody_lfo_clock",{ "FREE", "RET" });   // LFO trigger
     mkSel ("melody_tb_mode",  { "POLY", "TB" });
     mkSel ("melody_pwmsrc",   { "ENV", "LFO", "MAN" });
     mkSel ("melody_suboct",   { "-1", "-2", "0" });
@@ -409,6 +409,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
             || cid == "melody_lfo_clock" || cid == "melody_tb_mode" || cid == "melody_pwmsrc"
             || cid == "melody_suboct" || cid == "melody_env_trig" || cid == "melody_vca"
             || cid == "melody_transpose" || cid == "melody_oct_jump" || cid == "melody_preset") vis = false;
+        if (cid == "melody_vib") vis = false;                      // VIB removed from the LFO
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -768,17 +769,16 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("melody_tb_mode",       c (r1, 2), "TB");
           putSel ("melody_oct_jump",      c (r2, 0), "OCT JUMP");
           knob   ("melody_oct_jump_every",c (r2, 1), "EVERY"); }
-        // LFO: RATE / VIB / WAVE + SYNC / CLOCK
-        { auto bd = panel ("LFO", 180); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
-          const int cw = r1.getWidth() / 3;
+        // LFO: WAVE / RATE  +  SYNC / TRIGGER (no VIB)
+        { auto bd = panel ("LFO", 160); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 2;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
-          knob   ("melody_rate",      c (r1, 0), "RATE");
-          knob   ("melody_vib",       c (r1, 1), "VIB");
-          putSel ("melody_lfo_wave",  c (r1, 2), "WAVE");
+          putSel ("melody_lfo_wave",  c (r1, 0), "WAVE");
+          knob   ("melody_rate",      c (r1, 1), "RATE");
           putSel ("melody_lfo_sync",  c (r2, 0), "SYNC");
-          putSel ("melody_lfo_clock", c (r2, 1), "CLOCK"); }
+          putSel ("melody_lfo_clock", c (r2, 1), "TRIGGER"); }
         // DCO: RANGE / PW / PWM / PWMSRC / PLS  +  SAW / SUB / NOI / SUBOCT
-        { auto bd = panel ("DCO", 250); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        { auto bd = panel ("DCO", 270); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 5;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
           putSel ("melody_range",  c (r1, 0), "RANGE");
