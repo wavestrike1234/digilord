@@ -60,25 +60,48 @@ public:
                         cx + std::sin (a) * r0, cy - std::cos (a) * r0, 1.2f);
         }
 
-        // brushed-aluminium knob body
-        const float kr = R * 0.72f;
-        g.setColour (juce::Colour (0x40000000));
-        g.fillEllipse (cx - kr + 0.8f, cy - kr + 1.4f, kr * 2.0f, kr * 2.0f); // shadow
-        juce::ColourGradient grad (juce::Colour (0xffe8e8ea), cx - kr, cy - kr,
-                                   juce::Colour (0xff8f8f92), cx + kr, cy + kr, false);
-        grad.addColour (0.5, juce::Colour (0xffbfbfc2));
-        g.setGradientFill (grad);
+        // TR-808 knob: black knurled body with a flat orange centre cap
+        const float kr = R * 0.74f;
+        // drop shadow
+        g.setColour (juce::Colour (0x55000000));
+        g.fillEllipse (cx - kr + 0.8f, cy - kr + 1.6f, kr * 2.0f, kr * 2.0f);
+        // black body
+        juce::ColourGradient body (juce::Colour (0xff343438), cx - kr, cy - kr,
+                                   juce::Colour (0xff0d0d0f), cx + kr, cy + kr, false);
+        body.addColour (0.5, juce::Colour (0xff1a1a1d));
+        g.setGradientFill (body);
         g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
-        g.setColour (juce::Colour (0xff6b6b6e));
+        // knurled rim: fine teeth, lit from upper-left
+        const int nTeeth = 46;
+        const float litA = -2.25f;
+        for (int i = 0; i < nTeeth; ++i)
+        {
+            const float a   = (float) i / (float) nTeeth * juce::MathConstants<float>::twoPi;
+            const float lit = 0.5f + 0.5f * std::cos (a - litA);
+            g.setColour (juce::Colours::white.withAlpha (0.05f + 0.42f * lit));
+            g.drawLine (cx + std::sin (a) * (kr * 0.86f), cy - std::cos (a) * (kr * 0.86f),
+                        cx + std::sin (a) * (kr * 0.995f), cy - std::cos (a) * (kr * 0.995f), 1.1f);
+        }
+        g.setColour (juce::Colour (0xff050506));
         g.drawEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f, 1.0f);
-        // inner cap
-        g.setColour (juce::Colour (0x22000000));
-        g.drawEllipse (cx - kr * 0.55f, cy - kr * 0.55f, kr * 1.1f, kr * 1.1f, 1.0f);
 
-        // dark pointer groove
-        g.setColour (juce::Colour (0xff202022));
-        g.drawLine (cx + std::sin (ang) * (kr * 0.15f), cy - std::cos (ang) * (kr * 0.15f),
-                    cx + std::sin (ang) * (kr * 0.92f), cy - std::cos (ang) * (kr * 0.92f), 2.6f);
+        // flat orange centre cap with a thin dark bezel
+        const float orr = kr * 0.60f;
+        g.setColour (juce::Colour (0xff0e0e10));
+        g.fillEllipse (cx - orr - 1.6f, cy - orr - 1.6f, (orr + 1.6f) * 2.0f, (orr + 1.6f) * 2.0f);
+        g.setColour (juce::Colour (0xffF24E1E));
+        g.fillEllipse (cx - orr, cy - orr, orr * 2.0f, orr * 2.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.14f));   // soft top sheen
+        g.fillEllipse (cx - orr * 0.7f, cy - orr * 0.85f, orr * 1.4f, orr * 0.9f);
+
+        // chunky dark pointer notch from centre outward
+        juce::Path ptr;
+        const float pw = juce::jmax (2.5f, kr * 0.22f);
+        ptr.addLineSegment ({ cx, cy,
+                              cx + std::sin (ang) * (kr * 0.94f),
+                              cy - std::cos (ang) * (kr * 0.94f) }, pw);
+        g.setColour (juce::Colour (0xff0b0b0c));
+        g.fillPath (ptr);
     }
 
     void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
