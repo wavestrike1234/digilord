@@ -792,8 +792,8 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("melody_pls",    c (r2, 0), "PLS");
           knob   ("melody_saw",    c (r2, 1), "SAW");
           knob   ("melody_sub",    c (r2, 2), "SUB");
-          knob   ("melody_noi",    c (r2, 3), "NOISE");
-          putSel ("melody_suboct", c (r2, 4), "SUBOCT"); }
+          putSel ("melody_suboct", c (r2, 3), "SUB OCT");
+          knob   ("melody_noi",    c (r2, 4), "NOISE"); }
         // VCF: CUTOFF / RESO / ENV  +  KEYF / VCF MOD / ENV TRIG
         { auto bd = panel ("VCF", 176); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
