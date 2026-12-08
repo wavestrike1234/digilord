@@ -607,8 +607,12 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("bass_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
         // OSC: WAVE (SAW/SQUARE) + OSC2 PITCH + OCT JUMP/SUSTAIN/RR pattern controls
         { auto bd = panel ("OSC", 330);
-          putSel ("bass_wave", bd.removeFromLeft (74).withSizeKeepingCentre (74, juce::jmin (bd.getHeight(), 70)), "WAVE");
-          knob   ("bass_osc2_pitch", bd.removeFromLeft (56), "OSC2");
+          // right column: WAVE at the top (heading close to the button), OSC2 below it
+          auto rightCol = bd.removeFromRight (96);
+          putSel ("bass_wave", rightCol.removeFromTop (46), "WAVE");
+          rightCol.removeFromTop (4);
+          knob   ("bass_osc2_pitch", rightCol, "OSC2");
+          // left area: OCT JUMP / SUSTAIN / RR over their EVERY encoders + PAN
           int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
           putSel ("bass_oct_jump",       { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "OCT JUMP");
