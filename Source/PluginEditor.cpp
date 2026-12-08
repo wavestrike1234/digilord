@@ -66,6 +66,15 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                                  sampleSlots.setVisible (customKit || sampleMode); resized(); repaint(); };
     addAndMakeVisible (sampleBtn);
 
+    // ARP custom pattern: 8 clickable step LEDs (arp_step_1..8)
+    {
+        std::array<juce::RangedAudioParameter*, 8> sp { };
+        for (int i = 0; i < 8; ++i)
+            sp[i] = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter ("arp_step_" + juce::String (i + 1)));
+        arpLeds = std::make_unique<ArpPatternLeds> (sp);
+        addAndMakeVisible (*arpLeds);
+    }
+
     // NORMAL / EUC multi-press LED switch (Virus-style)
     if (auto* ep = proc.apvts.getParameter ("drums_euclid"))
     {
@@ -182,6 +191,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
         if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
+        if (cid.startsWith ("arp_step") || cid.startsWith ("arp_repeat")) vis = false;  // -> ArpPatternLeds
         if (cid == "chords_arp" || cid == "chords_arp_pattern") vis = true;   // arp panel
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
@@ -383,33 +393,25 @@ void DigilordAudioProcessorEditor::resized()
         juce::Rectangle<int> rArp (1048, top, 230, 316);
         gPanels.push_back ({ rArp, "ARP" });
         auto inner = rArp.reduced (8); inner.removeFromTop (16);
-        int rate = -1, onb = -1, pat = -1; std::vector<int> steps, reps;
-        for (int i : group ("Arp"))
-        {
-            const juce::String nm = dlp::PARAMS[ctls[i]->def].name;
-            if (nm == "Arp Rate") rate = i;
-            else if (nm.startsWith ("Arp Step")) steps.push_back (i);
-            else if (nm.startsWith ("Arp Repeat")) reps.push_back (i);
-        }
+        int rate = -1, onb = -1, pat = -1;
         for (int i = 0; i < ctls.size(); ++i)
         {
             auto id = juce::String (dlp::PARAMS[ctls[i]->def].id);
-            if (id == "chords_arp") onb = i; else if (id == "chords_arp_pattern") pat = i;
+            if (id == "arp_rate") rate = i;
+            else if (id == "chords_arp") onb = i;
+            else if (id == "chords_arp_pattern") pat = i;
         }
-        auto topR = inner.removeFromTop (52);
-        if (onb >= 0) { ctls[onb]->button.setButtonText ("ARP"); ctls[onb]->button.setBounds (topR.removeFromLeft (46).withSizeKeepingCentre (44, 30)); }
-        if (rate >= 0) { auto kr = topR.removeFromRight (56); auto lb = kr.removeFromTop (11); int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), 36); ctls[rate]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre())); ctls[rate]->label.setBounds (lb); }
-        if (pat >= 0) { ctls[pat]->showLabel = false; const int s2 = juce::jmin (juce::jmin (topR.getWidth(), topR.getHeight()), 34); ctls[pat]->slider.setBounds (juce::Rectangle<int> (0, 0, s2, s2).withCentre (topR.getCentre())); }
-        inner.removeFromTop (14);   // "ARP RHYTHM" caption (drawn in paint)
-        auto stepsR = inner.removeFromTop (20);
-        const int sw = stepsR.getWidth() / 8;
-        for (int s = 0; s < (int) steps.size() && s < 8; ++s)
-        {
-            ctls[steps[s]]->button.setButtonText (juce::String (s + 1));
-            ctls[steps[s]]->button.setBounds (stepsR.getX() + s * sw, stepsR.getY(), sw - 2, 20);
-        }
-        for (int i : reps) ctls[i]->showLabel = false;
-        layoutGroup (reps, inner, 4);   // repeat amounts as a 4x2 knob grid
+        // ON/OFF button (lights when on) + RATE knob
+        auto topR = inner.removeFromTop (60);
+        if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (62, 34)); }
+        if (rate >= 0) { auto kr = topR.removeFromRight (80); auto lb = kr.removeFromTop (12); ctls[rate]->showLabel = true; int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), 44); ctls[rate]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre())); ctls[rate]->label.setBounds (lb); }
+        inner.removeFromTop (6);
+        // PATTERN selector
+        auto patR = inner.removeFromTop (48);
+        if (pat >= 0) { auto lb = patR.removeFromTop (12); ctls[pat]->showLabel = true; ctls[pat]->label.setBounds (lb); ctls[pat]->label.setText ("PATTERN", juce::dontSendNotification); int sz = juce::jmin (juce::jmin (patR.getWidth(), patR.getHeight()), 40); ctls[pat]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (patR.getCentre())); }
+        inner.removeFromTop (16);   // "CUSTOM PATTERN" caption (drawn in paint)
+        // 8 clickable pattern LEDs (replacing the step buttons + repeat sliders)
+        if (arpLeds) arpLeds->setBounds (inner.removeFromTop (46).reduced (4, 0));
     }
     layBox ("MASTER", { 1286, top, 274, 316 }, group ("Master"), 2);
 
@@ -698,6 +700,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawLine (ax, ay, ax, ab, 1.4f);
         g.drawLine (ax - 3.0f, ab - 4.0f, ax, ab, 1.4f);
         g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
+    }
+
+    // ARP custom-pattern caption
+    if (arpLeds != nullptr && ! arpLeds->getBounds().isEmpty())
+    {
+        g.setColour (dl::inkDim);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+        g.drawText ("CUSTOM PATTERN", arpLeds->getBounds().translated (0, -13).withHeight (12),
+                    juce::Justification::centred, false);
     }
 
     // mixer row labels (gutter) + channel names

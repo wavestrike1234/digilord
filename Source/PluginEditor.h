@@ -7,6 +7,7 @@
 #include "TapeDisplay.h"
 #include "LedSelector.h"
 #include "SampleSlots.h"
+#include "ArpPatternLeds.h"
 #include <vector>
 #include <memory>
 
@@ -76,6 +77,7 @@ private:
     bool customKit { false };
     juce::TextButton sampleBtn { "SAMPLE" };        // swaps the drum area to the sample manager
     bool sampleMode { false };
+    std::unique_ptr<ArpPatternLeds> arpLeds;        // 8 clickable pattern LEDs
     void updateKitButtons();
 
     // active voice: index into kVoices; active drum: index into kDrums

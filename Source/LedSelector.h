@@ -11,19 +11,31 @@
 class LedSelector : public juce::Component
 {
 public:
+    // parameter-backed selector
     LedSelector (juce::RangedAudioParameter& p, juce::StringArray opts)
-        : param (p), options (std::move (opts)),
-          attachment (p, [this] (float v) { index = juce::jlimit (0, options.size() - 1, (int) std::round (v)); repaint(); })
+        : options (std::move (opts))
     {
         setInterceptsMouseClicks (true, false);
-        attachment.sendInitialUpdate();
+        attachment = std::make_unique<juce::ParameterAttachment> (p,
+            [this] (float v) { index = juce::jlimit (0, options.size() - 1, (int) std::round (v)); repaint(); });
+        attachment->sendInitialUpdate();
     }
+
+    // UI-only selector (manages its own index)
+    explicit LedSelector (juce::StringArray opts)
+        : options (std::move (opts))
+    {
+        setInterceptsMouseClicks (true, false);
+    }
+
+    std::function<void (int)> onChange;   // UI-only mode
 
     void mouseDown (const juce::MouseEvent&) override
     {
         if (options.size() < 2) return;
         const int next = (index + 1) % options.size();
-        attachment.setValueAsCompleteGesture ((float) next);
+        if (attachment) attachment->setValueAsCompleteGesture ((float) next);
+        else { index = next; if (onChange) onChange (index); repaint(); }
     }
 
     void paint (juce::Graphics& g) override
@@ -71,10 +83,9 @@ public:
     }
 
 private:
-    juce::RangedAudioParameter& param;
     juce::StringArray options;
     int index { 0 };
-    juce::ParameterAttachment attachment;
+    std::unique_ptr<juce::ParameterAttachment> attachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LedSelector)
 };
