@@ -748,9 +748,6 @@ void DigilordAudioProcessorEditor::resized()
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
                     auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
         auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
-        auto gridCell = [] (juce::Rectangle<int> r1, juce::Rectangle<int> r2, int cols, int n) {
-            auto row = (n < cols) ? r1 : r2; const int k = n % cols; const int cw = row.getWidth() / cols;
-            return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
 
         // HEADER
         { auto bd = panel ("", 112);
@@ -762,17 +759,26 @@ void DigilordAudioProcessorEditor::resized()
           melodyPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
           bd.removeFromTop (6);
           putBtnLocal ("melody_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
-        // LFO: RATE / VIB / WAVE + SYNC / CLOCK / TB
-        { auto bd = panel ("LFO", 206); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        // TUNE: PORTA / TRANSPOSE / TB  +  OCT JUMP / EVERY
+        { auto bd = panel ("TUNE", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
-          knob   ("melody_rate",      gridCell (r1, r2, 3, 0), "RATE");
-          knob   ("melody_vib",       gridCell (r1, r2, 3, 1), "VIB");
-          putSel ("melody_lfo_wave",  gridCell (r1, r2, 3, 2), "WAVE");
-          putSel ("melody_lfo_sync",  gridCell (r1, r2, 3, 3), "SYNC");
-          putSel ("melody_lfo_clock", gridCell (r1, r2, 3, 4), "CLOCK");
-          putSel ("melody_tb_mode",   gridCell (r1, r2, 3, 5), "TB"); juce::ignoreUnused (cw); }
+          auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
+          knob   ("melody_glide",         c (r1, 0), "PORTA");
+          putSel ("melody_transpose",     c (r1, 1), "TRANSP");
+          putSel ("melody_tb_mode",       c (r1, 2), "TB");
+          putSel ("melody_oct_jump",      c (r2, 0), "OCT JUMP");
+          knob   ("melody_oct_jump_every",c (r2, 1), "EVERY"); }
+        // LFO: RATE / VIB / WAVE + SYNC / CLOCK
+        { auto bd = panel ("LFO", 180); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 3;
+          auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
+          knob   ("melody_rate",      c (r1, 0), "RATE");
+          knob   ("melody_vib",       c (r1, 1), "VIB");
+          putSel ("melody_lfo_wave",  c (r1, 2), "WAVE");
+          putSel ("melody_lfo_sync",  c (r2, 0), "SYNC");
+          putSel ("melody_lfo_clock", c (r2, 1), "CLOCK"); }
         // DCO: RANGE / PW / PWM / PWMSRC / PLS  +  SAW / SUB / NOI / SUBOCT
-        { auto bd = panel ("DCO", 280); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        { auto bd = panel ("DCO", 250); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 5;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
           putSel ("melody_range",  c (r1, 0), "RANGE");
@@ -794,22 +800,16 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("melody_keyf",    c (r2, 0), "KEYF");
           knob   ("melody_vcf_mod", c (r2, 1), "VCF MOD");
           putSel ("melody_env_trig",c (r2, 2), "TRIG"); }
-        // ENV: A D S R GLIDE
-        { auto bd = panel ("ENV", 160); const int cw = bd.getWidth() / 5;
-          knob ("melody_a",     { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
-          knob ("melody_d",     { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
-          knob ("melody_s",     { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "S");
-          knob ("melody_r",     { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, "R");
-          knob ("melody_glide", { bd.getX() + 4 * cw, bd.getY(), cw, bd.getHeight() }, "GLIDE"); }
-        // VCA: TRANSPOSE / VCA / LEVEL  +  OCT JUMP / EVERY
-        { auto bd = panel ("VCA", 164); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
-          const int cw = r1.getWidth() / 3;
-          auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
-          putSel ("melody_transpose",     c (r1, 0), "TRANSP");
-          putSel ("melody_vca",           c (r1, 1), "VCA");
-          knob   ("melody_level",         c (r1, 2), "LEVEL");
-          putSel ("melody_oct_jump",      c (r2, 0), "OCT");
-          knob   ("melody_oct_jump_every",c (r2, 1), "EVERY"); }
+        // ENV: A D S R
+        { auto bd = panel ("ENV", 130); const int cw = bd.getWidth() / 4;
+          knob ("melody_a", { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
+          knob ("melody_d", { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
+          knob ("melody_s", { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "S");
+          knob ("melody_r", { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, "R"); }
+        // VCA: VCA mode + LEVEL
+        { auto bd = panel ("VCA", 100);
+          putSel ("melody_vca",   bd.removeFromTop (half (bd)), "VCA");
+          knob   ("melody_level", bd, "LEVEL"); }
     };
 
     // TEMPO / MEAS VFD lives in the header (drawn in paint)
