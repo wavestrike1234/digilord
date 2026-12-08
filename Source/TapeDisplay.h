@@ -76,10 +76,26 @@ public:
             juce::Point<float> T2 { C.x + r * std::cos (base - off), C.y + r * std::sin (base - off) };
             return left ? (T1.x < T2.x ? T1 : T2) : (T1.x > T2.x ? T1 : T2);
         };
+        // where a ray first crosses a circle (the solid reel rim hides the rest)
+        auto rimHit = [] (juce::Point<float> from, juce::Point<float> toward, juce::Point<float> C, float Rr)
+        {
+            float dx = toward.x - from.x, dy = toward.y - from.y;
+            const float dl = std::sqrt (dx * dx + dy * dy); dx /= dl; dy /= dl;
+            const float fx = from.x - C.x, fy = from.y - C.y;
+            const float b = 2.0f * (fx * dx + fy * dy);
+            const float c = fx * fx + fy * fy - Rr * Rr;
+            float disc = b * b - 4.0f * c;
+            if (disc < 0.0f) return toward;
+            disc = std::sqrt (disc);
+            float t = (-b - disc) * 0.5f;
+            if (t < 0.0f) t = (-b + disc) * 0.5f;
+            return juce::Point<float> { from.x + dx * t, from.y + dy * t };
+        };
         const juce::Point<float> CL { lx, cy }, CR { rx, cy };
         const juce::Point<float> VbL { lwc, wy + wR + 2.0f }, VbR { rwc, wy + wR + 2.0f };
-        const juce::Point<float> TL = tangent (CL, pL, VbL, true);
-        const juce::Point<float> TR = tangent (CR, pR, VbR, false);
+        // aim the straight tape at the tape stack, but terminate it at the solid rim
+        const juce::Point<float> TL = rimHit (VbL, tangent (CL, pL, VbL, true),  CL, rR);
+        const juce::Point<float> TR = rimHit (VbR, tangent (CR, pR, VbR, false), CR, rR);
 
         // straight-line tape; the only curve is the small bump over the head
         g.setColour (ph.withAlpha (0.85f));
@@ -92,11 +108,6 @@ public:
         tape.lineTo (TR);                                      // into the right tape stack
         g.strokePath (tape, juce::PathStrokeType (1.4f));
 
-        // wound-tape stack edges (where the straight tape meets the reel)
-        g.setColour (ph.withAlpha (0.45f));
-        g.drawEllipse (lx - pL, cy - pL, pL * 2.0f, pL * 2.0f, 1.0f);
-        g.drawEllipse (rx - pR, cy - pR, pR * 2.0f, pR * 2.0f, 1.0f);
-
         // guide wheels: mask the tape behind them, then outline (tape wraps around)
         for (float wx : { lwc, rwc })
         {
@@ -106,15 +117,11 @@ public:
             g.drawEllipse (wx - wR, wy - wR, wR * 2.0f, wR * 2.0f, 1.3f);
             g.drawEllipse (wx - wR * 0.4f, wy - wR * 0.4f, wR * 0.8f, wR * 0.8f, 1.0f);
         }
-        // record/play head: inserted up from a slot in the bottom-centre of the
-        // shell during play; its tip deflects the tape slightly (the small bump)
-        g.setColour (ph.withAlpha (0.5f));
-        g.drawLine (capx - 12.0f, shell.getBottom(), capx - 12.0f, shell.getBottom() - 7.0f, 1.0f);  // slot sides
-        g.drawLine (capx + 12.0f, shell.getBottom(), capx + 12.0f, shell.getBottom() - 7.0f, 1.0f);
+        // record/play head: small block under the tape's centre bump (symbolic)
         g.setColour (ph.withAlpha (0.9f));
-        juce::Rectangle<float> head (capx - 8.0f, hy, 16.0f, (shell.getBottom() - 2.0f) - hy);
+        juce::Rectangle<float> head (capx - 8.0f, hy, 16.0f, 15.0f);
         g.drawRoundedRectangle (head, 2.0f, 1.3f);
-        g.drawLine (capx, hy + 2.0f, capx, hy + 11.0f, 0.8f);   // head gap
+        g.drawLine (capx, hy + 2.0f, capx, head.getBottom() - 3.0f, 0.8f);   // head gap
     }
 
 private:
