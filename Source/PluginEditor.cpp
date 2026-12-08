@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <cstdlib>
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -42,6 +43,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 {
     setLookAndFeel (&lnf);
     buildControls();
+    if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
 
     // crossfader (now a knob — all-knob 909 layout)
     xfader.setSliderStyle (juce::Slider::RotaryVerticalDrag);
@@ -131,6 +133,22 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         revTypeSel = std::make_unique<LedSelector> (*pt, juce::StringArray { "SPRING", "PLATE" });
         addAndMakeVisible (*revTypeSel);
     }
+
+    // CHORDS = Juno-60 switch selectors (shown only when the CHORDS voice is active)
+    auto mkSel = [this] (const char* id, juce::StringArray opts) {
+        if (auto* p = proc.apvts.getParameter (id)) {
+            auto s = std::make_unique<LedSelector> (*p, std::move (opts));
+            addChildComponent (*s);
+            synthSel[id] = std::move (s);
+        } };
+    mkSel ("chords_range",        { "16", "8", "4" });
+    mkSel ("chords_pwm_mode",     { "LFO", "MAN" });
+    mkSel ("chords_pulse",        { "OFF", "ON" });
+    mkSel ("chords_saw",          { "OFF", "ON" });
+    mkSel ("chords_env_polarity", { "+", "-" });
+    mkSel ("chords_vca_mode",     { "ENV", "GATE" });
+    mkSel ("chords_chorus",       { "OFF", "I", "II" });
+    mkSel ("chords_hpf",          { "0", "1", "2", "3" });
 
     // SAMPLE instrument drop zone (piano roll)
     addChildComponent (rollSampler);
@@ -282,10 +300,17 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "generate_loop")    vis = false;                // -> 1 / infinity buttons
         if (cid == "generate_arrange") vis = false;                // not surfaced in the Max generate panel
         if (cid == "fx_reverb_type")   vis = false;                // -> SPRING/PLATE LED selector
+        // CHORDS Juno switches are drawn as LED selectors; octave/porta-on dropped
+        if (cid == "chords_range" || cid == "chords_pwm_mode" || cid == "chords_pulse"
+            || cid == "chords_saw" || cid == "chords_env_polarity" || cid == "chords_vca_mode"
+            || cid == "chords_chorus" || cid == "chords_hpf") vis = false;
+        if (cid == "chords_porta_on" || cid == "chords_octave" || cid == "chords_pano") vis = false;
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
     }
+    for (auto& kv : synthSel)
+        if (kv.second) kv.second->setVisible (activeVoice == 0);   // CHORDS switches
     for (int i = 0; i < voiceSel.size(); ++i)
         voiceSel[i]->setColour (juce::TextButton::buttonColourId,
                                 i == activeVoice ? dl::orange : dl::blue);
@@ -388,6 +413,101 @@ void DigilordAudioProcessorEditor::resized()
             layoutGroup (gs[k], body, cols);
             x += w;
         }
+    };
+
+    // CHORDS voice laid out as a Juno-60: LFO / DCO / HPF / VCF / VCA / ENV / CHORUS
+    // sub-panels, with switch params shown as Virus-style LED selectors.
+    auto layChordsJuno = [this] (juce::Rectangle<int> band)
+    {
+        synthCaps.clear();
+        auto cid = [this] (const char* id) -> int {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
+            return -1; };
+        auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
+            auto r = band.removeFromLeft (w);
+            gPanels.push_back ({ r.reduced (1), title });
+            auto bd = r.reduced (4); bd.removeFromTop (12);
+            return bd; };
+        auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
+            int ip = -1; for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { ip = i; break; }
+            if (ip < 0) return; auto& c = *ctls[ip];
+            auto lbl = cell.removeFromTop (11); c.showLabel = true; c.label.setBounds (lbl);
+            c.label.setText (lov, juce::dontSendNotification);
+            c.label.setJustificationType (juce::Justification::centred);
+            const int boxH = 13;
+            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 36);
+            styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, 48), boxH);
+            c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 10, sz + boxH).withCentre (cell.getCentre())); };
+        auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
+            auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
+            if (cap && *cap) synthCaps.push_back ({ cell.removeFromTop (11), cap });
+            it->second->setBounds (cell.reduced (2, 2)); };
+        auto twoRows = [] (juce::Rectangle<int> bd, int& topH) {
+            topH = bd.getHeight() / 2; };
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+
+        // widths tuned to fill the ~1046px band
+        // HEADER: MUTE / SOLO / PRESET / VOICES
+        { auto bd = panel ("", 74);
+          auto top2 = bd.removeFromTop (bd.getHeight() / 2);
+          putBtnLocal ("chords_mute", top2.removeFromTop (22).reduced (2, 1), "MUTE");
+          putBtnLocal ("chords_solo", top2.removeFromTop (22).reduced (2, 1), "SOLO");
+          knob ("chords_preset",    bd.removeFromTop (bd.getHeight() / 2 + 6), "PRESET");
+          knob ("chords_voices_ui", bd, "VOICES"); }
+        // LFO: RATE / DELAY
+        { auto bd = panel ("LFO", 88); int h; twoRows (bd, h);
+          knob ("chords_lfo_rate",  bd.removeFromTop (h), "RATE");
+          knob ("chords_lfo_delay", bd, "DELAY"); }
+        // DCO: RANGE sel, DCO LFO, PWM, PWM MODE / PULSE, SAW, SUB, NOISE
+        { auto bd = panel ("DCO", 250); int h; twoRows (bd, h);
+          auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 4;
+          putSel ("chords_range",    { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "RANGE");
+          knob   ("chords_dco_lfo",  { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "LFO");
+          knob   ("chords_pwm",      { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PWM");
+          putSel ("chords_pwm_mode", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "PWM MOD");
+          putSel ("chords_pulse",    { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "PULSE");
+          putSel ("chords_saw",      { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "SAW");
+          knob   ("chords_sub",      { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "SUB");
+          knob   ("chords_noise",    { r2.getX() + 3 * cw, r2.getY(), cw, r2.getHeight() }, "NOISE"); }
+        // HPF
+        { auto bd = panel ("HPF", 50);
+          putSel ("chords_hpf", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 76)), "HPF"); }
+        // VCF: FREQ / RES / KYBD + ENV / LFO / ENV POL
+        { auto bd = panel ("VCF", 196); int h; twoRows (bd, h);
+          auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 3;
+          knob   ("chords_vcf_freq",     { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "FREQ");
+          knob   ("chords_vcf_res",      { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "RES");
+          knob   ("chords_vcf_kybd",     { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "KYBD");
+          knob   ("chords_vcf_env",      { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "ENV");
+          knob   ("chords_vcf_lfo",      { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "LFO");
+          putSel ("chords_env_polarity", { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "POL"); }
+        // VCA: MODE sel / LEVEL / VOLUME
+        { auto bd = panel ("VCA", 122); int h; twoRows (bd, h);
+          auto r1 = bd.removeFromTop (h);
+          putSel ("chords_vca_mode", r1.removeFromLeft (r1.getWidth() / 2), "MODE");
+          knob   ("chords_vca_level", r1, "LEVEL");
+          knob   ("chords_volume",    bd, "VOLUME"); }
+        // ENV: A D S R
+        { auto bd = panel ("ENV", 150);
+          const int cw = bd.getWidth() / 4;
+          knob ("chords_attack",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
+          knob ("chords_decay",   { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
+          knob ("chords_sustain", { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "S");
+          knob ("chords_release", { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, "R"); }
+        // CHORUS
+        { auto bd = panel ("CHORUS", 58);
+          putSel ("chords_chorus", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 60)), ""); }
+        // PORTAMENTO (single encoder; turning it up turns it on)
+        { auto bd = panel ("PORTA", 64);
+          knob ("chords_portamento", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 70)), "PORTA"); }
+        juce::ignoreUnused (cid);
     };
 
     // TEMPO / MEAS VFD lives in the header (drawn in paint)
@@ -727,8 +847,11 @@ void DigilordAudioProcessorEditor::resized()
     // ===== ROW 3: VOICE (one wide strip) | DJ FILTER | TRANSPOSE / TIME =====
     rVoice = { 40, top + 598, 1058, 250 };
     gPanels.push_back ({ rVoice, juce::String (kVoiceLabel[activeVoice]) + " SYNTH" });
+    synthCaps.clear();
     { auto b = rVoice.reduced (6); b.removeFromTop (16);
-      if (activeVoice != kSampleVoice)        // SAMPLE has no synth controls (drop zone is in the piano roll)
+      if (activeVoice == 0)
+          layChordsJuno (b);                  // CHORDS = Juno-60 arrangement
+      else if (activeVoice != kSampleVoice)   // SAMPLE has no synth controls (drop zone is in the piano roll)
           layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
                              {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
     layBox ("DJ FILTER", { 1106, top + 598, 180, 250 }, group ("DJ"), 1);
@@ -1029,6 +1152,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
         g.drawText ("GENERATE", rGenerate.getX(), rGenerate.getY(), rGenerate.getWidth(), 15,
                     juce::Justification::centredLeft, false);
+    }
+
+    // voice switch-selector captions (CHORDS Juno switches)
+    if (! synthCaps.empty())
+    {
+        g.setColour (dl::inkDim);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+        for (auto& cap : synthCaps)
+            if (! cap.first.isEmpty()) g.drawText (cap.second, cap.first, juce::Justification::centred, false);
     }
 
     // FX section headings (REVERB / DELAY / GATE)

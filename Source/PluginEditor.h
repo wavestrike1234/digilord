@@ -11,6 +11,7 @@
 #include "ArpPatternLeds.h"
 #include <vector>
 #include <memory>
+#include <map>
 
 //==============================================================================
 // Data-driven editor. Every Max-device control (DigilordParams.h) gets a widget.
@@ -89,6 +90,10 @@ private:
     std::unique_ptr<juce::ParameterAttachment> genLoopAttach;
     std::unique_ptr<LedSelector> revTypeSel;         // FX REVERB: SPRING / PLATE selector
     juce::Rectangle<int> rReverbHd, rDelayHd, rGateHd;  // FX section headings (drawn in paint)
+
+    // per-voice switch selectors (keyed by param id, e.g. CHORDS Juno-60 switches)
+    std::map<juce::String, std::unique_ptr<LedSelector>> synthSel;
+    std::vector<std::pair<juce::Rectangle<int>, juce::String>> synthCaps;  // small captions (paint)
     void updateKitButtons();
 
     // piano-roll header: draggable number-box outlines + small captions (drawn in paint)
