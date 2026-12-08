@@ -58,6 +58,20 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (runButton);
     addAndMakeVisible (tapeDisplay);
 
+    // TAPE varispeed/tape-stop buttons (visual parity with the Max; wired later)
+    {
+        static const char* tb[9] = { "1 BAR", "1/2", "1/4", "1/8", "1/16",
+                                     "SYNC", "PLAY", "STOP", "REV" };
+        for (int i = 0; i < 9; ++i)
+        {
+            auto* b = new juce::TextButton (tb[i]);
+            b->setClickingTogglesState (i >= 5);          // transport latch
+            if (i == 7) b->setColour (juce::TextButton::buttonColourId, juce::Colour (0xffb5301f)); // STOP red
+            addAndMakeVisible (b);
+            tapeBtns.add (b);
+        }
+    }
+
     setSize (1600, 1236);
     updateVisibility();
     startTimerHz (30);
@@ -290,14 +304,14 @@ void DigilordAudioProcessorEditor::resized()
     layBox ("TIME",      { 1294, top + 726, 266, 122 }, group ("Time"), 1);
 
     // ===== ROW 4: MIXER | TAPE | SIDECHAIN + BREAKDOWN =====
-    rMixer = { 40, top + 856, 1000, 290 };
+    rMixer = { 40, top + 856, 852, 290 };
     gPanels.push_back ({ rMixer, "MIXER" });
     {
         static const char* chans[12] = { "Kick","Rim","Snare","Clap","C.Hat","O.Hat",
                                           "Cowbell","Bass","Chords","Melody","Melody 2","Break" };
         auto inner = rMixer.reduced (8); inner.removeFromTop (16);
-        inner.removeFromLeft (28);                 // row-label gutter (REV/DLY/PAN/VOL)
-        inner.removeFromBottom (12);               // channel-name strip
+        inner.removeFromLeft (30);                 // row-label gutter (REV/DLY/PAN/VOL)
+        inner.removeFromBottom (14);               // channel-name strip
         const int n = 12, cw = inner.getWidth() / n;
         for (int ch = 0; ch < n; ++ch)
         {
@@ -313,38 +327,59 @@ void DigilordAudioProcessorEditor::resized()
                 else if (a == "Reverb") rev = i; else if (a == "Delay") dly = i;
                 else if (a == "Pan") pan = i; else if (a == "Volume") vol = i;
             }
-            auto c2 = col.reduced (2);
-            auto ms = c2.removeFromTop (18);
-            if (mute >= 0) { ctls[mute]->button.setButtonText ("M"); ctls[mute]->button.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (1)); }
-            if (solo >= 0) { ctls[solo]->button.setButtonText ("S"); ctls[solo]->button.setBounds (ms.reduced (1)); }
+            auto c2 = col.reduced (3);
+            // bigger M / S push buttons, side by side
+            auto ms = c2.removeFromTop (26);
+            if (mute >= 0) { ctls[mute]->button.setButtonText ("M"); ctls[mute]->button.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1)); }
+            if (solo >= 0) { ctls[solo]->button.setButtonText ("S"); ctls[solo]->button.setBounds (ms.reduced (2, 1)); }
+            c2.removeFromTop (6);
+            // REV / DLY / PAN knobs spread down the strip, bigger
+            const int knobCellH = (c2.getHeight() - 62) / 3;
             for (int k : { rev, dly, pan })
                 if (k >= 0)
                 {
-                    auto kr = c2.removeFromTop (26);
+                    auto kr = c2.removeFromTop (knobCellH);
                     ctls[k]->showLabel = false;
-                    const int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), 24);
+                    const int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), 38);
                     ctls[k]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre()));
                 }
-            if (vol >= 0)
+            if (vol >= 0)      // big VOL knob at the foot of the strip
             {
                 ctls[vol]->showLabel = false;
-                const int sz = juce::jmin (juce::jmin (c2.getWidth(), c2.getHeight()), 40);
+                const int sz = juce::jmin (juce::jmin (c2.getWidth(), c2.getHeight()), 54);
                 ctls[vol]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz)
-                                                 .withCentre ({ c2.getCentreX(), c2.getY() + sz / 2 + 4 }));
+                                                 .withCentre ({ c2.getCentreX(), c2.getBottom() - sz / 2 - 2 }));
             }
         }
     }
-    // TAPE: OLED reel-to-reel monitor up top, WOW/FLUTTER/HISS/STRETCH knobs below
-    rTape = { 1048, top + 856, 300, 290 };
+    // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character
+    // knobs and a transport stack at right, VARISPEED/TAPE STOP caption up top.
+    rTape = { 904, top + 856, 492, 290 };
     gPanels.push_back ({ rTape, "TAPE" });
     {
-        auto body = rTape.reduced (7); body.removeFromTop (16);
-        tapeDisplay.setBounds (body.removeFromTop (104));
-        body.removeFromTop (6);
-        layoutGroup (group ("Tape"), body, 2);
+        auto body = rTape.reduced (8); body.removeFromTop (18);
+        auto rightCol = body.removeFromRight (176);
+        body.removeFromRight (6);
+        rTapeCap = body.removeFromTop (16);        // VARISPEED / TAPE STOP caption (paint)
+        body.removeFromTop (2);
+        // left: OLED reel display with a row of rate buttons beneath
+        auto rateRow = body.removeFromBottom (30);
+        tapeDisplay.setBounds (body.reduced (0, 2));
+        const int rbw = rateRow.getWidth() / 5;
+        for (int i = 0; i < 5; ++i)
+            tapeBtns[i]->setBounds (juce::Rectangle<int> (rateRow.getX() + i * rbw, rateRow.getY(),
+                                                          rbw, rateRow.getHeight()).reduced (2, 1));
+        // right: 2x2 tape knobs over a transport button row
+        auto xport = rightCol.removeFromBottom (30);
+        rightCol.removeFromBottom (6);
+        layoutGroup (group ("Tape"), rightCol, 2);
+        const int xbw = xport.getWidth() / 4;
+        for (int i = 0; i < 4; ++i)
+            tapeBtns[5 + i]->setBounds (juce::Rectangle<int> (xport.getX() + i * xbw, xport.getY(),
+                                                             xbw, xport.getHeight()).reduced (2, 1));
     }
-    layBox ("SIDECHAIN", { 1356, top + 856, 204, 140 }, group ("Sidechain"), 2);
-    rXfade = { 1356, top + 1000, 204, 146 };
+    layBox ("SIDECHAIN", { 1412, top + 856, 148, 140 }, group ("Sidechain"), 2);
+    rXfade = { 1412, top + 1000, 148, 146 };
     gPanels.push_back ({ rXfade, "BREAKDOWN" });
     {
         auto inner = rXfade.reduced (8); inner.removeFromTop (16);
@@ -507,6 +542,20 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     }
 
     for (auto& p : gPanels) panelBox (g, p.r, p.title);
+
+    // TAPE: VARISPEED / TAPE STOP caption with a down-arrow
+    if (! rTapeCap.isEmpty())
+    {
+        g.setColour (dl::ink);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
+        auto cap = rTapeCap;
+        auto arrow = cap.removeFromLeft (16);
+        g.drawText ("VARISPEED / TAPE STOP", cap, juce::Justification::centred, false);
+        const float ax = (float) arrow.getCentreX(), ay = (float) arrow.getY() + 2.0f, ab = (float) arrow.getBottom() - 2.0f;
+        g.drawLine (ax, ay, ax, ab, 1.4f);
+        g.drawLine (ax - 3.0f, ab - 4.0f, ax, ab, 1.4f);
+        g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
+    }
 
     // mixer row labels (gutter) + channel names
     if (! rMixer.isEmpty())

@@ -61,6 +61,7 @@ private:
     juce::OwnedArray<juce::TextButton> drumSel;     // KICK / RIM / ... / COWB
     juce::TextButton runButton { "RUN" };
     TapeDisplay tapeDisplay;
+    juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport
 
     // active voice: index into kVoices; active drum: index into kDrums
     int activeVoice = 2;   // default MELODY
@@ -68,7 +69,7 @@ private:
 
     // section rects (filled in resized)
     juce::Rectangle<int> rVoice, rRoll, rRollGrid, rDrums, rDrumCtl, rGrid,
-                         rMixer, rFX, rGlobal, rXfade, rTempo, rTape;
+                         rMixer, rFX, rGlobal, rXfade, rTempo, rTape, rTapeCap;
 
     static constexpr int kDrumLanes = 8; // KICK..SAMP, one lane per drum-voice button
     int lastStep = -1;
