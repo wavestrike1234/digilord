@@ -402,48 +402,54 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     // instead of floating as separate squares.
     const float rr = 7.0f;
     const float bx1 = rf.getX(), by1 = rf.getY(), bx2 = rf.getRight(), by2 = rf.getBottom();
-    juce::Font f (juce::FontOptions().withHeight (11.0f)); f = f.boldened();
+    juce::Font f (juce::FontOptions().withHeight (13.0f)); f = f.boldened();
     const bool hasTab = title.isNotEmpty();
-    const float tw   = hasTab ? (float) title.length() * 7.6f + 20.0f : 0.0f;
-    const float ax   = bx1 + 14.0f, bxt = ax + tw;      // tab left / right
-    const float prot = 11.0f, tr = 4.0f;                // protrusion height / corner
+    const float tw   = hasTab ? (float) title.length() * 8.4f + 22.0f : 0.0f;
+    const float tr   = 4.0f;                            // tab corner radius
+    const float bxt  = bx1 + tw;                        // tab right (tab starts at the left edge)
+    const float prot = 14.0f;                           // protrusion height (taller tab)
     const float tTop = by1 - prot;
 
     juce::Path p;
-    p.startNewSubPath (bx1 + rr, by1);
     if (hasTab)
     {
-        p.lineTo (ax - tr, by1);
-        p.quadraticTo (ax, by1, ax, by1 - tr);
-        p.lineTo (ax, tTop + tr);
-        p.quadraticTo (ax, tTop, ax + tr, tTop);
+        // left edge rises continuously into the tab (thick L-bracket at top-left)
+        p.startNewSubPath (bx1, tTop + tr);
+        p.quadraticTo (bx1, tTop, bx1 + tr, tTop);
         p.lineTo (bxt - tr, tTop);
         p.quadraticTo (bxt, tTop, bxt, tTop + tr);
         p.lineTo (bxt, by1 - tr);
         p.quadraticTo (bxt, by1, bxt + tr, by1);
+        p.lineTo (bx2 - rr, by1);
     }
-    p.lineTo (bx2 - rr, by1);
+    else
+    {
+        p.startNewSubPath (bx1 + rr, by1);
+        p.lineTo (bx2 - rr, by1);
+    }
     p.quadraticTo (bx2, by1, bx2, by1 + rr);
     p.lineTo (bx2, by2 - rr);
     p.quadraticTo (bx2, by2, bx2 - rr, by2);
     p.lineTo (bx1 + rr, by2);
     p.quadraticTo (bx1, by2, bx1, by2 - rr);
-    p.lineTo (bx1, by1 + rr);
-    p.quadraticTo (bx1, by1, bx1 + rr, by1);
+    p.lineTo (bx1, hasTab ? tTop + tr : by1 + rr);     // up the left spine, back into the tab
+    if (! hasTab) p.quadraticTo (bx1, by1, bx1 + rr, by1);
     p.closeSubPath();
 
     g.setColour (juce::Colour (0xff000000));            // clear the bg behind the protruding tab
-    if (hasTab) g.fillRect (juce::Rectangle<float> (ax - tr - 1.0f, tTop - 1.0f, tw + 2 * tr + 2.0f, prot + 2.0f));
+    if (hasTab) g.fillRect (juce::Rectangle<float> (bx1 - 1.0f, tTop - 1.0f, tw + tr + 2.0f, prot + 2.0f));
     g.setColour (dl::cream);
     g.fillPath (p);
     g.setColour (juce::Colours::white.withAlpha (0.92f));
     g.strokePath (p, juce::PathStrokeType (1.8f));
+    // thicker spine up the left side + tab
+    g.drawLine (bx1, by2 - rr, bx1, tTop + tr, 3.2f);
     if (hasTab)
     {
         g.setColour (juce::Colours::white);
         g.setFont (f);
-        g.drawText (title, juce::Rectangle<float> (ax, tTop, tw, (by1 - tTop) + 2.0f),
-                    juce::Justification::centred, false);
+        g.drawText (title, juce::Rectangle<float> (bx1 + 10.0f, tTop, tw - 8.0f, (by1 - tTop) + 2.0f),
+                    juce::Justification::centredLeft, false);
     }
 #else
     // TR-909: off-white section with a faint scribe outline + orange label
