@@ -50,6 +50,9 @@ private:
 
     void buildControls();
     void updateVisibility();
+    // place a knob with its label hugging it (label + knob + value box centred as one group)
+    void placeKnob (Ctl& c, juce::Rectangle<int> cell, int maxSz = 36, int boxW = 48,
+                    const char* label = nullptr);
 
     // layout helpers
     void panelBox (juce::Graphics&, juce::Rectangle<int>, const juce::String&);

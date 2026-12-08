@@ -270,6 +270,22 @@ void DigilordAudioProcessorEditor::buildControls()
     }
 }
 
+void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
+                                              int maxSz, int boxW, const char* label)
+{
+    const int boxH = 13, labH = 11;
+    const int availH = cell.getHeight() - boxH - labH;
+    const int sz = juce::jmax (12, juce::jmin (juce::jmin (cell.getWidth(), availH), maxSz));
+    const int grpH = labH + sz + boxH;
+    auto grp = cell.withSizeKeepingCentre (cell.getWidth(), juce::jmin (cell.getHeight(), grpH));
+    c.showLabel = true;
+    c.label.setBounds (grp.removeFromTop (labH));
+    c.label.setJustificationType (juce::Justification::centred);
+    if (label) c.label.setText (label, juce::dontSendNotification);
+    styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, boxW), boxH);
+    c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 10, sz + boxH).withCentre (grp.getCentre()));
+}
+
 std::vector<int> DigilordAudioProcessorEditor::group (const char* section, const char* grp) const
 {
     std::vector<int> out;
@@ -380,12 +396,7 @@ void DigilordAudioProcessorEditor::layoutGroup (const std::vector<int>& idx,
         }
         else
         {
-            auto lbl = cell.removeFromTop (11);          // heading ABOVE the control (909 style)
-            c->label.setBounds (lbl);
-            const int boxH = 12;
-            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 40);
-            styleValueBox (c->slider, juce::jmin (cell.getWidth() - 4, 50), boxH);
-            c->slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 10, 50), sz + boxH).withCentre (cell.getCentre()));
+            placeKnob (*c, cell, 40, 50);                 // label hugs the encoder
         }
     }
 }
@@ -448,14 +459,7 @@ void DigilordAudioProcessorEditor::resized()
         auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
             int ip = -1; for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { ip = i; break; }
-            if (ip < 0) return; auto& c = *ctls[ip];
-            auto lbl = cell.removeFromTop (11); c.showLabel = true; c.label.setBounds (lbl);
-            c.label.setText (lov, juce::dontSendNotification);
-            c.label.setJustificationType (juce::Justification::centred);
-            const int boxH = 13;
-            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 36);
-            styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, 48), boxH);
-            c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 10, sz + boxH).withCentre (cell.getCentre())); };
+            if (ip < 0) return; placeKnob (*ctls[ip], cell, 36, 48, lov); };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
             if (cap && *cap) synthCaps.push_back ({ cell.removeFromTop (11), cap });
@@ -514,8 +518,8 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("chords_vcf_res",      { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "RES");
           knob   ("chords_vcf_kybd",     { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "KYBD");
           knob   ("chords_vcf_env",      { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "ENV");
-          knob   ("chords_vcf_lfo",      { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "LFO");
-          putSel ("chords_env_polarity", { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "POL"); }
+          putSel ("chords_env_polarity", { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "POL");
+          knob   ("chords_vcf_lfo",      { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "LFO"); }
         // VCA: MODE sel / LEVEL / VOLUME
         { auto bd = panel ("VCA", 98); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h);
@@ -563,14 +567,7 @@ void DigilordAudioProcessorEditor::resized()
                 c.button.setBounds (cell.reduced (4, 8).withSizeKeepingCentre (
                     juce::jmin (cell.getWidth() - 6, 72), juce::jmin (cell.getHeight() - 10, 22)));
             } else {
-                auto lbl = cell.removeFromTop (11);
-                c.label.setBounds (lbl);
-                c.showLabel = true;
-                if (lov) c.label.setText (lov, juce::dontSendNotification);
-                const int boxH = 13;
-                const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 40);
-                styleValueBox (c.slider, juce::jmin (cell.getWidth() - 6, 52), boxH);
-                c.slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 12, 54), sz + boxH).withCentre (cell.getCentre()));
+                placeKnob (c, cell, 40, 52, lov);
             } };
         auto slot = [] (juce::Rectangle<int> col, int i, int n) {
             const int h = col.getHeight() / n;
@@ -646,7 +643,7 @@ void DigilordAudioProcessorEditor::resized()
         // ON/OFF button (lights when on) + RATE knob
         auto topR = inner.removeFromTop (60);
         if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (62, 34)); }
-        if (rate >= 0) { auto kr = topR.removeFromRight (84); auto lb = kr.removeFromTop (12); ctls[rate]->showLabel = true; ctls[rate]->label.setBounds (lb); styleValueBox (ctls[rate]->slider, juce::jmin (kr.getWidth() - 6, 52), 12); int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight() - 12), 36); ctls[rate]->slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 12, 52), sz + 12).withCentre (kr.getCentre())); }
+        if (rate >= 0) { placeKnob (*ctls[rate], topR.removeFromRight (84), 36, 52); }
         inner.removeFromTop (6);
         // PATTERN dropdown
         juce::ignoreUnused (pat);
@@ -667,11 +664,7 @@ void DigilordAudioProcessorEditor::resized()
         for (int n = 0; n < (int) mp.size(); ++n)
         {
             juce::Rectangle<int> cell (inner.getX() + (n % cols) * cw, inner.getY() + (n / cols) * rh, cw, rh);
-            auto& ct = *ctls[mp[n]];
-            ct.showLabel = true;
-            ct.label.setBounds (cell.removeFromTop (12));
-            styleValueBox (ct.slider, juce::jmin (cell.getWidth() - 10, 56), 15);
-            ct.slider.setBounds (cell.reduced (6, 2));
+            placeKnob (*ctls[mp[n]], cell, 44, 56);
         }
     }
 
@@ -786,14 +779,7 @@ void DigilordAudioProcessorEditor::resized()
         gcol.removeFromTop (18);                        // room for the GENERATE heading
         auto encBox = [this] (int ip, juce::Rectangle<int> cell, const char* lov)
         {
-            if (ip < 0) return; auto& c = *ctls[ip];
-            auto lbl = cell.removeFromTop (12); c.showLabel = true;
-            c.label.setBounds (lbl); c.label.setText (lov, juce::dontSendNotification);
-            c.label.setJustificationType (juce::Justification::centred);
-            const int boxH = 14;
-            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 46);
-            styleValueBox (c.slider, juce::jmin (cell.getWidth() - 6, 52), boxH);
-            c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 12, sz + boxH).withCentre (cell.getCentre()));
+            if (ip < 0) return; placeKnob (*ctls[ip], cell, 46, 52, lov);
         };
 
         // row 1: NORMAL/ACID selector  +  1 / infinity buttons
@@ -828,14 +814,7 @@ void DigilordAudioProcessorEditor::resized()
             if (idx < 0) return; auto& c = *ctls[idx];
             if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } };
         auto fxEnc = [this] (int idx, juce::Rectangle<int> cell, const char* lov) {
-            if (idx < 0) return; auto& c = *ctls[idx];
-            auto lbl = cell.removeFromTop (11); c.showLabel = true;
-            c.label.setBounds (lbl); c.label.setText (lov, juce::dontSendNotification);
-            c.label.setJustificationType (juce::Justification::centred);
-            const int boxH = 13;
-            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 36);
-            styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, 48), boxH);
-            c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 10, sz + boxH).withCentre (cell.getCentre())); };
+            if (idx < 0) return; placeKnob (*ctls[idx], cell, 36, 48, lov); };
         auto encRow = [&] (juce::Rectangle<int> row, std::initializer_list<std::pair<const char*, const char*>> ids) {
             const int n = (int) ids.size(); if (n == 0) return;
             const int w = row.getWidth() / n; int i = 0;
