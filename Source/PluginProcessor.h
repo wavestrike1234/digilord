@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
 #include "JunoVoice.h"
+#include "Sh101Voice.h"
 
 //==============================================================================
 // DIGILORD — groovebox synth.
@@ -55,6 +56,7 @@ public:
     std::atomic<bool> running     { false };
     std::atomic<bool> uiRun       { false };   // RUN button on the panel
     std::atomic<int>  uiRollShift { 0 };       // SHIFT arrows: +1 / -1 step nudges
+    std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
     std::atomic<int> noteSeq[16];      // melody midi note, or -1 for rest
@@ -76,8 +78,10 @@ private:
     int    seqNote     = -1;
     bool   isStandalone = false;
 
-    dljuno::Engine juno;
+    dljuno::Engine juno;                        // CHORDS voice
     juce::AudioBuffer<float> junoBuf;
+    dlsh101::Engine sh101;                      // MELODY voice
+    juce::AudioBuffer<float> sh101Buf;
 
     // ---- drum voices ----
     struct DrumVoice { int type = 0; double t = 0.0; double phase = 0.0; bool active = false; };

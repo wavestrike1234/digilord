@@ -76,6 +76,8 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
 
     juno.prepare (sr, samplesPerBlock);
     junoBuf.setSize (2, samplesPerBlock);
+    sh101.prepare (sr, samplesPerBlock);
+    sh101Buf.setSize (2, samplesPerBlock);
     kick = snare = hat = {};
 }
 
@@ -131,8 +133,14 @@ void DigilordAudioProcessor::advanceStep()
     currentStep.store (step);
 
     const int note = noteSeq[step].load();
-    if (seqNote >= 0) { juno.noteOff (seqNote); seqNote = -1; }
-    if (note >= 0)    { juno.noteOn (note); seqNote = note; }
+    const int av = uiActiveVoice.load();
+    if (seqNote >= 0) { juno.noteOff (seqNote); sh101.noteOff (seqNote); seqNote = -1; }
+    if (note >= 0)
+    {
+        if (av == 2) sh101.noteOn (note);   // MELODY -> SH-101
+        else         juno.noteOn (note);    // CHORDS -> Juno
+        seqNote = note;
+    }
 
     if (drumGrid[0][step].load()) triggerDrum (kick, 0);   // Kick
     if (drumGrid[2][step].load()) triggerDrum (snare, 1);  // Snare
@@ -147,12 +155,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
 
-    // --- live MIDI into the Juno engine ---
+    // --- live MIDI into the selected voice's engine (CHORDS->Juno, MELODY->SH-101) ---
+    const int activeVoice = uiActiveVoice.load();
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
-        if (m.isNoteOn())       juno.noteOn (m.getNoteNumber());
-        else if (m.isNoteOff()) juno.noteOff (m.getNoteNumber());
+        if (m.isNoteOn())       { if (activeVoice == 2) sh101.noteOn (m.getNoteNumber());  else juno.noteOn (m.getNoteNumber()); }
+        else if (m.isNoteOff()) { if (activeVoice == 2) sh101.noteOff (m.getNoteNumber()); else juno.noteOff (m.getNoteNumber()); }
     }
 
     // --- transport / tempo ---
@@ -169,23 +178,46 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     running.store (seqRun);
     stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / 4.0;
 
-    if (! seqRun && seqNote >= 0) { juno.noteOff (seqNote); seqNote = -1; }
+    if (! seqRun && seqNote >= 0) { juno.noteOff (seqNote); sh101.noteOff (seqNote); seqNote = -1; }
 
-    // --- synth voice driven by the MELODY voice + MASTER controls (Phase 2 ports
-    //     the full per-voice DSP; for now one voice sounds so the UI is testable) ---
+    // --- CHORDS voice -> Juno engine ---
     dljuno::Params jp;
-    jp.cutoff = 30.0f + getParam ("melody_cutoff") * 12000.0f;
-    jp.reso   = getParam ("melody_reso");
-    jp.sub    = getParam ("melody_sub");
-    jp.pulse  = getParam ("melody_pls");
-    jp.pwm    = getParam ("melody_pwm");
-    jp.noise  = getParam ("melody_noi");
-    jp.hpf    = 0.0f;
+    jp.cutoff = 30.0f + getParam ("chords_vcf_freq") * 12000.0f;
+    jp.reso   = getParam ("chords_vcf_res");
+    jp.sub    = getParam ("chords_sub");
+    jp.pulse  = getParam ("chords_pulse");
+    jp.pwm    = getParam ("chords_pwm");
+    jp.noise  = getParam ("chords_noise");
+    jp.hpf    = getParam ("chords_hpf");
     jp.drive  = getParam ("master_drive");
-    jp.atk    = 0.001f + getParam ("melody_a") * 0.4f;
-    jp.dec    = 0.010f + getParam ("melody_d") * 0.6f;
-    jp.sus    = getParam ("melody_s");
-    jp.rel    = 0.010f + getParam ("melody_r") * 0.8f;
+    jp.atk    = 0.001f + getParam ("chords_attack")  * 0.4f;
+    jp.dec    = 0.010f + getParam ("chords_decay")   * 0.6f;
+    jp.sus    = getParam ("chords_sustain");
+    jp.rel    = 0.010f + getParam ("chords_release") * 0.8f;
+
+    // --- MELODY voice -> SH-101 engine ---
+    dlsh101::Params sp;
+    sp.cutoff  = juce::jlimit (30.0f, 16000.0f, getParam ("melody_cutoff"));
+    sp.reso    = getParam ("melody_reso");
+    sp.envAmt  = getParam ("melody_env");
+    sp.keyf    = getParam ("melody_keyf");
+    sp.saw     = getParam ("melody_saw");
+    sp.pulse   = getParam ("melody_pls");
+    sp.sub     = getParam ("melody_sub");
+    sp.noise   = getParam ("melody_noi");
+    sp.pw      = getParam ("melody_pw");
+    sp.pwm     = getParam ("melody_pwm");
+    sp.pwmSrc  = (int) std::round (getParam ("melody_pwmsrc"));
+    sp.subOct  = (int) std::round (getParam ("melody_suboct"));
+    sp.range   = (int) std::round (getParam ("melody_range"));
+    sp.atk     = 0.001f + getParam ("melody_a") * 0.4f;
+    sp.dec     = 0.010f + getParam ("melody_d") * 0.6f;
+    sp.sus     = getParam ("melody_s");
+    sp.rel     = 0.010f + getParam ("melody_r") * 0.8f;
+    sp.glide   = getParam ("melody_glide");
+    sp.lfoRate = 0.1f + getParam ("melody_rate");
+    sp.lfoWave = (int) std::round (getParam ("melody_lfo_wave"));
+    sp.mod     = getParam ("melody_vib");
 
     // --- drums into a scratch buffer, advancing the sequencer clock per sample ---
     juce::HeapBlock<float> drumScratch (numSamples);
@@ -199,24 +231,28 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         drumScratch[i] = renderDrum (kick) + renderDrum (snare) + renderDrum (hat);
     }
 
-    // --- Juno synth into its stereo buffer ---
-    junoBuf.setSize (2, numSamples, false, false, true);
-    junoBuf.clear();
-    juno.renderBlock (junoBuf, jp, 0.4f);
+    // --- CHORDS (Juno) + MELODY (SH-101) into their stereo buffers ---
+    junoBuf.setSize (2, numSamples, false, false, true);  junoBuf.clear();
+    juno.renderBlock (junoBuf, jp, getParam ("chords_chorus") > 0.5f ? 0.5f : 0.0f);
+    sh101Buf.setSize (2, numSamples, false, false, true); sh101Buf.clear();
+    sh101.renderBlock (sh101Buf, sp, 0.0f);
 
     // --- mix to output ---
-    const float synthLvl = getParam ("melody_level");
-    const float drumLvl  = 0.9f;
-    const float master   = getParam ("master_volume");
-    const int   numCh    = buffer.getNumChannels();
+    const float chordsLvl = getParam ("chords_vca_level");
+    const float melodyLvl = juce::Decibels::decibelsToGain (juce::jlimit (-70.0f, 6.0f, getParam ("melody_level")));
+    const float drumLvl   = 0.9f;
+    const float master    = getParam ("master_volume");
+    const int   numCh     = buffer.getNumChannels();
     const float* jL = junoBuf.getReadPointer (0);
     const float* jR = junoBuf.getReadPointer (junoBuf.getNumChannels() > 1 ? 1 : 0);
+    const float* sL = sh101Buf.getReadPointer (0);
+    const float* sR = sh101Buf.getReadPointer (sh101Buf.getNumChannels() > 1 ? 1 : 0);
 
     for (int i = 0; i < numSamples; ++i)
     {
         const float d = drumScratch[i] * drumLvl;
-        const float l = (jL[i] * synthLvl + d) * master;
-        const float r = (jR[i] * synthLvl + d) * master;
+        const float l = (jL[i] * chordsLvl + sL[i] * melodyLvl + d) * master;
+        const float r = (jR[i] * chordsLvl + sR[i] * melodyLvl + d) * master;
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
     }

@@ -44,6 +44,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     setLookAndFeel (&lnf);
     buildControls();
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
+    proc.uiActiveVoice.store (activeVoice);
 
     // crossfader (now a knob — all-knob 909 layout)
     xfader.setSliderStyle (juce::Slider::RotaryVerticalDrag);
@@ -58,7 +59,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         auto* b = new juce::TextButton (kVoiceLabel[i]);
         b->setClickingTogglesState (false);
         b->setColour (juce::TextButton::buttonColourId, dl::blue);
-        b->onClick = [this, i] { activeVoice = i; updateVisibility(); resized(); repaint(); };
+        b->onClick = [this, i] { activeVoice = i; proc.uiActiveVoice.store (i); updateVisibility(); resized(); repaint(); };
         addAndMakeVisible (b);
         voiceSel.add (b);
     }
@@ -206,7 +207,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("melody_lfo_sync", { "HZ", "SYNC" });
     mkSel ("melody_lfo_clock",{ "FREE", "RET" });   // LFO trigger
     mkSel ("melody_tb_mode",  { "POLY", "TB" });
-    mkSel ("melody_pwmsrc",   { "ENV", "LFO", "MAN" });
+    mkSel ("melody_pwmsrc",   { "LFO", "MAN", "ENV" });
     mkSel ("melody_suboct",   { "-1", "-2", "0" });
     mkSel ("melody_env_trig", { "GATE", "AUTO", "OFF" });
     mkSel ("melody_vca",      { "ENV", "GATE" });
@@ -409,7 +410,6 @@ void DigilordAudioProcessorEditor::updateVisibility()
             || cid == "melody_lfo_clock" || cid == "melody_tb_mode" || cid == "melody_pwmsrc"
             || cid == "melody_suboct" || cid == "melody_env_trig" || cid == "melody_vca"
             || cid == "melody_transpose" || cid == "melody_oct_jump" || cid == "melody_preset") vis = false;
-        if (cid == "melody_vib") vis = false;                      // VIB removed from the LFO
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -777,21 +777,22 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("melody_rate",      c (r1, 1), "RATE");
           putSel ("melody_lfo_sync",  c (r2, 0), "SYNC");
           putSel ("melody_lfo_clock", c (r2, 1), "TRIGGER"); }
-        // DCO: RANGE / PW / PWM / PWMSRC / PLS  +  SAW / SUB / NOI / SUBOCT
-        { auto bd = panel ("DCO", 270); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        // VCO (SH-101): MOD / RANGE / PW / PWM / SOURCE  +  PLS / SAW / SUB / NOISE / SUBOCT
+        { auto bd = panel ("VCO", 280); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 5;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
-          putSel ("melody_range",  c (r1, 0), "RANGE");
-          knob   ("melody_pw",     c (r1, 1), "PW");
-          knob   ("melody_pwm",    c (r1, 2), "PWM");
-          putSel ("melody_pwmsrc", c (r1, 3), "SRC");
-          knob   ("melody_pls",    c (r1, 4), "PLS");
-          knob   ("melody_saw",    c (r2, 0), "SAW");
-          knob   ("melody_sub",    c (r2, 1), "SUB");
-          knob   ("melody_noi",    c (r2, 2), "NOISE");
-          putSel ("melody_suboct", c (r2, 3), "SUBOCT"); }
+          knob   ("melody_vib",    c (r1, 0), "MOD");
+          putSel ("melody_range",  c (r1, 1), "RANGE");
+          knob   ("melody_pw",     c (r1, 2), "PW");
+          knob   ("melody_pwm",    c (r1, 3), "PWM");
+          putSel ("melody_pwmsrc", c (r1, 4), "SOURCE");
+          knob   ("melody_pls",    c (r2, 0), "PLS");
+          knob   ("melody_saw",    c (r2, 1), "SAW");
+          knob   ("melody_sub",    c (r2, 2), "SUB");
+          knob   ("melody_noi",    c (r2, 3), "NOISE");
+          putSel ("melody_suboct", c (r2, 4), "SUBOCT"); }
         // VCF: CUTOFF / RESO / ENV  +  KEYF / VCF MOD / ENV TRIG
-        { auto bd = panel ("VCF", 186); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        { auto bd = panel ("VCF", 176); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
           knob   ("melody_cutoff",  c (r1, 0), "CUTOFF");
