@@ -34,6 +34,13 @@ public:
     // shows options[1..] and lights one only when the current index > 0
     void setHideFirst (bool b) { hideFirst = b; repaint(); }
 
+    // height the LED rows actually occupy (so a caption can hug the control)
+    int contentHeight() const
+    {
+        const int rows = juce::jmax (1, options.size() - (hideFirst ? 1 : 0));
+        return juce::jmax (16, (int) (12.0f * (float) rows) + 2);
+    }
+
     void mouseDown (const juce::MouseEvent&) override
     {
         if (options.size() < 2) return;

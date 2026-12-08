@@ -164,9 +164,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // BASS = TB-303 switch selectors + PRESET dropdown
     mkSel ("bass_wave",         { "SAW", "SQUARE" });
-    for (const char* tid : { "bass_sustain", "bass_rr", "bass_mod" }) {  // button + single ON LED (off = no light)
+    for (const char* tid : { "bass_sustain", "bass_rr" }) {  // button + single ON LED (off = no light)
         mkSel (tid, { "OFF", "ON" });
         if (auto& s = synthSel[tid]) s->setHideFirst (true); }
+    mkSel ("bass_mod", { "OFF", "" });                       // button + light only, no ON label
+    if (auto& s = synthSel["bass_mod"]) s->setHideFirst (true);
     mkSel ("bass_oct_jump",     { "OFF", "1", "2" });   // 1 / 2 LEDs; off = no light
     if (auto& s = synthSel["bass_oct_jump"]) s->setHideFirst (true);
     mkSel ("bass_lfo1_sandh",   { "LFO", "S&H" });
@@ -293,14 +295,15 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     const int boxH = 13, labH = 11;
     const int availH = cell.getHeight() - boxH - labH;
     const int sz = juce::jmax (12, juce::jmin (juce::jmin (cell.getWidth(), availH), maxSz));
-    const int grpH = labH + sz + boxH;
-    auto grp = cell.withSizeKeepingCentre (cell.getWidth(), juce::jmin (cell.getHeight(), grpH));
     c.showLabel = true;
-    c.label.setBounds (grp.removeFromTop (labH));
+    // caption pinned to the top of the cell (so a row's labels all align), body hugging below
+    c.label.setBounds (cell.getX(), cell.getY(), cell.getWidth(), labH);
     c.label.setJustificationType (juce::Justification::centred);
     if (label) c.label.setText (label, juce::dontSendNotification);
     styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, boxW), boxH);
-    c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 10, sz + boxH).withCentre (grp.getCentre()));
+    const int bodyH = sz + boxH;
+    c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 10, bodyH)
+                            .withCentre ({ cell.getCentreX(), cell.getY() + labH + 1 + bodyH / 2 }));
 }
 
 std::vector<int> DigilordAudioProcessorEditor::group (const char* section, const char* grp) const
@@ -488,8 +491,12 @@ void DigilordAudioProcessorEditor::resized()
             if (ip < 0) return; placeKnob (*ctls[ip], cell, 36, 48, lov); };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
-            if (cap && *cap) synthCaps.push_back ({ cell.removeFromTop (11), cap });
-            it->second->setBounds (cell.reduced (2, 2)); };
+            const int labH = (cap && *cap) ? 11 : 0;
+            if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
+            const int selH = it->second->contentHeight();
+            auto body = juce::Rectangle<int> (cell.getX(), cell.getY() + labH + 1, cell.getWidth(),
+                                              juce::jmin (cell.getHeight() - labH - 1, selH));
+            it->second->setBounds (body.reduced (2, 0)); };
         auto twoRows = [] (juce::Rectangle<int> bd, int& topH) {
             topH = bd.getHeight() / 2; };
         auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
@@ -583,8 +590,12 @@ void DigilordAudioProcessorEditor::resized()
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 48, lov); return; } };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
-            if (cap && *cap) synthCaps.push_back ({ cell.removeFromTop (11), cap });
-            it->second->setBounds (cell.reduced (2, 2)); };
+            const int labH = (cap && *cap) ? 11 : 0;
+            if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
+            const int selH = it->second->contentHeight();
+            auto body = juce::Rectangle<int> (cell.getX(), cell.getY() + labH + 1, cell.getWidth(),
+                                              juce::jmin (cell.getHeight() - labH - 1, selH));
+            it->second->setBounds (body.reduced (2, 0)); };
         auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
@@ -603,12 +614,12 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("bass_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
         // OSC: WAVE (SAW/SQUARE) + OSC2 PITCH + OCT JUMP/SUSTAIN/RR pattern controls
         { auto bd = panel ("OSC", 330);
-          // right column: WAVE at the top (heading close to the button), OSC2 below it
-          auto rightCol = bd.removeFromRight (96);
-          putSel ("bass_wave", rightCol.removeFromTop (46), "WAVE");
-          rightCol.removeFromTop (4);
-          knob   ("bass_osc2_pitch", rightCol, "OSC2");
-          // left area: OCT JUMP + EVERY + PAN on top; SUSTAIN + EVERY + RR below
+          // left column: WAVE (upper left), OSC2 (lower left)
+          auto leftCol = bd.removeFromLeft (96);
+          { int lh = half (leftCol);
+            putSel ("bass_wave",       leftCol.removeFromTop (lh), "WAVE");
+            knob   ("bass_osc2_pitch", leftCol, "OSC2"); }
+          // right area: OCT JUMP + EVERY + PAN on top; SUSTAIN + EVERY + RR below
           int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
           putSel ("bass_oct_jump",       { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "OCT JUMP");
