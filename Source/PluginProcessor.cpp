@@ -78,7 +78,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     junoBuf.setSize (2, samplesPerBlock);
     sh101.prepare (sr, samplesPerBlock);
     sh101Buf.setSize (2, samplesPerBlock);
-    kick = snare = hat = {};
+    for (auto& d : drums) d = {};
 }
 
 bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -88,43 +88,99 @@ bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 }
 
 //==============================================================================
-void DigilordAudioProcessor::triggerDrum (DrumVoice& d, int type)
+// lane: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
+void DigilordAudioProcessor::triggerDrum (int lane, float accent)
 {
-    d.type = type; d.t = 0.0; d.phase = 0.0; d.active = true;
+    auto& d = drums[juce::jlimit (0, 7, lane)];
+    d.lane = lane; d.t = 0.0; d.phase = 0.0; d.phase2 = 0.0; d.active = true;
+    d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
+    d.amp = 0.6f + 0.4f * accent;
+
+    auto pr = [this] (const char* id) { return getParam (id); };
+    static const char* pfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
+    const juce::String rpId = juce::String (pfx[juce::jlimit (0, 7, lane)]) + "_random_pitch";
+    const float rp = getParam (rpId.toRawUTF8());
+    const float detune = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * rp * 0.03f;
+
+    switch (lane)
+    {
+        case 0: d.freq = pr ("kick_tune") * detune; d.decRate = 1000.0f / juce::jmax (20.0f, pr ("kick_decay")); break;
+        case 1: d.freq = pr ("snare_tune") * detune; d.freq2 = d.freq * 1.6f;
+                d.decRate = 1000.0f / juce::jmax (10.0f, pr ("snare_decay")); break;
+        case 2: d.freq = pr ("midtom_tune") * detune; d.decRate = 1000.0f / juce::jmax (20.0f, pr ("midtom_decay")); break;
+        case 3: d.freq = 1700.0f * pr ("rim_tune") * detune; d.decRate = 40.0f / juce::jmax (0.3f, pr ("rim_decay")); break;
+        case 4: d.decRate = 24.0f / juce::jmax (0.3f, pr ("clap_decay")); break;
+        case 5: d.freq = 8000.0f * pr ("chat_tune"); d.decRate = 55.0f / juce::jmax (0.5f, pr ("chat_decay")); break;
+        case 6: d.freq = 7000.0f * pr ("ohat_tune"); d.decRate = 12.0f / juce::jmax (0.15f, pr ("ohat_decay")); break;
+        case 7: d.freq = 540.0f * pr ("cowbell_tune"); d.freq2 = d.freq * 1.5f;
+                d.decRate = 18.0f / juce::jmax (0.15f, pr ("cowbell_decay")); break;
+        default: break;
+    }
 }
 
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
 {
     if (! d.active) return 0.0f;
     const double sr = sampleRate;
+    const double TWO_PI = 2.0 * juce::MathConstants<double>::pi;
+    auto sinp = [&] (double ph) { return (float) std::sin (TWO_PI * ph); };
+    auto noise = [&] { return rng.nextFloat() * 2.0f - 1.0f; };
     float out = 0.0f;
+    const float env = (float) std::exp (-d.t * d.decRate);
 
-    if (d.type == 0) // kick
+    switch (d.lane)
     {
-        const double f = 48.0 + 110.0 * std::exp (-d.t * 36.0);
-        const float  a = (float) std::exp (-d.t * 15.0);
-        out = std::sin ((float) (2.0 * juce::MathConstants<double>::pi * d.phase)) * a;
-        d.phase += f / sr;
-        if (a < 0.001f) d.active = false;
-    }
-    else if (d.type == 1) // snare
-    {
-        const float a = (float) std::exp (-d.t * 20.0);
-        const float n = rng.nextFloat() * 2.0f - 1.0f;
-        const float tone = std::sin ((float) (2.0 * juce::MathConstants<double>::pi * d.phase)) * 0.4f;
-        d.phase += 190.0 / sr;
-        out = (n * 0.7f + tone) * a;
-        if (a < 0.001f) d.active = false;
-    }
-    else // hat
-    {
-        const float a = (float) std::exp (-d.t * 90.0);
-        out = (rng.nextFloat() * 2.0f - 1.0f) * a * 0.6f;
-        if (a < 0.001f) d.active = false;
+        case 0: { // KICK: pitch-swept sine + click
+            const double f = d.freq * (1.0 + 2.2 * std::exp (-d.t * 48.0));
+            out = sinp (d.phase); d.phase += f / sr;
+            out = std::tanh (out * 1.4f) * env;
+            if (d.t < 0.002) out += noise() * 0.5f * (float) (1.0 - d.t / 0.002);
+            break; }
+        case 1: { // SNARE: two tones + noise body
+            out = (sinp (d.phase) + sinp (d.phase2) * 0.7f) * 0.4f;
+            d.phase += d.freq / sr; d.phase2 += d.freq2 / sr;
+            const float n = noise();
+            out = (out + n * 0.8f) * env;
+            break; }
+        case 2: { // MID TOM: pitch-swept sine
+            const double f = d.freq * (1.0 + 0.8 * std::exp (-d.t * 24.0));
+            out = sinp (d.phase); d.phase += f / sr; out *= env;
+            break; }
+        case 3: { // RIM: short resonant tone + noise tick
+            out = sinp (d.phase); d.phase += d.freq / sr;
+            out = (out * 0.6f + noise() * 0.5f) * env;
+            break; }
+        case 4: { // CLAP: 3 quick noise bursts then a diffuse tail
+            float amp = env;
+            if (d.t < 0.03) { const double ph = d.t / 0.010; amp = (float) (0.4 + 0.6 * std::abs (std::sin (ph * 3.14159))); }
+            float n = noise();
+            // bandpass-ish: hp then lp
+            d.hp = 0.6f * (d.hp + n - d.lp); d.lp += 0.18f * (n - d.lp);
+            out = (d.hp) * amp;
+            break; }
+        case 5: { // CLOSED HAT: metallic noise, high-passed, fast decay
+            float n = noise();
+            d.lp += 0.5f * (n - d.lp); float hp = n - d.lp;
+            out = hp * env;
+            break; }
+        case 6: { // OPEN HAT: like CH but longer
+            float n = noise();
+            d.lp += 0.5f * (n - d.lp); float hp = n - d.lp;
+            out = hp * env;
+            break; }
+        case 7: { // COWBELL: two detuned squares
+            float s1 = (d.phase  - std::floor (d.phase))  < 0.5 ? 1.0f : -1.0f;
+            float s2 = (d.phase2 - std::floor (d.phase2)) < 0.5 ? 1.0f : -1.0f;
+            d.phase += d.freq / sr; d.phase2 += d.freq2 / sr;
+            d.lp += 0.25f * ((s1 * 0.5f + s2 * 0.5f) - d.lp);   // mellow it
+            out = d.lp * env;
+            break; }
+        default: break;
     }
 
     d.t += 1.0 / sr;
-    return out;
+    if (env < 0.0008f) d.active = false;
+    return out * d.amp;
 }
 
 void DigilordAudioProcessor::advanceStep()
@@ -142,9 +198,16 @@ void DigilordAudioProcessor::advanceStep()
         seqNote = note;
     }
 
-    if (drumGrid[0][step].load()) { triggerDrum (kick, 0); scEnv = 1.0f; }  // Kick (also fires sidechain duck)
-    if (drumGrid[2][step].load()) triggerDrum (snare, 1);  // Snare
-    if (drumGrid[4][step].load()) triggerDrum (hat, 2);    // Closed hat
+    // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
+    static const char* laneOn[8] = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
+    const float accent = getParam ("drum_accent") * 0.01f;
+    for (int lane = 0; lane < 8; ++lane)
+    {
+        if (! drumGrid[lane][step].load()) continue;
+        if (getParam (laneOn[lane]) < 0.5f) continue;
+        triggerDrum (lane, accent);
+        if (lane == 0) scEnv = 1.0f;                 // kick fires the sidechain duck
+    }
 }
 
 //==============================================================================
@@ -228,7 +291,15 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (stepCounter <= 0.0) { advanceStep(); stepCounter += stepSamples; }
             stepCounter -= 1.0;
         }
-        drumScratch[i] = renderDrum (kick) + renderDrum (snare) + renderDrum (hat);
+        float dsum = 0.0f;
+        for (int l = 0; l < 8; ++l) dsum += renderDrum (drums[l]);
+        drumScratch[i] = dsum;
+    }
+    // drum bus drive (TR-style soft saturation)
+    {
+        const float drive = 1.0f + getParam ("drum_drive") * 0.04f;   // 1..5
+        for (int i = 0; i < numSamples; ++i)
+            drumScratch[i] = std::tanh (drumScratch[i] * drive) / std::tanh (drive);
     }
 
     // --- CHORDS (Juno) + MELODY (SH-101) into their stereo buffers ---

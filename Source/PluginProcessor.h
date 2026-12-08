@@ -85,12 +85,19 @@ private:
     dlsh101::Engine sh101;                      // MELODY voice
     juce::AudioBuffer<float> sh101Buf;
 
-    // ---- drum voices ----
-    struct DrumVoice { int type = 0; double t = 0.0; double phase = 0.0; bool active = false; };
-    DrumVoice kick, snare, hat;
+    // ---- drum voices: 8 lanes (Kick,Snare,MidTom,Rim,Clap,C.Hat,O.Hat,Cowbell) ----
+    struct DrumVoice
+    {
+        int   lane = 0; bool active = false;
+        double t = 0.0, phase = 0.0, phase2 = 0.0;
+        float freq = 100.0f, freq2 = 150.0f, decRate = 10.0f, amp = 0.0f;
+        float hp = 0.0f, lp = 0.0f;                 // simple noise filter states
+        int   burst = 0; double burstT = 0.0;        // clap retrigger bursts
+    };
+    DrumVoice drums[8];
     juce::Random rng;
 
-    void triggerDrum (DrumVoice& d, int type);
+    void triggerDrum (int lane, float accent);
     float renderDrum (DrumVoice& d);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DigilordAudioProcessor)
