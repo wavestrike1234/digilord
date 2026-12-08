@@ -229,6 +229,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto& s = synthSel["sample_porta"])    s->setHideFirst (true);
     mkSel ("sample_keytrack", { "OFF", "" });        // KEY TRK: single LED on/off
     if (auto& s = synthSel["sample_keytrack"]) s->setHideFirst (true);
+    mkSel ("sample_poly",     { "POLY", "MONO" });   // POLY / MONO (no caption)
     mkSel ("sample_lfo_wave", { "TRI", "SAW", "SQR", "RND" });
     mkSel ("sample_lfo_sync", { "HZ", "SYNC" });
     mkSel ("sample_lfo_trig", { "FREE", "RET" });
@@ -351,7 +352,9 @@ void DigilordAudioProcessorEditor::buildControls()
 void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
                                               int maxSz, int boxW, const char* label)
 {
-    const int boxH = 13, labH = 11;
+    const int boxH = 13;
+    const juce::String ltxt = label ? juce::String (label) : c.label.getText();
+    const int labH = ltxt.containsChar ('\n') ? 20 : 11;    // two-line caption (e.g. TIME / STRETCH)
     const int availH = cell.getHeight() - boxH - labH;
     const int sz = juce::jmax (12, juce::jmin (juce::jmin (cell.getWidth(), availH), maxSz));
     c.showLabel = true;
@@ -430,7 +433,8 @@ void DigilordAudioProcessorEditor::updateVisibility()
         // SAMPLE voice switches rendered as LED selectors
         if (cid == "sample_porta" || cid == "sample_keytrack" || cid == "sample_lfo_wave"
             || cid == "sample_lfo_sync" || cid == "sample_lfo_trig" || cid == "sample_loop"
-            || cid == "sample_reverse" || cid == "sample_vcf_mod" || cid == "sample_env_trig") vis = false;
+            || cid == "sample_reverse" || cid == "sample_vcf_mod" || cid == "sample_env_trig"
+            || cid == "sample_poly") vis = false;
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -873,17 +877,19 @@ void DigilordAudioProcessorEditor::resized()
           auto rowM = bd.removeFromTop (24);
           putBtnLocal ("sample_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
           putBtnLocal ("sample_solo", rowM.reduced (2, 1), "SOLO"); }
-        // TUNE: PORTA / TIME (top), TUNE / FINE (mid), KEY TRK (bottom)
+        // TUNE: 2-column grid — PORTA/TIME, TUNE/FINE, KEY TRK / POLY-MONO
         { auto bd = panel ("TUNE", 176);
           const int rh = bd.getHeight() / 3;
           auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
-          { const int cw = top.getWidth() / 2;
-            putSel ("sample_porta",      { top.getX(),      top.getY(), cw, top.getHeight() }, "PORTA");
-            knob   ("sample_porta_time", { top.getX() + cw, top.getY(), cw, top.getHeight() }, "TIME"); }
-          { const int cw = mid.getWidth() / 2;
-            knob ("sample_tune", { mid.getX(),      mid.getY(), cw, mid.getHeight() }, "TUNE");
-            knob ("sample_fine", { mid.getX() + cw, mid.getY(), cw, mid.getHeight() }, "FINE"); }
-          putSel ("sample_keytrack", bot, "KEY TRK"); }
+          const int cw = bd.getWidth() / 2;
+          auto L = [&] (juce::Rectangle<int> row) { return juce::Rectangle<int> (row.getX(),      row.getY(), cw, row.getHeight()); };
+          auto R = [&] (juce::Rectangle<int> row) { return juce::Rectangle<int> (row.getX() + cw, row.getY(), cw, row.getHeight()); };
+          putSel ("sample_porta",      L (top), "PORTA");
+          knob   ("sample_porta_time", R (top), "TIME");
+          knob   ("sample_tune",       L (mid), "TUNE");
+          knob   ("sample_fine",       R (mid), "FINE");
+          putSel ("sample_keytrack",   L (bot), "KEY TRK");
+          putSel ("sample_poly",       R (bot), ""); }      // POLY/MONO, no caption
         // LFO: WAVE / RATE / AMT  +  SYNC / TRIG
         { auto bd = panel ("LFO", 180); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           { const int cw = r1.getWidth() / 3;
@@ -1294,12 +1300,12 @@ void DigilordAudioProcessorEditor::resized()
     rMixer = { 40, top + 856, 852, 290 };
     gPanels.push_back ({ rMixer, "MIXER" });
     {
-        static const char* chans[12] = { "Kick","Rim","Snare","Clap","C.Hat","O.Hat",
-                                          "Cowbell","Bass","Chords","Melody","Melody 2","Break" };
+        static const char* chans[13] = { "Kick","Rim","Snare","Clap","C.Hat","O.Hat","Cowbell",
+                                          "Break","Bass","Chords","Melody","Melody 2","Sample" };
         auto inner = rMixer.reduced (8); inner.removeFromTop (16);
         inner.removeFromLeft (30);                 // row-label gutter (REV/DLY/PAN/VOL)
         inner.removeFromBottom (14);               // channel-name strip
-        const int n = 12, cw = inner.getWidth() / n;
+        const int n = 13, cw = inner.getWidth() / n;
         for (int ch = 0; ch < n; ++ch)
         {
             juce::Rectangle<int> col (inner.getX() + ch * cw, inner.getY(), cw, inner.getHeight());
@@ -1347,6 +1353,8 @@ void DigilordAudioProcessorEditor::resized()
     gPanels.push_back ({ rTape, "TAPE" });
     {
         auto body = rTape.reduced (8); body.removeFromTop (18);
+        rScMeter = body.removeFromTop (16);        // SIDECHAIN meter across the top of the cassette (paint)
+        body.removeFromTop (4);
         auto rightCol = body.removeFromRight (176);
         body.removeFromRight (6);
         rTapeCap = body.removeFromTop (16);        // VARISPEED / TAPE STOP caption (paint)
@@ -1372,10 +1380,24 @@ void DigilordAudioProcessorEditor::resized()
     gPanels.push_back ({ rXfade, "BREAKDOWN" });
     {
         auto inner = rXfade.reduced (8); inner.removeFromTop (16);
-        layoutGroup (group ("Xfade"), inner.removeFromBottom (40), juce::jmax (1, (int) group ("Xfade").size()));
-        const int xsz = juce::jmin (juce::jmin (inner.getWidth(), inner.getHeight()), 56);
-        styleValueBox (xfader, juce::jmin (inner.getWidth() - 6, 56), 12);
-        xfader.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (xsz + 10, 56), xsz + 12).withCentre (inner.getCentre()));
+        auto findCtl = [this] (const char* id) -> Ctl* {
+            for (auto* c : ctls) if (juce::String (dlp::PARAMS[c->def].id) == id) return c; return nullptr; };
+        auto saveRow = inner.removeFromBottom (24);
+        const int cw = inner.getWidth() / 2;
+        auto leftCell  = inner.removeFromLeft (cw);
+        auto rightCell = inner;
+        const int labH = 11, boxH = 13;
+        const int sz = juce::jmax (12, juce::jmin (juce::jmin (leftCell.getWidth(), leftCell.getHeight() - labH - boxH), 44));
+        // left encoder: the crossfader (caption painted), right encoder: SLOT — same size, aligned
+        rXfadeCap = { leftCell.getX(), leftCell.getY(), leftCell.getWidth(), labH };
+        styleValueBox (xfader, juce::jmin (leftCell.getWidth() - 4, 46), boxH);
+        const int bodyH = sz + boxH;
+        xfader.setBounds (juce::Rectangle<int> (0, 0, sz + 10, bodyH)
+                              .withCentre ({ leftCell.getCentreX(), leftCell.getY() + labH + 1 + bodyH / 2 }));
+        if (Ctl* slot = findCtl ("xfade_slot")) placeKnob (*slot, rightCell, sz, 46, "SLOT");
+        // SAVE under SLOT (right half of the bottom row)
+        if (Ctl* save = findCtl ("xfade_save"); save && save->isButton)
+        { save->button.setButtonText ("SAVE"); saveRow.removeFromLeft (cw); save->button.setBounds (saveRow.reduced (3, 1)); }
     }
 
     updateVisibility();
@@ -1548,6 +1570,42 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 
     for (auto& p : gPanels) panelBox (g, p.r, p.title);
 
+    // SIDECHAIN meter across the top of the cassette: label + segmented pump meter
+    if (! rScMeter.isEmpty())
+    {
+        auto r = rScMeter;
+        g.setColour (dl::ink);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
+        g.drawText ("SIDECHAIN", r.removeFromLeft (76), juce::Justification::centredLeft, false);
+        // meter bar: segmented LEDs; fill reflects the live ducking (gain reduction)
+        auto bar = r.reduced (2, 3);
+        g.setColour (dl::oledBg);
+        g.fillRect (bar);
+        g.setColour (dl::ink.withAlpha (0.25f));
+        g.drawRect (bar, 1);
+        const int segs = 20;
+        const float sw = (float) bar.getWidth() / (float) segs;
+        const float duck = juce::jlimit (0.0f, 1.0f, scMeterLevel);   // 0..1 gain reduction
+        const int lit = (int) std::round (duck * segs);
+        for (int i = 0; i < segs; ++i)
+        {
+            juce::Rectangle<float> seg (bar.getX() + i * sw + 1.0f, (float) bar.getY() + 1.0f,
+                                        sw - 1.5f, (float) bar.getHeight() - 2.0f);
+            const bool on = i < lit;
+            juce::Colour c = (i > segs * 3 / 4) ? dl::orange : (i > segs / 2 ? juce::Colours::yellow : dl::phos);
+            g.setColour (on ? c : c.withAlpha (0.12f));
+            g.fillRect (seg);
+        }
+    }
+
+    // BREAKDOWN: XFADE caption over the crossfader encoder
+    if (! rXfadeCap.isEmpty())
+    {
+        g.setColour (dl::ink);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
+        g.drawText ("XFADE", rXfadeCap, juce::Justification::centred, false);
+    }
+
     // TAPE: VARISPEED / TAPE STOP caption with a down-arrow
     if (! rTapeCap.isEmpty())
     {
@@ -1670,22 +1728,28 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! rMixer.isEmpty())
     {
         auto inner = rMixer.reduced (8); inner.removeFromTop (16);
-        auto gutter = inner.removeFromLeft (28);
-        auto nameStrip = inner.removeFromBottom (12);
+        const int gx = inner.getX();              // gutter sits in the 30px removed by the layout
+        auto cols = inner; cols.removeFromLeft (30);
+        auto nameStrip = cols.removeFromBottom (14);
+        // Mirror the column layout's vertical math so each gutter label lines up with its row.
+        const int y0 = inner.getY();              // == channel column top
+        const int knobH = (inner.getHeight() - 14 - 6 - 32 - 62) / 3;   // mirrors layout: (c2 knob region - VOL reserve)/3
+        const int ky0 = y0 + 35;                  // first knob cell top
         g.setColour (dl::inkDim);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
-        g.drawText ("M S",  gutter.getX(), gutter.getY(),      26, 14, juce::Justification::right);
-        g.drawText ("REV",  gutter.getX(), gutter.getY() + 22, 26, 20, juce::Justification::right);
-        g.drawText ("DLY",  gutter.getX(), gutter.getY() + 46, 26, 20, juce::Justification::right);
-        g.drawText ("PAN",  gutter.getX(), gutter.getY() + 70, 26, 20, juce::Justification::right);
-        // labels aligned to each channel's voice param (chans order: Kick,Rim,Snare,
-        // Clap,C.Hat,O.Hat,Cowbell,Bass,Chords,Melody,Melody2,Break)
-        static const char* nm[12] = { "BD","RS","SD","HC","CH","OH","CB","BASS","CHORDS","MEL","MEL2","SAMP" };
-        const int cw = inner.getWidth() / 12;
-        g.setColour (dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
-        for (int ch = 0; ch < 12; ++ch)
-            g.drawText (nm[ch], inner.getX() + ch * cw, nameStrip.getY(), cw, 12, juce::Justification::centred);
+        auto rowLbl = [&] (const char* t, int centreY)
+        { g.drawText (t, gx, centreY - 7, 26, 14, juce::Justification::right); };
+        rowLbl ("M S", y0 + 16);                                  // M/S button row
+        rowLbl ("REV", ky0 + knobH / 2);                          // REV knob row
+        rowLbl ("DLY", ky0 + knobH + knobH / 2);                  // DLY knob row
+        rowLbl ("PAN", ky0 + 2 * knobH + knobH / 2);              // PAN knob row
+        rowLbl ("VOL", nameStrip.getY() - 30);                    // VOL knob near the foot
+        // channel names (chans order: Kick,Rim,Snare,Clap,C.Hat,O.Hat,Cowbell,Bass,Chords,Melody,Melody2,Break)
+        static const char* nm[13] = { "BD","RS","SD","HC","CH","OH","CB","BRK","BASS","CHORDS","MEL","MEL2","SAMP" };
+        const int cw = cols.getWidth() / 13;
+        g.setColour (dl::ink);
+        for (int ch = 0; ch < 13; ++ch)
+            g.drawText (nm[ch], cols.getX() + ch * cw, nameStrip.getY(), cw, 12, juce::Justification::centred);
     }
 
     // piano-roll grid — OLED screen (black with phosphor grid lines)
@@ -1811,4 +1875,6 @@ void DigilordAudioProcessorEditor::timerCallback()
     const int cur = proc.currentStep.load();
     if (cur != lastStep) { lastStep = cur; repaint (rDrums); }
     tapeDisplay.setRunning (proc.running.load());
+    const float sc = proc.scReduction.load();
+    if (std::abs (sc - scMeterLevel) > 0.01f) { scMeterLevel = sc; repaint (rScMeter); }
 }

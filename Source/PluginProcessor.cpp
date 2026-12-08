@@ -142,7 +142,7 @@ void DigilordAudioProcessor::advanceStep()
         seqNote = note;
     }
 
-    if (drumGrid[0][step].load()) triggerDrum (kick, 0);   // Kick
+    if (drumGrid[0][step].load()) { triggerDrum (kick, 0); scEnv = 1.0f; }  // Kick (also fires sidechain duck)
     if (drumGrid[2][step].load()) triggerDrum (snare, 1);  // Snare
     if (drumGrid[4][step].load()) triggerDrum (hat, 2);    // Closed hat
 }
@@ -248,14 +248,27 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float* sL = sh101Buf.getReadPointer (0);
     const float* sR = sh101Buf.getReadPointer (sh101Buf.getNumChannels() > 1 ? 1 : 0);
 
+    // --- sidechain duck: kick-triggered envelope with exponential release ---
+    const float scDepth   = getParam ("sidechain_depth");
+    const float scRelMs   = juce::jlimit (10.0f, 1000.0f, getParam ("sidechain_release"));
+    const float scCoef    = std::exp (-1.0f / (float) (scRelMs * 0.001 * sampleRate));
+    const int   scTarget  = (int) std::round (getParam ("sidechain_target"));  // 0 synths 1 drums 2 all 3 off
+    float scPeak = 0.0f;
+
     for (int i = 0; i < numSamples; ++i)
     {
-        const float d = drumScratch[i] * drumLvl;
-        const float l = (jL[i] * chordsLvl + sL[i] * melodyLvl + d) * master;
-        const float r = (jR[i] * chordsLvl + sR[i] * melodyLvl + d) * master;
+        const float duck = (scTarget == 3) ? 0.0f : scDepth * scEnv;   // 0..depth gain reduction
+        const float gSyn = (scTarget == 1) ? 1.0f : (1.0f - duck);     // ducks synths (and 'all')
+        const float gDrm = (scTarget == 0 || scTarget == 3) ? 1.0f : (1.0f - duck); // ducks drums for 'drums'/'all'
+        const float d = drumScratch[i] * drumLvl * gDrm;
+        const float l = ((jL[i] * chordsLvl + sL[i] * melodyLvl) * gSyn + d) * master;
+        const float r = ((jR[i] * chordsLvl + sR[i] * melodyLvl) * gSyn + d) * master;
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
+        scPeak = juce::jmax (scPeak, duck);
+        scEnv *= scCoef;
     }
+    scReduction.store (scPeak);
 }
 
 //==============================================================================

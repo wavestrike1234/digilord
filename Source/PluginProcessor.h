@@ -57,6 +57,7 @@ public:
     std::atomic<bool> uiRun       { false };   // RUN button on the panel
     std::atomic<int>  uiRollShift { 0 };       // SHIFT arrows: +1 / -1 step nudges
     std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
+    std::atomic<float> scReduction { 0.0f };   // live sidechain gain-reduction (0..1) for the cassette meter
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
     std::atomic<int> noteSeq[16];      // melody midi note, or -1 for rest
@@ -77,6 +78,7 @@ private:
     int    step        = 0;
     int    seqNote     = -1;
     bool   isStandalone = false;
+    float  scEnv       = 0.0f;   // sidechain ducking envelope (audio thread)
 
     dljuno::Engine juno;                        // CHORDS voice
     juce::AudioBuffer<float> junoBuf;

@@ -121,7 +121,8 @@ private:
 
     // section rects (filled in resized)
     juce::Rectangle<int> rVoice, rRoll, rRollGrid, rGenerate, rDrums, rDrumCtl, rGrid,
-                         rMixer, rFX, rGlobal, rXfade, rTempo, rTape, rTapeCap, rDJ;
+                         rMixer, rFX, rGlobal, rXfade, rTempo, rTape, rTapeCap, rDJ, rScMeter, rXfadeCap;
+    float scMeterLevel = 0.0f;   // live sidechain gain-reduction for the cassette-top meter
 
     static constexpr int kDrumLanes = 8; // KICK..SAMP, one lane per drum-voice button
     int lastStep = -1;

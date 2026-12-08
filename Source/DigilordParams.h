@@ -255,7 +255,7 @@ namespace dlp
         { "tape_wow", "Tape Wow", "Tape", "MISC", "WOW", Knob, 0.0f, 1.0f, 0.0f },
         { "tape_flutter", "Tape Flutter", "Tape", "MISC", "FLUTTER", Knob, 0.0f, 1.0f, 0.0f },
         { "tape_hiss", "Tape Hiss", "Tape", "MISC", "HISS", Knob, 0.0f, 1.0f, 0.0f },
-        { "tape_stretch", "Tape Stretch", "Tape", "ENV", "STRETCH", Knob, 0.0f, 15.0f, 2.0f },
+        { "tape_stretch", "Tape Stretch", "Tape", "ENV", "TIME\nSTRETCH", Knob, 0.0f, 15.0f, 2.0f },
         { "run", "Run", "Run", "MISC", "RUN", Button, 0.0f, 1.0f, 1.0f },
         { "drums_euclid", "Drums Euclid", "Drums", "MISC", "EUCLID", Button, 0.0f, 1.0f, 0.0f },
         { "generate_loop", "Generate Loop", "Generate", "MISC", "LOOP", Button, 0.0f, 1.0f, 0.0f },
@@ -296,6 +296,12 @@ namespace dlp
         { "mixer_melody_2_delay", "Mixer Melody 2 Delay", "Mixer", "ENV", "MELODY 2 DELAY", Knob, 0.0f, 1.0f, 0.0f },
         { "mixer_melody_2_pan", "Mixer Melody 2 Pan", "Mixer", "AMP", "MELODY 2 PAN", Knob, -1.0f, 1.0f, 0.3f },
         { "mixer_melody_2_volume", "Mixer Melody 2 Volume", "Mixer", "AMP", "MELODY 2 VOLUME", Slider, 0.0f, 1.0f, 0.5f },
+        { "mixer_sample_mute", "Mixer Sample Mute", "Mixer", "HEADER", "SAMPLE MUTE", Button, 0.0f, 1.0f, 0.0f },
+        { "mixer_sample_solo", "Mixer Sample Solo", "Mixer", "HEADER", "SAMPLE SOLO", Button, 0.0f, 1.0f, 0.0f },
+        { "mixer_sample_reverb", "Mixer Sample Reverb", "Mixer", "ENV", "SAMPLE REVERB", Knob, 0.0f, 1.0f, 0.0f },
+        { "mixer_sample_delay", "Mixer Sample Delay", "Mixer", "ENV", "SAMPLE DELAY", Knob, 0.0f, 1.0f, 0.0f },
+        { "mixer_sample_pan", "Mixer Sample Pan", "Mixer", "AMP", "SAMPLE PAN", Knob, -1.0f, 1.0f, 0.0f },
+        { "mixer_sample_volume", "Mixer Sample Volume", "Mixer", "AMP", "SAMPLE VOLUME", Slider, 0.0f, 1.0f, 0.5f },
         { "melody_2_transpose", "Melody 2 Transpose", "Melody 2", "AMP", "TRANSPOSE", Choice, 0.0f, 2.0f, 1.0f },
         { "melody_2_vcf_mod", "Melody 2 VCF Mod", "Melody 2", "FILTER", "VCF MOD", Slider, 0.0f, 1.0f, 0.5f },
         { "melody_2_vca", "Melody 2 VCA", "Melody 2", "AMP", "VCA", Choice, 0.0f, 1.0f, 0.0f },
@@ -411,6 +417,7 @@ namespace dlp
         { "sample_tune", "Sample Tune", "Sample", "TUNE", "TUNE", Knob, -24.0f, 24.0f, 0.0f },
         { "sample_fine", "Sample Fine", "Sample", "TUNE", "FINE", Knob, -100.0f, 100.0f, 0.0f },
         { "sample_keytrack", "Sample KeyTrack", "Sample", "TUNE", "KEY TRK", Choice, 0.0f, 1.0f, 1.0f },
+        { "sample_poly", "Sample Poly", "Sample", "TUNE", "POLY", Choice, 0.0f, 1.0f, 0.0f },
         { "sample_lfo_wave", "Sample LFO Wave", "Sample", "LFO", "WAVE", Knob, 0.0f, 3.0f, 0.0f },
         { "sample_lfo_rate", "Sample LFO Rate", "Sample", "LFO", "RATE", Knob, 0.0f, 30.0f, 0.49f },
         { "sample_lfo_amt", "Sample LFO Amt", "Sample", "LFO", "AMT", Knob, 0.0f, 1.0f, 0.0f },
@@ -434,5 +441,5 @@ namespace dlp
         { "sample_overdrive", "Sample Overdrive", "Sample", "VCA", "OD", Knob, 0.0f, 1.0f, 0.0f },
         { "sample_pan", "Sample Pan", "Sample", "VCA", "PAN", Knob, -1.0f, 1.0f, 0.0f },
     };
-    static constexpr int NUM_PARAMS = 424;
+    static constexpr int NUM_PARAMS = 431;
 }
