@@ -388,6 +388,7 @@ namespace dlp
         { "break_gate_length", "Break Gate Length", "Break", "MISC", "GATE LENGTH", Knob, 0.05f, 1.0f, 0.5f },
         { "bass_mod", "Bass Mod", "Bass", "MOD", "MOD", Choice, 0.0f, 1.0f, 0.0f },
         { "bass_overdrive", "Bass Overdrive", "Bass", "AMP", "OVERDRIVE", Knob, 0.0f, 1.0f, 0.0f },
+        { "bass_volume", "Bass Volume", "Bass", "AMP", "VOL", Knob, 0.0f, 1.0f, 0.8f },
         { "song_pattern", "Song Pattern", "Song", "MISC", "PATTERN", Number, 1.0f, 16.0f, 1.0f },
         { "song_save", "Song Save", "Song", "ENV", "SAVE", Button, 0.0f, 1.0f, 0.0f },
         { "song_mode", "Song Mode", "Song", "MOD", "MODE", Button, 0.0f, 1.0f, 0.0f },
@@ -403,5 +404,5 @@ namespace dlp
         { "midtom_decay", "MidTom Decay", "MidTom", "ENV", "DECAY", Knob, 20.0f, 1500.0f, 300.0f },
         { "midtom_length", "MidTom Length", "MidTom", "MISC", "LENGTH", Knob, 1.0f, 32.0f, 32.0f },
     };
-    static constexpr int NUM_PARAMS = 394;
+    static constexpr int NUM_PARAMS = 395;
 }

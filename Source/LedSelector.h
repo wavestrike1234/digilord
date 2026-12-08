@@ -41,6 +41,16 @@ public:
         return juce::jmax (16, (int) (12.0f * (float) rows) + 2);
     }
 
+    // width the button + LEDs + widest label occupy (so a caption can sit over them)
+    int contentWidth() const
+    {
+        const int first = hideFirst ? 1 : 0;
+        int longest = 0;
+        for (int i = first; i < options.size(); ++i) longest = juce::jmax (longest, options[i].length());
+        if (longest == 0) return 28;                 // button + LED only
+        return 31 + longest * 7 + 3;                 // button + LED + widest label
+    }
+
     void mouseDown (const juce::MouseEvent&) override
     {
         if (options.size() < 2) return;

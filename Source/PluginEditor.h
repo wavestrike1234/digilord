@@ -93,6 +93,7 @@ private:
     juce::TextButton genOnce { "1" }, genLoopInf;    // GENERATE: play-once / loop (1 / infinity)
     std::unique_ptr<juce::ParameterAttachment> genLoopAttach;
     std::unique_ptr<LedSelector> revTypeSel;         // FX REVERB: SPRING / PLATE selector
+    std::unique_ptr<LedSelector> timeModeSel;        // TIME: STRAIGHT / TRIPLET / HALF
     juce::Rectangle<int> rReverbHd, rDelayHd, rGateHd;  // FX section headings (drawn in paint)
 
     // per-voice switch selectors (keyed by param id, e.g. CHORDS Juno-60 switches)
@@ -115,7 +116,7 @@ private:
 
     // section rects (filled in resized)
     juce::Rectangle<int> rVoice, rRoll, rRollGrid, rGenerate, rDrums, rDrumCtl, rGrid,
-                         rMixer, rFX, rGlobal, rXfade, rTempo, rTape, rTapeCap;
+                         rMixer, rFX, rGlobal, rXfade, rTempo, rTape, rTapeCap, rDJ;
 
     static constexpr int kDrumLanes = 8; // KICK..SAMP, one lane per drum-voice button
     int lastStep = -1;
