@@ -60,6 +60,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (runButton);
     addAndMakeVisible (tapeDisplay);
 
+    // SAMPLE button (where ON used to be): toggles the sample-managing view
+    sampleBtn.setClickingTogglesState (true);
+    sampleBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+    sampleBtn.onClick = [this] { sampleMode = sampleBtn.getToggleState();
+                                 sampleSlots.setVisible (customKit || sampleMode); resized(); repaint(); };
+    addAndMakeVisible (sampleBtn);
+
     // NORMAL / EUC multi-press LED switch (Virus-style)
     if (auto* ep = proc.apvts.getParameter ("drums_euclid"))
     {
@@ -350,11 +357,14 @@ void DigilordAudioProcessorEditor::resized()
         placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "RESET");
         placeCtl (byId ("drums_generate"),     slot (C[5], 4, 5), "GENERATE");
 
-        // EDIT / MUTE / SOLO strip at the top (no per-drum ON button)
-        std::vector<int> topRow;
-        for (int id : { byId ("drum_edit"), byId ("drums_mute"), byId ("drums_solo") })
-            if (id >= 0) topRow.push_back (id);
-        layoutGroup (topRow, inner.removeFromTop (30), (int) topRow.size());
+        // EDIT / SAMPLE / MUTE / SOLO strip at the top
+        auto topStrip = inner.removeFromTop (30);
+        const int tcw = topStrip.getWidth() / 4;
+        placeCtl (byId ("drum_edit"), juce::Rectangle<int> (topStrip.getX(),            topStrip.getY(), tcw, topStrip.getHeight()));
+        sampleBtn.setBounds (juce::Rectangle<int> (topStrip.getX() + tcw, topStrip.getY(), tcw, topStrip.getHeight())
+                                 .reduced (4, 6).withSizeKeepingCentre (juce::jmin (tcw - 8, 74), juce::jmin (topStrip.getHeight() - 8, 22)));
+        placeCtl (byId ("drums_mute"), juce::Rectangle<int> (topStrip.getX() + 2 * tcw, topStrip.getY(), tcw, topStrip.getHeight()));
+        placeCtl (byId ("drums_solo"), juce::Rectangle<int> (topStrip.getX() + 3 * tcw, topStrip.getY(), tcw, topStrip.getHeight()));
 
         // grid + selector buttons (left remainder)
         auto selCol = inner.removeFromRight (58);
@@ -367,8 +377,8 @@ void DigilordAudioProcessorEditor::resized()
         const int laneH = rGrid.getHeight() / kDrumLanes;
         for (int i = 0; i < 8; ++i)
             drumSel[i]->setBounds (selCol.getX() + 2, rGrid.getY() + i * laneH + 1, 54, laneH - 2);
-        sampleSlots.setBounds (rGrid);                 // custom-kit drop boxes occupy the grid
-        sampleSlots.setVisible (customKit);
+        sampleSlots.setBounds (rGrid);                 // sample slots occupy the grid area
+        sampleSlots.setVisible (customKit || sampleMode);
     }
     {   // ARP: ON button + pattern + rate knob, step buttons, repeat faders (period-correct)
         juce::Rectangle<int> rArp (1048, top, 230, 316);
@@ -738,7 +748,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     // 8-lane drum grid (lanes vertically aligned with the KICK..SAMP buttons)
     const int cur = proc.currentStep.load();
     const bool run = proc.running.load();
-    if (! rGrid.isEmpty() && ! customKit)              // CUSTOM kit shows sample slots instead
+    if (! rGrid.isEmpty() && ! customKit && ! sampleMode)   // sample manager replaces the grid
     {
         const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
         const float cw = (float) rGrid.getWidth() / 16.0f;

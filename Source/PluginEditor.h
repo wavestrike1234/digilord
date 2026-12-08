@@ -74,6 +74,8 @@ private:
     SampleSlots sampleSlots { juce::StringArray { "BD", "SD", "MT", "RS",
                                                   "HC", "CH", "OH", "CB" } };
     bool customKit { false };
+    juce::TextButton sampleBtn { "SAMPLE" };        // swaps the drum area to the sample manager
+    bool sampleMode { false };
     void updateKitButtons();
 
     // active voice: index into kVoices; active drum: index into kDrums

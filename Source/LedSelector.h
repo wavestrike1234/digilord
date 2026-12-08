@@ -28,45 +28,45 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const int n = options.size();
+        const float btnSz = 15.0f, rowH = 12.0f;
+        const float listH = rowH * (float) n;
         auto b = getLocalBounds().toFloat();
+        const float midY = b.getCentreY();
 
-        // press button (chamfered keycap) on the left
-        const float bw = juce::jmin (20.0f, b.getWidth() * 0.34f);
-        auto btn = b.removeFromLeft (bw).reduced (1.0f);
+        // small square press button on the left
+        juce::Rectangle<float> btn (b.getX() + 1.0f, midY - btnSz * 0.5f, btnSz, btnSz);
+        g.setColour (juce::Colours::black.withAlpha (0.4f));
+        g.fillRoundedRectangle (btn.translated (0, 1.0f), 2.0f);
         juce::ColourGradient bg (dl::blue.brighter (0.25f), btn.getX(), btn.getY(),
                                  dl::blue.darker (0.35f), btn.getX(), btn.getBottom(), false);
-        g.setColour (juce::Colours::black.withAlpha (0.4f));
-        g.fillRoundedRectangle (btn.translated (0, 1.0f), 3.0f);
         g.setGradientFill (bg);
-        g.fillRoundedRectangle (btn, 3.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.28f));
-        g.drawLine (btn.getX() + 2, btn.getY() + 1.5f, btn.getRight() - 2, btn.getY() + 1.5f, 1.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.85f));
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
-        g.drawText ("SEL", btn, juce::Justification::centred, false);
+        g.fillRoundedRectangle (btn, 2.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.3f));
+        g.drawLine (btn.getX() + 1.5f, btn.getY() + 1.2f, btn.getRight() - 1.5f, btn.getY() + 1.2f, 1.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.4f));
+        g.drawRoundedRectangle (btn, 2.0f, 0.7f);
 
-        // LED rows with labels
-        b.removeFromLeft (4.0f);
-        const int n = options.size();
-        const float rh = b.getHeight() / (float) n;
-        g.setFont (juce::Font (juce::FontOptions().withHeight (juce::jmin (10.0f, rh - 2.0f))).boldened());
+        // tightly-stacked LED rows just right of the button
+        const float lx = btn.getRight() + 5.0f;
+        float ly = midY - listH * 0.5f;
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f)).boldened());
         for (int i = 0; i < n; ++i)
         {
-            auto row = b.removeFromTop (rh);
-            auto led = row.removeFromLeft (10.0f);
+            const float cyr = ly + rowH * ((float) i + 0.5f);
             const bool on = (i == index);
-            const juce::Point<float> c { led.getCentreX(), led.getCentreY() };
-            if (on)   // glow
+            if (on)
             {
                 g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.35f));
-                g.fillEllipse (c.x - 5.0f, c.y - 5.0f, 10.0f, 10.0f);
+                g.fillEllipse (lx - 1.0f, cyr - 4.0f, 8.0f, 8.0f);
             }
             g.setColour (on ? juce::Colour (0xffff3326) : juce::Colour (0xff4a1613));
-            g.fillEllipse (c.x - 3.2f, c.y - 3.2f, 6.4f, 6.4f);
+            g.fillEllipse (lx + 0.0f, cyr - 3.0f, 6.0f, 6.0f);
             g.setColour (juce::Colours::black.withAlpha (0.5f));
-            g.drawEllipse (c.x - 3.2f, c.y - 3.2f, 6.4f, 6.4f, 0.6f);
+            g.drawEllipse (lx + 0.0f, cyr - 3.0f, 6.0f, 6.0f, 0.6f);
             g.setColour (on ? juce::Colours::white : dl::inkDim);
-            g.drawText (options[i], row, juce::Justification::centredLeft, false);
+            g.drawText (options[i], juce::Rectangle<float> (lx + 10.0f, cyr - rowH * 0.5f, b.getRight() - (lx + 10.0f), rowH),
+                        juce::Justification::centredLeft, false);
         }
     }
 
