@@ -3,7 +3,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #ifndef DL_VIRUS
- #define DL_VIRUS 0
+ #define DL_VIRUS 1
 #endif
 
 //==============================================================================
@@ -22,9 +22,9 @@ namespace dl
     const juce::Colour woodDark     { 0xff0a0a0b };
     const juce::Colour woodLite      { 0xff0a0a0b };
     const juce::Colour panel        { 0xff1c1d20 };  // tab label block
-    const juce::Colour ink           { 0xffe8e8ea };  // light text
-    const juce::Colour headerInk      { 0xffe8e8ea };
-    const juce::Colour inkDim         { 0xff9a9aa0 };
+    const juce::Colour ink           { 0xfff6f6f8 };  // bright text
+    const juce::Colour headerInk      { 0xffffffff };
+    const juce::Colour inkDim         { 0xffe4e4e8 };
     const juce::Colour orange          { 0xffe11818 };  // red accent/LED
     const juce::Colour orangeLit        { 0xffff3a2a };
 #else

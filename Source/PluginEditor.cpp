@@ -353,26 +353,53 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
 {
     auto rf = r.toFloat();
 #if DL_VIRUS
-    // Access Virus: gray rounded section with a thin white outline + a notched
-    // tab at the top-left carrying the section name.
-    g.setColour (dl::cream);
-    g.fillRoundedRectangle (rf, 7.0f);
-    g.setColour (juce::Colours::white.withAlpha (0.55f));
-    g.drawRoundedRectangle (rf.reduced (0.6f), 7.0f, 1.0f);
-    if (title.isNotEmpty())
+    // Access Virus: the section name sits in a folder-tab that is part of the
+    // outline and protrudes up into the space above, so panels interlock
+    // instead of floating as separate squares.
+    const float rr = 7.0f;
+    const float bx1 = rf.getX(), by1 = rf.getY(), bx2 = rf.getRight(), by2 = rf.getBottom();
+    juce::Font f (juce::FontOptions().withHeight (11.0f)); f = f.boldened();
+    const bool hasTab = title.isNotEmpty();
+    const float tw   = hasTab ? (float) title.length() * 7.6f + 20.0f : 0.0f;
+    const float ax   = bx1 + 14.0f, bxt = ax + tw;      // tab left / right
+    const float prot = 11.0f, tr = 4.0f;                // protrusion height / corner
+    const float tTop = by1 - prot;
+
+    juce::Path p;
+    p.startNewSubPath (bx1 + rr, by1);
+    if (hasTab)
     {
-        juce::Font f (juce::FontOptions().withHeight (9.5f)); f = f.boldened();
-        const int tw = title.length() * 7 + 16;
-        juce::Rectangle<float> tab ((float) r.getX() + 10.0f, (float) r.getY() - 1.0f, (float) tw, 16.0f);
-        g.setColour (dl::creamHi);                     // sit the tab on the black bg
-        g.fillRoundedRectangle (tab, 5.0f);
-        g.setColour (dl::cream);
-        g.fillRoundedRectangle (tab.reduced (1.2f), 4.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.55f));
-        g.drawRoundedRectangle (tab.reduced (0.6f), 5.0f, 1.0f);
-        g.setColour (dl::inkDim);
+        p.lineTo (ax - tr, by1);
+        p.quadraticTo (ax, by1, ax, by1 - tr);
+        p.lineTo (ax, tTop + tr);
+        p.quadraticTo (ax, tTop, ax + tr, tTop);
+        p.lineTo (bxt - tr, tTop);
+        p.quadraticTo (bxt, tTop, bxt, tTop + tr);
+        p.lineTo (bxt, by1 - tr);
+        p.quadraticTo (bxt, by1, bxt + tr, by1);
+    }
+    p.lineTo (bx2 - rr, by1);
+    p.quadraticTo (bx2, by1, bx2, by1 + rr);
+    p.lineTo (bx2, by2 - rr);
+    p.quadraticTo (bx2, by2, bx2 - rr, by2);
+    p.lineTo (bx1 + rr, by2);
+    p.quadraticTo (bx1, by2, bx1, by2 - rr);
+    p.lineTo (bx1, by1 + rr);
+    p.quadraticTo (bx1, by1, bx1 + rr, by1);
+    p.closeSubPath();
+
+    g.setColour (juce::Colour (0xff000000));            // clear the bg behind the protruding tab
+    if (hasTab) g.fillRect (juce::Rectangle<float> (ax - tr - 1.0f, tTop - 1.0f, tw + 2 * tr + 2.0f, prot + 2.0f));
+    g.setColour (dl::cream);
+    g.fillPath (p);
+    g.setColour (juce::Colours::white.withAlpha (0.92f));
+    g.strokePath (p, juce::PathStrokeType (1.8f));
+    if (hasTab)
+    {
+        g.setColour (juce::Colours::white);
         g.setFont (f);
-        g.drawText (title, tab, juce::Justification::centred, false);
+        g.drawText (title, juce::Rectangle<float> (ax, tTop, tw, (by1 - tTop) + 2.0f),
+                    juce::Justification::centred, false);
     }
 #else
     // TR-909: off-white section with a faint scribe outline + orange label
