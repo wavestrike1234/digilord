@@ -39,16 +39,53 @@ namespace dlsample
             if (rd == nullptr) return false;
             juce::AudioBuffer<float> tmp ((int) rd->numChannels, (int) rd->lengthInSamples);
             rd->read (&tmp, 0, (int) rd->lengthInSamples, 0, true, true);
-            // store mono sum
-            sample.setSize (1, tmp.getNumSamples());
-            sample.clear();
+            // store mono sum as the original; the played buffer starts un-stretched
+            orig.setSize (1, tmp.getNumSamples()); orig.clear();
             for (int ch = 0; ch < tmp.getNumChannels(); ++ch)
-                sample.addFrom (0, 0, tmp, ch, 0, tmp.getNumSamples(), 1.0f / tmp.getNumChannels());
+                orig.addFrom (0, 0, tmp, ch, 0, tmp.getNumSamples(), 1.0f / tmp.getNumChannels());
             fileRate = rd->sampleRate > 0 ? rd->sampleRate : sampleRate;
+            sample.makeCopyOf (orig);
+            curStretch = -1.0f;                 // force a rebuild on the next setStretch
             return true;
         }
 
         bool hasSample() const { return sample.getNumSamples() > 1; }
+
+        // Akai S1000-style time stretch: SOLA (overlap-add of fixed splices with a
+        // Hann window and no correlation search) — preserves pitch, changes length,
+        // with the characteristic S1000 splice character. ratio>1 lengthens.
+        void setStretch (float ratio)
+        {
+            ratio = juce::jlimit (0.25f, 8.0f, ratio);
+            if (orig.getNumSamples() < 4) return;
+            if (std::abs (ratio - curStretch) < 0.02f) return;
+            curStretch = ratio;
+            if (std::abs (ratio - 1.0f) < 0.02f) { sample.makeCopyOf (orig); return; }
+
+            const int   inLen = orig.getNumSamples();
+            const float* in   = orig.getReadPointer (0);
+            const int G  = 1024;                 // splice (grain) length — S1000 flavour
+            const int Hs = G / 2;                // synthesis hop (50% overlap)
+            const int Ha = juce::jmax (1, (int) std::lround ((double) Hs / ratio));
+            const int outLen = juce::jmax (G, (int) std::llround ((double) inLen * ratio));
+
+            if ((int) window.size() != G)
+            {
+                window.resize (G);
+                for (int i = 0; i < G; ++i)
+                    window[i] = 0.5f - 0.5f * std::cos (2.0 * juce::MathConstants<double>::pi * i / (G - 1));
+            }
+            juce::AudioBuffer<float> out (1, outLen); out.clear();
+            float* o = out.getWritePointer (0);
+            double inPos = 0.0; int outPos = 0;
+            while (outPos + G <= outLen)
+            {
+                const int ip = juce::jlimit (0, juce::jmax (0, inLen - G), (int) inPos);
+                for (int i = 0; i < G; ++i) o[outPos + i] += in[ip + i] * window[i];
+                outPos += Hs; inPos += Ha;
+            }
+            sample.makeCopyOf (out);
+        }
 
         void noteOn (int midi, const Params& p)
         {
@@ -185,7 +222,10 @@ namespace dlsample
 
         double sampleRate = 44100.0, fileRate = 44100.0, lfoPhase = 0.0;
         int lastNote = 60;
-        juce::AudioBuffer<float> sample;
+        float curStretch = 1.0f;
+        juce::AudioBuffer<float> sample;    // played buffer (possibly time-stretched)
+        juce::AudioBuffer<float> orig;      // original, un-stretched source
+        std::vector<float> window;
         Voice voices[kMax];
         juce::Random rng;
     };

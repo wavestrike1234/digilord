@@ -87,6 +87,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     sampler.prepare (sr, samplesPerBlock);
     samplerBuf.setSize (2, samplesPerBlock);
     masterFx.prepare (sr, samplesPerBlock);
+    setLatencySamples (masterFx.stretchLatency());   // tape time-stretch grain latency
     for (auto& d : drums) d = {};
 }
 

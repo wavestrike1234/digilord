@@ -24,11 +24,82 @@ namespace dlmaster
         float drive = 0.0f;
     };
 
+    // Real-time Akai S1000-style time stretch running on the tape (output) buffer:
+    // overlapping Hann grains read at natural pitch; the grain anchor walks the
+    // record buffer at 1/ratio, so time changes while pitch is preserved. Adds a
+    // small fixed latency (one grain) — the "tiny delay" on the output.
+    class TapeStretch
+    {
+    public:
+        void prepare (double sr)
+        {
+            L = juce::jmax (4096, (int) (sr * 1.0));
+            for (int c = 0; c < 2; ++c) { cb[c].assign ((size_t) L, 0.0f); }
+            writeIdx = 0; hopCounter = 0;
+            for (auto& g : grains) g = {};
+            anchorDelay = (double) W;
+            if ((int) win.size() != W)
+            {
+                win.resize ((size_t) W);
+                for (int i = 0; i < W; ++i)
+                    win[(size_t) i] = 0.5f - 0.5f * std::cos (2.0 * juce::MathConstants<double>::pi * i / (W - 1));
+            }
+        }
+        int latency() const { return W; }
+
+        void process (float* L_, float* R_, int n, float ratio)
+        {
+            ratio = juce::jlimit (0.25f, 8.0f, ratio);
+            const int H = W / 2;                         // 50% overlap
+            for (int i = 0; i < n; ++i)
+            {
+                cb[0][(size_t) writeIdx] = L_[i];
+                cb[1][(size_t) writeIdx] = R_[i];
+
+                if (--hopCounter <= 0)
+                {
+                    hopCounter = H;
+                    Grain& g = grains[nextGrain]; nextGrain ^= 1;
+                    g.active = true; g.age = 0;
+                    g.pos = (double) writeIdx - anchorDelay; while (g.pos < 0) g.pos += L;
+                    anchorDelay += (double) H * (1.0 - 1.0 / ratio);     // walk the record buffer
+                    if (anchorDelay > L - W) anchorDelay = 2.0 * W;      // re-sync (bounds the delay)
+                    if (anchorDelay < W)     anchorDelay = (double) W;
+                }
+
+                float oL = 0.0f, oR = 0.0f;
+                for (auto& g : grains)
+                {
+                    if (! g.active) continue;
+                    double rp = g.pos + g.age; rp -= std::floor (rp / L) * L;
+                    const int i0 = (int) rp; const float fr = (float) (rp - i0);
+                    const int i1 = (i0 + 1) % L;
+                    const float wv = win[(size_t) g.age];
+                    oL += (cb[0][(size_t) i0] + (cb[0][(size_t) i1] - cb[0][(size_t) i0]) * fr) * wv;
+                    oR += (cb[1][(size_t) i0] + (cb[1][(size_t) i1] - cb[1][(size_t) i0]) * fr) * wv;
+                    if (++g.age >= W) g.active = false;
+                }
+                L_[i] = oL; R_[i] = oR;
+                if (++writeIdx >= L) writeIdx = 0;
+            }
+        }
+
+    private:
+        struct Grain { bool active = false; int age = 0; double pos = 0.0; };
+        static constexpr int W = 2048;               // grain / splice length (S1000 flavour)
+        int L = 44100, writeIdx = 0, hopCounter = 0, nextGrain = 0;
+        double anchorDelay = (double) W;
+        std::vector<float> cb[2], win;
+        Grain grains[2];
+    };
+
     class Engine
     {
     public:
+        int stretchLatency() const { return tapeStretch.latency(); }
         void prepare (double sr, int block)
         {
+            tapeStretch.prepare (sr);
             sampleRate = sr;
             juce::dsp::ProcessSpec spec { sr, (juce::uint32) juce::jmax (1, block), 2 };
             djLP.prepare (spec); djLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
@@ -154,6 +225,10 @@ namespace dlmaster
                 juce::dsp::ProcessContextReplacing<float> ctx (block);
                 reverb.process (ctx);
             }
+
+            // Akai S1000 time stretch — always running on the tape/output buffer
+            // (knob 2 = 1.0x neutral). ratio = stretch / 2.
+            tapeStretch.process (L, R, n, p.stretch * 0.5f);
         }
 
     private:
@@ -163,5 +238,6 @@ namespace dlmaster
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayL { 96000 }, delayR { 96000 }, wowDelay { 4096 };
         juce::dsp::Reverb reverb;
         juce::Random rng;
+        TapeStretch tapeStretch;
     };
 }
