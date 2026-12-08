@@ -780,8 +780,11 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("melody_rate",      c (r1, 1), "RATE");
           putSel ("melody_lfo_sync",  c (r2, 0), "SYNC");
           putSel ("melody_lfo_clock", c (r2, 1), "TRIGGER"); }
-        // VCO (SH-101): MOD / RANGE / PW / PWM / SOURCE  +  PLS / SAW / SUB / NOISE / SUBOCT
-        { auto bd = panel ("VCO", 280); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        // VCO (SH-101): MOD / RANGE / PW / PWM / SOURCE  +  SOURCE MIXER row
+        { auto bd = panel ("VCO", 280);
+          auto r1 = bd.removeFromTop (bd.getHeight() * 46 / 100);
+          rSourceMixer = bd.removeFromTop (12);          // "SOURCE MIXER" sub-heading (paint, left-aligned)
+          auto r2 = bd;
           const int cw = r1.getWidth() / 5;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
           knob   ("melody_vib",    c (r1, 0), "MOD");
@@ -1122,7 +1125,7 @@ void DigilordAudioProcessorEditor::resized()
     // ===== ROW 3: VOICE (one wide strip) | DJ FILTER | TRANSPOSE / TIME =====
     rVoice = { 40, top + 598, 1120, 250 };
     gPanels.push_back ({ rVoice, juce::String (kVoiceLabel[activeVoice]) + " SYNTH" });
-    synthCaps.clear();
+    synthCaps.clear(); rSourceMixer = {};
     { auto b = rVoice.reduced (6); b.removeFromTop (16);
       if (activeVoice == 0)
           layChordsJuno (b);                  // CHORDS = Juno-60 arrangement
@@ -1522,6 +1525,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         const int kcx = rDJ.getCentreX(), kr = 22, ky = rDJ.getY() + 64;
         g.drawText ("LP", kcx - kr - 24, ky, 22, 12, juce::Justification::centredRight, false);
         g.drawText ("HP", kcx + kr + 2,  ky, 22, 12, juce::Justification::centredLeft,  false);
+    }
+
+    // MELODY VCO: SOURCE MIXER sub-heading, left-aligned to the VCO tab title
+    if (! rSourceMixer.isEmpty())
+    {
+        g.setColour (dl::ink);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
+        g.drawText ("SOURCE MIXER", rSourceMixer.getX() + 7, rSourceMixer.getY(),
+                    rSourceMixer.getWidth() - 7, rSourceMixer.getHeight(), juce::Justification::centredLeft, false);
     }
 
     // FX section headings (REVERB / DELAY / GATE)

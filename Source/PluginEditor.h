@@ -97,6 +97,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> timeModeAttach;   // TIME: 3 radio buttons
     juce::Rectangle<int> rReverbHd, rDelayHd, rGateHd;  // FX section headings (drawn in paint)
     std::vector<juce::Rectangle<int>> barLedRects;      // TRANSPOSE per-bar red LEDs (drawn in paint)
+    juce::Rectangle<int> rSourceMixer;                  // MELODY VCO "SOURCE MIXER" sub-heading (left-aligned)
 
     // per-voice switch selectors (keyed by param id, e.g. CHORDS Juno-60 switches)
     std::map<juce::String, std::unique_ptr<LedSelector>> synthSel;
