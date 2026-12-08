@@ -167,7 +167,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     for (const char* tid : { "bass_sustain", "bass_rr", "bass_mod" })   // single on/off lights
         if (auto* p = proc.apvts.getParameter (tid)) {
             auto t = std::make_unique<LedToggle> (*p); addChildComponent (*t); synthToggle[tid] = std::move (t); }
-    mkSel ("bass_oct_jump",     { "OFF", "1", "2" });   // 3 LEDs: off / 1 / 2
+    mkSel ("bass_oct_jump",     { "OFF", "1", "2" });   // 1 / 2 LEDs; off = no light
+    if (auto& s = synthSel["bass_oct_jump"]) s->setHideFirst (true);
     mkSel ("bass_lfo1_sandh",   { "LFO", "S&H" });
     for (int i = 1; i <= 16; ++i) bassPresetBox.addItem ("PRESET " + juce::String (i), i);
     bassPresetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
@@ -612,15 +613,15 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("bass_wave", rightCol.removeFromTop (46), "WAVE");
           rightCol.removeFromTop (4);
           knob   ("bass_osc2_pitch", rightCol, "OSC2");
-          // left area: OCT JUMP / SUSTAIN / RR over their EVERY encoders + PAN
+          // left area: each selector paired with its EVERY encoder to the right
           int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
-          const int cw = r1.getWidth() / 3;
+          const int cw = r1.getWidth() / 4;
           putSel ("bass_oct_jump",       { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "OCT JUMP");
-          putTog ("bass_sustain",        { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "SUSTAIN");
-          putTog ("bass_rr",             { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "RR");
-          knob   ("bass_oct_jump_every", { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "EVERY");
-          knob   ("bass_sustain_every",  { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "EVERY");
-          knob   ("bass_pano",           { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "PAN"); }
+          knob   ("bass_oct_jump_every", { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "EVERY");
+          putTog ("bass_sustain",        { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "SUSTAIN");
+          knob   ("bass_sustain_every",  { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "EVERY");
+          putTog ("bass_rr",             { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "RR");
+          knob   ("bass_pano",           { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "PAN"); }
         // VCF: CUTOFF + MOD light on top; RESO / ENV MOD / DRIVE (filter drive) below
         { auto bd = panel ("VCF", 170); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw1 = r1.getWidth() / 2;
