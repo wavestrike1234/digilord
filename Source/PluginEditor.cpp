@@ -91,6 +91,14 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         addAndMakeVisible (*pageSel);
     }
 
+    // SHIFT: nudge the whole sequence one step left / right (momentary)
+    shiftL.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25C0));   // left triangle
+    shiftR.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25B6));   // right triangle
+    shiftL.onClick = [this] { proc.uiRollShift.store (-1); };
+    shiftR.onClick = [this] { proc.uiRollShift.store (1); };
+    addAndMakeVisible (shiftL);
+    addAndMakeVisible (shiftR);
+
     // SAMPLE instrument drop zone (piano roll)
     addChildComponent (rollSampler);
     rollSampler.onAssign = [this] (const juce::String& p) { proc.setRollSample (p); };
@@ -207,6 +215,7 @@ std::vector<int> DigilordAudioProcessorEditor::group (const char* section, const
         const auto& d = dlp::PARAMS[ctls[i]->def];
         if (juce::String (d.section) != section) continue;
         if (grp && juce::String (d.group) != grp) continue;
+        if (juce::String (d.id).endsWith ("_steps")) continue;   // LENGTH boxes live in the piano-roll header
         out.push_back (i);
     }
     return out;
@@ -235,6 +244,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "chords_arp_pattern") vis = false;              // -> ARP pattern dropdown
         if (cid == "roll_view") vis = false;                       // VIEW hidden in the Max piano roll
         if (cid == "roll_page") vis = false;                       // -> PAGE LED selector
+        if (cid.endsWith ("_steps")) vis = true;                   // LENGTH boxes always shown (all 4 voices)
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -504,40 +514,76 @@ void DigilordAudioProcessorEditor::resized()
             const int sz = juce::jmin (juce::jmin (r.getWidth(), r.getHeight()), 34);
             c.slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (r.getCentre())); };
 
-        // left control column
+        dragBoxRects.clear(); rollCaps.clear();
+
+        // a draggable number box (LinearBar, no spinner): we paint the box/outline
+        // ourselves and let the slider overlay just the value text
+        auto styleDrag = [] (juce::Slider& s)
+        {
+            s.setSliderStyle (juce::Slider::LinearBar);
+            s.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 40, 20);
+            s.setColour (juce::Slider::backgroundColourId,        juce::Colours::transparentBlack);
+            s.setColour (juce::Slider::thumbColourId,             juce::Colours::transparentBlack);
+            s.setColour (juce::Slider::trackColourId,             juce::Colours::transparentBlack);
+            s.setColour (juce::Slider::textBoxTextColourId,       dl::ink);
+            s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
+            s.setColour (juce::Slider::textBoxOutlineColourId,    juce::Colours::transparentBlack);
+            s.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
+            s.updateText();
+        };
+        auto dragBox = [this, &styleDrag] (int ip, juce::Rectangle<int> cell)
+        {
+            if (ip < 0) return;
+            auto& c = *ctls[ip]; c.showLabel = false; styleDrag (c.slider);
+            auto box = cell.withSizeKeepingCentre (juce::jmin (cell.getWidth(), 60), 22);
+            c.slider.setBounds (box); dragBoxRects.push_back (box);
+        };
+
+        // ---- full-width header strip: PATTERN/SAVE  SHIFT  PAGE  LENGTH  SONG MODE
+        auto strip   = inner.removeFromTop (40);
+        auto capRow  = strip.removeFromTop (11);
+        auto take = [&] (int w) {
+            std::pair<juce::Rectangle<int>, juce::Rectangle<int>> p { strip.removeFromLeft (w), capRow.removeFromLeft (w) };
+            return p; };
+        auto gap  = [&] (int w) { strip.removeFromLeft (w); capRow.removeFromLeft (w); };
+
+        // PATTERN (draggable number box) + SAVE, side by side
+        { auto [br, cr] = take (58); rollCaps.push_back ({ cr, "PATTERN" }); dragBox (rid ("song_pattern"), br); }
+        { auto [br, cr] = take (62); juce::ignoreUnused (cr);
+          putBtn (rid ("song_save"), br.withSizeKeepingCentre (58, 24), "SAVE"); }
+        gap (16);
+
+        // SHIFT: label + left / right arrow buttons
+        { auto [br, cr] = take (56); rollCaps.push_back ({ cr, "SHIFT" });
+          const int aw = 25, ay = br.getY() + (br.getHeight() - 24) / 2;
+          shiftL.setBounds (br.getX(),            ay, aw, 24);
+          shiftR.setBounds (br.getX() + aw + 4,   ay, aw, 24); }
+        gap (16);
+
+        // PAGE: button + 2 LEDs (caption drawn from pageSel bounds in paint)
+        { auto [br, cr] = take (66); juce::ignoreUnused (cr);
+          if (pageSel) pageSel->setBounds (br.withSizeKeepingCentre (br.getWidth(), 28)); }
+        gap (16);
+
+        // LENGTH: 4 draggable number boxes (one per voice: CHORDS / BASS / MELODY / MEL 2)
+        { auto [br, cr] = take (208); rollCaps.push_back ({ cr, "LENGTH" });
+          const char* lids[4] = { "chords_steps", "bass_steps", "melody_steps", "melody_2_steps" };
+          const int bw4 = br.getWidth() / 4;
+          for (int k = 0; k < 4; ++k)
+              dragBox (rid (lids[k]), { br.getX() + k * bw4, br.getY(), bw4 - 4, br.getHeight() }); }
+
+        // SONG MODE at the right end of the strip
+        putBtn (rid ("song_mode"), strip.removeFromRight (96).withSizeKeepingCentre (92, 24), "SONG MODE");
+
+        inner.removeFromTop (4);
+
+        // ---- below the strip: CLEAR / COPY / PASTE column beside the grid
         auto leftCol = inner.removeFromLeft (168);
-        auto crow = leftCol.removeFromTop (48); crow.removeFromTop (8);
+        auto crow = leftCol.removeFromTop (48); crow.removeFromTop (6);
         const int cbw = crow.getWidth() / 3;
         putBtn (rid ("roll_clear"), { crow.getX(),             crow.getY(), cbw, crow.getHeight() }, "CLEAR");
         putBtn (rid ("roll_copy"),  { crow.getX() + cbw,       crow.getY(), cbw, crow.getHeight() }, "COPY");
         putBtn (rid ("roll_paste"), { crow.getX() + 2 * cbw,   crow.getY(), cbw, crow.getHeight() }, "PASTE");
-        leftCol.removeFromTop (10);
-        // PAGE 1/2 LED selector
-        auto pageR = leftCol.removeFromTop (44);
-        pageR.removeFromTop (12);   // "PAGE" caption (drawn in paint)
-        if (pageSel) pageSel->setBounds (pageR.reduced (20, 2));
-
-        // PATTERN scroll-number + SAVE / SONG MODE strip above the grid
-        auto songR = inner.removeFromTop (30);
-        if (int ip = rid ("song_pattern"); ip >= 0)
-        {
-            auto pr = songR.removeFromLeft (168);
-            auto& c = *ctls[ip];
-            c.showLabel = true;
-            c.label.setText ("PATTERN", juce::dontSendNotification);
-            c.label.setJustificationType (juce::Justification::centredRight);
-            c.label.setBounds (pr.removeFromLeft (74).withSizeKeepingCentre (70, 18));
-            c.slider.setSliderStyle (juce::Slider::IncDecButtons);
-            c.slider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 40, 20);
-            c.slider.setColour (juce::Slider::textBoxTextColourId,       dl::ink);
-            c.slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::black.withAlpha (0.35f));
-            c.slider.setColour (juce::Slider::textBoxOutlineColourId,    dl::phos.withAlpha (0.4f));
-            c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
-            c.slider.setBounds (pr.withSizeKeepingCentre (juce::jmin (pr.getWidth(), 86), 22));
-            c.slider.updateText();
-        }
-        putBtn (rid ("song_mode"), songR.removeFromRight (92), "SONG MODE");
-        putBtn (rid ("song_save"), songR.removeFromRight (80), "SAVE");
 
         // SAMPLE instrument: drop zone strip at the top of the grid window
         const bool sampleVoice = (activeVoice == kSampleVoice);
@@ -833,6 +879,21 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawText ("Drag a sample into the piano-roll window  -  played polyphonically",
                     rVoice.reduced (20), juce::Justification::centred, false);
     }
+
+    // PIANO ROLL header: draggable number-box bodies + outlines
+    for (auto& r : dragBoxRects)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRoundedRectangle (r.toFloat(), 2.0f);
+        g.setColour (dl::phos.withAlpha (0.55f));
+        g.drawRoundedRectangle (r.toFloat(), 2.0f, 1.0f);
+    }
+    // PIANO ROLL header captions (PATTERN / SHIFT / LENGTH ...)
+    g.setColour (dl::inkDim);
+    g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+    for (auto& cap : rollCaps)
+        if (! cap.first.isEmpty())
+            g.drawText (cap.second, cap.first, juce::Justification::centred, false);
 
     // PIANO ROLL PAGE caption (above the LED selector)
     if (pageSel != nullptr && ! pageSel->getBounds().isEmpty())

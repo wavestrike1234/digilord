@@ -54,6 +54,7 @@ public:
     std::atomic<int>  currentStep { 0 };
     std::atomic<bool> running     { false };
     std::atomic<bool> uiRun       { false };   // RUN button on the panel
+    std::atomic<int>  uiRollShift { 0 };       // SHIFT arrows: +1 / -1 step nudges
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
     std::atomic<int> noteSeq[16];      // melody midi note, or -1 for rest

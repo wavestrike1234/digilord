@@ -83,7 +83,12 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpPatternAttach;
     SamplerPad rollSampler;                          // SAMPLE instrument drop zone
     std::unique_ptr<LedSelector> pageSel;            // PAGE 1 / 2 LED selector
+    juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
     void updateKitButtons();
+
+    // piano-roll header: draggable number-box outlines + small captions (drawn in paint)
+    std::vector<juce::Rectangle<int>> dragBoxRects;
+    std::vector<std::pair<juce::Rectangle<int>, juce::String>> rollCaps;
 
     // active voice: index into kVoices; active drum: index into kDrums
     int activeVoice = 2;   // default MELODY
