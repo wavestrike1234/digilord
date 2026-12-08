@@ -408,18 +408,18 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     const float tr   = 4.0f;                            // tab corner radius
     const float bxt  = bx1 + tw;                        // tab right (tab starts at the left edge)
     const float prot = 14.0f;                           // protrusion height (taller tab)
+    const float slant = prot;                           // angled right edge (like the Virus)
     const float tTop = by1 - prot;
 
     juce::Path p;
     if (hasTab)
     {
-        // left edge rises continuously into the tab (thick L-bracket at top-left)
+        // left edge rises continuously into the tab (thick L-bracket at top-left),
+        // flat top, then an angled line down the right side into the body top edge
         p.startNewSubPath (bx1, tTop + tr);
         p.quadraticTo (bx1, tTop, bx1 + tr, tTop);
-        p.lineTo (bxt - tr, tTop);
-        p.quadraticTo (bxt, tTop, bxt, tTop + tr);
-        p.lineTo (bxt, by1 - tr);
-        p.quadraticTo (bxt, by1, bxt + tr, by1);
+        p.lineTo (bxt, tTop);
+        p.lineTo (bxt + slant, by1);                    // angled right edge
         p.lineTo (bx2 - rr, by1);
     }
     else
@@ -437,7 +437,7 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     p.closeSubPath();
 
     g.setColour (juce::Colour (0xff000000));            // clear the bg behind the protruding tab
-    if (hasTab) g.fillRect (juce::Rectangle<float> (bx1 - 1.0f, tTop - 1.0f, tw + tr + 2.0f, prot + 2.0f));
+    if (hasTab) g.fillRect (juce::Rectangle<float> (bx1 - 1.0f, tTop - 1.0f, tw + slant + 2.0f, prot + 2.0f));
     g.setColour (dl::cream);
     g.fillPath (p);
     g.setColour (juce::Colours::white.withAlpha (0.92f));
