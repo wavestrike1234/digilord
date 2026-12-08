@@ -46,10 +46,8 @@ public:
     std::atomic<bool> uiRun       { false };   // RUN button on the panel
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
-    std::atomic<int> noteSeq[16];   // midi note, or -1 for rest
-    std::atomic<int> kickSeq[16];
-    std::atomic<int> snrSeq [16];
-    std::atomic<int> hatSeq [16];
+    std::atomic<int> noteSeq[16];      // melody midi note, or -1 for rest
+    std::atomic<int> drumGrid[8][16];  // 8 drum lanes x 16 steps (KICK..SAMP)
 
 private:
     float getParam (const char* id) const

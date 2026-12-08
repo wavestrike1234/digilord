@@ -81,6 +81,37 @@ public:
                     cx + std::sin (ang) * (kr * 0.92f), cy - std::cos (ang) * (kr * 0.92f), 2.6f);
     }
 
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
+                           float sliderPos, float, float,
+                           juce::Slider::SliderStyle style, juce::Slider& s) override
+    {
+        if (style != juce::Slider::LinearVertical)
+        {
+            LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, sliderPos, 0, 0, style, s);
+            return;
+        }
+        const float cx = (float) x + (float) width * 0.5f;
+        // recessed slot
+        juce::Rectangle<float> slot (cx - 2.0f, (float) y + 4.0f, 4.0f, (float) height - 8.0f);
+        g.setColour (juce::Colour (0xff2a2622));
+        g.fillRoundedRectangle (slot, 2.0f);
+        g.setColour (juce::Colour (0xff585049));
+        g.drawRoundedRectangle (slot, 2.0f, 0.6f);
+        // metal fader cap
+        const float capW = juce::jmin ((float) width, 16.0f), capH = 13.0f;
+        juce::Rectangle<float> cap (cx - capW * 0.5f, sliderPos - capH * 0.5f, capW, capH);
+        g.setColour (juce::Colours::black.withAlpha (0.28f));
+        g.fillRoundedRectangle (cap.translated (0, 1.0f), 2.0f);
+        juce::ColourGradient cg (juce::Colour (0xffeaeaec), cap.getX(), cap.getY(),
+                                 juce::Colour (0xff8c8c90), cap.getX(), cap.getBottom(), false);
+        g.setGradientFill (cg);
+        g.fillRoundedRectangle (cap, 2.0f);
+        g.setColour (juce::Colour (0xff3a3a3a));
+        g.drawRoundedRectangle (cap, 2.0f, 0.8f);
+        g.setColour (juce::Colour (0xff202022));
+        g.drawLine (cap.getX() + 2.0f, cap.getCentreY(), cap.getRight() - 2.0f, cap.getCentreY(), 1.2f);
+    }
+
     juce::Font getLabelFont (juce::Label& l) override
     {
         return juce::Font (juce::FontOptions().withHeight (juce::jmin (11.0f, (float) l.getHeight())));
@@ -99,7 +130,7 @@ public:
     {
         auto full = b.getLocalBounds().toFloat().reduced (0.5f);
         juce::Colour base = buttonBase (b);
-        const float inset = juce::jlimit (2.5f, 5.0f, full.getHeight() * 0.16f);
+        const float inset = juce::jlimit (3.0f, 7.0f, full.getHeight() * 0.20f);
 
         // drop shadow on the faceplate
         g.setColour (juce::Colours::black.withAlpha (0.30f));
@@ -111,18 +142,23 @@ public:
         g.setGradientFill (wall);
         g.fillRoundedRectangle (full, 4.0f);
 
-        // raised top face
-        auto cap = isDown ? full.reduced (inset + 0.8f) : full.reduced (inset);
+        // raised, domed (convex) cherry-keycap top face
+        auto cap = isDown ? full.reduced (inset + 1.0f) : full.reduced (inset);
         juce::Colour capC = isDown ? base.darker (0.12f) : base;
-        juce::ColourGradient top (capC.brighter (0.30f), 0, cap.getY(),
-                                  capC.darker (0.14f), 0, cap.getBottom(), false);
-        top.addColour (0.45, capC.brighter (0.05f));
+        juce::ColourGradient top (capC.brighter (0.34f), 0, cap.getY(),
+                                  capC.darker (0.20f), 0, cap.getBottom(), false);
+        top.addColour (0.4, capC.brighter (0.08f));
         g.setGradientFill (top);
-        g.fillRoundedRectangle (cap, 3.0f);
+        g.fillRoundedRectangle (cap, 3.5f);
 
-        // glossy sheen across the upper half
-        g.setColour (juce::Colours::white.withAlpha (isDown ? 0.10f : 0.20f));
-        g.fillRoundedRectangle (cap.withTrimmedBottom (cap.getHeight() * 0.52f).reduced (1.4f, 1.0f), 2.0f);
+        // convex dome: soft bright blob fading downward from the upper centre
+        auto dome = cap.reduced (cap.getWidth() * 0.12f, cap.getHeight() * 0.10f)
+                       .withTrimmedBottom (cap.getHeight() * 0.40f);
+        juce::ColourGradient dg (juce::Colours::white.withAlpha (isDown ? 0.14f : 0.32f),
+                                 dome.getCentreX(), dome.getY(),
+                                 juce::Colours::white.withAlpha (0.0f), dome.getCentreX(), dome.getBottom(), false);
+        g.setGradientFill (dg);
+        g.fillRoundedRectangle (dome, 3.0f);
 
         // bevel: bright top/left edge, dark bottom/right edge
         juce::Path tl; tl.startNewSubPath (cap.getX() + 1.0f, cap.getBottom() - 2.0f);

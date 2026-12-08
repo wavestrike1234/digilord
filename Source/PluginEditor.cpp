@@ -86,7 +86,8 @@ void DigilordAudioProcessorEditor::buildControls()
         }
         else
         {
-            c->slider.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+            c->slider.setSliderStyle (d.kind == dlp::Slider ? juce::Slider::LinearVertical
+                                                            : juce::Slider::RotaryVerticalDrag);
             c->slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
             addAndMakeVisible (c->slider);
             c->label.setText (d.label, juce::dontSendNotification);
@@ -124,8 +125,10 @@ void DigilordAudioProcessorEditor::updateVisibility()
         bool vis = true;
         if (isVoice (s)) vis = (s == av);
         else if (isDrum (s)) vis = (s == ad);
+        const juce::String cid = dlp::PARAMS[c->def].id;   // arp on/pattern live in the ARP panel
+        if (cid == "chords_arp" || cid == "chords_arp_pattern") vis = true;
         c->slider.setVisible (vis && ! c->isButton);
-        c->label .setVisible (vis && ! c->isButton);
+        c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
     }
     for (int i = 0; i < voiceSel.size(); ++i)
@@ -158,9 +161,17 @@ void DigilordAudioProcessorEditor::layoutGroup (const std::vector<int>& idx,
         }
         else
         {
-            auto lbl = cell.removeFromBottom (11);
-            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight()), 44);
-            c->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (cell.getCentre()));
+            auto lbl = cell.removeFromTop (11);          // heading ABOVE the control (MC style)
+            if (c->slider.getSliderStyle() == juce::Slider::LinearVertical)
+            {
+                const int fw = juce::jmin (cell.getWidth() - 4, 18);
+                c->slider.setBounds (juce::Rectangle<int> (fw, cell.getHeight()).withCentre (cell.getCentre()));
+            }
+            else
+            {
+                const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight()), 44);
+                c->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (cell.getCentre()));
+            }
             c->label.setBounds (lbl);
         }
     }
@@ -200,7 +211,7 @@ void DigilordAudioProcessorEditor::resized()
             juce::Rectangle<int> sub (x, band.getY(), w, band.getHeight());
             if (juce::String (groups[k].second).isNotEmpty()) gPanels.push_back ({ sub.reduced (1), groups[k].second });
             auto body = sub.reduced (4); body.removeFromTop (12);
-            layoutGroup (gs[k], body, juce::jmax (1, juce::jmin (3, (int) gs[k].size())));
+            layoutGroup (gs[k], body, juce::jmax (1, (int) gs[k].size()));   // one tall row
             x += w;
         }
     };
@@ -215,12 +226,51 @@ void DigilordAudioProcessorEditor::resized()
         auto inner = rDrums.reduced (8); inner.removeFromTop (16);
         layoutGroup (group ("Drums"), inner.removeFromRight (118), 2);     // pattern/store/clear/reset/gen
         layoutGroup (group (kDrumSection[activeDrum]), inner.removeFromRight (300), 5);
-        auto selCol = inner.removeFromRight (58);
-        for (int i = 0; i < 8; ++i) drumSel[i]->setBounds (selCol.getX(), selCol.getY() + i * 30, 54, 26);
         layoutGroup (group ("Drum"), inner.removeFromTop (36), 4);          // kit / edit / drive / accent
+        // selector buttons act as row labels: one per grid lane, vertically aligned
+        auto selCol = inner.removeFromRight (58);
         rGrid = inner.reduced (2);
+        const int laneH = rGrid.getHeight() / kDrumLanes;
+        for (int i = 0; i < 8; ++i)
+            drumSel[i]->setBounds (selCol.getX() + 2, rGrid.getY() + i * laneH + 1, 54, laneH - 2);
     }
-    layBox ("ARP",    { 1048, top, 230, 316 }, group ("Arp"), 2);
+    {   // ARP: ON button + pattern + rate knob, step buttons, repeat faders (period-correct)
+        juce::Rectangle<int> rArp (1048, top, 230, 316);
+        gPanels.push_back ({ rArp, "ARP" });
+        auto inner = rArp.reduced (8); inner.removeFromTop (16);
+        int rate = -1, onb = -1, pat = -1; std::vector<int> steps, reps;
+        for (int i : group ("Arp"))
+        {
+            const juce::String nm = dlp::PARAMS[ctls[i]->def].name;
+            if (nm == "Arp Rate") rate = i;
+            else if (nm.startsWith ("Arp Step")) steps.push_back (i);
+            else if (nm.startsWith ("Arp Repeat")) reps.push_back (i);
+        }
+        for (int i = 0; i < ctls.size(); ++i)
+        {
+            auto id = juce::String (dlp::PARAMS[ctls[i]->def].id);
+            if (id == "chords_arp") onb = i; else if (id == "chords_arp_pattern") pat = i;
+        }
+        auto topR = inner.removeFromTop (52);
+        if (onb >= 0) { ctls[onb]->button.setButtonText ("ARP"); ctls[onb]->button.setBounds (topR.removeFromLeft (46).withSizeKeepingCentre (44, 30)); }
+        if (rate >= 0) { auto kr = topR.removeFromRight (56); auto lb = kr.removeFromTop (11); int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), 36); ctls[rate]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre())); ctls[rate]->label.setBounds (lb); }
+        if (pat >= 0) { ctls[pat]->showLabel = false; const int s2 = juce::jmin (juce::jmin (topR.getWidth(), topR.getHeight()), 34); ctls[pat]->slider.setBounds (juce::Rectangle<int> (0, 0, s2, s2).withCentre (topR.getCentre())); }
+        inner.removeFromTop (14);   // "ARP RHYTHM" caption (drawn in paint)
+        auto stepsR = inner.removeFromTop (20);
+        const int sw = stepsR.getWidth() / 8;
+        for (int s = 0; s < (int) steps.size() && s < 8; ++s)
+        {
+            ctls[steps[s]]->button.setButtonText (juce::String (s + 1));
+            ctls[steps[s]]->button.setBounds (stepsR.getX() + s * sw, stepsR.getY(), sw - 2, 20);
+        }
+        const int rw = inner.getWidth() / 8;
+        for (int s = 0; s < (int) reps.size() && s < 8; ++s)
+        {
+            ctls[reps[s]]->showLabel = false;
+            const int fw = juce::jmin (rw - 3, 14);
+            ctls[reps[s]]->slider.setBounds (juce::Rectangle<int> (fw, inner.getHeight()).withCentre ({ inner.getX() + s * rw + rw / 2, inner.getCentreY() }));
+        }
+    }
     layBox ("MASTER", { 1286, top, 274, 316 }, group ("Master"), 2);
 
     // ===== ROW 2: PIANO ROLL | GENERATE | RUN | FX =====
@@ -257,22 +307,41 @@ void DigilordAudioProcessorEditor::resized()
         static const char* chans[12] = { "Kick","Rim","Snare","Clap","C.Hat","O.Hat",
                                           "Cowbell","Bass","Chords","Melody","Melody 2","Break" };
         auto inner = rMixer.reduced (8); inner.removeFromTop (16);
+        inner.removeFromLeft (28);                 // row-label gutter (REV/DLY/PAN/VOL)
+        inner.removeFromBottom (12);               // channel-name strip
         const int n = 12, cw = inner.getWidth() / n;
         for (int ch = 0; ch < n; ++ch)
         {
             juce::Rectangle<int> col (inner.getX() + ch * cw, inner.getY(), cw, inner.getHeight());
-            std::vector<int> mi;
+            int mute = -1, solo = -1, rev = -1, dly = -1, pan = -1, vol = -1;
             juce::String pref = juce::String ("Mixer ") + chans[ch] + " ";
             for (int i = 0; i < ctls.size(); ++i)
             {
                 const juce::String nm = dlp::PARAMS[ctls[i]->def].name;
                 if (! nm.startsWith (pref)) continue;
-                const juce::String attr = nm.substring (pref.length());
-                if (attr == "Mute" || attr == "Solo" || attr == "Reverb"
-                    || attr == "Delay" || attr == "Pan" || attr == "Volume")
-                    mi.push_back (i);
+                const juce::String a = nm.substring (pref.length());
+                if (a == "Mute") mute = i; else if (a == "Solo") solo = i;
+                else if (a == "Reverb") rev = i; else if (a == "Delay") dly = i;
+                else if (a == "Pan") pan = i; else if (a == "Volume") vol = i;
             }
-            layoutGroup (mi, col.reduced (1), 1);
+            auto c2 = col.reduced (2);
+            auto ms = c2.removeFromTop (18);
+            if (mute >= 0) { ctls[mute]->button.setButtonText ("M"); ctls[mute]->button.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (1)); }
+            if (solo >= 0) { ctls[solo]->button.setButtonText ("S"); ctls[solo]->button.setBounds (ms.reduced (1)); }
+            for (int k : { rev, dly, pan })
+                if (k >= 0)
+                {
+                    auto kr = c2.removeFromTop (26);
+                    ctls[k]->showLabel = false;
+                    const int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), 24);
+                    ctls[k]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre()));
+                }
+            if (vol >= 0)
+            {
+                ctls[vol]->showLabel = false;
+                const int fw = juce::jmin (c2.getWidth() - 4, 16);
+                ctls[vol]->slider.setBounds (juce::Rectangle<int> (fw, c2.getHeight()).withCentre (c2.getCentre()));
+            }
         }
     }
     layBox ("TAPE", { 1048, top + 856, 300, 290 }, group ("Tape"), 2);
@@ -394,6 +463,26 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 
     for (auto& p : gPanels) panelBox (g, p.r, p.title);
 
+    // mixer row labels (gutter) + channel names
+    if (! rMixer.isEmpty())
+    {
+        auto inner = rMixer.reduced (8); inner.removeFromTop (16);
+        auto gutter = inner.removeFromLeft (28);
+        auto nameStrip = inner.removeFromBottom (12);
+        g.setColour (dl::inkDim);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
+        g.drawText ("M S",  gutter.getX(), gutter.getY(),      26, 14, juce::Justification::right);
+        g.drawText ("REV",  gutter.getX(), gutter.getY() + 22, 26, 20, juce::Justification::right);
+        g.drawText ("DLY",  gutter.getX(), gutter.getY() + 46, 26, 20, juce::Justification::right);
+        g.drawText ("PAN",  gutter.getX(), gutter.getY() + 70, 26, 20, juce::Justification::right);
+        static const char* nm[12] = { "KICK","RIM","SNARE","CLAP","C.HAT","O.HAT","COWB","BASS","CHORDS","MEL","MEL2","SAMP" };
+        const int cw = inner.getWidth() / 12;
+        g.setColour (dl::ink);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
+        for (int ch = 0; ch < 12; ++ch)
+            g.drawText (nm[ch], inner.getX() + ch * cw, nameStrip.getY(), cw, 12, juce::Justification::centred);
+    }
+
     // piano-roll grid (empty lanes for now; sequencing wires in a later phase)
     if (! rRollGrid.isEmpty())
     {
@@ -416,64 +505,92 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawRect (rRollGrid, 1);
     }
 
-    // sequencer grid inside the drums panel (NOTE/KICK/SNR/HAT, shared for now)
+    // 8-lane drum grid (lanes vertically aligned with the KICK..SAMP buttons)
     const int cur = proc.currentStep.load();
     const bool run = proc.running.load();
-    const char* rowNames[kSeqRows] = { "NOTE", "KICK", "SNR", "HAT" };
-    for (int r = 0; r < kSeqRows; ++r)
+    if (! rGrid.isEmpty())
     {
-        auto first = cellRect (r, 0);
-        g.setColour (dl::inkDim);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)));
-        g.drawText (rowNames[r], rGrid.getX() - 32, first.getY(), 30, first.getHeight(),
-                    juce::Justification::right);
-        auto* data = rowData (r);
-        for (int c = 0; c < 16; ++c)
+        const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
+        const float cw = (float) rGrid.getWidth() / 16.0f;
+        // lane backgrounds (active lane tinted)
+        for (int lane = 0; lane < kDrumLanes; ++lane)
         {
-            auto cell = cellRect (r, c);
-            const bool on = (r == 0) ? (data[c].load() >= 0) : (data[c].load() != 0);
-            const bool here = run && (c == cur);
-            juce::Colour col = on ? (r == 0 ? dl::orangeLit : dl::orange) : juce::Colour (0xffc7c1b2);
-            if (here) col = on ? col.brighter (0.3f) : juce::Colour (0xffb0a99a);
-            g.setColour (col);
-            g.fillRoundedRectangle (cell.toFloat(), 1.5f);
-            g.setColour (juce::Colour (0x22000000));
-            g.drawRoundedRectangle (cell.toFloat(), 1.5f, 0.6f);
+            juce::Rectangle<float> laneR ((float) rGrid.getX(), rGrid.getY() + (float) lane * ch,
+                                          (float) rGrid.getWidth(), ch);
+            g.setColour (lane == activeDrum ? juce::Colour (0xffeae4d1) : juce::Colour (0xffd7d2c3));
+            g.fillRect (laneR);
+            g.setColour (juce::Colour (0x14000000));
+            g.drawHorizontalLine ((int) laneR.getY(), (float) rGrid.getX(), (float) rGrid.getRight());
         }
+        // playhead column
+        if (run)
+        {
+            g.setColour (dl::orange.withAlpha (0.16f));
+            g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) cur * cw, (float) rGrid.getY(), cw, (float) rGrid.getHeight()));
+        }
+        // trigger cells
+        for (int lane = 0; lane < kDrumLanes; ++lane)
+        {
+            auto* data = rowData (lane);
+            for (int s = 0; s < 16; ++s)
+            {
+                auto cell = cellRect (lane, s);
+                if (data[s].load() != 0)
+                {
+                    g.setColour (dl::orange);
+                    g.fillRoundedRectangle (cell.toFloat(), 1.0f);
+                    g.setColour (dl::orange.darker (0.35f));
+                    g.drawRoundedRectangle (cell.toFloat(), 1.0f, 0.5f);
+                }
+                else
+                {
+                    g.setColour (juce::Colour (0xffbbb5a4));
+                    g.drawRoundedRectangle (cell.toFloat(), 1.0f, 0.6f);
+                }
+            }
+        }
+        // bar separators every 4 steps
+        g.setColour (juce::Colour (0x40000000));
+        for (int b = 0; b <= 16; b += 4)
+            g.drawVerticalLine (rGrid.getX() + (int) ((float) b * cw), (float) rGrid.getY(), (float) rGrid.getBottom());
+        g.setColour (juce::Colour (0xff7d7d78));
+        g.drawRect (rGrid, 1);
     }
     g.setColour (run ? dl::green : juce::Colour (0xff204020));
     g.fillEllipse ((float) rDrums.getRight() - 22, (float) rDrums.getY() + 5, 9.0f, 9.0f);
 }
 
 //==============================================================================
-juce::Rectangle<int> DigilordAudioProcessorEditor::cellRect (int row, int col) const
+juce::Rectangle<int> DigilordAudioProcessorEditor::cellRect (int lane, int step) const
 {
-    const int cw = juce::jmax (4, rGrid.getWidth() / 16);
-    const int ch = juce::jmax (4, rGrid.getHeight() / kSeqRows);
-    return { rGrid.getX() + col * cw, rGrid.getY() + row * ch,
-             juce::jmax (2, cw - 2), juce::jmax (2, ch - 2) };
+    const float cw = (float) rGrid.getWidth() / 16.0f;
+    const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
+    const int x = rGrid.getX() + (int) ((float) step * cw);
+    const int y = rGrid.getY() + (int) ((float) lane * ch);
+    const int w = juce::jmax (4, (int) cw), h = juce::jmax (4, (int) ch);
+    const int tw = juce::jmax (3, w - 3), th = juce::jmax (3, (int) ((float) h * 0.62f));
+    return juce::Rectangle<int> (tw, th).withCentre ({ x + w / 2, y + h / 2 });
 }
 
-std::atomic<int>* DigilordAudioProcessorEditor::rowData (int row) const
+std::atomic<int>* DigilordAudioProcessorEditor::rowData (int lane) const
 {
-    switch (row) { case 0: return proc.noteSeq; case 1: return proc.kickSeq;
-                   case 2: return proc.snrSeq; default: return proc.hatSeq; }
+    return proc.drumGrid[juce::jlimit (0, kDrumLanes - 1, lane)];
 }
 
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
-    static const int scale[7] { 0, 3, 5, 7, 10, 12, 14 };
     const auto p = e.getPosition();
-    for (int r = 0; r < kSeqRows; ++r)
-        for (int c = 0; c < 16; ++c)
-            if (cellRect (r, c).contains (p))
-            {
-                auto* data = rowData (r);
-                if (r == 0) { const int v = data[c].load(); data[c].store (v >= 0 ? -1 : 48 + scale[c % 7]); }
-                else        { data[c].store (data[c].load() ? 0 : 1); }
-                repaint (rDrums);
-                return;
-            }
+    if (rGrid.contains (p) && rGrid.getWidth() > 0)
+    {
+        const int step = (int) ((float) (p.x - rGrid.getX()) / rGrid.getWidth() * 16.0f);
+        const int lane = (int) ((float) (p.y - rGrid.getY()) / rGrid.getHeight() * kDrumLanes);
+        if (step >= 0 && step < 16 && lane >= 0 && lane < kDrumLanes)
+        {
+            auto* d = rowData (lane);
+            d[step].store (d[step].load() ? 0 : 1);
+            repaint (rDrums);
+        }
+    }
 }
 
 void DigilordAudioProcessorEditor::timerCallback()

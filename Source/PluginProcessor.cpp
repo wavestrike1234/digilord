@@ -11,14 +11,22 @@ DigilordAudioProcessor::DigilordAudioProcessor()
     isStandalone = (wrapperType == wrapperType_Standalone);
 
     const int n[16] { 48,-1,51,-1,55,-1,48,-1, 53,-1,48,-1,46,-1,48,-1 };
-    const int k[16] { 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,1,0 };
-    const int s[16] { 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0 };
-    const int h[16] { 1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1 };
-    for (int i = 0; i < 16; ++i)
-    {
-        noteSeq[i].store (n[i]); kickSeq[i].store (k[i]);
-        snrSeq[i].store (s[i]);  hatSeq[i].store (h[i]);
-    }
+    for (int i = 0; i < 16; ++i) noteSeq[i].store (n[i]);
+
+    // default drum pattern: lanes 0=Kick 1=Rim 2=Snare 3=Clap 4=C.Hat 5=O.Hat 6=Cowb 7=Samp
+    const int def[8][16] = {
+        {1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,1,0},  // kick
+        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // rim
+        {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0},  // snare
+        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // clap
+        {1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1},  // closed hat
+        {0,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,1,0},  // open hat
+        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // cowbell
+        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // samp
+    };
+    for (int l = 0; l < 8; ++l)
+        for (int i = 0; i < 16; ++i)
+            drumGrid[l][i].store (def[l][i]);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout
@@ -126,9 +134,9 @@ void DigilordAudioProcessor::advanceStep()
     if (seqNote >= 0) { juno.noteOff (seqNote); seqNote = -1; }
     if (note >= 0)    { juno.noteOn (note); seqNote = note; }
 
-    if (kickSeq[step].load()) triggerDrum (kick, 0);
-    if (snrSeq [step].load()) triggerDrum (snare, 1);
-    if (hatSeq [step].load()) triggerDrum (hat, 2);
+    if (drumGrid[0][step].load()) triggerDrum (kick, 0);   // Kick
+    if (drumGrid[2][step].load()) triggerDrum (snare, 1);  // Snare
+    if (drumGrid[4][step].load()) triggerDrum (hat, 2);    // Closed hat
 }
 
 //==============================================================================

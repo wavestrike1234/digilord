@@ -30,6 +30,7 @@ private:
     {
         int  def = -1;            // index into dlp::PARAMS
         bool isButton = false;
+        bool showLabel = true;
         juce::Slider slider;
         juce::TextButton button;
         juce::Label label;
@@ -67,7 +68,7 @@ private:
     juce::Rectangle<int> rVoice, rRoll, rRollGrid, rDrums, rDrumCtl, rGrid,
                          rMixer, rFX, rGlobal, rXfade, rTempo;
 
-    static constexpr int kSeqRows = 4; // NOTE, KICK, SNR, HAT (shared grid for now)
+    static constexpr int kDrumLanes = 8; // KICK..SAMP, one lane per drum-voice button
     int lastStep = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DigilordAudioProcessorEditor)
