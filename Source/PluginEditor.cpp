@@ -57,7 +57,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
     addAndMakeVisible (runButton);
 
-    setSize (1720, 966);
+    setSize (1600, 1236);
     updateVisibility();
     startTimerHz (30);
 }
@@ -205,59 +205,53 @@ void DigilordAudioProcessorEditor::resized()
         }
     };
 
-    // ===== LEFT voice, two bands (swaps with the piano-roll selector) =====
-    juce::Rectangle<int> vTop (42, top, 486, 228);
-    gPanels.push_back ({ vTop, juce::String (kVoiceLabel[activeVoice]) + " SYNTH" });
-    { auto b = vTop.reduced (6); b.removeFromTop (16);
-      layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"AMP","VCA / VOL"} }); }
-    juce::Rectangle<int> vBot (42, top + 234, 486, 256);
-    gPanels.push_back ({ vBot, "VOICE" });
-    { auto b = vBot.reduced (6); b.removeFromTop (16);
-      layVoiceBand (b, { {"OSC","SOURCE / VCO"}, {"FILTER","VCF"}, {"ENV","ENV"} }); }
+    // TEMPO / MEAS VFD lives in the header (drawn in paint)
+    rTempo = { 338, 6, 346, 54 };
 
-    // ===== DRUMS (top-center) =====
-    rDrums = { 536, top, 720, 228 };
+    // ===== ROW 1: DRUMS | ARP | MASTER =====
+    rDrums = { 40, top, 1000, 316 };
     gPanels.push_back ({ rDrums, "DRUMS" });
     {
         auto inner = rDrums.reduced (8); inner.removeFromTop (16);
-        layoutGroup (group ("Drums"), inner.removeFromRight (110), 2);     // pattern/store/clear/reset/gen
-        layoutGroup (group (kDrumSection[activeDrum]), inner.removeFromRight (250), 5);
+        layoutGroup (group ("Drums"), inner.removeFromRight (118), 2);     // pattern/store/clear/reset/gen
+        layoutGroup (group (kDrumSection[activeDrum]), inner.removeFromRight (300), 5);
         auto selCol = inner.removeFromRight (58);
-        for (int i = 0; i < 8; ++i) drumSel[i]->setBounds (selCol.getX(), selCol.getY() + i * 24, 54, 22);
-        layoutGroup (group ("Drum"), inner.removeFromTop (34), 4);          // kit / edit / drive / accent
+        for (int i = 0; i < 8; ++i) drumSel[i]->setBounds (selCol.getX(), selCol.getY() + i * 30, 54, 26);
+        layoutGroup (group ("Drum"), inner.removeFromTop (36), 4);          // kit / edit / drive / accent
         rGrid = inner.reduced (2);
     }
+    layBox ("ARP",    { 1048, top, 230, 316 }, group ("Arp"), 2);
+    layBox ("MASTER", { 1286, top, 274, 316 }, group ("Master"), 2);
 
-    // ===== MASTER + DJ FILTER (top-right) =====
-    layBox ("MASTER",    { 1264, top, 200, 228 }, group ("Master"), 2);
-    layBox ("DJ FILTER", { 1472, top, 206, 228 }, group ("DJ"), 2);
-
-    // ===== PIANO ROLL + GENERATE + FX (middle band) =====
-    rRoll = { 536, top + 234, 560, 256 };
+    // ===== ROW 2: PIANO ROLL | GENERATE | RUN | FX =====
+    rRoll = { 40, top + 324, 820, 266 };
     gPanels.push_back ({ rRoll, "PIANO ROLL" });
     {
         auto inner = rRoll.reduced (8); inner.removeFromTop (16);
         auto selR = inner.removeFromTop (24);
         const int bw = (selR.getWidth() - 12) / 4;
         for (int i = 0; i < 4; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + 3), selR.getY(), bw, 22);
-        layoutGroup (group ("Roll"), inner.removeFromLeft (118), 2);         // clear/copy/paste/shift/page/length
+        layoutGroup (group ("Roll"), inner.removeFromLeft (120), 2);
         layoutGroup (group ("Song"), inner.removeFromBottom (30), juce::jmax (1, (int) group ("Song").size()));
         rRollGrid = inner.reduced (2);
     }
-    layBox ("GENERATE", { 1104, top + 234, 148, 256 }, grp ("Generate", { "Record" }), 2);
-    layBox ("FX",       { 1264, top + 234, 414, 256 }, group ("FX"), 4);
+    layBox ("GENERATE", { 868, top + 324, 154, 266 }, grp ("Generate", { "Record" }), 2);
+    gPanels.push_back ({ { 1030, top + 324, 96, 130 }, "" });
+    runButton.setBounds (1042, top + 352, 72, 70);
+    layBox ("FX", { 1134, top + 324, 426, 266 }, group ("FX"), 4);
 
-    // ===== BOTTOM band =====
-    layBox ("TAPE", { 42, top + 496, 330, 280 }, group ("Tape"), 2);
-    layBox ("ARP",  { 380, top + 496, 196, 330 }, group ("Arp"), 2);
+    // ===== ROW 3: VOICE (one wide strip) | DJ FILTER | TRANSPOSE / TIME =====
+    rVoice = { 40, top + 598, 1058, 250 };
+    gPanels.push_back ({ rVoice, juce::String (kVoiceLabel[activeVoice]) + " SYNTH" });
+    { auto b = rVoice.reduced (6); b.removeFromTop (16);
+      layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
+                         {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
+    layBox ("DJ FILTER", { 1106, top + 598, 180, 250 }, group ("DJ"), 1);
+    layBox ("TRANSPOSE", { 1294, top + 598, 266, 120 }, group ("Transpose"), 3);
+    layBox ("TIME",      { 1294, top + 726, 266, 122 }, group ("Time"), 1);
 
-    // RUN + TEMPO / MEAS LED
-    rTempo = { 584, top + 496, 672, 84 };
-    gPanels.push_back ({ rTempo, "" });
-    runButton.setBounds (rTempo.getX() + 10, rTempo.getY() + 20, 72, 48);
-
-    // MIXER (12 channels)
-    rMixer = { 584, top + 584, 672, 300 };
+    // ===== ROW 4: MIXER | TAPE | SIDECHAIN + BREAKDOWN =====
+    rMixer = { 40, top + 856, 1000, 290 };
     gPanels.push_back ({ rMixer, "MIXER" });
     {
         static const char* chans[12] = { "Kick","Rim","Snare","Clap","C.Hat","O.Hat",
@@ -281,20 +275,15 @@ void DigilordAudioProcessorEditor::resized()
             layoutGroup (mi, col.reduced (1), 1);
         }
     }
-
-    // SIDECHAIN + BREAKDOWN (bottom-right)
-    layBox ("SIDECHAIN", { 1264, top + 496, 200, 150 }, group ("Sidechain"), 2);
-    rXfade = { 1264, top + 652, 200, 174 };
+    layBox ("TAPE", { 1048, top + 856, 300, 290 }, group ("Tape"), 2);
+    layBox ("SIDECHAIN", { 1356, top + 856, 204, 140 }, group ("Sidechain"), 2);
+    rXfade = { 1356, top + 1000, 204, 146 };
     gPanels.push_back ({ rXfade, "BREAKDOWN" });
     {
         auto inner = rXfade.reduced (8); inner.removeFromTop (16);
         layoutGroup (group ("Xfade"), inner.removeFromBottom (40), juce::jmax (1, (int) group ("Xfade").size()));
         xfader.setBounds (inner.withSizeKeepingCentre (28, inner.getHeight() - 8));
     }
-
-    // TRANSPOSE + TIME (bottom far-right)
-    layBox ("TRANSPOSE", { 1472, top + 496, 206, 150 }, group ("Transpose"), 3);
-    layBox ("TIME",      { 1472, top + 652, 206, 174 }, group ("Time"), 1);
 
     updateVisibility();
 }
@@ -371,44 +360,39 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     drawWood ({ 0, 0, (float) woodW, H }, true);
     drawWood ({ W - woodW, 0, (float) woodW, H }, false);
 
-    // ---- branding: DIGILORD on cream + black MicroComposer strip ----
-    g.setColour (dl::ink);
-    g.setFont (juce::Font (juce::FontOptions().withHeight (22.0f)).boldened());
-    g.drawText ("DIGILORD", woodW + 14, 8, 360, 26, juce::Justification::left);
-
-    juce::Rectangle<int> strip (woodW + 8, 38, getWidth() - 2 * (woodW + 8), 24);
+    // ---- header: DIGILORD logo block + TEMPO VFD + MicroComposer ----
+    juce::Rectangle<int> logo (woodW + 10, 6, 300, 54);
     g.setColour (dl::panel);
-    g.fillRoundedRectangle (strip.toFloat(), 3.0f);
+    g.fillRoundedRectangle (logo.toFloat(), 4.0f);
     g.setColour (dl::headerInk);
-    g.setFont (juce::Font (juce::FontOptions().withHeight (15.0f)).italicised());
-    g.drawText ("MicroComposer", strip.getRight() - 170, strip.getY(), 162, strip.getHeight(),
-                juce::Justification::centredRight);
-    g.setColour (juce::Colour (0xff4a4a46));
-    g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
-    for (int i = 0; i < 16; ++i)
-        g.drawText (juce::String (i + 1), strip.getX() + 10 + i * 22, strip.getY(), 16,
-                    strip.getHeight(), juce::Justification::centred);
+    g.setFont (juce::Font (juce::FontOptions().withHeight (30.0f)).boldened());
+    g.drawText ("DIGILORD", logo.getX() + 12, logo.getY() + 4, logo.getWidth() - 20, 30, juce::Justification::left);
+    g.setColour (juce::Colour (0xffb8b2a4));
+    g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).italicised());
+    g.drawText ("Music Programmer", logo.getX() + 14, logo.getBottom() - 16, 200, 12, juce::Justification::left);
 
-    for (auto& p : gPanels) panelBox (g, p.r, p.title);
+    g.setColour (juce::Colour (0xff55554f));
+    g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).italicised());
+    g.drawText ("MicroComposer  -  VST3 / AU", getWidth() - woodW - 260, 20, 250, 18,
+                juce::Justification::right);
 
-    // TEMPO / MEAS·BEAT·STEP LED display (next to RUN)
+    // TEMPO / MEAS·BEAT·STEP VFD
     if (! rTempo.isEmpty())
     {
-        juce::Rectangle<int> led (rTempo.getX() + 92, rTempo.getY() + 14, rTempo.getWidth() - 104, rTempo.getHeight() - 28);
         g.setColour (juce::Colour (0xff0a0e0a));
-        g.fillRoundedRectangle (led.toFloat(), 3.0f);
-        g.setColour (juce::Colour (0xff050805));
-        g.drawRoundedRectangle (led.toFloat(), 3.0f, 1.0f);
+        g.fillRoundedRectangle (rTempo.toFloat(), 3.0f);
         g.setColour (juce::Colour (0xff35e0b0));   // teal VFD
-        g.setFont (juce::Font (juce::FontOptions().withHeight (26.0f)).boldened());
-        g.drawText ("120.0", led.getX() + 14, led.getY(), 150, led.getHeight(), juce::Justification::centredLeft);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (22.0f)).boldened());
-        g.drawText ("1 . 1 . 1", led.getX() + 190, led.getY(), 160, led.getHeight(), juce::Justification::centredLeft);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (28.0f)).boldened());
+        g.drawText ("120.0", rTempo.getX() + 14, rTempo.getY() + 2, 130, 34, juce::Justification::centredLeft);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (24.0f)).boldened());
+        g.drawText ("-.-.-", rTempo.getX() + 170, rTempo.getY() + 2, 150, 34, juce::Justification::centredLeft);
         g.setColour (juce::Colour (0xff1c6b55));
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)));
-        g.drawText ("TEMPO", led.getX() + 14, led.getBottom() - 12, 60, 10, juce::Justification::centredLeft);
-        g.drawText ("MEAS   BEAT   STEP", led.getX() + 190, led.getBottom() - 12, 160, 10, juce::Justification::centredLeft);
+        g.drawText ("TEMPO", rTempo.getX() + 14, rTempo.getBottom() - 13, 60, 10, juce::Justification::centredLeft);
+        g.drawText ("MEAS  BEAT  STEP", rTempo.getX() + 170, rTempo.getBottom() - 13, 150, 10, juce::Justification::centredLeft);
     }
+
+    for (auto& p : gPanels) panelBox (g, p.r, p.title);
 
     // piano-roll grid (empty lanes for now; sequencing wires in a later phase)
     if (! rRollGrid.isEmpty())
