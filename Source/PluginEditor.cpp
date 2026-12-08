@@ -163,14 +163,12 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         proc.apvts, "chords_preset", chordsPresetBox);
 
     // BASS = TB-303 switch selectors + PRESET dropdown
-    mkSel ("bass_wave",         { "SAW", "SQR" });
-    mkSel ("bass_osc",          { "1", "2" });
-    mkSel ("bass_sustain",      { "OFF", "ON" });
-    mkSel ("bass_rr",           { "OFF", "ON" });
-    mkSel ("bass_oct_jump",     { "OFF", "1", "2" });
-    if (auto& s = synthSel["bass_oct_jump"]) s->setHideFirst (true);
+    mkSel ("bass_wave",         { "SAW", "SQUARE" });
+    for (const char* tid : { "bass_sustain", "bass_rr", "bass_mod" })   // single on/off lights
+        if (auto* p = proc.apvts.getParameter (tid)) {
+            auto t = std::make_unique<LedToggle> (*p); addChildComponent (*t); synthToggle[tid] = std::move (t); }
+    mkSel ("bass_oct_jump",     { "OFF", "1", "2" });   // 3 LEDs: off / 1 / 2
     mkSel ("bass_lfo1_sandh",   { "LFO", "S&H" });
-    mkSel ("bass_mod",          { "1", "2" });
     for (int i = 1; i <= 16; ++i) bassPresetBox.addItem ("PRESET " + juce::String (i), i);
     bassPresetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
     bassPresetBox.setColour (juce::ComboBox::textColourId,       dl::ink);
@@ -366,7 +364,8 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
                                            || (activeVoice == 1 && kv.first.startsWith ("bass_")));
     for (auto& kv : synthToggle)
-        if (kv.second) kv.second->setVisible (activeVoice == 0);   // CHORDS on/off LEDs
+        if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
+                                           || (activeVoice == 1 && kv.first.startsWith ("bass_")));
     chordsPresetBox.setVisible (activeVoice == 0);
     bassPresetBox.setVisible   (activeVoice == 1);
     for (int i = 0; i < voiceSel.size(); ++i)
@@ -515,7 +514,7 @@ void DigilordAudioProcessorEditor::resized()
           knob ("chords_portamento", bd.removeFromTop (bd.getHeight() / 2), "PORTA");
           knob ("chords_porta_time", bd, "TIME"); }
         // LFO (SH-101): RATE / DELAY knobs + WAVE (4-LED) / SYNC (HZ·SYNC) / TRIG (FREE·RET) selectors
-        { auto bd = panel ("LFO", 156);
+        { auto bd = panel ("LFO", 166);
           auto left = bd.removeFromLeft (56);
           { int h = left.getHeight() / 2;
             knob ("chords_lfo_rate",  left.removeFromTop (h), "RATE");
@@ -526,7 +525,7 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("chords_lfo_trig", bd, "TRIG"); }
         // DCO: RANGE sel, DCO LFO, PWM, PWM MODE / PULSE, SAW, SUB, NOISE
         // row1 gives the LED selectors (RANGE / PWM MOD) wider columns so their labels fit
-        { auto bd = panel ("DCO", 182); int h; twoRows (bd, h);
+        { auto bd = panel ("DCO", 208); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int selW = 50, kW = (r1.getWidth() - 2 * selW) / 2;
           putSel ("chords_range",    { r1.getX(),                 r1.getY(), selW, r1.getHeight() }, "RANGE");
@@ -543,7 +542,7 @@ void DigilordAudioProcessorEditor::resized()
           knob ("chords_hpf",     bd.removeFromTop (h), "FREQ");
           knob ("chords_hpf_res", bd, "RES"); }
         // VCF: FREQ / RES / KYBD + ENV / LFO / ENV POL
-        { auto bd = panel ("VCF", 156); int h; twoRows (bd, h);
+        { auto bd = panel ("VCF", 172); int h; twoRows (bd, h);
           auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
           knob   ("chords_vcf_freq",     { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "FREQ");
@@ -557,7 +556,7 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("chords_vca_mode", bd.removeFromTop (bd.getHeight() / 2), "MODE");
           knob   ("chords_vca_level", bd, "LEVEL"); }
         // ENV: A D S R
-        { auto bd = panel ("ENV", 116);
+        { auto bd = panel ("ENV", 122);
           const int cw = bd.getWidth() / 4;
           knob ("chords_attack",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
           knob ("chords_decay",   { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
@@ -589,6 +588,11 @@ void DigilordAudioProcessorEditor::resized()
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
                     auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+        auto putTog = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
+            auto it = synthToggle.find (id); if (it == synthToggle.end() || ! it->second) return;
+            if (cap && *cap) synthCaps.push_back ({ cell.removeFromTop (11), cap });
+            it->second->setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth(), 26),
+                                                               juce::jmin (cell.getHeight(), 26))); };
         auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
 
         // HEADER: MUTE / SOLO / PRESET dropdown + SAVE
@@ -601,38 +605,39 @@ void DigilordAudioProcessorEditor::resized()
           bassPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
           bd.removeFromTop (6);
           putBtnLocal ("bass_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
-        // OSC: WAVE (SAW/SQR) / OSC (1·2) selectors + OSC2 PITCH
-        { auto bd = panel ("OSC", 120); const int cw = bd.getWidth() / 3;
-          putSel ("bass_wave",       { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "WAVE");
-          putSel ("bass_osc",        { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "OSC");
-          knob   ("bass_osc2_pitch", { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "OSC2"); }
-        // VCF: the three core 303 knobs
-        { auto bd = panel ("VCF", 140); const int cw = bd.getWidth() / 3;
-          knob ("bass_cutoff",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "CUTOFF");
-          knob ("bass_reso",    { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "RESO");
-          knob ("bass_env_mod", { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "ENV MOD"); }
+        // OSC: WAVE (SAW/SQUARE) + OSC2 PITCH + OCT JUMP/SUSTAIN/RR pattern controls
+        { auto bd = panel ("OSC", 330);
+          putSel ("bass_wave", bd.removeFromLeft (74).withSizeKeepingCentre (74, juce::jmin (bd.getHeight(), 70)), "WAVE");
+          knob   ("bass_osc2_pitch", bd.removeFromLeft (56), "OSC2");
+          int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 3;
+          putSel ("bass_oct_jump",       { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "OCT JUMP");
+          putTog ("bass_sustain",        { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "SUSTAIN");
+          putTog ("bass_rr",             { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "RR");
+          knob   ("bass_oct_jump_every", { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "EVERY");
+          knob   ("bass_sustain_every",  { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "EVERY");
+          knob   ("bass_pano",           { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "PAN"); }
+        // VCF: CUTOFF + MOD light on top; RESO / ENV MOD / DRIVE (filter drive) below
+        { auto bd = panel ("VCF", 170); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw1 = r1.getWidth() / 2;
+          knob   ("bass_cutoff", { r1.getX(),       r1.getY(), cw1, r1.getHeight() }, "CUTOFF");
+          putTog ("bass_mod",    { r1.getX() + cw1, r1.getY(), cw1, r1.getHeight() }, "MOD");
+          const int cw2 = r2.getWidth() / 3;
+          knob   ("bass_reso",    { r2.getX(),           r2.getY(), cw2, r2.getHeight() }, "RESO");
+          knob   ("bass_env_mod", { r2.getX() + cw2,     r2.getY(), cw2, r2.getHeight() }, "ENV MOD");
+          knob   ("bass_drive",   { r2.getX() + 2 * cw2, r2.getY(), cw2, r2.getHeight() }, "DRIVE"); }
         // HPF: HPF / HP RES / HP LFO / HP DEPTH (2x2)
-        { auto bd = panel ("HPF", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        { auto bd = panel ("HPF", 156); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 2;
           knob ("bass_hpf",      { r1.getX(),      r1.getY(), cw, r1.getHeight() }, "FREQ");
           knob ("bass_hp_res",   { r1.getX() + cw, r1.getY(), cw, r1.getHeight() }, "RES");
           knob ("bass_hp_lfo",   { r2.getX(),      r2.getY(), cw, r2.getHeight() }, "LFO");
           knob ("bass_hp_depth", { r2.getX() + cw, r2.getY(), cw, r2.getHeight() }, "DEPTH"); }
-        // ENV: DECAY / ACCENT / DRIVE / SLIDE (2x2)
-        { auto bd = panel ("ENV", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
-          const int cw = r1.getWidth() / 2;
-          knob ("bass_decay",  { r1.getX(),      r1.getY(), cw, r1.getHeight() }, "DECAY");
-          knob ("bass_accent", { r1.getX() + cw, r1.getY(), cw, r1.getHeight() }, "ACCENT");
-          knob ("bass_drive",  { r2.getX(),      r2.getY(), cw, r2.getHeight() }, "DRIVE");
-          knob ("bass_slide",  { r2.getX() + cw, r2.getY(), cw, r2.getHeight() }, "SLIDE"); }
-        // PATTERN: SUSTAIN + EVERY / OCT JUMP + EVERY / RR
-        { auto bd = panel ("PATTERN", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
-          const int cw = r1.getWidth() / 3;
-          putSel ("bass_sustain",        { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "SUS");
-          knob   ("bass_sustain_every",  { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "EVERY");
-          putSel ("bass_oct_jump",       { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "OCT");
-          knob   ("bass_oct_jump_every", { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "EVERY");
-          putSel ("bass_rr",             { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "RR"); }
+        // ENV: DECAY / ACCENT / SLIDE
+        { auto bd = panel ("ENV", 120); const int cw = bd.getWidth() / 3;
+          knob ("bass_decay",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "DECAY");
+          knob ("bass_accent", { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "ACCENT");
+          knob ("bass_slide",  { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "SLIDE"); }
         // MOD: LFO1 / LFO2 + S&H / MOD
         { auto bd = panel ("MOD", 140); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
@@ -640,12 +645,10 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("bass_lfo1_amt",   { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "L1 AMT");
           putSel ("bass_lfo1_sandh", { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "S&H");
           knob   ("bass_lfo2_rate",  { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "L2 RATE");
-          knob   ("bass_lfo2_amt",   { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "L2 AMT");
-          putSel ("bass_mod",        { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "MOD"); }
-        // AMP: OVERDRIVE / PANO
+          knob   ("bass_lfo2_amt",   { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "L2 AMT"); }
+        // AMP: OVERDRIVE
         { auto bd = panel ("AMP", 80);
-          knob ("bass_overdrive", bd.removeFromTop (half (bd)), "DRIVE");
-          knob ("bass_pano",      bd, "PAN"); }
+          knob ("bass_overdrive", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 80)), "DRIVE"); }
     };
 
     // TEMPO / MEAS VFD lives in the header (drawn in paint)
@@ -958,7 +961,7 @@ void DigilordAudioProcessorEditor::resized()
     }
 
     // ===== ROW 3: VOICE (one wide strip) | DJ FILTER | TRANSPOSE / TIME =====
-    rVoice = { 40, top + 598, 1058, 250 };
+    rVoice = { 40, top + 598, 1120, 250 };
     gPanels.push_back ({ rVoice, juce::String (kVoiceLabel[activeVoice]) + " SYNTH" });
     synthCaps.clear();
     { auto b = rVoice.reduced (6); b.removeFromTop (16);
@@ -969,7 +972,7 @@ void DigilordAudioProcessorEditor::resized()
       else if (activeVoice != kSampleVoice)   // SAMPLE has no synth controls (drop zone is in the piano roll)
           layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
                              {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
-    layBox ("DJ FILTER", { 1106, top + 598, 180, 250 }, group ("DJ"), 1);
+    layBox ("DJ FILTER", { 1168, top + 598, 118, 250 }, group ("DJ"), 1);
     layBox ("TRANSPOSE", { 1294, top + 598, 266, 120 }, group ("Transpose"), 3);
     layBox ("TIME",      { 1294, top + 726, 266, 122 }, group ("Time"), 1);
 
