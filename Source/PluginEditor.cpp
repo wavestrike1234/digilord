@@ -2,8 +2,10 @@
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
-    const char* kVoiceSection[4] = { "Chords", "Bass", "Melody", "Melody 2" };
-    const char* kVoiceLabel  [4] = { "CHORDS", "BASS", "MELODY", "MEL 2" };
+    const char* kVoiceSection[5] = { "Chords", "Bass", "Melody", "Melody 2", "Sample" };
+    const char* kVoiceLabel  [5] = { "CHORDS", "BASS", "MELODY", "MEL 2", "SAMPLE" };
+    constexpr int kNumVoices = 5;
+    constexpr int kSampleVoice = 4;
     // Roland TR-1000 order: lanes remapped to the matching voice params.
     const char* kDrumSection [8] = { "Kick","Snare","MidTom","Rim","Clap","C.Hat","O.Hat","Cowbell" };
     const char* kDrumLabel   [8] = { "BD",  "SD",   "MT",    "RS", "HC",  "CH",   "OH",   "CB" };
@@ -49,7 +51,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         proc.apvts, "xfade", xfader);
 
     // voice selector (in the piano-roll header)
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < kNumVoices; ++i)
     {
         auto* b = new juce::TextButton (kVoiceLabel[i]);
         b->setClickingTogglesState (false);
@@ -81,6 +83,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     sampleBtn.onClick = [this] { sampleMode = sampleBtn.getToggleState();
                                  sampleSlots.setVisible (customKit || sampleMode); resized(); repaint(); };
     addAndMakeVisible (sampleBtn);
+
+    // SAMPLE instrument drop zone (piano roll)
+    addChildComponent (rollSampler);
+    rollSampler.onAssign = [this] (const juce::String& p) { proc.setRollSample (p); };
+    rollSampler.setPath (proc.getRollSample());
 
     // ARP pattern dropdown
     arpPatternBox.addItemList ({ "UP", "DOWN", "UP/DN", "RANDOM", "CHORD", "CUSTOM" }, 1);
@@ -252,6 +259,7 @@ void DigilordAudioProcessorEditor::loadCustomKit()
 void DigilordAudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     loadCustomKit();                 // host restored project state
+    rollSampler.setPath (proc.getRollSample());
 }
 
 //==============================================================================
@@ -471,8 +479,8 @@ void DigilordAudioProcessorEditor::resized()
         // PATTERN/SAVE/SONG MODE strip above the grid, grid filling the rest
         auto inner = rRoll.reduced (8); inner.removeFromTop (16);
         auto selR = inner.removeFromTop (24);
-        const int bw = (selR.getWidth() - 12) / 4;
-        for (int i = 0; i < 4; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + 3), selR.getY(), bw, 22);
+        const int bw = (selR.getWidth() - 4 * 3) / kNumVoices;
+        for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + 3), selR.getY(), bw, 22);
         inner.removeFromTop (4);
 
         auto rid = [this] (const char* id) -> int {
@@ -501,6 +509,11 @@ void DigilordAudioProcessorEditor::resized()
         // PATTERN / SAVE / SONG MODE strip above the grid
         layoutGroup (group ("Song"), inner.removeFromTop (30), (int) group ("Song").size());
 
+        // SAMPLE instrument: drop zone strip at the top of the grid window
+        const bool sampleVoice = (activeVoice == kSampleVoice);
+        if (sampleVoice) rollSampler.setBounds (inner.removeFromTop (26).reduced (2, 1));
+        rollSampler.setVisible (sampleVoice);
+
         rRollGrid = inner.reduced (2);
     }
     layBox ("GENERATE", { 868, top + 324, 154, 266 }, grp ("Generate", { "Record" }), 2);
@@ -512,8 +525,9 @@ void DigilordAudioProcessorEditor::resized()
     rVoice = { 40, top + 598, 1058, 250 };
     gPanels.push_back ({ rVoice, juce::String (kVoiceLabel[activeVoice]) + " SYNTH" });
     { auto b = rVoice.reduced (6); b.removeFromTop (16);
-      layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
-                         {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
+      if (activeVoice != kSampleVoice)        // SAMPLE has no synth controls (drop zone is in the piano roll)
+          layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
+                             {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
     layBox ("DJ FILTER", { 1106, top + 598, 180, 250 }, group ("DJ"), 1);
     layBox ("TRANSPOSE", { 1294, top + 598, 266, 120 }, group ("Transpose"), 3);
     layBox ("TIME",      { 1294, top + 726, 266, 122 }, group ("Time"), 1);
@@ -779,6 +793,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawLine (ax, ay, ax, ab, 1.4f);
         g.drawLine (ax - 3.0f, ab - 4.0f, ax, ab, 1.4f);
         g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
+    }
+
+    // SAMPLE voice: hint in the (otherwise empty) voice panel
+    if (activeVoice == kSampleVoice && ! rVoice.isEmpty())
+    {
+        g.setColour (dl::inkDim);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)));
+        g.drawText ("Drag a sample into the piano-roll window  -  played polyphonically",
+                    rVoice.reduced (20), juce::Justification::centred, false);
     }
 
     // ARP pattern + custom-pattern captions

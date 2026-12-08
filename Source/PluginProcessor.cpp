@@ -255,6 +255,17 @@ juce::String DigilordAudioProcessor::getCustomKitSample (int slot) const
     return tree.isValid() ? tree.getProperty ("slot" + juce::String (slot)).toString() : juce::String();
 }
 
+void DigilordAudioProcessor::setRollSample (const juce::String& fullPath)
+{
+    apvts.state.getOrCreateChildWithName ("rollSample", nullptr).setProperty ("path", fullPath, nullptr);
+}
+
+juce::String DigilordAudioProcessor::getRollSample() const
+{
+    auto tree = apvts.state.getChildWithName ("rollSample");
+    return tree.isValid() ? tree.getProperty ("path").toString() : juce::String();
+}
+
 //==============================================================================
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {

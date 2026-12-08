@@ -47,6 +47,10 @@ public:
     void setCustomKitSample (int slot, const juce::String& fullPath);
     juce::String getCustomKitSample (int slot) const;
 
+    // piano-roll SAMPLE instrument (one polyphonic sample), persisted in state
+    void setRollSample (const juce::String& fullPath);
+    juce::String getRollSample() const;
+
     std::atomic<int>  currentStep { 0 };
     std::atomic<bool> running     { false };
     std::atomic<bool> uiRun       { false };   // RUN button on the panel

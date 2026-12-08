@@ -7,6 +7,7 @@
 #include "TapeDisplay.h"
 #include "LedSelector.h"
 #include "SampleSlots.h"
+#include "SamplerPad.h"
 #include "ArpPatternLeds.h"
 #include <vector>
 #include <memory>
@@ -80,6 +81,7 @@ private:
     std::unique_ptr<ArpPatternLeds> arpLeds;        // 8 clickable pattern LEDs
     juce::ComboBox arpPatternBox;                   // ARP pattern dropdown
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpPatternAttach;
+    SamplerPad rollSampler;                          // SAMPLE instrument drop zone
     void updateKitButtons();
 
     // active voice: index into kVoices; active drum: index into kDrums
