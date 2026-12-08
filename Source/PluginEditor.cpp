@@ -218,7 +218,7 @@ void DigilordAudioProcessorEditor::resized()
         layoutGroup (genr, botRow, (int) genr.size());
         auto rightCol = inner.removeFromRight (150);
         layoutGroup (roll, rightCol, 2);
-        layoutGroup (gens, inner.removeFromTop (40), (int) juce::jmax<size_t> (1, gens.size()));
+        layoutGroup (gens, inner.removeFromTop (40), juce::jmax (1, (int) gens.size()));
         rRollGrid = inner.reduced (2);
     }
 
@@ -233,10 +233,10 @@ void DigilordAudioProcessorEditor::resized()
         // active drum voice controls (top), global drum controls, grid (bottom)
         auto ctlRow = inner.removeFromTop (96);
         auto di = group (kDrumSection[activeDrum]);
-        layoutGroup (di, ctlRow, (int) juce::jmax<size_t> (1, (di.size() + 1) / 2));
+        layoutGroup (di, ctlRow, juce::jmax (1, ((int) di.size() + 1) / 2));
         auto gd = group ("Drum"); auto gds = group ("Drums");
-        layoutGroup (gd, inner.removeFromTop (40), (int) juce::jmax<size_t> (1, gd.size()));
-        layoutGroup (gds, inner.removeFromTop (28), (int) juce::jmax<size_t> (1, gds.size()));
+        layoutGroup (gd, inner.removeFromTop (40), juce::jmax (1, (int) gd.size()));
+        layoutGroup (gds, inner.removeFromTop (28), juce::jmax (1, (int) gds.size()));
         rGrid = inner.reduced (2);
     }
 
@@ -341,16 +341,16 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (juce::Colour (0xff101010));
         g.fillRect (rRollGrid);
         const int lanes = 12;
-        const float lh = rRollGrid.getHeight() / (float) lanes;
+        const float lh = (float) rRollGrid.getHeight() / (float) lanes;
         g.setColour (juce::Colour (0xff202020));
         for (int i = 1; i < lanes; ++i)
-            g.drawHorizontalLine (rRollGrid.getY() + (int) (i * lh),
+            g.drawHorizontalLine (rRollGrid.getY() + (int) ((float) i * lh),
                                   (float) rRollGrid.getX(), (float) rRollGrid.getRight());
-        const float sw = rRollGrid.getWidth() / 16.0f;
+        const float sw = (float) rRollGrid.getWidth() / 16.0f;
         for (int s = 0; s <= 16; ++s)
         {
             g.setColour ((s % 4 == 0) ? juce::Colour (0xff3a3a3a) : juce::Colour (0xff1c1c1c));
-            g.drawVerticalLine (rRollGrid.getX() + (int) (s * sw),
+            g.drawVerticalLine (rRollGrid.getX() + (int) ((float) s * sw),
                                 (float) rRollGrid.getY(), (float) rRollGrid.getBottom());
         }
     }

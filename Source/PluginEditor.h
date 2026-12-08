@@ -51,7 +51,6 @@ private:
     DigilordLookAndFeel lnf;
 
     juce::OwnedArray<Ctl> ctls;                 // parallel to dlp::PARAMS
-    int xfadeCtl = -1;                           // index of the crossfader ctl
 
     juce::Slider xfader;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> xfadeAttach;
