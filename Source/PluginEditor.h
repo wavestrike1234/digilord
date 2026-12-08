@@ -101,6 +101,8 @@ private:
     std::vector<std::pair<juce::Rectangle<int>, juce::String>> synthCaps;  // small captions (paint)
     juce::ComboBox chordsPresetBox;                  // CHORDS PRESET dropdown
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> chordsPresetAttach;
+    juce::ComboBox bassPresetBox;                    // BASS PRESET dropdown
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> bassPresetAttach;
     void updateKitButtons();
 
     // piano-roll header: draggable number-box outlines + small captions (drawn in paint)
