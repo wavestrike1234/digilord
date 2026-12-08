@@ -788,8 +788,8 @@ void DigilordAudioProcessorEditor::resized()
         inner.removeFromRight (12);                 // gutter between grid and GENERATE
         rGenerate = genCol;
         auto selR = inner.removeFromTop (24);
-        const int bw = (selR.getWidth() - 4 * 3) / kNumVoices;
-        for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + 3), selR.getY(), bw, 22);
+        const int bw = 126, gp = 18;      // narrower voice buttons with clear gaps
+        for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + gp), selR.getY(), bw, 22);
         inner.removeFromTop (4);
 
         auto rid = [this] (const char* id) -> int {
