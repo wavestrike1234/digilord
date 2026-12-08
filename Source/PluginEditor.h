@@ -66,7 +66,7 @@ private:
 
     // section rects (filled in resized)
     juce::Rectangle<int> rVoice, rRoll, rRollGrid, rDrums, rDrumCtl, rGrid,
-                         rMixer, rFX, rGlobal, rXfade, rTempo, rArpReps;
+                         rMixer, rFX, rGlobal, rXfade, rTempo;
 
     static constexpr int kDrumLanes = 8; // KICK..SAMP, one lane per drum-voice button
     int lastStep = -1;

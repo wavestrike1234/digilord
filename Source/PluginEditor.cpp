@@ -24,8 +24,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     setLookAndFeel (&lnf);
     buildControls();
 
-    // crossfader
-    xfader.setSliderStyle (juce::Slider::LinearVertical);
+    // crossfader (now a knob — all-knob 909 layout)
+    xfader.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     xfader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     addAndMakeVisible (xfader);
     xfadeAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
@@ -86,8 +86,7 @@ void DigilordAudioProcessorEditor::buildControls()
         }
         else
         {
-            c->slider.setSliderStyle (d.kind == dlp::Slider ? juce::Slider::LinearVertical
-                                                            : juce::Slider::RotaryVerticalDrag);
+            c->slider.setSliderStyle (juce::Slider::RotaryVerticalDrag);
             c->slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
             addAndMakeVisible (c->slider);
             c->label.setText (d.label, juce::dontSendNotification);
@@ -161,17 +160,9 @@ void DigilordAudioProcessorEditor::layoutGroup (const std::vector<int>& idx,
         }
         else
         {
-            auto lbl = cell.removeFromTop (11);          // heading ABOVE the control (MC style)
-            if (c->slider.getSliderStyle() == juce::Slider::LinearVertical)
-            {
-                const int fw = juce::jmin (cell.getWidth() - 4, 18);
-                c->slider.setBounds (juce::Rectangle<int> (fw, cell.getHeight()).withCentre (cell.getCentre()));
-            }
-            else
-            {
-                const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight()), 44);
-                c->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (cell.getCentre()));
-            }
+            auto lbl = cell.removeFromTop (11);          // heading ABOVE the control (909 style)
+            const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight()), 42);
+            c->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (cell.getCentre()));
             c->label.setBounds (lbl);
         }
     }
@@ -211,7 +202,9 @@ void DigilordAudioProcessorEditor::resized()
             juce::Rectangle<int> sub (x, band.getY(), w, band.getHeight());
             if (juce::String (groups[k].second).isNotEmpty()) gPanels.push_back ({ sub.reduced (1), groups[k].second });
             auto body = sub.reduced (4); body.removeFromTop (12);
-            layoutGroup (gs[k], body, juce::jmax (1, (int) gs[k].size()));   // one tall row
+            const int cnt = (int) gs[k].size();
+            const int cols = (cnt <= 3) ? cnt : (cnt + 1) / 2;   // wrap into ~2 rows of knobs
+            layoutGroup (gs[k], body, cols);
             x += w;
         }
     };
@@ -263,15 +256,8 @@ void DigilordAudioProcessorEditor::resized()
             ctls[steps[s]]->button.setButtonText (juce::String (s + 1));
             ctls[steps[s]]->button.setBounds (stepsR.getX() + s * sw, stepsR.getY(), sw - 2, 20);
         }
-        rArpReps = inner;   // silver fader-bank backplate (drawn in paint)
-        const int rw = inner.getWidth() / 8;
-        for (int s = 0; s < (int) reps.size() && s < 8; ++s)
-        {
-            ctls[reps[s]]->showLabel = false;
-            ctls[reps[s]]->slider.getProperties().set ("gripFader", true);
-            const int fw = juce::jmin (rw - 3, 16);
-            ctls[reps[s]]->slider.setBounds (juce::Rectangle<int> (fw, inner.getHeight() - 4).withCentre ({ inner.getX() + s * rw + rw / 2, inner.getCentreY() }));
-        }
+        for (int i : reps) ctls[i]->showLabel = false;
+        layoutGroup (reps, inner, 4);   // repeat amounts as a 4x2 knob grid
     }
     layBox ("MASTER", { 1286, top, 274, 316 }, group ("Master"), 2);
 
@@ -341,8 +327,9 @@ void DigilordAudioProcessorEditor::resized()
             if (vol >= 0)
             {
                 ctls[vol]->showLabel = false;
-                const int fw = juce::jmin (c2.getWidth() - 4, 16);
-                ctls[vol]->slider.setBounds (juce::Rectangle<int> (fw, c2.getHeight()).withCentre (c2.getCentre()));
+                const int sz = juce::jmin (juce::jmin (c2.getWidth(), c2.getHeight()), 40);
+                ctls[vol]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz)
+                                                 .withCentre ({ c2.getCentreX(), c2.getY() + sz / 2 + 4 }));
             }
         }
     }
@@ -353,7 +340,8 @@ void DigilordAudioProcessorEditor::resized()
     {
         auto inner = rXfade.reduced (8); inner.removeFromTop (16);
         layoutGroup (group ("Xfade"), inner.removeFromBottom (40), juce::jmax (1, (int) group ("Xfade").size()));
-        xfader.setBounds (inner.withSizeKeepingCentre (28, inner.getHeight() - 8));
+        const int xsz = juce::jmin (juce::jmin (inner.getWidth(), inner.getHeight()), 56);
+        xfader.setBounds (juce::Rectangle<int> (0, 0, xsz, xsz).withCentre (inner.getCentre()));
     }
 
     updateVisibility();
@@ -363,29 +351,48 @@ void DigilordAudioProcessorEditor::resized()
 void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<int> r,
                                              const juce::String& title)
 {
-    // section engraved into the brushed-silver faceplate: faint fill + a dark
-    // scribe line with a light highlight just inside it (routed-groove look)
     auto rf = r.toFloat();
-    g.setColour (dl::cream.brighter (0.03f));
-    g.fillRoundedRectangle (rf, 4.0f);
-    g.setColour (juce::Colour (0xfff0f0ec).withAlpha (0.6f));
-    g.drawRoundedRectangle (rf.reduced (1.2f), 4.0f, 1.0f);   // inner highlight
-    g.setColour (juce::Colour (0xff7d7d78));
-    g.drawRoundedRectangle (rf.reduced (0.3f), 4.0f, 1.0f);   // scribe line
-
+#if DL_VIRUS
+    // Access Virus: gray rounded section with a thin white outline + a notched
+    // tab at the top-left carrying the section name.
+    g.setColour (dl::cream);
+    g.fillRoundedRectangle (rf, 7.0f);
+    g.setColour (juce::Colours::white.withAlpha (0.55f));
+    g.drawRoundedRectangle (rf.reduced (0.6f), 7.0f, 1.0f);
     if (title.isNotEmpty())
     {
-        // black header block with light text (like the device's labels)
-        juce::Font f (juce::FontOptions().withHeight (10.0f));
-        f = f.boldened();
-        const int tw = juce::jmin (r.getWidth() - 10, title.length() * 7 + 14);
-        juce::Rectangle<int> hdr (r.getX() + 5, r.getY() + 4, tw, 14);
-        g.setColour (dl::panel);
-        g.fillRoundedRectangle (hdr.toFloat(), 2.0f);
-        g.setColour (dl::headerInk);
+        juce::Font f (juce::FontOptions().withHeight (9.5f)); f = f.boldened();
+        const int tw = title.length() * 7 + 16;
+        juce::Rectangle<float> tab ((float) r.getX() + 10.0f, (float) r.getY() - 1.0f, (float) tw, 16.0f);
+        g.setColour (dl::creamHi);                     // sit the tab on the black bg
+        g.fillRoundedRectangle (tab, 5.0f);
+        g.setColour (dl::cream);
+        g.fillRoundedRectangle (tab.reduced (1.2f), 4.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.55f));
+        g.drawRoundedRectangle (tab.reduced (0.6f), 5.0f, 1.0f);
+        g.setColour (dl::inkDim);
         g.setFont (f);
-        g.drawText (title, hdr, juce::Justification::centred, false);
+        g.drawText (title, tab, juce::Justification::centred, false);
     }
+#else
+    // TR-909: off-white section with a faint scribe outline + orange label
+    g.setColour (dl::cream.brighter (0.03f));
+    g.fillRoundedRectangle (rf, 4.0f);
+    g.setColour (juce::Colour (0xfff4f3ef).withAlpha (0.7f));
+    g.drawRoundedRectangle (rf.reduced (1.2f), 4.0f, 1.0f);
+    g.setColour (juce::Colour (0xffbdbcb6));
+    g.drawRoundedRectangle (rf.reduced (0.3f), 4.0f, 1.0f);
+    if (title.isNotEmpty())
+    {
+        juce::Font f (juce::FontOptions().withHeight (11.0f)); f = f.boldened();
+        g.setFont (f);
+        g.setColour (dl::orange);
+        g.drawText (title, r.getX() + 8, r.getY() + 3, r.getWidth() - 16, 13,
+                    juce::Justification::centredLeft, false);
+        g.setColour (dl::orange.withAlpha (0.5f));
+        g.fillRect ((float) (r.getX() + 8), (float) (r.getY() + 17), (float) (r.getWidth() - 16), 1.0f);
+    }
+#endif
 }
 
 void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
@@ -464,20 +471,6 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     }
 
     for (auto& p : gPanels) panelBox (g, p.r, p.title);
-
-    // ARP repeat faders sit on a recessed silver backplate (period-correct)
-    if (! rArpReps.isEmpty())
-    {
-        auto plate = rArpReps.toFloat().expanded (3.0f, 2.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.fillRoundedRectangle (plate.translated (0.0f, 1.0f), 4.0f);
-        juce::ColourGradient sg (juce::Colour (0xffd9d9dc), plate.getX(), plate.getY(),
-                                 juce::Colour (0xffa9a9ad), plate.getX(), plate.getBottom(), false);
-        g.setGradientFill (sg);
-        g.fillRoundedRectangle (plate, 4.0f);
-        g.setColour (juce::Colour (0xff6f6f73));
-        g.drawRoundedRectangle (plate, 4.0f, 1.0f);
-    }
 
     // mixer row labels (gutter) + channel names
     if (! rMixer.isEmpty())

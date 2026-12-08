@@ -2,16 +2,35 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#ifndef DL_VIRUS
+ #define DL_VIRUS 0
+#endif
+
 //==============================================================================
-// Roland MC-style look: cream/beige faceplate, real wood end-cheeks, brushed
-// silver knobs with a dark pointer and printed tick ring, black header blocks
-// with light text, orange as the active colour.
+// Two themes, selected at compile time by DL_VIRUS:
+//  0 = Roland TR-909: off-white panel, orange section labels, dark-gray knobs
+//      with an orange pointer, knurled rim and printed tick ring.
+//  1 = Access Virus TI: black background, dark-gray sections with thin white
+//      outlines and tab labels, dark knobs with a white pointer, red LEDs.
 //==============================================================================
 namespace dl
 {
-    const juce::Colour cream      { 0xffcfd0cd };   // brushed anodized aluminium
-    const juce::Colour creamHi     { 0xffdcddda };
-    const juce::Colour creamLo     { 0xffbfc0bd };
+#if DL_VIRUS
+    const juce::Colour cream      { 0xff2a2b2e };   // section fill (gray)
+    const juce::Colour creamHi     { 0xff000000 };   // background (black)
+    const juce::Colour creamLo     { 0xff000000 };
+    const juce::Colour woodDark     { 0xff0a0a0b };
+    const juce::Colour woodLite      { 0xff0a0a0b };
+    const juce::Colour panel        { 0xff1c1d20 };  // tab label block
+    const juce::Colour ink           { 0xffe8e8ea };  // light text
+    const juce::Colour headerInk      { 0xffe8e8ea };
+    const juce::Colour inkDim         { 0xff9a9aa0 };
+    const juce::Colour orange          { 0xffe11818 };  // red accent/LED
+    const juce::Colour orangeLit        { 0xffff3a2a };
+#else
+    const juce::Colour cream      { 0xffe7e6e2 };   // TR-909 off-white panel
+    const juce::Colour creamHi     { 0xffefeeea };
+    const juce::Colour creamLo     { 0xffd9d8d3 };
     const juce::Colour woodDark     { 0xff6a3417 };   // mahogany end-cheeks
     const juce::Colour woodLite      { 0xffa05f33 };
     const juce::Colour panel        { 0xff141414 };  // black header blocks
@@ -20,12 +39,20 @@ namespace dl
     const juce::Colour inkDim         { 0xff6a655c };
     const juce::Colour orange          { 0xffe24e12 };
     const juce::Colour orangeLit        { 0xffff7a2f };
+#endif
     const juce::Colour red               { 0xffc01808 };
     const juce::Colour green              { 0xff2fae3a };
+#if DL_VIRUS
+    const juce::Colour blue               { 0xff303236 };   // dark buttons
+    const juce::Colour blueLit             { 0xff44464a };
+    const juce::Colour keycap              { 0xff303236 };
+    const juce::Colour gridBg             { 0xff161619 };  // dark sequencer cells
+#else
     const juce::Colour blue               { 0xff2f72b0 };   // device square buttons
     const juce::Colour blueLit             { 0xff4a93d6 };
     const juce::Colour keycap              { 0xffcdc8bb };   // cream/key buttons
     const juce::Colour gridBg             { 0xffcfc9ba };  // light sequencer cells
+#endif
 }
 
 class DigilordLookAndFeel : public juce::LookAndFeel_V4
@@ -49,26 +76,33 @@ public:
         const float R  = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
         const float ang = startAngle + pos * (endAngle - startAngle);
 
-        // printed tick ring on the faceplate
-        g.setColour (juce::Colour (0xff3b3833));
+        // tick ring on the faceplate
         const int ticks = 11;
         for (int i = 0; i < ticks; ++i)
         {
             const float a = startAngle + (float) i / (ticks - 1) * (endAngle - startAngle);
+          #if DL_VIRUS
+            // small white dots around the knob (Virus)
+            g.setColour (juce::Colours::white.withAlpha (0.55f));
+            g.fillEllipse (cx + std::sin (a) * (R * 0.90f) - 0.9f,
+                           cy - std::cos (a) * (R * 0.90f) - 0.9f, 1.8f, 1.8f);
+          #else
+            g.setColour (juce::Colour (0xff3b3833));
             const float r0 = R * 0.98f, r1 = R * 0.80f;
             g.drawLine (cx + std::sin (a) * r1, cy - std::cos (a) * r1,
                         cx + std::sin (a) * r0, cy - std::cos (a) * r0, 1.2f);
+          #endif
         }
 
-        // TR-808 knob: black knurled body with a flat orange centre cap
+        // TR-909 knob: dark-gray knurled body with an orange pointer line
         const float kr = R * 0.74f;
         // drop shadow
-        g.setColour (juce::Colour (0x55000000));
+        g.setColour (juce::Colour (0x4d000000));
         g.fillEllipse (cx - kr + 0.8f, cy - kr + 1.6f, kr * 2.0f, kr * 2.0f);
-        // black body
-        juce::ColourGradient body (juce::Colour (0xff343438), cx - kr, cy - kr,
-                                   juce::Colour (0xff0d0d0f), cx + kr, cy + kr, false);
-        body.addColour (0.5, juce::Colour (0xff1a1a1d));
+        // dark-gray body (lit upper-left)
+        juce::ColourGradient body (juce::Colour (0xff53555b), cx - kr, cy - kr,
+                                   juce::Colour (0xff26282c), cx + kr, cy + kr, false);
+        body.addColour (0.5, juce::Colour (0xff3b3d42));
         g.setGradientFill (body);
         g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
         // knurled rim: fine teeth, lit from upper-left
@@ -78,29 +112,28 @@ public:
         {
             const float a   = (float) i / (float) nTeeth * juce::MathConstants<float>::twoPi;
             const float lit = 0.5f + 0.5f * std::cos (a - litA);
-            g.setColour (juce::Colours::white.withAlpha (0.05f + 0.42f * lit));
+            g.setColour (juce::Colours::white.withAlpha (0.04f + 0.30f * lit));
             g.drawLine (cx + std::sin (a) * (kr * 0.86f), cy - std::cos (a) * (kr * 0.86f),
                         cx + std::sin (a) * (kr * 0.995f), cy - std::cos (a) * (kr * 0.995f), 1.1f);
         }
-        g.setColour (juce::Colour (0xff050506));
+        g.setColour (juce::Colour (0xff17181b));
         g.drawEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f, 1.0f);
+        // soft top sheen on the cap
+        g.setColour (juce::Colours::white.withAlpha (0.08f));
+        g.fillEllipse (cx - kr * 0.66f, cy - kr * 0.82f, kr * 1.32f, kr * 0.9f);
 
-        // flat orange centre cap with a thin dark bezel
-        const float orr = kr * 0.60f;
-        g.setColour (juce::Colour (0xff0e0e10));
-        g.fillEllipse (cx - orr - 1.6f, cy - orr - 1.6f, (orr + 1.6f) * 2.0f, (orr + 1.6f) * 2.0f);
-        g.setColour (juce::Colour (0xffF24E1E));
-        g.fillEllipse (cx - orr, cy - orr, orr * 2.0f, orr * 2.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.14f));   // soft top sheen
-        g.fillEllipse (cx - orr * 0.7f, cy - orr * 0.85f, orr * 1.4f, orr * 0.9f);
-
-        // chunky dark pointer notch from centre outward
+        // pointer line from centre to the rim (orange on 909, white on Virus)
         juce::Path ptr;
-        const float pw = juce::jmax (2.5f, kr * 0.22f);
-        ptr.addLineSegment ({ cx, cy,
-                              cx + std::sin (ang) * (kr * 0.94f),
-                              cy - std::cos (ang) * (kr * 0.94f) }, pw);
-        g.setColour (juce::Colour (0xff0b0b0c));
+        const float pw = juce::jmax (2.2f, kr * 0.16f);
+        ptr.addLineSegment ({ cx + std::sin (ang) * (kr * 0.12f),
+                              cy - std::cos (ang) * (kr * 0.12f),
+                              cx + std::sin (ang) * (kr * 0.86f),
+                              cy - std::cos (ang) * (kr * 0.86f) }, pw);
+      #if DL_VIRUS
+        g.setColour (juce::Colour (0xfff2f2f4));
+      #else
+        g.setColour (juce::Colour (0xffF26A1B));
+      #endif
         g.fillPath (ptr);
     }
 
