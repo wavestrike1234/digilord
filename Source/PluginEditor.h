@@ -82,6 +82,7 @@ private:
     juce::ComboBox arpPatternBox;                   // ARP pattern dropdown
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpPatternAttach;
     SamplerPad rollSampler;                          // SAMPLE instrument drop zone
+    std::unique_ptr<LedSelector> pageSel;            // PAGE 1 / 2 LED selector
     void updateKitButtons();
 
     // active voice: index into kVoices; active drum: index into kDrums

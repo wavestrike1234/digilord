@@ -84,6 +84,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                                  sampleSlots.setVisible (customKit || sampleMode); resized(); repaint(); };
     addAndMakeVisible (sampleBtn);
 
+    // PAGE 1 / 2 LED selector
+    if (auto* pp = proc.apvts.getParameter ("roll_page"))
+    {
+        pageSel = std::make_unique<LedSelector> (*pp, juce::StringArray { "1", "2" });
+        addAndMakeVisible (*pageSel);
+    }
+
     // SAMPLE instrument drop zone (piano roll)
     addChildComponent (rollSampler);
     rollSampler.onAssign = [this] (const juce::String& p) { proc.setRollSample (p); };
@@ -227,6 +234,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "chords_arp") vis = true;                       // ARP ON button
         if (cid == "chords_arp_pattern") vis = false;              // -> ARP pattern dropdown
         if (cid == "roll_view") vis = false;                       // VIEW hidden in the Max piano roll
+        if (cid == "roll_page") vis = false;                       // -> PAGE LED selector
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -503,11 +511,33 @@ void DigilordAudioProcessorEditor::resized()
         putBtn (rid ("roll_clear"), { crow.getX(),             crow.getY(), cbw, crow.getHeight() }, "CLEAR");
         putBtn (rid ("roll_copy"),  { crow.getX() + cbw,       crow.getY(), cbw, crow.getHeight() }, "COPY");
         putBtn (rid ("roll_paste"), { crow.getX() + 2 * cbw,   crow.getY(), cbw, crow.getHeight() }, "PASTE");
-        leftCol.removeFromTop (8);
-        putSel (rid ("roll_page"), leftCol.removeFromTop (52).reduced (44, 0), "PAGE");
+        leftCol.removeFromTop (10);
+        // PAGE 1/2 LED selector
+        auto pageR = leftCol.removeFromTop (44);
+        pageR.removeFromTop (12);   // "PAGE" caption (drawn in paint)
+        if (pageSel) pageSel->setBounds (pageR.reduced (20, 2));
 
-        // PATTERN / SAVE / SONG MODE strip above the grid
-        layoutGroup (group ("Song"), inner.removeFromTop (30), (int) group ("Song").size());
+        // PATTERN scroll-number + SAVE / SONG MODE strip above the grid
+        auto songR = inner.removeFromTop (30);
+        if (int ip = rid ("song_pattern"); ip >= 0)
+        {
+            auto pr = songR.removeFromLeft (168);
+            auto& c = *ctls[ip];
+            c.showLabel = true;
+            c.label.setText ("PATTERN", juce::dontSendNotification);
+            c.label.setJustificationType (juce::Justification::centredRight);
+            c.label.setBounds (pr.removeFromLeft (74).withSizeKeepingCentre (70, 18));
+            c.slider.setSliderStyle (juce::Slider::IncDecButtons);
+            c.slider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 40, 20);
+            c.slider.setColour (juce::Slider::textBoxTextColourId,       dl::ink);
+            c.slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::black.withAlpha (0.35f));
+            c.slider.setColour (juce::Slider::textBoxOutlineColourId,    dl::phos.withAlpha (0.4f));
+            c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
+            c.slider.setBounds (pr.withSizeKeepingCentre (juce::jmin (pr.getWidth(), 86), 22));
+            c.slider.updateText();
+        }
+        putBtn (rid ("song_mode"), songR.removeFromRight (92), "SONG MODE");
+        putBtn (rid ("song_save"), songR.removeFromRight (80), "SAVE");
 
         // SAMPLE instrument: drop zone strip at the top of the grid window
         const bool sampleVoice = (activeVoice == kSampleVoice);
@@ -802,6 +832,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)));
         g.drawText ("Drag a sample into the piano-roll window  -  played polyphonically",
                     rVoice.reduced (20), juce::Justification::centred, false);
+    }
+
+    // PIANO ROLL PAGE caption (above the LED selector)
+    if (pageSel != nullptr && ! pageSel->getBounds().isEmpty())
+    {
+        g.setColour (dl::inkDim);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+        g.drawText ("PAGE", pageSel->getBounds().translated (0, -12).withHeight (11),
+                    juce::Justification::centred, false);
     }
 
     // ARP pattern + custom-pattern captions
