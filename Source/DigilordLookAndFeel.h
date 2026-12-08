@@ -92,28 +92,49 @@ public:
                                   : b.findColour (juce::TextButton::buttonColourId);
     }
 
+    // chamfered square keycap seen from directly above: dark side-walls around a
+    // raised, glossy top face with a lit top-left bevel and shadowed bottom-right.
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {
-        auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+        auto full = b.getLocalBounds().toFloat().reduced (0.5f);
         juce::Colour base = buttonBase (b);
-        if (isDown) base = base.darker (0.18f);
+        const float inset = juce::jlimit (2.5f, 5.0f, full.getHeight() * 0.16f);
 
-        // seat shadow
+        // drop shadow on the faceplate
+        g.setColour (juce::Colours::black.withAlpha (0.30f));
+        g.fillRoundedRectangle (full.translated (0.0f, 1.6f), 4.0f);
+
+        // side walls (chamfer): lighter at the top, shadowed at the bottom
+        juce::ColourGradient wall (base.darker (0.12f), 0, full.getY(),
+                                   base.darker (0.62f), 0, full.getBottom(), false);
+        g.setGradientFill (wall);
+        g.fillRoundedRectangle (full, 4.0f);
+
+        // raised top face
+        auto cap = isDown ? full.reduced (inset + 0.8f) : full.reduced (inset);
+        juce::Colour capC = isDown ? base.darker (0.12f) : base;
+        juce::ColourGradient top (capC.brighter (0.30f), 0, cap.getY(),
+                                  capC.darker (0.14f), 0, cap.getBottom(), false);
+        top.addColour (0.45, capC.brighter (0.05f));
+        g.setGradientFill (top);
+        g.fillRoundedRectangle (cap, 3.0f);
+
+        // glossy sheen across the upper half
+        g.setColour (juce::Colours::white.withAlpha (isDown ? 0.10f : 0.20f));
+        g.fillRoundedRectangle (cap.withTrimmedBottom (cap.getHeight() * 0.52f).reduced (1.4f, 1.0f), 2.0f);
+
+        // bevel: bright top/left edge, dark bottom/right edge
+        juce::Path tl; tl.startNewSubPath (cap.getX() + 1.0f, cap.getBottom() - 2.0f);
+        tl.lineTo (cap.getX() + 1.0f, cap.getY() + 2.0f);
+        tl.lineTo (cap.getRight() - 2.0f, cap.getY() + 1.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.42f));
+        g.strokePath (tl, juce::PathStrokeType (1.2f));
+        juce::Path br; br.startNewSubPath (cap.getRight() - 1.0f, cap.getY() + 2.0f);
+        br.lineTo (cap.getRight() - 1.0f, cap.getBottom() - 2.0f);
+        br.lineTo (cap.getX() + 2.0f, cap.getBottom() - 1.0f);
         g.setColour (juce::Colours::black.withAlpha (0.28f));
-        g.fillRoundedRectangle (r.translated (0, 1.0f), 3.0f);
-        // glossy cap: bright top -> darker bottom
-        juce::ColourGradient grad (base.brighter (0.22f), 0, r.getY(),
-                                   base.darker (0.22f), 0, r.getBottom(), false);
-        grad.addColour (0.5, base);
-        g.setGradientFill (grad);
-        g.fillRoundedRectangle (r, 3.0f);
-        // top highlight band
-        g.setColour (juce::Colours::white.withAlpha (0.22f));
-        g.fillRoundedRectangle (r.withTrimmedBottom (r.getHeight() * 0.55f).reduced (1.5f, 1.2f), 2.0f);
-        // border
-        g.setColour (base.darker (0.55f));
-        g.drawRoundedRectangle (r, 3.0f, 1.0f);
+        g.strokePath (br, juce::PathStrokeType (1.2f));
     }
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool) override
