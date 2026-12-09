@@ -1120,14 +1120,18 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (byId ("break_generate"),     slot (C[5], 4, 5), "GENERATE");
         }
 
-        // EDIT / SAMPLE / MUTE / SOLO strip at the top
+        // top strip: small M/S (upper-left, like the mixer) + EDIT + SAMPLE
         auto topStrip = inner.removeFromTop (30);
-        const int tcw = topStrip.getWidth() / 4;
-        placeCtl (byId ("drum_edit"), juce::Rectangle<int> (topStrip.getX(),            topStrip.getY(), tcw, topStrip.getHeight()));
+        {
+            auto ms = topStrip.removeFromLeft (56);
+            auto mcell = ms.removeFromLeft (28);
+            if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.setButtonText ("M"); ctls[i]->button.setBounds (mcell.reduced (3, 5)); }
+            if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.setButtonText ("S"); ctls[i]->button.setBounds (ms.reduced (3, 5)); }
+        }
+        const int tcw = topStrip.getWidth() / 2;
+        placeCtl (byId ("drum_edit"), juce::Rectangle<int> (topStrip.getX(), topStrip.getY(), tcw, topStrip.getHeight()));
         sampleBtn.setBounds (juce::Rectangle<int> (topStrip.getX() + tcw, topStrip.getY(), tcw, topStrip.getHeight())
                                  .reduced (4, 6).withSizeKeepingCentre (juce::jmin (tcw - 8, 74), juce::jmin (topStrip.getHeight() - 8, 22)));
-        placeCtl (byId ("drums_mute"), juce::Rectangle<int> (topStrip.getX() + 2 * tcw, topStrip.getY(), tcw, topStrip.getHeight()));
-        placeCtl (byId ("drums_solo"), juce::Rectangle<int> (topStrip.getX() + 3 * tcw, topStrip.getY(), tcw, topStrip.getHeight()));
 
         // grid + selector buttons (left remainder)
         auto selCol = inner.removeFromRight (58);
