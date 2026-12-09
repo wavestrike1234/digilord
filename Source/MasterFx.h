@@ -16,6 +16,8 @@ namespace dlmaster
         bool  gateOn = false; int gatePattern = 0; float gateLen = 0.5f, gateDepth = 1.0f;
         // delay
         bool  delayOn = true; float delayTime = 2.0f, delayFb = 0.45f, delayAge = 0.3f, delayLevel = 0.6f; bool pingpong = false; bool delaySync = true;
+        double ppqStart = 0.0, ppqPerSample = 0.0;   // host transport (for the beat-locked gate)
+        int   gateTarget = 0;                         // 0 MIX, 1 BASS+MIX, 2 SYNTHS
         // reverb
         bool  reverbOn = true; int reverbType = 0; float revSize = 0.3f, revDecay = 4.0f, revTone = 0.6f, revLevel = 0.6f;
         // tape
@@ -264,10 +266,10 @@ namespace dlmaster
                 }
             }
 
-            // --- gate rate (tempo-synced); PATTERN picks the rate, ON alone is musical ---
-            static const double div[8] = { 4, 2, 1.333, 1, 0.667, 0.5, 0.25, 0.125 };  // in 16th steps
-            const double gateStepSamps = juce::jmax (1.0, stepSamples * div[juce::jlimit (0,7,p.gatePattern)]);
-            const double gateInc = (p.gateOn && seqRun) ? 1.0 / gateStepSamps : 0.0;
+            // --- rhythmic gate (ported from the Max device): bar-locked pattern + duty + depth ---
+            static const double gsubT[9] = { 4, 2, 4, 4, 4, 3, 6, 6, 6 };   // steps per bar per pattern
+            const int    gpatI = juce::jlimit (0, 8, p.gatePattern);
+            const double gsub  = gsubT[gpatI];
 
             // tape delay (ported from the Max device): tempo-synced beat selector OR free time,
             // age-driven wow/flutter, darkening, dropouts, hiss, age-dependent saturation + makeup
@@ -300,12 +302,28 @@ namespace dlmaster
                 if (dj < -0.001f) { l = djLP.processSample (0, l); r = djLP.processSample (1, r); }
                 else if (dj > 0.001f) { l = djHP.processSample (0, l); r = djHP.processSample (1, r); }
 
-                // gate
-                if (gateInc > 0.0)
+                // rhythmic gate (Max port): bar-phase pattern, LENGTH duty, DEPTH, smoothed
                 {
-                    gatePhase += gateInc; if (gatePhase >= 1.0) gatePhase -= 1.0;
-                    const float g = (gatePhase < p.gateLen) ? 1.0f : (1.0f - p.gateDepth);
-                    l *= g; r *= g;
+                    const double beatPos = p.ppqStart + (double) i * p.ppqPerSample;
+                    const double barPh = beatPos * 0.25 - std::floor (beatPos * 0.25);   // 0..1 over a 4/4 bar
+                    const double gpos = barPh * gsub;
+                    const long   gidx = (long) std::floor (gpos);
+                    const float  gfr  = (float) (gpos - gidx);
+                    const long   gtri = gidx - (long) std::floor (gidx / 3.0) * 3;
+                    float gstep = 1.0f;
+                    switch (gpatI)
+                    {
+                        case 2: gstep = (gidx != 1); break;
+                        case 3: gstep = (gidx != 2); break;
+                        case 4: gstep = (gidx == 0 || gidx == 3); break;
+                        case 7: gstep = (gtri != 1); break;
+                        case 8: gstep = (gtri != 2); break;
+                        default: gstep = 1.0f; break;   // 0,1,5,6 -> every step
+                    }
+                    const float gtg = 1.0f - p.gateDepth * ((gfr >= p.gateLen || gstep < 0.5f) ? 1.0f : 0.0f);
+                    gSm += (gtg - gSm) * 0.0045f;
+                    const float gg = p.gateOn ? gSm : 1.0f;
+                    l *= gg; r *= gg;
                 }
 
                 // tape delay (Max port): mono tape loop, wow/flutter + dropouts + hiss + saturation
@@ -417,6 +435,7 @@ namespace dlmaster
         double dts = 4800.0, dWowPh = 0.0, dFlPh = 0.0, ppacc = 0.0;
         float  dRnd = 0.0f, dLpf = 0.0f, dHpf = 0.0f, dDg = 1.0f, dAct = 0.0f, dHg = 0.0f, dLms = 1.0f;
         float  dDropCt = 0.0f, ppSide = 0.0f, dpLs = 1.0f, dpRs = 1.0f;
+        float  gSm = 1.0f;     // smoothed gate gain
         juce::dsp::StateVariableTPTFilter<float> djLP, djHP, wowLP, bdLP;
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayL { 96000 }, delayR { 96000 }, wowDelay { 4096 };
         juce::dsp::Reverb reverb;

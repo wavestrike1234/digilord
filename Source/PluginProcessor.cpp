@@ -971,6 +971,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.delayLevel= getParam ("fx_tape_level");
     mp.pingpong  = getParam ("fx_ping_pong") > 0.5f;
     mp.delaySync = getParam ("fx_tape_sync") > 0.5f;   // S(ync) / T(ime)
+    mp.ppqStart = ppqStart; mp.ppqPerSample = ppqPerSample;   // transport for the beat-locked gate
     mp.reverbOn  = getParam ("fx_reverb_mute") < 0.5f;
     mp.reverbType = (int) std::round (getParam ("fx_reverb_type"));   // 0 SPRING, 1 PLATE
     mp.revSize   = getParam ("fx_reverb_size");
