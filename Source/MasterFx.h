@@ -122,6 +122,7 @@ namespace dlmaster
             L = juce::jmax (4096, (int) (sr * 10.0));       // ~10 s buffer for 1-bar stutter at slow tempo
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
             writeIdx = 0; readPos = 0.0; speed = 1.0; engaged = false;
+            trate = 1.0; tlag = 0.0; tjl = 0.0; tjx = 0.0; thp = false;
             stLoop = 0.0; stPos = 0.0; stActive = false;
         }
 
@@ -152,21 +153,32 @@ namespace dlmaster
                     continue;
                 }
                 stActive = false;
+                juce::ignoreUnused (target, coef);
 
-                // --- VARISPEED / TAPE-STOP / REVERSE ---
-                speed += (target - speed) * coef;
-                if (! engaged) { if (stop || rev) { engaged = true; readPos = (double) writeIdx; } }
-                if (engaged)
+                // --- VARISPEED / TAPE-STOP / REVERSE with Max tape physics (tlag/trate) ---
+                auto readBehind = [&] (int ch, double lag) {
+                    double rp = (double) writeIdx - lag; rp -= std::floor (rp / L) * L;
+                    const int i0 = (int) rp; const float fr = (float) (rp - i0); const int i1 = (i0 + 1) % L;
+                    return cb[(size_t) ch][(size_t) i0] + (cb[(size_t) ch][(size_t) i1] - cb[(size_t) ch][(size_t) i0]) * fr; };
+                const bool held = stop || rev;
+                const double maxlag = (double) (L - 64);
+                const double inertia = 1.0 - std::exp (-1.0 / (sampleRate * 0.06));   // 60 ms motor inertia
+                const double ttgt = held ? (rev ? -1.0 : 0.0)
+                                         : (1.0 + std::min (1.0, tlag / (sampleRate * 0.08)));  // catch up to live
+                trate += (ttgt - trate) * inertia;
+                tlag = juce::jlimit (0.0, maxlag, tlag + (1.0 - trate));
+                if (! held && tlag < 0.5) tlag = 0.0;
+                const bool threl = thp && ! held; thp = held;               // just released -> snap to live
+                if (threl) { tjl = tlag; tjx = 1.0; tlag = 0.0; trate = 1.0; }
+                float oL = (tlag < 0.5) ? Lp[i] : readBehind (0, tlag);
+                float oR = (tlag < 0.5) ? Rp[i] : readBehind (1, tlag);
+                if (tjx > 0.0)   // 10 ms crossfade from the released spot back to live (no slur)
                 {
-                    double rp = readPos; rp -= std::floor (rp / L) * L;
-                    const int i0 = (int) rp; const float fr = (float) (rp - i0);
-                    const int i1 = (i0 + 1) % L;
-                    Lp[i] = cb[0][(size_t) i0] + (cb[0][(size_t) i1] - cb[0][(size_t) i0]) * fr;
-                    Rp[i] = cb[1][(size_t) i0] + (cb[1][(size_t) i1] - cb[1][(size_t) i0]) * fr;
-                    readPos += speed;
-                    if (readPos < 0) readPos += L;
-                    if (! stop && ! rev && speed > 0.995) engaged = false;   // back to live
+                    oL = oL * (float) (1.0 - tjx) + readBehind (0, tjl) * (float) tjx;
+                    oR = oR * (float) (1.0 - tjx) + readBehind (1, tjl) * (float) tjx;
+                    tjx -= 1.0 / (sampleRate * 0.01); if (tjx < 0.0) tjx = 0.0;
                 }
+                Lp[i] = oL; Rp[i] = oR;
                 if (++writeIdx >= L) writeIdx = 0;
             }
         }
@@ -175,6 +187,7 @@ namespace dlmaster
         double sampleRate = 44100.0, readPos = 0.0, speed = 1.0;
         int L = 44100, writeIdx = 0;
         bool engaged = false;
+        double trate = 1.0, tlag = 0.0, tjl = 0.0, tjx = 0.0; bool thp = false;   // Max tape physics
         double stLoop = 0.0, stPos = 0.0, stAnchor = 0.0; bool stActive = false;
         std::vector<float> cb[2];
     };
