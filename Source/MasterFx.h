@@ -25,6 +25,7 @@ namespace dlmaster
         // tape transport (varispeed / tape stop)
         bool  tapeStop = false, tapeRev = false; float tapeStopTime = 0.5f;
         int   tapeStutter = 0; double tempo = 120.0;   // stutter subdivision (0 off..5 = 1/16)
+        bool  tapeDragging = false; float tapeDragSpeed = 1.0f;   // cassette varispeed drag
         // BREAKDOWN crossfader (0 = full, 1 = filtered/dropped)
         float breakdown = 0.0f;
         // master drive
@@ -127,7 +128,8 @@ namespace dlmaster
         }
 
         // stutter: 0 off, 1 = 1 bar, 2 = 1/2, 3 = 1/4, 4 = 1/8, 5 = 1/16
-        void process (float* Lp, float* Rp, int n, bool stop, bool rev, float stopTime, int stutter, double tempo)
+        void process (float* Lp, float* Rp, int n, bool stop, bool rev, float stopTime, int stutter, double tempo,
+                      bool dragging = false, float dragSpeed = 1.0f)
         {
             const double target = stop ? 0.0 : (rev ? -1.0 : 1.0);
             const double coef = 1.0 - std::exp (-1.0 / (juce::jmax (0.02f, stopTime) * sampleRate));
@@ -160,11 +162,12 @@ namespace dlmaster
                     double rp = (double) writeIdx - lag; rp -= std::floor (rp / L) * L;
                     const int i0 = (int) rp; const float fr = (float) (rp - i0); const int i1 = (i0 + 1) % L;
                     return cb[(size_t) ch][(size_t) i0] + (cb[(size_t) ch][(size_t) i1] - cb[(size_t) ch][(size_t) i0]) * fr; };
-                const bool held = stop || rev;
+                const bool held = stop || rev || dragging;
                 const double maxlag = (double) (L - 64);
                 const double inertia = 1.0 - std::exp (-1.0 / (sampleRate * 0.06));   // 60 ms motor inertia
-                const double ttgt = held ? (rev ? -1.0 : 0.0)
-                                         : (1.0 + std::min (1.0, tlag / (sampleRate * 0.08)));  // catch up to live
+                const double ttgt = dragging ? (double) dragSpeed
+                                   : held     ? (rev ? -1.0 : 0.0)
+                                              : (1.0 + std::min (1.0, tlag / (sampleRate * 0.08)));  // catch up to live
                 trate += (ttgt - trate) * inertia;
                 tlag = juce::jlimit (0.0, maxlag, tlag + (1.0 - trate));
                 if (! held && tlag < 0.5) tlag = 0.0;
@@ -461,7 +464,8 @@ namespace dlmaster
             tapeStretch.process (L, R, n, p.stretch * 0.5f);
 
             // tape transport: varispeed / tape stop (pulls pitch + speed down to a halt)
-            tapeVari.process (L, R, n, p.tapeStop, p.tapeRev, p.tapeStopTime, p.tapeStutter, p.tempo);
+            tapeVari.process (L, R, n, p.tapeStop, p.tapeRev, p.tapeStopTime, p.tapeStutter, p.tempo,
+                              p.tapeDragging, p.tapeDragSpeed);
 
             // BREAKDOWN: filter the mix down and dip the level as the crossfader rises
             if (p.breakdown > 0.01f)

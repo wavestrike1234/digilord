@@ -138,6 +138,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
     addAndMakeVisible (runButton);
     addAndMakeVisible (tapeDisplay);
+    tapeDisplay.onDragSpeed   = [this] (float s) { proc.uiTapeDragging.store (true); proc.uiTapeDragSpeed.store (s); };
+    tapeDisplay.onDragRelease = [this] { proc.uiTapeDragging.store (false); };
 
     // SAMPLE button (where ON used to be): toggles the sample-managing view
     sampleBtn.setClickingTogglesState (true);
@@ -397,8 +399,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         for (int i = 0; i < 9; ++i)
         {
             auto* b = new juce::TextButton (tb[i]);
-            // 0-4 stutter, 7 STOP, 8 REV are momentary (active only while held); 5 SYNC / 6 PLAY latch
-            b->setClickingTogglesState (i == 5 || i == 6);
+            // 0-4 stutter + 8 REV are momentary (active while held); 5 SYNC / 6 PLAY / 7 STOP latch
+            b->setClickingTogglesState (i == 5 || i == 6 || i == 7);
             if (i == 7) b->setColour (juce::TextButton::buttonColourId, juce::Colour (0xffb5301f)); // STOP red
             addAndMakeVisible (b);
             tapeBtns.add (b);
@@ -412,14 +414,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 if (down || proc.uiTapeStutter.load() == i + 1) proc.uiTapeStutter.store (down ? (i + 1) : 0);
             };
         tapeBtns[6]->setToggleState (true, juce::dontSendNotification);   // PLAY lit by default
-        tapeBtns[6]->onClick = [this] { proc.uiTapeStopped.store (false); proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0); };
-        // STOP / REV = momentary: engaged + lit only while the mouse is held down
-        tapeBtns[7]->onStateChange = [this]
-        {
-            const bool down = tapeBtns[7]->isDown();
-            tapeBtns[7]->setToggleState (down, juce::dontSendNotification);
-            proc.uiTapeStopped.store (down);
-        };
+        tapeBtns[6]->onClick = [this] { proc.uiTapeStopped.store (false); proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0);
+                                        tapeBtns[7]->setToggleState (false, juce::dontSendNotification); };
+        // STOP = latch: click stops the tape and stays lit; click again (or PLAY) releases
+        tapeBtns[7]->onClick = [this] { proc.uiTapeStopped.store (tapeBtns[7]->getToggleState()); };
+        // REV = momentary: engaged + lit only while the mouse is held down
         tapeBtns[8]->onStateChange = [this]
         {
             const bool down = tapeBtns[8]->isDown();
@@ -2351,6 +2350,14 @@ void DigilordAudioProcessorEditor::timerCallback()
     }
     tapeDisplay.setRunning (proc.running.load());
     tapeDisplay.setSidechain (proc.scReduction.load());    // meter lives on the cassette OLED now
+    // PLAY lit when the tape is live (not stopped / reversed / stuttering / dragged); STOP reflects its state
+    if (tapeBtns.size() >= 9)
+    {
+        const bool live = ! proc.uiTapeStopped.load() && ! proc.uiTapeRev.load()
+                          && proc.uiTapeStutter.load() == 0 && ! proc.uiTapeDragging.load();
+        tapeBtns[6]->setToggleState (live, juce::dontSendNotification);
+        tapeBtns[7]->setToggleState (proc.uiTapeStopped.load(), juce::dontSendNotification);
+    }
     {   // cassette turns purple when any tape effect is engaged
         auto gp = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
         const bool fx = gp ("tape_wow") > 0.01f || gp ("tape_flutter") > 0.01f || gp ("tape_hiss") > 0.01f

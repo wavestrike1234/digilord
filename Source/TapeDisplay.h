@@ -17,6 +17,18 @@ public:
     ~TapeDisplay() override  { stopTimer(); }
 
     void setRunning (bool shouldRun) { running = shouldRun; }
+
+    // pull down on the cassette to slow the tape (varispeed); release to snap back to live
+    std::function<void (float)> onDragSpeed;   // target speed (1 live .. 0 stop .. -1 reverse)
+    std::function<void()>       onDragRelease;
+    void mouseDown (const juce::MouseEvent& e) override { dragStartY = e.position.y; if (onDragSpeed) onDragSpeed (1.0f); }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        const float dy = e.position.y - dragStartY;                 // pull down = positive
+        const float spd = juce::jlimit (-1.0f, 1.0f, 1.0f - dy / 90.0f);   // ~90px drag -> full stop
+        if (onDragSpeed) onDragSpeed (spd);
+    }
+    void mouseUp (const juce::MouseEvent&) override { if (onDragRelease) onDragRelease(); }
     void setSidechain (float v) { if (std::abs (v - scLevel) > 0.008f) { scLevel = v; repaint(); } }
     void setEffectActive (bool a) { if (a != fxActive) { fxActive = a; repaint(); } }
 
@@ -215,6 +227,7 @@ private:
     int   frame { 317 };
     bool  running { false };
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
+    float dragStartY { 0.0f }; // cassette varispeed drag anchor
     bool  fxActive { false };  // purple tint when any tape effect is engaged
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TapeDisplay)
