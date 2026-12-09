@@ -1138,14 +1138,17 @@ void DigilordAudioProcessorEditor::resized()
               } }
             // col 3: DRIVE (top row, aligned with TUNE/DENSITY)
             placeCtl (byId ("drum_drive"),  slot (C[2], 0, 3));
-            // col 4: BOUNCE / SYNC / REV squeezed into the top, TIME encoder below
+            // col 4: BOUNCE / SYNC / REV (per active drum lane) squeezed into the top, TIME below
             { auto c4 = C[3];
               auto btns = c4.removeFromTop ((c4.getHeight() * 2) / 5);   // top 40% = 3 thin buttons
               const int bh = btns.getHeight() / 3;
-              placeCtl (byId ("break_bounce"),      { btns.getX(), btns.getY(),          btns.getWidth(), bh }, "BOUNCE");
-              placeCtl (byId ("break_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC");
-              placeCtl (byId ("break_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV");
-              placeCtl (byId ("break_bounce_time"), c4, "TIME");          // bottom = TIME knob
+              static const char* bch[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
+              const juce::String bp = bch[juce::jlimit (0, 7, activeDrum)];
+              auto bid = [&] (const char* suf) { return byId ((bp + suf).toRawUTF8()); };
+              placeCtl (bid ("_bounce"),      { btns.getX(), btns.getY(),          btns.getWidth(), bh }, "BOUNCE");
+              placeCtl (bid ("_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC");
+              placeCtl (bid ("_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV");
+              placeCtl (bid ("_bounce_time"), c4, "TIME");               // bottom = TIME knob
               // ACCENT in col 2 aligned with the TIME encoder
               placeCtl (byId ("drum_accent"), { C[1].getX(), c4.getY(), C[1].getWidth(), c4.getHeight() }); }
             // col 5: RANDOM PITCH
@@ -2092,7 +2095,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 if (data[s].load() != 0)
                 {
                     g.setColour (dl::orange.withAlpha (0.30f));
-                    g.fillRoundedRectangle (cell.toFloat().expanded (1.5f), 2.0f);   // glow
+                    // clamp the glow to the grid so it never bleeds past an edge (no leftover trace)
+                    g.fillRoundedRectangle (cell.toFloat().expanded (1.5f).getIntersection (rGrid.toFloat()), 2.0f);
                     g.setColour (dl::orangeLit);
                     g.fillRoundedRectangle (cell.toFloat(), 1.0f);
                 }

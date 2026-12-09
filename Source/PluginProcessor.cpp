@@ -164,15 +164,17 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
     d.amp = juce::jlimit (0.0f, 1.0f, velocity);     // velocity 0..1 -> amplitude
     d.useSample = false; d.sPos = 0.0; d.sRate = 1.0f; d.sBuf = nullptr;
-    // BOUNCE: retrigger the hit several times at shrinking (or growing w/ REV) intervals
-    if (getParam ("break_bounce") > 0.5f)
+    // BOUNCE: per-track retrigger (each lane has its own on/time/sync/rev, like the Max)
+    static const char* bchan[8] = { "kick","snare","","rim","clap","chat","ohat","cowbell" };
+    const juce::String bc = bchan[juce::jlimit (0, 7, lane)];
+    if (bc.isNotEmpty() && getParam ((bc + "_bounce").toRawUTF8()) > 0.5f)
     {
-        const float bt = getParam ("break_bounce_time");
-        const double iv = getParam ("break_bounce_sync") > 0.5f
+        const float bt = getParam ((bc + "_bounce_time").toRawUTF8());
+        const double iv = getParam ((bc + "_bounce_sync").toRawUTF8()) > 0.5f
                             ? curStepSamples * (0.5 + bt * 7.5)          // musical: ~1/8 .. half a bar
                             : (0.04 + bt * 0.96) * sampleRate;           // free: 40 ms .. 1 s
         d.bounceLeft = 7; d.bounceInterval = iv; d.bounceTimer = iv;
-        d.bounceRev = getParam ("break_bounce_rev") > 0.5f;
+        d.bounceRev = getParam ((bc + "_bounce_rev").toRawUTF8()) > 0.5f;
     }
     else d.bounceLeft = 0;
 
