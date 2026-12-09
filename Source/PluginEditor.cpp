@@ -82,6 +82,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     wireAction ("break_clear_grid",   [this] { for (int s = 0; s < 16; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
     wireAction ("break_reset",        [this] { for (int s = 0; s < 16; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
     wireAction ("break_clear_sample", [this] { proc.setRollSample (""); });
+    wireAction ("xfade_save", [this] {         // BREAKDOWN SAVE: store the whole device into the current slot
+        proc.saveDevicePreset ((int) std::round (proc.apvts.getRawParameterValue ("xfade_slot")->load())); });
+    if (auto* sp = proc.apvts.getParameter ("xfade_slot"))       // SLOT change -> recall that preset
+        xfadeSlotAttach = std::make_unique<juce::ParameterAttachment> (*sp,
+            [this] (float v) { proc.loadDevicePreset ((int) std::round (v)); });
 
     // SIDECHAIN target dropdown (named targets)
     { int id = 1; for (auto* t : { "MIX","DRUMS","BASS","CHORDS","MELODY","MEL 2","SAMPLE","SYNTHS" }) scTargetBox.addItem (t, id++); }
@@ -2090,4 +2095,11 @@ void DigilordAudioProcessorEditor::timerCallback()
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
     tapeDisplay.setRunning (proc.running.load());
     tapeDisplay.setSidechain (proc.scReduction.load());    // meter lives on the cassette OLED now
+    {   // cassette turns purple when any tape effect is engaged
+        auto gp = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
+        const bool fx = gp ("tape_wow") > 0.01f || gp ("tape_flutter") > 0.01f || gp ("tape_hiss") > 0.01f
+                     || std::abs (gp ("tape_stretch") - 2.0f) > 0.05f || gp ("master_analog") > 0.01f
+                     || proc.uiTapeStopped.load() || proc.uiTapeRev.load();
+        tapeDisplay.setEffectActive (fx);
+    }
 }

@@ -262,6 +262,30 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     return out * d.amp;
 }
 
+void DigilordAudioProcessor::saveDevicePreset (int slot)
+{
+    auto tree = apvts.state.getOrCreateChildWithName ("devicePresets", nullptr);
+    auto s = tree.getOrCreateChildWithName ("slot" + juce::String (juce::jlimit (0, 3, slot)), nullptr);
+    for (int i = 0; i < dlp::NUM_PARAMS; ++i)
+        if (auto* v = apvts.getRawParameterValue (dlp::PARAMS[i].id))
+            s.setProperty (dlp::PARAMS[i].id, v->load(), nullptr);
+}
+
+void DigilordAudioProcessor::loadDevicePreset (int slot)
+{
+    auto tree = apvts.state.getChildWithName ("devicePresets");
+    if (! tree.isValid()) return;
+    auto s = tree.getChildWithName ("slot" + juce::String (juce::jlimit (0, 3, slot)));
+    if (! s.isValid()) return;
+    for (int i = 0; i < dlp::NUM_PARAMS; ++i)
+    {
+        const char* id = dlp::PARAMS[i].id;
+        if (! s.hasProperty (id)) continue;
+        if (auto* p = apvts.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) s.getProperty (id)));
+    }
+}
+
 void DigilordAudioProcessor::generatePattern()
 {
     const float gd = getParam ("generate_dens");
@@ -733,6 +757,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.tapeStop  = uiTapeStopped.load();
     mp.tapeRev   = uiTapeRev.load();
     mp.tapeStopTime = uiTapeStopTime.load();
+    mp.breakdown = getParam ("xfade");
     mp.drive     = getParam ("master_drive");
     masterFx.process (buffer, mp, stepSamples, seqRun);
 

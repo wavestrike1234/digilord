@@ -400,6 +400,7 @@ namespace dlp
         { "song_mode", "Song Mode", "Song", "MOD", "MODE", Button, 0.0f, 1.0f, 0.0f },
         { "xfade_slot", "Xfade Slot", "Xfade", "ENV", "SLOT", Choice, 0.0f, 3.0f, 0.0f },
         { "xfade_save", "Xfade Save", "Xfade", "ENV", "SAVE", Button, 0.0f, 1.0f, 0.0f },
+        { "xfade", "Xfade", "Xfade", "AMP", "XFADE", Knob, 0.0f, 1.0f, 0.0f },   // BREAKDOWN filter/fade
         { "bass_hpf", "Bass HPF", "Bass", "FILTER", "HPF", Knob, 0.0f, 1.0f, 0.0f },
         { "bass_hp_res", "Bass HP Res", "Bass", "FILTER", "HP RES", Knob, 0.0f, 1.0f, 0.0f },
         { "bass_hp_lfo", "Bass HP LFO", "Bass", "FILTER", "HP LFO", Knob, 0.0f, 1.0f, 0.0f },
@@ -449,5 +450,5 @@ namespace dlp
         { "break_reset", "Break Reset", "Break", "MISC", "RESET", Button, 0.0f, 1.0f, 0.0f },
         { "break_generate", "Break Generate", "Break", "MISC", "GENERATE", Button, 0.0f, 1.0f, 0.0f },
     };
-    static constexpr int NUM_PARAMS = 438;
+    static constexpr int NUM_PARAMS = 439;
 }

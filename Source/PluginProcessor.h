@@ -73,6 +73,8 @@ public:
     std::atomic<int> drumGrid[9][16];  // 9 lanes x 16 steps: 8 drums + a SAMPLE row
 
     void generatePattern();                     // GENERATE: build drum grid + note sequence
+    void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot
+    void loadDevicePreset (int slot);           // recall a saved device preset
     void clearGrid()                            // CLEAR GRID: wipe all steps
     {
         for (int l = 0; l < 9; ++l) for (int s = 0; s < 16; ++s) drumGrid[l][s].store (0);

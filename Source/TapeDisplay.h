@@ -18,6 +18,7 @@ public:
 
     void setRunning (bool shouldRun) { running = shouldRun; }
     void setSidechain (float v) { if (std::abs (v - scLevel) > 0.008f) { scLevel = v; repaint(); } }
+    void setEffectActive (bool a) { if (a != fxActive) { fxActive = a; repaint(); } }
 
     void paint (juce::Graphics& g) override
     {
@@ -32,7 +33,7 @@ public:
         g.setColour (dl::oledBg);
         g.fillRoundedRectangle (scr, 4.0f);
 
-        const juce::Colour ph = dl::phos;
+        const juce::Colour ph = fxActive ? juce::Colour (0xffb266ff) : dl::phos;   // purple when an effect is active
 
         // tape-deck shell with corner screws
         auto shell = scr.reduced (scr.getWidth() * 0.035f, scr.getHeight() * 0.07f);
@@ -209,6 +210,7 @@ private:
     int   frame { 317 };
     bool  running { false };
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
+    bool  fxActive { false };  // purple tint when any tape effect is engaged
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TapeDisplay)
 };

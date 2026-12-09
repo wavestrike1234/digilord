@@ -22,6 +22,8 @@ namespace dlmaster
         float wow = 0.0f, flutter = 0.0f, hiss = 0.0f, analog = 0.0f, stretch = 2.0f;
         // tape transport (varispeed / tape stop)
         bool  tapeStop = false, tapeRev = false; float tapeStopTime = 0.5f;
+        // BREAKDOWN crossfader (0 = full, 1 = filtered/dropped)
+        float breakdown = 0.0f;
         // master drive
         float drive = 0.0f;
     };
@@ -173,6 +175,7 @@ namespace dlmaster
             delayR.setMaximumDelayInSamples ((int) (sr * 2.0) + 4);
             reverb.prepare (spec);
             wowLP.prepare (spec); wowLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
+            bdLP.prepare (spec); bdLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
             wowDelay.prepare (spec); wowDelay.setMaximumDelayInSamples ((int) (sr * 0.05) + 4);
             fbL = fbR = 0.0f; gatePhase = 0.0; wowPhase = flutPhase = 0.0;
         }
@@ -302,12 +305,22 @@ namespace dlmaster
 
             // tape transport: varispeed / tape stop (pulls pitch + speed down to a halt)
             tapeVari.process (L, R, n, p.tapeStop, p.tapeRev, p.tapeStopTime);
+
+            // BREAKDOWN: filter the mix down and dip the level as the crossfader rises
+            if (p.breakdown > 0.01f)
+            {
+                const float fc = 18000.0f * std::pow (0.012f, p.breakdown);   // 18k -> ~220Hz
+                bdLP.setCutoffFrequency (juce::jlimit (120.0f, 18000.0f, fc));
+                bdLP.setResonance (0.4f + p.breakdown * 0.9f);
+                const float g = 1.0f - p.breakdown * 0.35f;                   // gentle level dip
+                for (int i = 0; i < n; ++i) { L[i] = bdLP.processSample (0, L[i]) * g; R[i] = bdLP.processSample (1, R[i]) * g; }
+            }
         }
 
     private:
         double sampleRate = 44100.0, gatePhase = 0.0, wowPhase = 0.0, flutPhase = 0.0, flut2Phase = 0.0;
         float  fbL = 0.0f, fbR = 0.0f;
-        juce::dsp::StateVariableTPTFilter<float> djLP, djHP, wowLP;
+        juce::dsp::StateVariableTPTFilter<float> djLP, djHP, wowLP, bdLP;
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayL { 96000 }, delayR { 96000 }, wowDelay { 4096 };
         juce::dsp::Reverb reverb;
         juce::Random rng;
