@@ -74,6 +74,7 @@ public:
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
 
     void generatePattern();                     // GENERATE: build drum grid + note sequence
+    void fillEuclidLane (int lane, float density); // EUC: even pulses across the pattern length
     void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot
     void loadDevicePreset (int slot);           // recall a saved device preset
     void clearGrid()                            // CLEAR GRID: wipe all steps
@@ -95,6 +96,9 @@ private:
     long seqAbs = 0;                              // monotonic step counter (for per-lane polymeter)
     dlsample::Params sampleParams() const;
     bool genPrev = false;                        // rising-edge latch for the GENERATE button
+    bool eucPrev = false;                         // EUC mode latch (fill on enable)
+    int  eucLenPrev = 0;                          // pattern length when EUC last filled
+    float eucDensPrev[8] { -1,-1,-1,-1,-1,-1,-1,-1 };  // per-lane density when EUC last filled
 
     // chord arpeggiator (CHORDS voice)
     std::vector<int> arpHeld;                     // currently held notes

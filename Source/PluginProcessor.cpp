@@ -199,7 +199,10 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
         const float fr = (float) (rp - i0);
         float s = b[i0] + (b[i0 + 1] - b[i0]) * fr;
         d.sPos += d.sRate;
-        return s * d.amp;                 // 707 samples carry their own decay
+        // DECAY envelope attached to the sample: turning DECAY down chokes it to silence
+        const float env = (float) std::exp (-d.t * d.decRate);
+        d.t += 1.0 / sr;
+        return s * d.amp * env;
     }
 
     const double TWO_PI = 2.0 * juce::MathConstants<double>::pi;
@@ -292,9 +295,16 @@ void DigilordAudioProcessor::generatePattern()
     const float gd = getParam ("generate_dens");
     const bool  acid = getParam ("generate_acid") > 0.5f;
 
-    // ---- drum grid: per-lane density with musical weighting ----
+    // ---- drum grid: per-lane density with musical weighting (or Euclidean) ----
     static const char* dens[8] = { "kick_density","snare_density","midtom_density","rim_density",
                                    "clap_density","chat_density","ohat_density","cowbell_density" };
+    const bool euclid = getParam ("drums_euclid") > 0.5f;
+    if (euclid)
+    {
+        for (int lane = 0; lane < 8; ++lane)
+            fillEuclidLane (lane, getParam (dens[lane]));
+        return;   // EUC fills drums only; leave the note sequence as-is
+    }
     for (int lane = 0; lane < 8; ++lane)
     {
         const float d = juce::jlimit (0.0f, 1.0f, getParam (dens[lane]) * (0.5f + gd));
@@ -336,6 +346,19 @@ void DigilordAudioProcessor::generatePattern()
         lastDeg = deg;
         const int semi = (key + scales[sc][deg % 7]) % 12;
         noteSeq[s].store (48 + semi);                 // keep within the one-octave piano roll
+    }
+}
+
+// Fill one drum lane with an evenly-distributed Euclidean rhythm.
+// k = round(density * N) pulses spread over the current pattern length N.
+void DigilordAudioProcessor::fillEuclidLane (int lane, float density)
+{
+    const int n = juce::jlimit (1, kSteps, uiDrumPatLen.load());
+    const int k = juce::jlimit (0, n, (int) std::round (juce::jlimit (0.0f, 1.0f, density) * n));
+    for (int s = 0; s < kSteps; ++s)
+    {
+        const bool on = (s < n) && k > 0 && (((long) s * k) % n) < k;   // E(k,n)
+        drumGrid[lane][s].store (on ? 1 : 0);
     }
 }
 
@@ -512,6 +535,29 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const bool now = getParam ("drums_generate") > 0.5f;
         if (now && ! genPrev) generatePattern();
         genPrev = now;
+    }
+
+    // EUC mode: turning a lane's DENSITY live-fills that lane with Euclidean pulses
+    {
+        static const char* eDens[8] = { "kick_density","snare_density","midtom_density","rim_density",
+                                        "clap_density","chat_density","ohat_density","cowbell_density" };
+        const bool eucOn = getParam ("drums_euclid") > 0.5f;
+        const int  eLen  = juce::jlimit (1, kSteps, uiDrumPatLen.load());
+        if (eucOn)
+        {
+            const bool lenChanged = (eLen != eucLenPrev);
+            for (int l = 0; l < 8; ++l)
+            {
+                const float d = getParam (eDens[l]);
+                if (! eucPrev || lenChanged || std::abs (d - eucDensPrev[l]) > 0.0015f)
+                {
+                    fillEuclidLane (l, d);
+                    eucDensPrev[l] = d;
+                }
+            }
+            eucLenPrev = eLen;
+        }
+        eucPrev = eucOn;
     }
 
     // RUN/PLAY arms the device; the host transport gates it. In a host it runs

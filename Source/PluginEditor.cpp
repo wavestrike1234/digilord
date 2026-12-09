@@ -1974,8 +1974,11 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 }
                 else
                 {
-                    g.setColour (dl::phos.withAlpha (0.20f));
-                    g.drawRoundedRectangle (cell.toFloat(), 1.0f, 0.6f);
+                    const bool beat = (s % 4 == 0);           // accent the downbeat columns
+                    g.setColour (juce::Colour (0xff3a3f47).withAlpha (beat ? 0.80f : 0.55f));
+                    g.fillRoundedRectangle (cell.toFloat(), 1.5f);   // visible empty slot
+                    g.setColour (dl::border.withAlpha (0.55f));
+                    g.drawRoundedRectangle (cell.toFloat(), 1.5f, 0.7f);
                 }
             }
         }
