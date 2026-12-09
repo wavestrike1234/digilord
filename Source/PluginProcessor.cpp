@@ -33,6 +33,7 @@ DigilordAudioProcessor::DigilordAudioProcessor()
             voiceSeq[v][i].store (v == 0 ? n[i % 16] : -1);   // chords gets a default line; others empty
             voiceLen[v][i].store (1);                          // every note starts one step long
         }
+    for (int s = 0; s < kSteps; ++s) smpStepSlice[s].store (-1);   // SMP grid starts empty
 
     // default drum pattern: lanes 0=Kick 1=Rim 2=Snare 3=Clap 4=C.Hat 5=O.Hat 6=Cowb 7=Samp
     // default pattern over the first bar; it repeats across the 2-bar (32-step) grid
@@ -106,6 +107,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     juno2.prepare (sr, samplesPerBlock);
     juno2Buf.setSize (2, samplesPerBlock);
     sampler.prepare (sr, samplesPerBlock);
+    breakSlicer.prepare (sr);
     samplerBuf.setSize (2, samplesPerBlock);
     masterFx.prepare (sr, samplesPerBlock);
     setLatencySamples (masterFx.stretchLatency());   // tape time-stretch grain latency
@@ -750,9 +752,14 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (kickAudible) scEnv = 1.0f;
         }
     }
-    // lane 8 = SAMPLE row: trigger the sample voice as a one-shot
-    if (drumGrid[8][s].load() && sampler.hasSample())
-        sampler.noteOn (60, sampleParams());
+    // SMP / BREAK: in SEQ mode, play the slice placed at this step (polyphonic)
+    if (getParam ("break_loop_mode") >= 0.5f && breakSlicer.hasSample())   // 1 = SEQ
+    {
+        const int sl = smpStepSlice[s].load();
+        if (sl >= 0)
+            breakSlicer.playSlice (sl, juce::jmax (1, (int) std::round (getParam ("break_divisions"))),
+                                   getParam ("break_pitch"), getParam ("break_reverse") > 0.5f, 1.0f);
+    }
 }
 
 //==============================================================================
@@ -772,6 +779,37 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             loadedRollSample = rp;
             if (rp.isNotEmpty()) sampler.loadFile (juce::File (rp));
         }
+    }
+    // --- load the SMP/BREAK slicer sample if it changed, then cache a peak envelope ---
+    {
+        const juce::String bp = getBreakSample();
+        if (bp != loadedBreakSample)
+        {
+            loadedBreakSample = bp;
+            if (bp.isNotEmpty()) breakSlicer.loadFile (juce::File (bp)); else breakSlicer.clear();
+            const int N = breakSlicer.numSamples();
+            const float* d = breakSlicer.data();
+            if (N > 2 && d != nullptr)
+            {
+                for (int i = 0; i < kBreakPeaks; ++i)
+                {
+                    const int a = (int) ((double) i / kBreakPeaks * N), b = (int) ((double) (i + 1) / kBreakPeaks * N);
+                    float pk = 0.0f; for (int s = a; s < b && s < N; ++s) pk = juce::jmax (pk, std::abs (d[s]));
+                    breakPeaks[i].store (pk);
+                }
+                breakPeakCount.store (kBreakPeaks);
+            }
+            else breakPeakCount.store (0);
+        }
+        // audition a slice on demand (one-shot from the UI pads)
+        const int au = uiSmpAudition.exchange (-1);
+        if (au >= 0)
+            breakSlicer.playSlice (au, juce::jmax (1, (int) std::round (getParam ("break_divisions"))),
+                                   getParam ("break_pitch"), getParam ("break_reverse") > 0.5f, 1.0f);
+        // LOOP mode loops the whole sample while running; SEQ mode uses the grid
+        const bool loopMode = getParam ("break_loop_mode") < 0.5f;   // 0 = LOOP, 1 = SEQ
+        if (loopMode && running.load()) breakSlicer.startLoop (getParam ("break_pitch"));
+        else                            breakSlicer.stopLoop();
     }
     dlsample::Params smp = sampleParams();
 
@@ -1056,6 +1094,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 delSendL[i] += ls * drumDel[l]; delSendR[i] += rs * drumDel[l];
             }
         }
+        // SMP / BREAK slice player (polyphonic) -> drum bus
+        const float bs = breakSlicer.process();
+        dl += bs; dr += bs;
         drumL[i] = dl; drumR[i] = dr;
     }
 
@@ -1272,6 +1313,17 @@ juce::String DigilordAudioProcessor::getCustomKitSample (int slot) const
 void DigilordAudioProcessor::setRollSample (const juce::String& fullPath)
 {
     apvts.state.getOrCreateChildWithName ("rollSample", nullptr).setProperty ("path", fullPath, nullptr);
+}
+
+void DigilordAudioProcessor::setBreakSample (const juce::String& fullPath)
+{
+    apvts.state.getOrCreateChildWithName ("breakSmp", nullptr).setProperty ("path", fullPath, nullptr);
+}
+
+juce::String DigilordAudioProcessor::getBreakSample() const
+{
+    auto tree = apvts.state.getChildWithName ("breakSmp");
+    return tree.isValid() ? tree.getProperty ("path").toString() : juce::String();
 }
 
 juce::String DigilordAudioProcessor::getRollSample() const

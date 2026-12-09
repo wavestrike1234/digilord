@@ -21,11 +21,16 @@
 // strip are always visible.
 //==============================================================================
 class DigilordAudioProcessorEditor : public juce::AudioProcessorEditor,
+                                     public  juce::FileDragAndDropTarget,
                                      private juce::Timer,
                                      private juce::ChangeListener
 {
 public:
     explicit DigilordAudioProcessorEditor (DigilordAudioProcessor&);
+
+    // SMP page accepts a dragged audio file onto the waveform/grid area
+    bool isInterestedInFileDrag (const juce::StringArray& fs) override;
+    void filesDropped (const juce::StringArray& fs, int x, int y) override;
     ~DigilordAudioProcessorEditor() override;
 
     void paint (juce::Graphics&) override;
@@ -47,6 +52,15 @@ public:
     bool paintingRoll = false;    // drag-to-paint piano-roll notes
     int  rollPaintPitch = -1;     // pitch (or -1) being painted across the roll
     int  rollDragOnset = -1;      // step index of the note being length-dragged (-1 = none)
+    // ---- SMP / BREAK slicer page ----
+    bool onSmpPage() const { return activeDrum == 8 && ! customKit && ! sampleMode; }
+    juce::Rectangle<int> smpPadsArea() const;        // the 16 audition pads strip
+    juce::Rectangle<int> smpMainArea() const;        // waveform (EDIT) / step grid (GRID)
+    juce::Rectangle<int> smpPadRect (int i) const;   // pad i (0..15), 2 rows x 8
+    int smpPadAt (juce::Point<int> p) const;         // audition pad under p, or -1
+    int smpStepAt (juce::Point<int> p) const;        // step cell under p (GRID mode), or -1
+    void drawSmpPage (juce::Graphics& g);            // paints the SMP page in rGrid
+    std::unique_ptr<juce::FileChooser> smpChooser;   // click-to-load the SMP sample
 
 private:
     void timerCallback() override;

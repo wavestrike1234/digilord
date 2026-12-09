@@ -8,6 +8,7 @@
 #include "Sh101Voice.h"
 #include "Tb303Voice.h"
 #include "SamplePoly.h"
+#include "BreakSlicer.h"
 #include "MasterFx.h"
 
 //==============================================================================
@@ -65,6 +66,13 @@ public:
     std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
     std::atomic<int>  uiActiveDrum  { 0 };     // selected drum lane (for per-track EUC)
     std::atomic<bool> uiCustomKit   { false }; // CUSTOM KIT engaged (play dropped samples, silence if empty)
+    std::atomic<int>  uiSmpSelSlice { 0 };     // slice currently selected (from the audition pads)
+    std::atomic<int>  uiSmpAudition { -1 };    // one-shot: audition this slice now, then reset to -1
+    static constexpr int kBreakPeaks = 256;
+    std::atomic<float> breakPeaks[kBreakPeaks];// waveform peak envelope for the EDIT view
+    std::atomic<int>   breakPeakCount { 0 };
+    void setBreakSample (const juce::String& path);   // store + request load of the SMP sample
+    juce::String getBreakSample() const;
     std::atomic<float> scReduction { 0.0f };   // live sidechain gain-reduction (0..1) for the cassette meter
     std::atomic<int>   uiTransposeIdx { 0 };    // active TRANSPOSE bar (0..3) for the panel LEDs
     std::atomic<int>   uiDrumPatLen { 32 };     // global drum/sequence length (grid handle), 1..32
@@ -84,6 +92,7 @@ public:
     // all voices play their own line simultaneously; the piano roll views/edits one.
     std::atomic<int> voiceSeq[5][kRollSteps];   // midi note per step, or -1 for rest
     std::atomic<int> voiceLen[5][kRollSteps];   // note length in steps (>=1) for a note starting here
+    std::atomic<int> smpStepSlice[kSteps];      // SMP grid: slice index placed at each step, or -1 empty
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
 
     // piano-roll CLEAR / COPY / PASTE (ports Max rollclear / rollclip / rollpaste).
@@ -158,8 +167,10 @@ private:
     dljuno::Engine juno2;                       // MELODY 2 voice (second poly synth)
     juce::AudioBuffer<float> juno2Buf;
     dlsample::Engine sampler;                   // SAMPLE voice (poly sample player)
+    BreakSlicer       breakSlicer;              // SMP page slice player (own sample, independent)
     juce::AudioBuffer<float> samplerBuf;
     juce::String loadedRollSample;              // path currently loaded into the sampler
+    juce::String loadedBreakSample;             // path currently loaded into the break slicer
     dlmaster::Engine masterFx;                  // DJ filter / gate / delay / reverb / tape
 
     // ---- drum voices: 8 lanes (Kick,Snare,MidTom,Rim,Clap,C.Hat,O.Hat,Cowbell) ----
