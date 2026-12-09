@@ -6,9 +6,10 @@
 #include <algorithm>
 
 // ============================================================================
-// dltb303 — monophonic acid-bass engine in the spirit of the Roland TB-303:
-// single oscillator (saw/square), resonant low-pass with an envelope that
-// sweeps the cutoff, accent, and slide (glide) between overlapping notes.
+// dltb303 — monophonic acid-bass engine ported from the DIGILORD Max device's
+// "Monkey Drummer 303" voice: BLEP saw/square -> zero-delay 4-pole ladder with
+// feedback high-pass, calibrated 303 cutoff (CUTOFF/ENV MOD/accent sweep), MOD
+// mode, snappy amp + filter envelopes, slide/tie, sub oscillator, output stage.
 // ============================================================================
 namespace dltb303
 {
@@ -17,13 +18,15 @@ namespace dltb303
         float cutoff = 0.5f;   // 0..1
         float reso   = 0.5f;   // 0..1
         float envMod = 0.5f;   // 0..1  filter envelope depth
-        float decay  = 0.5f;   // 0..1  envelope decay
+        float decay  = 0.5f;   // 0..1  filter envelope decay
         float accent = 1.0f;   // 0..1
-        float drive  = 0.3f;   // 0..1  internal distortion
+        float drive  = 0.3f;   // 0..1  filter drive
         float slideMs= 60.0f;  // glide time (ms)
         int   wave   = 0;      // 0 saw, 1 square
-        float osc2   = 0.0f;   // osc2 detune (semitones)
-        float overdrive = 0.0f;// 0..1 post waveshaper
+        float osc2   = 0.0f;   // osc2 detune (semitones)  (unused in mono port)
+        float overdrive = 0.0f;// kept for API compatibility
+        float sub    = 0.0f;   // 0..1 sub oscillator level
+        int   mod    = 0;      // 0 calibrated 303, 1 MOD (squelchier, wider sweep)
     };
 
     class Engine
@@ -32,86 +35,119 @@ namespace dltb303
         void prepare (double sr, int /*block*/)
         {
             sampleRate = sr;
-            phase = phase2 = 0.0; freqCur = freqTarget = 55.0;
-            env = 0.0f; accentEnv = 0.0f;
-            lp1 = lp2 = lp3 = lp4 = 0.0f;
-            held.clear(); gate = false;
+            tbph = tbsph = 0.0; tbf = tbtg = 55.0;
+            tbfe = tbae = 0.0f; tbst = 0; tbsw = 0.0f;
+            tbcs = tbrs = 0.0f;
+            z1 = z2 = z3 = z4 = 0.0f; fbz = 0.0f;
+            ohp = ol1 = ol2 = 0.0f;
+            held.clear(); gate = false; curAccent = false;
         }
 
         void noteOn (int midi, bool accented = false, bool slide = false)
         {
             held.push_back (midi);
-            const double f = 440.0 * std::pow (2.0, (midi - 69) / 12.0);
-            freqTarget = f;
-            if (! slide) freqCur = f;               // no glide unless overlapping/slide
+            tbtg = 440.0 * std::pow (2.0, (midi - 69) / 12.0);
             gate = true;
-            // retrigger env unless slid into
-            if (! slide) { env = 1.0f; accentEnv = accented ? 1.0f : 0.0f; }
-            lastAccent = accented;
+            if (! slide)                 // normal note: jump pitch, retrigger envelopes + accent
+            {
+                tbf = tbtg;
+                tbst = 1;                // amp attack
+                tbfe = 1.0f;             // filter env peak
+                curAccent = accented;
+                if (accented) tbsw = std::min (tbsw + 0.3f, 0.6f);
+            }
         }
 
         void noteOff (int midi)
         {
             held.erase (std::remove (held.begin(), held.end(), midi), held.end());
-            if (held.empty()) gate = false;
-            else { const int n = held.back();
-                   freqTarget = 440.0 * std::pow (2.0, (n - 69) / 12.0); }
+            if (held.empty()) { gate = false; if (tbst == 2) tbst = 3; }   // -> release
+            else { tbtg = 440.0 * std::pow (2.0, (held.back() - 69) / 12.0); }
         }
 
-        void allOff() { held.clear(); gate = false; }
+        void allOff() { held.clear(); gate = false; tbst = (tbst == 2) ? 3 : tbst; }
 
-        // adds mono signal to both channels of the stereo buffer
         void renderBlock (juce::AudioBuffer<float>& stereo, const Params& p)
         {
             const int n = stereo.getNumSamples();
             auto* L = stereo.getWritePointer (0);
             auto* R = stereo.getNumChannels() > 1 ? stereo.getWritePointer (1) : L;
-
-            const double glideCoef = 1.0 - std::exp (-1.0 / (juce::jmax (1.0f, p.slideMs) * 0.001 * sampleRate));
-            // envelope decay: 30ms..3s
-            const double decSec = 0.03 + (double) p.decay * 2.5;
-            const float  envCoef = (float) std::exp (-1.0 / (decSec * sampleRate));
-            const float  accCoef = (float) std::exp (-1.0 / (0.20 * sampleRate));
-            const double dt2 = std::pow (2.0, p.osc2 / 12.0);
+            const double sr = sampleRate;
+            const float  hpc = 1.0f - std::exp (-6.2831853f * 140.0f / (float) sr);   // feedback HP
+            const float  ohpC = 1.0f - std::exp (-6.2831853f * 100.0f / (float) sr);  // output coupling HP
+            const float  olC  = 1.0f - std::exp (-6.2831853f * 7000.0f / (float) sr); // top roll-off
+            const float  slideCoef = 1.0f - std::exp (-1.0f / std::max (1.0f, p.slideMs * 0.001f * 0.35f * (float) sr));
 
             for (int i = 0; i < n; ++i)
             {
-                freqCur += (freqTarget - freqCur) * glideCoef;
+                // pitch glide (slides ramp; new notes already jumped in noteOn)
+                tbf += (tbtg - tbf) * ((held.size() > 1) ? slideCoef : 1.0f);
 
-                // oscillator (band-limited saw / square)
-                const double dt = freqCur / sampleRate;
-                phase += dt;  if (phase >= 1.0) phase -= 1.0;
-                phase2 += dt * dt2; if (phase2 >= 1.0) phase2 -= 1.0;
-                float osc;
-                if (p.wave == 0) osc = (float) (2.0 * phase - 1.0) - blep (phase, dt);
-                else             osc = (phase < 0.5 ? 1.0f : -1.0f) - blep (phase, dt) + blep (std::fmod (phase + 0.5, 1.0), dt);
+                // amp envelope: snappy attack, long gated decay, short release
+                if (tbst == 1) { tbae += (1.1f - tbae) * (1.0f - std::exp (-1.0f / (0.0012f * (float) sr)));
+                                 if (tbae >= 1.0f) { tbae = 1.0f; tbst = 2; } }
+                else if (tbst == 2) { tbae *= std::exp (-1.0f / (3.5f * (float) sr)); }
+                else if (tbst == 3) { tbae *= std::exp (-1.0f / (0.008f * (float) sr));
+                                      if (tbae < 1.0e-5f) { tbae = 0.0f; tbst = 0; } }
 
-                // envelope
-                if (gate) env = 1.0f; else env *= envCoef;
-                accentEnv *= accCoef;
-                const float acc = p.accent * accentEnv;
+                // filter envelope (Decay knob; accented notes use a short fixed decay) + accent sweep
+                const bool accn = curAccent;
+                const float tbdt = accn ? 0.18f : (0.15f + p.decay * p.decay * 2.6f);
+                tbfe *= std::exp (-4.0f / (tbdt * (float) sr));
+                tbsw *= std::exp (-1.0f / (0.12f * (float) sr));
 
-                // filter cutoff follows the env (classic 303 sweep)
-                float fnorm = p.cutoff + p.envMod * env * (0.6f + acc) + acc * 0.1f;
-                fnorm = juce::jlimit (0.02f, 0.999f, fnorm);
-                const float fc = 40.0f * std::pow (300.0f, fnorm);          // ~40Hz..12kHz
-                const float g = std::tan (juce::MathConstants<float>::pi * juce::jmin (0.49f, fc / (float) sampleRate));
-                const float k = 0.3f + 3.6f * p.reso;                       // resonance feedback
-                // 4-pole ladder (TPT), with feedback for resonance
-                const float in = osc * (1.0f + acc * 0.7f);
-                const float x  = in - k * lp4;
-                lp1 += 2.0f * g * (std::tanh (x)     - std::tanh (lp1));
-                lp2 += 2.0f * g * (std::tanh (lp1)   - std::tanh (lp2));
-                lp3 += 2.0f * g * (std::tanh (lp2)   - std::tanh (lp3));
-                lp4 += 2.0f * g * (std::tanh (lp3)   - std::tanh (lp4));
-                float y = lp4;
+                // oscillator (BLEP saw / square)
+                const double dt = std::min (tbf / sr, 0.45);
+                tbph = tbph + dt; if (tbph >= 1.0) tbph -= 1.0;
+                const double ph5 = (tbph >= 0.5) ? tbph - 0.5 : tbph + 0.5;
+                const float pb1 = blep (tbph, dt);
+                const float pb2 = blep (ph5, dt);
+                const float saw = (float) (2.0 * tbph - 1.0) - pb1;
+                const float sqr = ((tbph < 0.5) ? 1.0f : -1.0f) + pb1 - pb2;
+                const float osc = (p.wave < 0.5f) ? saw : sqr * 0.8f;
 
-                // drive / overdrive
-                const float dr = 1.0f + p.drive * 6.0f + p.overdrive * 10.0f;
-                y = std::tanh (y * dr) * (0.8f / std::tanh (dr));
-                y *= (env * (0.7f + 0.3f * acc));
+                // smoothed cutoff / resonance
+                tbcs += (p.cutoff - tbcs) * 0.004f;
+                tbrs += (p.reso   - tbrs) * 0.004f;
+                const float acc = p.accent;
+                // calibrated 303 cutoff (314 Hz..2.4 kHz) or MOD (wider, squelchier)
+                float fc;
+                if (p.mod < 0.5f)
+                    fc = 314.0f * std::pow (2.0f, tbcs * 2.93f - p.envMod * 0.5f + p.envMod * 2.9f * tbfe
+                                                  + tbsw * acc * 0.6f * accn + tbfe * acc * 0.3f * accn);
+                else
+                    fc = 45.0f * std::pow (2.0f, tbcs * 7.4f + p.envMod * 4.8f * tbfe
+                                                 + tbsw * acc * 1.4f * accn + tbfe * acc * 1.2f * accn);
+                fc = juce::jlimit (25.0f, (float) std::min (9000.0, sr * 0.42), fc);
 
-                L[i] += y; if (R != L) R[i] += y;
+                const float g  = std::tan (juce::MathConstants<float>::pi * fc / (float) sr);
+                const float gk = g / (1.0f + g);
+                const float k  = tbrs * (2.5f + (p.mod < 0.5f ? 0.0f : 1.8f));
+
+                // feedback high-pass keeps the low end at high resonance
+                const float fbh = z4 - fbz;
+                fbz += fbh * hpc;
+                // drive overdrives the filter input
+                const float in = std::tanh ((osc - k * fbh) * 1.4f * (1.0f + p.drive * 3.0f)) / (1.0f + p.drive * 1.2f);
+                // zero-delay 4-pole ladder (tanh-saturated 2nd stage)
+                const float v1 = (in - z1) * gk;        const float y1 = v1 + z1; z1 = y1 + v1;
+                const float v2 = (std::tanh (y1) - z2) * gk; const float y2 = v2 + z2; z2 = y2 + v2;
+                const float v3 = (y2 - z3) * gk;        const float y3 = v3 + z3; z3 = y3 + v3;
+                const float v4 = (y3 - z4) * gk;        const float y4 = v4 + z4; z4 = y4 + v4;
+
+                const float vca = tbae * (0.62f + 0.38f * accn * acc);
+                float sig = y4 * (1.0f + tbrs * (0.6f + (p.mod < 0.5f ? 0.0f : 0.3f))) * vca;
+                // sub oscillator (sine, one octave feel via same phase)
+                tbsph = tbsph + dt; if (tbsph >= 1.0) tbsph -= 1.0;
+                sig += (float) std::sin (6.2831853 * tbsph) * tbae * p.sub * 1.3f;
+
+                // output stage: drive, coupling HP (~100 Hz), top roll-off (~7 kHz x2)
+                const float drv = 1.0f + p.drive * 1.5f;
+                float o = std::tanh (sig * drv) / std::tanh (drv) * 0.9f;
+                ohp += (o - ohp) * ohpC; o -= ohp;
+                ol1 += (o - ol1) * olC;
+                ol2 += (ol1 - ol2) * olC;
+                L[i] += ol2; if (R != L) R[i] += ol2;
             }
         }
 
@@ -119,16 +155,18 @@ namespace dltb303
         static float blep (double t, double dt)
         {
             if (dt <= 0.0) return 0.0f;
-            if (t < dt)            { double x = t / dt;       return (float) (x + x - x * x - 1.0); }
-            if (t > 1.0 - dt)      { double x = (t - 1.0)/dt; return (float) (x * x + x + x + 1.0); }
+            if (t < dt)       { double x = t / dt;        return (float) (x + x - x * x - 1.0); }
+            if (t > 1.0 - dt) { double x = (t - 1.0) / dt; return (float) (x * x + x + x + 1.0); }
             return 0.0f;
         }
 
         double sampleRate = 44100.0;
-        double phase = 0.0, phase2 = 0.0, freqCur = 55.0, freqTarget = 55.0;
-        float  env = 0.0f, accentEnv = 0.0f;
-        float  lp1 = 0, lp2 = 0, lp3 = 0, lp4 = 0;
-        bool   gate = false, lastAccent = false;
+        double tbph = 0.0, tbsph = 0.0, tbf = 55.0, tbtg = 55.0;
+        float  tbfe = 0.0f, tbae = 0.0f, tbsw = 0.0f, tbcs = 0.0f, tbrs = 0.0f;
+        int    tbst = 0;
+        float  z1 = 0, z2 = 0, z3 = 0, z4 = 0, fbz = 0;
+        float  ohp = 0, ol1 = 0, ol2 = 0;
+        bool   gate = false, curAccent = false;
         std::vector<int> held;
     };
 }

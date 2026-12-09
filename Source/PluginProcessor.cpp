@@ -761,6 +761,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     bp.wave   = (int) std::round (getParam ("bass_wave"));
     bp.osc2   = getParam ("bass_osc2_pitch");
     bp.overdrive = getParam ("bass_overdrive");
+    bp.mod    = (int) std::round (getParam ("bass_mod"));   // 0 calibrated 303, 1 MOD
 
     // --- MELODY 2 voice -> second (poly) Juno engine ---
     dljuno::Params jp2;
