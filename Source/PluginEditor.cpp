@@ -1325,11 +1325,12 @@ void DigilordAudioProcessorEditor::resized()
           genOnce.setBounds    (ir.getX(),             ir.getY(), bw2, ir.getHeight());
           genLoopInf.setBounds (ir.getX() + bw2 + 6,   ir.getY(), bw2, ir.getHeight()); }
         encBox (rid ("generate_dens"), gL.removeFromTop (74), "DENSITY");
-        runButton.setBounds (squareIn (gL.removeFromTop (54)));
+        runButton.setBounds (gL.removeFromTop (54).reduced (8, 9));
         // right column: NORMAL/ACID, NOTES, REC
         if (genModeSel) genModeSel->setBounds (gR.removeFromTop (44).reduced (6, 4));
         encBox (rid ("generate_notes"), gR.removeFromTop (74), "NOTES");
-        putBtn (rid ("record"), squareIn (gR.removeFromTop (54)), "REC");
+        putBtn (rid ("record"), gR.removeFromTop (54).reduced (8, 9), "REC");
+        juce::ignoreUnused (squareIn);
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
     rFX = { 1110, top + 324, 450, 266 };
