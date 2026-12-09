@@ -102,6 +102,7 @@ public:
     // chord tones for the CHORDS voice: a diatonic triad (+octave) on the master key/scale,
     // matching the Max ghost()/chordat() behaviour of baking chords from a single root.
     std::vector<int> chordTones (int root) const;
+    int lockToScale (int note) const;            // snap a note to the master key/scale (Max lk())
 
     void generatePattern();                     // GENERATE: build drum grid + note sequence
     void generateNotes();                        // generate the viewed voice's melodic line

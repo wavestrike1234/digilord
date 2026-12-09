@@ -5,6 +5,15 @@
 #include <algorithm>
 #include <vector>
 
+// Master key/scale table, ported verbatim from the Max device (SCALES, variable length):
+// 0 minor pentatonic, 1 phrygian, 2 dorian, 3 aeolian (natural minor), 4 major.
+static const std::vector<int> kDlScales[5] = {
+    { 0, 3, 5, 7, 10 },
+    { 0, 1, 3, 5, 7, 8, 10 },
+    { 0, 2, 3, 5, 7, 9, 10 },
+    { 0, 2, 3, 5, 7, 8, 10 },
+    { 0, 2, 4, 5, 7, 9, 11 } };
+
 //==============================================================================
 DigilordAudioProcessor::DigilordAudioProcessor()
     : AudioProcessor (BusesProperties()
@@ -491,29 +500,40 @@ void DigilordAudioProcessor::generateNotes()
 {
     const float gd   = getParam ("generate_dens");
     const bool  acid = getParam ("generate_acid") > 0.5f;
-    static const int scales[5][7] = {
-        { 0,2,4,5,7,9,11 },   // major
-        { 0,2,3,5,7,8,10 },   // minor
-        { 0,2,3,5,7,9,10 },   // dorian
-        { 0,3,5,6,7,10,12 },  // blues-ish
-        { 0,2,4,7,9,12,14 } };// major pentatonic spread
     const int key = (int) std::round (getParam ("master_key"));
     const int sc  = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
+    const auto& sct = kDlScales[sc];
+    const int   slen = (int) sct.size();
     const int span = (int) std::round (getParam ("generate_notes"));   // 1..12 scale steps
     const int gv = juce::jlimit (0, 4, uiActiveVoice.load());   // generate for the viewed voice
+    // ACID leans the line busier and more stepwise (acid wiggle); otherwise more spacious
+    const float density = 0.3f + gd * 0.6f + (acid ? 0.18f : 0.0f);
+    const float stepwise = acid ? 0.82f : 0.6f;
     int lastDeg = 0;
     for (int s = 0; s < kRollSteps; ++s)
     {
         voiceLen[gv][s].store (1);
-        if (rng.nextFloat() > (0.3f + gd * 0.6f + (acid ? 0.12f : 0.0f))) { voiceSeq[gv][s].store (-1); continue; }
-        // step mostly by small intervals for a more musical line; occasional leaps
-        int deg = (rng.nextFloat() < 0.65f) ? lastDeg + (rng.nextInt (5) - 2)   // -2..+2 scale steps
-                                            : rng.nextInt (juce::jmax (1, span));
+        if (rng.nextFloat() > density) { voiceSeq[gv][s].store (-1); continue; }
+        int deg = (rng.nextFloat() < stepwise) ? lastDeg + (rng.nextInt (5) - 2)   // -2..+2 scale steps
+                                               : rng.nextInt (juce::jmax (1, span));
         deg = juce::jlimit (0, juce::jmax (1, span) - 1, deg);
         lastDeg = deg;
-        const int semi = (key + scales[sc][deg % 7]) % 12;
-        voiceSeq[gv][s].store (48 + semi);            // keep within the one-octave piano roll
+        const int semi = (key + sct[deg % slen]) % 12;
+        voiceSeq[gv][s].store (48 + semi);            // in-key, within the one-octave roll
     }
+}
+
+// Max lk(): snap a note to the nearest tone of the master key + scale, when LOCK is on.
+int DigilordAudioProcessor::lockToScale (int note) const
+{
+    if (getParam ("master_lock") < 0.5f || note < 0) return note;
+    const int key = (int) std::round (getParam ("master_key"));
+    const int scl = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
+    const auto& c = kDlScales[scl];
+    const int f = (((note - key) % 12) + 12) % 12;      // pitch class relative to the key
+    int g = 0, h = 99;
+    for (int d : c) { const int l = std::abs (d - f); if (l < h || (l == h && d < g)) { h = l; g = d; } }
+    return note - f + g;
 }
 
 // CHORDS voice: build a diatonic triad (root, 3rd, 5th) plus the octave, on the
@@ -521,30 +541,26 @@ void DigilordAudioProcessor::generateNotes()
 // single programmed root note, so placing one note in the roll sounds a full chord.
 std::vector<int> DigilordAudioProcessor::chordTones (int root) const
 {
-    static const int scales[5][7] = {
-        { 0,2,4,5,7,9,11 },   // major
-        { 0,2,3,5,7,8,10 },   // minor
-        { 0,2,3,5,7,9,10 },   // dorian
-        { 0,3,5,6,7,10,12 },  // blues-ish
-        { 0,2,4,7,9,12,14 } };// major pentatonic spread
     const int key = (int) std::round (getParam ("master_key"));
     const int sc  = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
+    const auto& sct = kDlScales[sc];
+    const int   len = (int) sct.size();
 
-    // locate the root's scale degree (nearest), then stack diatonic thirds off it
+    // locate the root's scale degree, then stack diatonic thirds off it (1-3-5 + octave)
     const int pc = (((root - key) % 12) + 12) % 12;
     int deg = 0, bestd = 99;
-    for (int i = 0; i < 7; ++i)
+    for (int i = 0; i < len; ++i)
     {
-        const int d = std::abs ((scales[sc][i] % 12) - pc);
+        const int d = std::abs ((sct[i] % 12) - pc);
         if (d < bestd) { bestd = d; deg = i; }
     }
     auto degNote = [&] (int dd)
     {
-        int oct = 0; while (dd >= 7) { dd -= 7; oct += 12; }
-        return root + (scales[sc][dd] - scales[sc][deg]) + oct;   // interval above the root
+        int oct = 0; while (dd >= len) { dd -= len; oct += 12; }
+        return root + (sct[dd] - sct[deg]) + oct;      // interval above the root
     };
     std::vector<int> out { root, degNote (deg + 2), degNote (deg + 4), root + 12 };
-    for (auto& t : out) t = juce::jlimit (0, 127, t);
+    for (auto& t : out) t = juce::jlimit (0, 127, lockToScale (t));   // keep every tone in key
     return out;
 }
 
@@ -667,7 +683,7 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (pat == 1) std::reverse (seq.begin(), seq.end());                 // down
         else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // up-down
         const int n = seq[arpIndex % (int) seq.size()] + tOff;
-        juno.noteOn (n); arpLastNote = n; ++arpIndex;
+        juno.noteOn (lockToScale (n)); arpLastNote = lockToScale (n); ++arpIndex;
     }
     else
     {
@@ -695,7 +711,7 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (raw >= 0)
         {
             if (seqNoteV[v] >= 0) offFn (seqNoteV[v]);
-            const int nn = raw + tOff;
+            const int nn = (v == 4) ? (raw + tOff) : lockToScale (raw + tOff);  // melodic voices snap to key
             onFn (nn); seqNoteV[v] = nn;
             seqHoldV[v] = juce::jmax (1, voiceLen[v][st].load());
         }
@@ -831,8 +847,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                   voiceSeq[av][rs].store (nn); voiceLen[av][rs].store (1); }
             }
             if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
-            switch (activeVoice) { case 0: juno.noteOn (nn); break; case 1: tb303.noteOn (nn); break;
-                                   case 2: sh101.noteOn (nn); break; case 3: juno2.noteOn (nn); break;
+            const int ln = lockToScale (nn);   // live melodic play snaps to key/scale
+            switch (activeVoice) { case 0: juno.noteOn (ln); break; case 1: tb303.noteOn (ln); break;
+                                   case 2: sh101.noteOn (ln); break; case 3: juno2.noteOn (ln); break;
                                    case 4: sampler.noteOn (nn, smp); break; }
         }
         else if (m.isNoteOff())
@@ -844,8 +861,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 if (arpHeld.empty() && arpLastNote >= 0) { juno.noteOff (arpLastNote); arpLastNote = -1; }
                 continue;
             }
-            switch (activeVoice) { case 0: juno.noteOff (nn); break; case 1: tb303.noteOff (nn); break;
-                                   case 2: sh101.noteOff (nn); break; case 3: juno2.noteOff (nn); break;
+            const int ln = lockToScale (nn);   // match the locked note used on note-on
+            switch (activeVoice) { case 0: juno.noteOff (ln); break; case 1: tb303.noteOff (ln); break;
+                                   case 2: sh101.noteOff (ln); break; case 3: juno2.noteOff (ln); break;
                                    case 4: sampler.noteOff (nn); break; }
         }
     }
