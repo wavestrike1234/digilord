@@ -2327,6 +2327,19 @@ void DigilordAudioProcessorEditor::timerCallback()
     const int cur = proc.currentStep.load();
     if (cur != lastStep) { lastStep = cur; repaint (rDrums); repaint (rRollGrid); }
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
+    // piano-roll PAGE auto-follows the playhead while running, so the cursor stays visible
+    if (proc.running.load())
+    {
+        const int vlen = viewedVoiceLen();
+        if (vlen > kSteps)
+        {
+            const int pos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
+            const int pg  = pos / kSteps;        // 0 or 1
+            if (auto* pp = proc.apvts.getParameter ("roll_page"))
+                if ((int) std::round (pp->convertFrom0to1 (pp->getValue()) ) != pg)
+                    pp->setValueNotifyingHost (pp->convertTo0to1 ((float) pg));
+        }
+    }
     tapeDisplay.setRunning (proc.running.load());
     tapeDisplay.setSidechain (proc.scReduction.load());    // meter lives on the cassette OLED now
     {   // cassette turns purple when any tape effect is engaged

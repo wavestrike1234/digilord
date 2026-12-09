@@ -169,9 +169,9 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     {
         const float bt = getParam ("break_bounce_time");
         const double iv = getParam ("break_bounce_sync") > 0.5f
-                            ? curStepSamples * (0.25 + bt * 0.75)        // musical: ~16th..quarter
-                            : (0.03 + bt * 0.22) * sampleRate;           // free: 30..250 ms
-        d.bounceLeft = 6; d.bounceInterval = iv; d.bounceTimer = iv;
+                            ? curStepSamples * (0.5 + bt * 7.5)          // musical: ~1/8 .. half a bar
+                            : (0.04 + bt * 0.96) * sampleRate;           // free: 40 ms .. 1 s
+        d.bounceLeft = 7; d.bounceInterval = iv; d.bounceTimer = iv;
         d.bounceRev = getParam ("break_bounce_rev") > 0.5f;
     }
     else d.bounceLeft = 0;
