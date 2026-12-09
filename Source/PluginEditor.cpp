@@ -58,6 +58,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     };
     wireAction ("drums_generate",   [this] { proc.generatePattern(); repaint (rDrums); });
     wireAction ("drums_clear_grid", [this] { proc.clearGrid();       repaint (rDrums); });
+
+    // DRUMS PATTERN dropdown (replaces the knob, upper-right of the drum section)
+    for (int i = 1; i <= 16; ++i) drumsPatternBox.addItem ("PATTERN " + juce::String (i), i);
+    drumsPatternBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
+    drumsPatternBox.setColour (juce::ComboBox::textColourId,    dl::ink);
+    drumsPatternBox.setColour (juce::ComboBox::outlineColourId, dl::phos.withAlpha (0.5f));
+    drumsPatternBox.setColour (juce::ComboBox::arrowColourId,   dl::phos);
+    addAndMakeVisible (drumsPatternBox);
+    drumsPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        proc.apvts, "drums_preset", drumsPatternBox);
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
     proc.uiActiveVoice.store (activeVoice);
 
@@ -459,6 +469,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "chords_porta_on" || cid == "chords_octave" || cid == "chords_pano") vis = false;
         if (cid == "chords_volume") vis = false;                   // VCA LEVEL is the voice volume
         if (cid == "chords_preset") vis = false;                   // -> PRESET dropdown
+        if (cid == "drums_preset")  vis = false;                   // -> PATTERN dropdown
         if (cid == "chords_lfo_wave" || cid == "chords_lfo_sync" || cid == "chords_lfo_trig")
             vis = false;                                           // -> SH-101 LFO selectors
         // BASS (TB-303) switches rendered as selectors / dropdown
@@ -1028,8 +1039,9 @@ void DigilordAudioProcessorEditor::resized()
         // col 5: SYNC / REV
         placeCtl (byId ("break_bounce_sync"), slot (C[4], 0, 2), "SYNC");
         placeCtl (byId ("break_bounce_rev"),  slot (C[4], 1, 2), "REV");
-        // col 6: PATTERN / STORE / CLEAR GRID / RESET / GENERATE
-        placeCtl (byId ("drums_preset"),       slot (C[5], 0, 5), "PATTERN");
+        // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
+        { auto pr = slot (C[5], 0, 5).reduced (3, 0);
+          drumsPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
         placeCtl (byId ("drums_preset_store"), slot (C[5], 1, 5), "STORE");
         placeCtl (byId ("drums_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
         placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "RESET");
