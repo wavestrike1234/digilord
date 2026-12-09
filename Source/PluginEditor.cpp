@@ -303,6 +303,22 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             addAndMakeVisible (b);
             tapeBtns.add (b);
         }
+        // spin-up/stop time from the rate buttons (1 BAR slow ... 1/16 fast)
+        static const float stopT[5] = { 2.0f, 1.0f, 0.5f, 0.25f, 0.12f };
+        for (int i = 0; i < 5; ++i)
+            tapeBtns[i]->onClick = [this, i] { proc.uiTapeStopTime.store (stopT[i]); };
+        tapeBtns[6]->setToggleState (true, juce::dontSendNotification);   // PLAY lit by default
+        tapeBtns[6]->onClick = [this]            // PLAY -> run the tape
+        {
+            proc.uiTapeStopped.store (false);
+            tapeBtns[7]->setToggleState (false, juce::dontSendNotification);
+        };
+        tapeBtns[7]->onClick = [this]            // STOP -> varispeed pulldown to a halt
+        {
+            proc.uiTapeStopped.store (tapeBtns[7]->getToggleState());
+            if (tapeBtns[7]->getToggleState()) tapeBtns[6]->setToggleState (false, juce::dontSendNotification);
+        };
+        tapeBtns[8]->onClick = [this] { proc.uiTapeRev.store (tapeBtns[8]->getToggleState()); };  // REV
     }
 
     // resizable: lock the aspect ratio and scale the whole UI to the window.

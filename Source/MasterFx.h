@@ -20,6 +20,8 @@ namespace dlmaster
         bool  reverbOn = true; float revSize = 0.3f, revDecay = 4.0f, revTone = 0.6f, revLevel = 0.6f;
         // tape
         float wow = 0.0f, flutter = 0.0f, hiss = 0.0f, analog = 0.0f, stretch = 2.0f;
+        // tape transport (varispeed / tape stop)
+        bool  tapeStop = false, tapeRev = false; float tapeStopTime = 0.5f;
         // master drive
         float drive = 0.0f;
     };
@@ -103,6 +105,57 @@ namespace dlmaster
         Grain grains[2];
     };
 
+    // Tape transport: varispeed + tape-stop. Reads a record buffer at a ramping
+    // speed (1 = normal, 0 = stopped, -1 = reverse) so pitch and time pull down/up
+    // like a tape machine spinning up or coming to a halt.
+    class TapeVari
+    {
+    public:
+        void prepare (double sr)
+        {
+            sampleRate = sr;
+            L = juce::jmax (4096, (int) (sr * 1.0));
+            cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
+            writeIdx = 0; readPos = 0.0; speed = 1.0; engaged = false;
+        }
+
+        void process (float* Lp, float* Rp, int n, bool stop, bool rev, float stopTime)
+        {
+            const double target = stop ? 0.0 : (rev ? -1.0 : 1.0);
+            const double coef = 1.0 - std::exp (-1.0 / (juce::jmax (0.02f, stopTime) * sampleRate));
+            for (int i = 0; i < n; ++i)
+            {
+                cb[0][(size_t) writeIdx] = Lp[i];
+                cb[1][(size_t) writeIdx] = Rp[i];
+
+                speed += (target - speed) * coef;
+
+                if (! engaged)
+                {
+                    if (stop || rev) { engaged = true; readPos = (double) writeIdx; }
+                }
+                if (engaged)
+                {
+                    double rp = readPos; rp -= std::floor (rp / L) * L;
+                    const int i0 = (int) rp; const float fr = (float) (rp - i0);
+                    const int i1 = (i0 + 1) % L;
+                    Lp[i] = cb[0][(size_t) i0] + (cb[0][(size_t) i1] - cb[0][(size_t) i0]) * fr;
+                    Rp[i] = cb[1][(size_t) i0] + (cb[1][(size_t) i1] - cb[1][(size_t) i0]) * fr;
+                    readPos += speed;
+                    if (readPos < 0) readPos += L;
+                    if (! stop && ! rev && speed > 0.995) engaged = false;   // back to live
+                }
+                if (++writeIdx >= L) writeIdx = 0;
+            }
+        }
+
+    private:
+        double sampleRate = 44100.0, readPos = 0.0, speed = 1.0;
+        int L = 44100, writeIdx = 0;
+        bool engaged = false;
+        std::vector<float> cb[2];
+    };
+
     class Engine
     {
     public:
@@ -110,6 +163,7 @@ namespace dlmaster
         void prepare (double sr, int block)
         {
             tapeStretch.prepare (sr);
+            tapeVari.prepare (sr);
             sampleRate = sr;
             juce::dsp::ProcessSpec spec { sr, (juce::uint32) juce::jmax (1, block), 2 };
             djLP.prepare (spec); djLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
@@ -245,6 +299,9 @@ namespace dlmaster
             // Akai S1000 time stretch — always running on the tape/output buffer
             // (knob 2 = 1.0x neutral). ratio = stretch / 2.
             tapeStretch.process (L, R, n, p.stretch * 0.5f);
+
+            // tape transport: varispeed / tape stop (pulls pitch + speed down to a halt)
+            tapeVari.process (L, R, n, p.tapeStop, p.tapeRev, p.tapeStopTime);
         }
 
     private:
@@ -255,5 +312,6 @@ namespace dlmaster
         juce::dsp::Reverb reverb;
         juce::Random rng;
         TapeStretch tapeStretch;
+        TapeVari tapeVari;
     };
 }

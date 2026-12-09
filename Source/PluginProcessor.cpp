@@ -568,7 +568,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     static const char* drumChan[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
     Strip drumStrip[8];
     for (int l = 0; l < 8; ++l)
-        drumStrip[l] = (juce::String (drumChan[l]) == "midtom") ? Strip{} : strip (drumChan[l]);
+        // MidTom has no mixer channel of its own: unity when nothing is soloed,
+        // but silenced when any channel is soloed (it can't be soloed itself).
+        drumStrip[l] = (juce::String (drumChan[l]) == "midtom")
+                         ? Strip{ anySolo ? 0.0f : 1.0f, anySolo ? 0.0f : 1.0f }
+                         : strip (drumChan[l]);
     const Strip sB = strip ("bass"), sC = strip ("chords"), sM = strip ("melody"),
                 sM2 = strip ("melody_2"), sS = strip ("sample");
 
@@ -683,6 +687,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.hiss      = getParam ("tape_hiss");
     mp.analog    = getParam ("master_analog");
     mp.stretch   = getParam ("tape_stretch");
+    mp.tapeStop  = uiTapeStopped.load();
+    mp.tapeRev   = uiTapeRev.load();
+    mp.tapeStopTime = uiTapeStopTime.load();
     mp.drive     = getParam ("master_drive");
     masterFx.process (buffer, mp, stepSamples, seqRun);
 
