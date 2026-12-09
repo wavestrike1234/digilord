@@ -160,7 +160,8 @@ private:
                          rMixer, rFX, rGlobal, rXfade, rTempo, rTape, rTapeCap, rDJ, rScMeter, rXfadeCap;
     float scMeterLevel = 0.0f;   // live sidechain gain-reduction for the cassette-top meter
 
-    static constexpr int kDrumLanes = 9; // KICK..COWB + SAMPLE row
+    static constexpr int kDrumLanes = 9; // KICK..COWB + SAMPLE selector row (geometry only)
+    static constexpr int kDrumRows  = 8; // sequencer rows with cells (the 8 drums; SMP has no row)
     static constexpr int kRollLanes = 12, kRollBase = 48;  // piano roll: one octave from C3
     static constexpr int kSteps = 32;                      // 2 measures across the grid
     int lastStep = -1;

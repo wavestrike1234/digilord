@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v1.2  2026-12-09"
+#define DL_BUILD "v1.3  2026-12-09"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2190,8 +2190,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) lanePos * cw, ly, cw, ch));
             }
         }
-        // trigger cells (lit = orange phosphor with glow)
-        for (int lane = 0; lane < kDrumLanes; ++lane)
+        // trigger cells (lit = orange phosphor with glow). Only the 8 drum rows have
+        // cells; the SMP selector has no sequencer row (it opens its own slice grid).
+        for (int lane = 0; lane < kDrumRows; ++lane)
         {
             auto* data = rowData (lane);
             for (int s = 0; s < kSteps; ++s)
@@ -2347,7 +2348,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     {
         const int step = (int) ((float) (p.x - rGrid.getX()) / rGrid.getWidth() * (float) kSteps);
         const int lane = (int) ((float) (p.y - rGrid.getY()) / rGrid.getHeight() * kDrumLanes);
-        if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumLanes)
+        if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumRows)
         {
             auto* d = rowData (lane);
             proc.pushDrumUndo();                       // snapshot for UNDO before the edit (one per stroke)
@@ -2412,7 +2413,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
     {
         const int step = (int) ((float) (p.x - rGrid.getX()) / rGrid.getWidth()  * (float) kSteps);
         const int lane = (int) ((float) (p.y - rGrid.getY()) / rGrid.getHeight() * kDrumLanes);
-        if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumLanes)
+        if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumRows)
         {
             rowData (lane)[step].store (paintValue);
             repaint (rDrums);
