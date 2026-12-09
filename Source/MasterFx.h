@@ -197,62 +197,120 @@ namespace dlmaster
         std::vector<float> cb[2];
     };
 
-    // A spring-reverb model: a cascade of dispersive allpass filters (the source of
-    // the characteristic chirp/"boing") around a modulated feedback delay, plus
-    // damping. Much closer to a real tank than a Schroeder/plate reverb.
-    class SpringReverb
+    // Dual reverb ported verbatim from the Max device: a 4-line FDN (Hadamard feedback,
+    // two input diffusers, pre-delay, per-line damping) for the "SPRING"/room sound,
+    // blended with a Dattorro figure-of-eight PLATE tank. Shared SIZE/DECAY/TONE/LEVEL,
+    // with an AGC limiter on the wet output. reverbType 0 = spring/room, 1 = plate.
+    class ReverbTank
     {
     public:
         void prepare (double sr)
         {
             sampleRate = sr;
-            static const double apMs[kAP] = { 4.77, 3.59, 12.73, 9.31, 7.97, 5.19 };
-            for (int i = 0; i < kAP; ++i)
-            {
-                ap[i].len = juce::jmax (2, (int) (apMs[i] * 0.001 * sr));
-                ap[i].buf.assign ((size_t) ap[i].len, 0.0f); ap[i].idx = 0; ap[i].g = 0.62f;
-            }
-            dLen = juce::jmax (8, (int) (0.0431 * sr));
-            dBuf.assign ((size_t) dLen + 4, 0.0f); dIdx = 0;
-            lp = 0.0f; modPhase = 0.0;
+            auto mk = [] (DL& d, double maxSamps) { d.init ((int) std::ceil (maxSamps) + 8); };
+            const double rscMax = 0.18 + 2.3;
+            mk (rpre, 1 + 0.03 * sr);
+            mk (rap1, 0.0047 * sr * 1.5); mk (rap2, 0.0036 * sr * 1.5);
+            mk (rd0, 0.0297 * rscMax * sr); mk (rd1, 0.0371 * rscMax * sr);
+            mk (rd2, 0.0411 * rscMax * sr); mk (rd3, 0.0473 * rscMax * sr);
+            const double p = sr / 29761.0 * 1.5;        // psc max
+            mk (pid1, 142*p); mk (pid2, 107*p); mk (pid3, 379*p); mk (pid4, 277*p);
+            mk (pmA, 932*p); mk (pdA, 4453*p); mk (paA, 1800*p); mk (pdA2, 3720*p);
+            mk (pmB, 932*p); mk (pdB, 4453*p); mk (paB, 2656*p); mk (pdB2, 3163*p);
+            reset();
         }
-
-        // returns the wet spring output for one sample
-        float process (float x, float decay, float tone)
+        void reset()
         {
-            // dispersive allpass chain (the spring chirp)
-            float y = x;
-            for (int i = 0; i < kAP; ++i)
-            {
-                auto& a = ap[i];
-                const float d = a.buf[(size_t) a.idx];
-                const float v = -a.g * y + d;                      // allpass output
-                a.buf[(size_t) a.idx] = y + a.g * v;
-                if (++a.idx >= a.len) a.idx = 0;
-                y = v;
-            }
-            // modulated feedback delay (the spring tank)
-            modPhase += 0.9 / sampleRate; if (modPhase >= 1.0) modPhase -= 1.0;
-            const float mod = std::sin ((float) (modPhase * 2.0 * juce::MathConstants<double>::pi)) * 2.0f;
-            double rp = (double) dIdx - (dLen - 2) + mod; while (rp < 0) rp += dBuf.size();
-            const int i0 = (int) rp % (int) dBuf.size(); const float fr = (float) (rp - std::floor (rp));
-            const int i1 = (i0 + 1) % (int) dBuf.size();
-            float dly = dBuf[(size_t) i0] + (dBuf[(size_t) i1] - dBuf[(size_t) i0]) * fr;
-            // damping lowpass in the loop
-            const float damp = juce::jlimit (0.05f, 0.95f, 1.0f - tone);
-            lp += (1.0f - damp) * (dly - lp);
-            const float fb = juce::jlimit (0.1f, 0.96f, 0.6f + decay * 0.03f);
-            dBuf[(size_t) dIdx] = y + lp * fb;
-            if (++dIdx >= (int) dBuf.size()) dIdx = 0;
-            return std::tanh ((y * 0.3f + dly) * 1.1f);
+            for (DL* d : { &rpre,&rap1,&rap2,&rd0,&rd1,&rd2,&rd3,
+                           &pid1,&pid2,&pid3,&pid4,&pmA,&pdA,&paA,&pdA2,&pmB,&pdB,&paB,&pdB2 }) d->clear();
+            rl0=rl1=rl2=rl3=0; pbw=pdmA=pdmB=pfbA=pfbB=0; plph=0; rvts=rvenv=0;
+        }
+        void setParams (float size, float decay, float tone, int type)
+        {
+            const double sr = sampleRate, tp = juce::MathConstants<double>::twoPi;
+            const float rsize = juce::jlimit (0.0f, 1.0f, size);
+            const float rdec  = juce::jmax (0.05f, decay);
+            const float rtone = juce::jlimit (0.0f, 1.0f, tone);
+            typeTarget = (type == 0) ? 0.0f : 1.0f;
+            const double rsc = 0.18 + rsize * 2.3;
+            preS = 1 + rsize * 0.03 * sr;
+            ap1S = 0.0047 * sr * (0.5 + rsize); ap2S = 0.0036 * sr * (0.5 + rsize);
+            rL[0]=0.0297*rsc*sr; rL[1]=0.0371*rsc*sr; rL[2]=0.0411*rsc*sr; rL[3]=0.0473*rsc*sr;
+            rdc = (float) (1 - std::exp (-tp * (1800 + rtone * 14000) / sr));
+            for (int i=0;i<4;++i) rg[i] = (float) std::pow (10.0, -3.0 * rL[i] / (rdec * sr));
+            psc  = sr / 29761.0 * (0.55 + rsize * 0.95);
+            pbwc = (float) (1 - std::exp (-tp * (3500 + rtone * 15000) / sr));
+            pg   = (float) juce::jmin (0.985, std::pow (10.0, -3.0 * (5300 * psc) / (rdec * sr)));
+            pdmp = (float) (1 - std::exp (-tp * (1500 + rtone * 11000) / sr));
+            pexc = 12 * psc;
+        }
+        void process (float in, float level, float& outL, float& outR)
+        {
+            const double sr = sampleRate, tp = juce::MathConstants<double>::twoPi;
+            // ---- FDN / room ("spring") ----
+            rpre.write (in);
+            const float rpin = rpre.read (preS);
+            const float ra1=rap1.read(ap1S); const float rv1=rpin-0.6f*ra1; rap1.write(rv1); const float rx1=ra1+0.6f*rv1;
+            const float ra2=rap2.read(ap2S); const float rv2=rx1 -0.6f*ra2; rap2.write(rv2); const float rx2=ra2+0.6f*rv2;
+            const float ro0=rd0.read(rL[0]), ro1=rd1.read(rL[1]), ro2=rd2.read(rL[2]), ro3=rd3.read(rL[3]);
+            rl0+=rdc*(ro0-rl0); rl1+=rdc*(ro1-rl1); rl2+=rdc*(ro2-rl2); rl3+=rdc*(ro3-rl3);
+            const float rha=rl0+rl1, rhb=rl0-rl1, rhc=rl2+rl3, rhd=rl2-rl3;
+            rd0.write (rx2 + rg[0]*(rha+rhc)*0.5f);
+            rd1.write (rx2 + rg[1]*(rhb+rhd)*0.5f);
+            rd2.write (      rg[2]*(rha-rhc)*0.5f);
+            rd3.write (      rg[3]*(rhb-rhd)*0.5f);
+            // ---- Dattorro PLATE ----
+            pbw += pbwc*(rpin - pbw);
+            const float pz1=pid1.read(142*psc); const float pw1=pbw-0.75f*pz1; pid1.write(pw1); const float py1=pz1+0.75f*pw1;
+            const float pz2=pid2.read(107*psc); const float pw2=py1-0.75f*pz2; pid2.write(pw2); const float py2=pz2+0.75f*pw2;
+            const float pz3=pid3.read(379*psc); const float pw3=py2-0.625f*pz3; pid3.write(pw3); const float py3=pz3+0.625f*pw3;
+            const float pz4=pid4.read(277*psc); const float pw4=py3-0.625f*pz4; pid4.write(pw4); const float pdif=pz4+0.625f*pw4;
+            plph += tp*0.9/sr; if (plph>tp) plph-=tp;
+            const float pinA = pdif + pfbB*pg;
+            const float pzA=pmA.read(672*psc + pexc*(1+std::sin((float)plph)));
+            const float pwA=pinA+0.7f*pzA; pmA.write(pwA); const float pyA=pzA-0.7f*pwA; pdA.write(pyA);
+            const float poA=pdA.read(4453*psc); pdmA+=pdmp*(poA-pdmA); const float pxA=pdmA*pg;
+            const float pzA2=paA.read(1800*psc); const float pwA2=pxA-0.5f*pzA2; paA.write(pwA2); const float pyA2=pzA2+0.5f*pwA2; pdA2.write(pyA2);
+            pfbA=pdA2.read(3720*psc);
+            const float pinB = pdif + pfbA*pg;
+            const float pzB=pmB.read(908*psc + pexc*(1+std::cos((float)plph)));
+            const float pwB=pinB+0.7f*pzB; pmB.write(pwB); const float pyB=pzB-0.7f*pwB; pdB.write(pyB);
+            const float poB=pdB.read(4217*psc); pdmB+=pdmp*(poB-pdmB); const float pxB=pdmB*pg;
+            const float pzB2=paB.read(2656*psc); const float pwB2=pxB-0.5f*pzB2; paB.write(pwB2); const float pyB2=pzB2+0.5f*pwB2; pdB2.write(pyB2);
+            pfbB=pdB2.read(3163*psc);
+            const float plL = pdB.read(266*psc)+pdB.read(2974*psc)-paB.read(1913*psc)+pdB2.read(1996*psc)-pdA.read(1990*psc)-paA.read(187*psc)-pdA2.read(1066*psc);
+            const float plR = pdA.read(353*psc)+pdA.read(3627*psc)-paA.read(1228*psc)+pdA2.read(2673*psc)-pdB.read(2111*psc)-paB.read(335*psc)-pdB2.read(121*psc);
+            // ---- blend SPRING/PLATE + AGC limiter ----
+            rvts += (typeTarget - rvts)*0.001f;
+            float rl = ((rl0+rl2)*0.7f*(1-rvts) + plL*0.8f*rvts) * level;
+            float rr = ((rl1+rl3)*0.7f*(1-rvts) + plR*0.8f*rvts) * level;
+            const float pk = juce::jmax (std::abs(rl), std::abs(rr));
+            if (pk > rvenv) rvenv += (pk-rvenv)*(1 - (float) std::exp(-1.0/(0.005*sr)));
+            else            rvenv *= (float) std::exp(-1.0/(0.3*sr));
+            const float g = juce::jmin (1.0f, 0.5f / juce::jmax (rvenv, 1e-4f));
+            outL = rl*g; outR = rr*g;
         }
 
     private:
-        static constexpr int kAP = 6;
-        struct AP { std::vector<float> buf; int idx = 0, len = 2; float g = 0.6f; };
-        AP ap[kAP];
-        std::vector<float> dBuf; int dLen = 1, dIdx = 0;
-        float lp = 0.0f; double sampleRate = 44100.0, modPhase = 0.0;
+        struct DL {
+            std::vector<float> b; int w=0, cap=0;
+            void init (int c){ cap=juce::jmax(8,c); b.assign((size_t)cap,0.0f); w=0; }
+            void clear(){ std::fill(b.begin(),b.end(),0.0f); w=0; }
+            inline float read (double d) const {
+                double rp=(double)w-d; while(rp<0) rp+=cap;
+                int i0=(int)rp % cap; const float fr=(float)(rp-std::floor(rp));
+                int i1=i0+1; if(i1>=cap) i1=0;
+                return b[(size_t)i0] + (b[(size_t)i1]-b[(size_t)i0])*fr;
+            }
+            inline void write (float x){ b[(size_t)w]=x; if(++w>=cap) w=0; }
+        };
+        DL rpre,rap1,rap2,rd0,rd1,rd2,rd3;
+        DL pid1,pid2,pid3,pid4,pmA,pdA,paA,pdA2,pmB,pdB,paB,pdB2;
+        double sampleRate=44100.0;
+        double preS=1,ap1S=1,ap2S=1,rL[4]={1,1,1,1},psc=1,pexc=0,plph=0;
+        float rdc=0.5f,rg[4]={0,0,0,0},pbwc=0,pg=0,pdmp=0;
+        float rl0=0,rl1=0,rl2=0,rl3=0,pbw=0,pdmA=0,pdmB=0,pfbA=0,pfbB=0;
+        float rvts=0,rvenv=0,typeTarget=0;
     };
 
     class Engine
@@ -263,7 +321,7 @@ namespace dlmaster
         {
             tapeStretch.prepare (sr);
             tapeVari.prepare (sr);
-            springL.prepare (sr); springR.prepare (sr);
+            reverbTank.prepare (sr);
             sampleRate = sr;
             juce::dsp::ProcessSpec spec { sr, (juce::uint32) juce::jmax (1, block), 2 };
             djLP.prepare (spec); djLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
@@ -271,7 +329,6 @@ namespace dlmaster
             delayL.prepare (spec); delayR.prepare (spec);
             delayL.setMaximumDelayInSamples ((int) (sr * 3.5) + 4);
             delayR.setMaximumDelayInSamples ((int) (sr * 2.0) + 4);
-            reverb.prepare (spec);
             wowLP.prepare (spec); wowLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
             bdLP.prepare (spec); bdLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
             wowDelay.prepare (spec); wowDelay.setMaximumDelayInSamples ((int) (sr * 0.05) + 4);
@@ -319,12 +376,8 @@ namespace dlmaster
                 : (0.05 + juce::jlimit (0.0f, 5.0f, p.delayTime) / 5.0 * 0.75) * sampleRate;   // 50..800 ms
             const double dMaxTap = juce::jmin (sampleRate * 1.95, 299000.0);
 
-            // reverb params
-            juce::Reverb::Parameters rv;
-            rv.roomSize = juce::jlimit (0.1f, 0.98f, p.revSize * 0.5f + juce::jmap (p.revDecay, 0.2f, 12.0f, 0.3f, 0.95f) * 0.5f);
-            rv.damping  = juce::jlimit (0.0f, 1.0f, 1.0f - p.revTone);
-            rv.wetLevel = 1.0f; rv.dryLevel = 0.0f; rv.width = 1.0f;   // wet-only (reverb is a send)
-            reverb.setParameters (rv);
+            // reverb params -> ported tank (SPRING FDN / PLATE), set once per block
+            reverbTank.setParams (p.revSize, p.revDecay, p.revTone, p.reverbType);
 
             const float wowDepth = p.wow * 0.012f + p.flutter * 0.003f;
             const float wowInc  = (float) (0.55 / sampleRate);   // wow: slow pitch drift (Max rate)
@@ -431,33 +484,17 @@ namespace dlmaster
                 L[i] = l; R[i] = r;
             }
 
-            // reverb is a SEND: fed by the per-channel reverb-send bus. SPRING or PLATE.
+            // reverb is a SEND: fed by the per-channel reverb-send bus. The ported tank
+            // (Max FDN "spring" blended with a Dattorro plate) takes a mono send, returns stereo.
             if (p.reverbOn && p.revLevel > 0.0001f)
             {
-                if (p.reverbType == 0)                 // SPRING
+                for (int i = 0; i < n; ++i)
                 {
-                    for (int i = 0; i < n; ++i)
-                    {
-                        const float inL = revSendL ? revSendL[i] : L[i];
-                        const float inR = revSendR ? revSendR[i] : (revSendL ? revSendL[i] : R[i]);
-                        const float wl = springL.process (inL, p.revDecay, p.revTone);
-                        const float wr = springR.process (inR, p.revDecay, p.revTone);
-                        L[i] += wl * p.revLevel; R[i] += wr * p.revLevel;
-                    }
-                }
-                else                                   // PLATE: wet-only tank on the send bus
-                {
-                    revTmp.setSize (2, n, false, false, true);
-                    for (int i = 0; i < n; ++i)
-                    {
-                        revTmp.setSample (0, i, revSendL ? revSendL[i] : L[i]);
-                        revTmp.setSample (1, i, revSendR ? revSendR[i] : (revSendL ? revSendL[i] : R[i]));
-                    }
-                    juce::dsp::AudioBlock<float> block (revTmp);
-                    juce::dsp::ProcessContextReplacing<float> ctx (block);
-                    reverb.process (ctx);
-                    for (int i = 0; i < n; ++i)
-                    { L[i] += revTmp.getSample (0, i) * p.revLevel; R[i] += revTmp.getSample (1, i) * p.revLevel; }
+                    const float inL = revSendL ? revSendL[i] : L[i];
+                    const float inR = revSendR ? revSendR[i] : (revSendL ? revSendL[i] : R[i]);
+                    float wl, wr;
+                    reverbTank.process ((inL + inR) * 0.5f, p.revLevel, wl, wr);
+                    L[i] += wl; R[i] += wr;
                 }
             }
 
@@ -488,11 +525,9 @@ namespace dlmaster
         float  dRnd = 0.0f, dLpf = 0.0f, dHpf = 0.0f, dDg = 1.0f, dAct = 0.0f, dHg = 0.0f, dLms = 1.0f;
         float  dDropCt = 0.0f, ppSide = 0.0f, dpLs = 1.0f, dpRs = 1.0f;
         float  gSm = 1.0f;     // smoothed gate gain
-        juce::AudioBuffer<float> revTmp;   // plate reverb send scratch
         juce::dsp::StateVariableTPTFilter<float> djLP, djHP, wowLP, bdLP;
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayL { 96000 }, delayR { 96000 }, wowDelay { 4096 };
-        juce::dsp::Reverb reverb;
-        SpringReverb springL, springR;
+        ReverbTank reverbTank;
         juce::Random rng;
         TapeStretch tapeStretch;
     public:
