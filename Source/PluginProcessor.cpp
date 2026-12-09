@@ -463,9 +463,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         genPrev = now;
     }
 
-    // In a host, the host transport runs it (stop when Ableton stops). Only when
-    // there is no host transport (standalone) does the RUN button free-run it.
-    const bool seqRun = hasHostTransport ? hostPlaying : uiRun.load();
+    // RUN/PLAY arms the device; the host transport gates it. In a host it runs
+    // only when PLAY is lit AND Ableton is playing, and stops when Ableton stops.
+    // Standalone (no host transport) runs purely from the RUN button.
+    const bool armed = uiRun.load();
+    const bool seqRun = hasHostTransport ? (hostPlaying && armed) : armed;
     running.store (seqRun);
     stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / 4.0;
     if (! seqRun) lastAbsStep = -1;                  // re-arm host sync on the next play
