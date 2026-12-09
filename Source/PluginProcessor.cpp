@@ -690,6 +690,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float* m2L = rd (juno2Buf, 0);const float* m2R = rd (juno2Buf, 1);
     const float* spL = rd (samplerBuf, 0); const float* spR = rd (samplerBuf, 1);
 
+    // --- group (panel-header) mute/solo: drums + 5 synth voices ---
+    const bool dM = getParam ("drums_mute")   > 0.5f, dS  = getParam ("drums_solo")   > 0.5f;
+    const bool cM = getParam ("chords_mute")  > 0.5f, cS  = getParam ("chords_solo")  > 0.5f;
+    const bool bM = getParam ("bass_mute")    > 0.5f, bS  = getParam ("bass_solo")    > 0.5f;
+    const bool mM = getParam ("melody_mute")  > 0.5f, mS  = getParam ("melody_solo")  > 0.5f;
+    const bool m2M= getParam ("melody_2_mute")> 0.5f, m2S = getParam ("melody_2_solo")> 0.5f;
+    const bool spM= getParam ("sample_mute")  > 0.5f, spS = getParam ("sample_solo")  > 0.5f;
+    const bool anyGrpSolo = dS || cS || bS || mS || m2S || spS;
+    auto grp = [anyGrpSolo] (bool mute, bool solo) { return (mute || (anyGrpSolo && ! solo)) ? 0.0f : 1.0f; };
+    const float gGrpD  = grp (dM, dS),  gGrpC = grp (cM, cS), gGrpB = grp (bM, bS),
+                gGrpM  = grp (mM, mS),  gGrpM2 = grp (m2M, m2S), gGrpS = grp (spM, spS);
+
     // --- sidechain duck ---
     const float scDepth  = getParam ("sidechain_depth");
     const float scRelMs  = juce::jlimit (10.0f, 1000.0f, getParam ("sidechain_release"));
@@ -717,12 +729,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
 
         float l = 0.0f, r = 0.0f;
-        l += jL[i]  * chordsLvl * sC.gL  * gC;  r += jR[i]  * chordsLvl * sC.gR  * gC;   // CHORDS
-        l += sL[i]  * melodyLvl * sM.gL  * gM;  r += sR[i]  * melodyLvl * sM.gR  * gM;   // MELODY
-        l += bL[i]  * bassLvl   * sB.gL  * gB;  r += bR[i]  * bassLvl   * sB.gR  * gB;   // BASS
-        l += m2L[i] * mel2Lvl   * sM2.gL * gM2; r += m2R[i] * mel2Lvl   * sM2.gR * gM2;  // MELODY 2
-        l += spL[i] * sS.gL     * gS;           r += spR[i] * sS.gR     * gS;            // SAMPLE
-        l += drumL[i] * gD;                     r += drumR[i] * gD;                      // DRUMS
+        l += jL[i]  * chordsLvl * sC.gL  * gC  * gGrpC;  r += jR[i]  * chordsLvl * sC.gR  * gC  * gGrpC;   // CHORDS
+        l += sL[i]  * melodyLvl * sM.gL  * gM  * gGrpM;  r += sR[i]  * melodyLvl * sM.gR  * gM  * gGrpM;   // MELODY
+        l += bL[i]  * bassLvl   * sB.gL  * gB  * gGrpB;  r += bR[i]  * bassLvl   * sB.gR  * gB  * gGrpB;   // BASS
+        l += m2L[i] * mel2Lvl   * sM2.gL * gM2 * gGrpM2; r += m2R[i] * mel2Lvl   * sM2.gR * gM2 * gGrpM2;  // MELODY 2
+        l += spL[i] * sS.gL     * gS     * gGrpS;        r += spR[i] * sS.gR     * gS     * gGrpS;         // SAMPLE
+        l += drumL[i] * gD * gGrpD;                      r += drumR[i] * gD * gGrpD;                       // DRUMS
         l *= gMix; r *= gMix;
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;

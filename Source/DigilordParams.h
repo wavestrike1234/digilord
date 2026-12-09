@@ -268,7 +268,7 @@ namespace dlp
         { "melody_level", "Melody Level", "Melody", "AMP", "LEVEL", Slider, -70.0f, 6.0f, 0.0f },
         { "roll_paste", "Roll Paste", "Roll", "MISC", "PASTE", Button, 0.0f, 1.0f, 0.0f },
         { "melody_2_steps", "Melody 2 Steps", "Melody 2", "ENV", "STEPS", Number, 1.0f, 64.0f, 64.0f },
-        { "melody_2_mute", "Melody 2 Mute", "Melody 2", "HEADER", "MUTE", Button, 0.0f, 1.0f, 1.0f },
+        { "melody_2_mute", "Melody 2 Mute", "Melody 2", "HEADER", "MUTE", Button, 0.0f, 1.0f, 0.0f },
         { "melody_2_solo", "Melody 2 Solo", "Melody 2", "HEADER", "SOLO", Button, 0.0f, 1.0f, 0.0f },
         { "melody_2_rate", "Melody 2 Rate", "Melody 2", "MOD", "RATE", Slider, 0.0f, 30.0f, 0.488438f },
         { "melody_2_vib", "Melody 2 Vib", "Melody 2", "MOD", "VIB", Slider, 0.0f, 1.0f, 0.0f },
