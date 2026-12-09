@@ -43,6 +43,21 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 {
     setLookAndFeel (&lnf);
     buildControls();
+
+    // momentary action buttons (generate while held / clear now)
+    auto wireAction = [this] (const char* id, std::function<void()> fn)
+    {
+        for (auto* c : ctls)
+            if (juce::String (dlp::PARAMS[c->def].id) == id && c->isButton)
+            {
+                c->button.setClickingTogglesState (false);
+                c->ba.reset();                       // detach from the param; it's a trigger
+                c->button.onClick = [fn] { fn(); };
+                return;
+            }
+    };
+    wireAction ("drums_generate",   [this] { proc.generatePattern(); repaint (rDrums); });
+    wireAction ("drums_clear_grid", [this] { proc.clearGrid();       repaint (rDrums); });
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
     proc.uiActiveVoice.store (activeVoice);
 

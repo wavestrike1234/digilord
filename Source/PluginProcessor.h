@@ -69,6 +69,13 @@ public:
     std::atomic<int> noteSeq[16];      // melody midi note, or -1 for rest
     std::atomic<int> drumGrid[9][16];  // 9 lanes x 16 steps: 8 drums + a SAMPLE row
 
+    void generatePattern();                     // GENERATE: build drum grid + note sequence
+    void clearGrid()                            // CLEAR GRID: wipe all steps
+    {
+        for (int l = 0; l < 9; ++l) for (int s = 0; s < 16; ++s) drumGrid[l][s].store (0);
+        for (int s = 0; s < 16; ++s) noteSeq[s].store (-1);
+    }
+
 private:
     float getParam (const char* id) const
     {
@@ -80,7 +87,6 @@ private:
     void triggerStep (int s);
     long lastAbsStep = -1;                        // host-synced 16th-note index last fired
     dlsample::Params sampleParams() const;
-    void generatePattern();                     // GENERATE: build drum grid + note sequence
     bool genPrev = false;                        // rising-edge latch for the GENERATE button
 
     // chord arpeggiator (CHORDS voice)
