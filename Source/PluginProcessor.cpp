@@ -172,20 +172,23 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     const juce::String bc = bchan[juce::jlimit (0, 7, lane)];
     if (bc.isNotEmpty() && getParam ((bc + "_bounce").toRawUTF8()) > 0.5f)
     {
-        const float bt = getParam ((bc + "_bounce_time").toRawUTF8());
-        const double iv = getParam ((bc + "_bounce_sync").toRawUTF8()) > 0.5f
-                            ? curStepSamples * (0.5 + bt * 7.5)          // musical: ~1/8 .. half a bar
-                            : (0.04 + bt * 0.96) * sampleRate;           // free: 40 ms .. 1 s
-        d.bounceLeft = 7; d.bounceInterval = iv; d.bounceTimer = iv;
-        d.bounceRev = getParam ((bc + "_bounce_rev").toRawUTF8()) > 0.5f;
+        const float bt   = getParam ((bc + "_bounce_time").toRawUTF8());
+        const bool  sync = getParam ((bc + "_bounce_sync").toRawUTF8()) > 0.5f;
+        const bool  rev  = getParam ((bc + "_bounce_rev").toRawUTF8())  > 0.5f;
+        const double q   = curStepSamples * 4.0;                         // samples per beat (q in Max bgaps)
+        d.bounceCount = computeBounceGaps (q, bt, sync, rev, d.bounceGaps);
+        d.bounceIdx   = 0;
+        d.bounceTimer = d.bounceCount > 0 ? d.bounceGaps[0] : 0.0;
+        d.bounceRev   = rev;
     }
-    else d.bounceLeft = 0;
+    else { d.bounceCount = 0; d.bounceIdx = 0; }
 
     auto pr = [this] (const char* id) { return getParam (id); };
     static const char* pfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
     const juce::String rpId = juce::String (pfx[juce::jlimit (0, 7, lane)]) + "_random_pitch";
-    const float rp = getParam (rpId.toRawUTF8());
-    const float detune = 1.0f + (rng.nextFloat() * 2.0f - 1.0f) * rp * 0.03f;
+    const float rp = getParam (rpId.toRawUTF8());   // 0..10
+    // Max: rp = pow(2, noise() * drp * 0.075) -> up to +-9 semitones per hit
+    const float detune = std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp * 0.075f);
 
     // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample
     const int kit = juce::jlimit (0, 3, (int) std::round (getParam ("drum_kit")));
@@ -225,18 +228,16 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
 {
     const double sr = sampleRate;
-    // BOUNCE: re-strike the voice when the bounce timer elapses (runs even past decay)
-    if (d.bounceLeft > 0)
+    // BOUNCE: re-strike on each gap of the Max bgaps() series (runs even past decay)
+    if (d.bounceIdx < d.bounceCount)
     {
         d.bounceTimer -= 1.0;
         if (d.bounceTimer <= 0.0)
         {
             d.t = 0.0; d.phase = d.phase2 = 0.0; d.sPos = 0.0; d.active = true;
-            d.amp *= 0.72f;                                   // each bounce quieter
-            d.bounceInterval = juce::jlimit (60.0, sr * 0.5,
-                                   d.bounceRev ? d.bounceInterval / 0.72 : d.bounceInterval * 0.72);
-            d.bounceTimer = d.bounceInterval;
-            if (--d.bounceLeft == 0) {}                       // last strike decays naturally
+            d.amp *= 0.82f;                                   // each bounce loses a little energy
+            ++d.bounceIdx;
+            if (d.bounceIdx < d.bounceCount) d.bounceTimer = d.bounceGaps[d.bounceIdx];
         }
     }
     if (! d.active) return 0.0f;
@@ -329,24 +330,68 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
             s.setProperty (dlp::PARAMS[i].id, v->load(), nullptr);
 }
 
+static std::array<int, 9 * 32> dlSnapGrid (std::atomic<int> (&grid)[9][32])
+{
+    std::array<int, 9 * 32> snap;
+    for (int l = 0; l < 9; ++l)
+        for (int s = 0; s < 32; ++s) snap[l * 32 + s] = grid[l][s].load();
+    return snap;
+}
+
 void DigilordAudioProcessor::pushDrumUndo()
 {
-    std::array<int, 9 * kSteps> snap;
-    for (int l = 0; l < 9; ++l)
-        for (int s = 0; s < kSteps; ++s)
-            snap[l * kSteps + s] = drumGrid[l][s].load();
-    drumUndo.push_back (snap);
+    drumUndo.push_back (dlSnapGrid (drumGrid));
     while (drumUndo.size() > 10) drumUndo.pop_front();
+    drumRedo.clear();                              // a fresh edit invalidates the redo stack
 }
 
 void DigilordAudioProcessor::undoDrumGrid()
 {
     if (drumUndo.empty()) return;
+    drumRedo.push_back (dlSnapGrid (drumGrid));    // remember current state so REDO can return to it
     const auto snap = drumUndo.back();
     drumUndo.pop_back();
     for (int l = 0; l < 9; ++l)
         for (int s = 0; s < kSteps; ++s)
             drumGrid[l][s].store (snap[l * kSteps + s]);
+    while (drumRedo.size() > 10) drumRedo.pop_front();
+}
+
+void DigilordAudioProcessor::redoDrumGrid()
+{
+    if (drumRedo.empty()) return;
+    drumUndo.push_back (dlSnapGrid (drumGrid));    // so UNDO can step back again
+    const auto snap = drumRedo.back();
+    drumRedo.pop_back();
+    for (int l = 0; l < 9; ++l)
+        for (int s = 0; s < kSteps; ++s)
+            drumGrid[l][s].store (snap[l * kSteps + s]);
+    while (drumUndo.size() > 10) drumUndo.pop_front();
+}
+
+// Max bgaps(): a decelerating bounce series. q = samples per beat; tm 0..1 sets the
+// initial gap (and total length); sync snaps each gap to a power-of-two beat division;
+// rev reverses the order (accelerating). Returns the number of gaps written to out[].
+int DigilordAudioProcessor::computeBounceGaps (double q, float tm, bool sync, bool rev, double* out) const
+{
+    const double minGap = sampleRate * 0.011;                 // 11 ms floor (Max 0xb)
+    const double x = q * (0.1 + tm * 1.4) * 1.2;              // initial gap
+    double T = 0.0, y = x; int k = 0;                         // total duration (ratio 0.74)
+    while (k < 16 && y > minGap) { T += y; y *= 0.74; ++k; }
+    double b[16]; double u = 0.0; int n = 0; y = x;           // gaps with easing ratio 0.83 -> 0.74
+    for (k = 0; n < 16 && y > minGap; ++k)
+    {
+        b[n++] = y; u += y;
+        y *= 0.83 + (0.74 - 0.83) * juce::jmin (1.0, k / 8.0);
+    }
+    for (int i = 0; i < n; ++i)
+    {
+        double g = (u > 0.0) ? b[i] * T / u : b[i];           // normalise so gaps sum to T
+        if (sync) { g = q * std::pow (2.0, std::round (std::log2 (g / q))); g = juce::jmax (g, q / 16.0); }
+        out[i] = juce::jmax (minGap, g);
+    }
+    if (rev) std::reverse (out, out + n);
+    return n;
 }
 
 void DigilordAudioProcessor::saveDrumPattern (int slot)
@@ -652,8 +697,11 @@ void DigilordAudioProcessor::triggerStep (int s)
     static const char* laneLen[8] = { "kick_length","snare_length","midtom_length","rim_length",
                                       "clap_length","chat_length","ohat_length","cowbell_length" };
     const float accent = getParam ("drum_accent") * 0.01f;              // 0..1 accent amount
-    // metric accent pattern within each beat: hit1 100%, hit2 50%, hit3/4 25%
-    static const float accPat[4] = { 1.0f, 0.5f, 0.25f, 0.25f };
+    // Max accent model: v = BASEVEL + ACC*(SCHEME[beat]-BASEVEL). At accent 0 every
+    // hit is BASEVEL (100); at accent 1 the four 16ths of a beat are 127/100/75/50 —
+    // so HIT 1 rises 100->127 as the dial goes up (it was previously pinned at full).
+    static const float scheme[4] = { 127.0f, 100.0f, 75.0f, 50.0f };
+    const float baseVel = 100.0f;
     static const int   gmNote[8] = { 36, 38, 45, 37, 39, 42, 46, 56 };  // GM drum notes
     const bool midiOut = getParam ("drums_midi_out") > 0.5f;
     const int patLen = juce::jlimit (1, kSteps, uiDrumPatLen.load());    // global grid length (handle)
@@ -664,8 +712,9 @@ void DigilordAudioProcessor::triggerStep (int s)
         const int ls  = (int) (((seqAbs % len) + len) % len);
         if (! drumGrid[lane][ls].load()) continue;
         if (getParam (laneOn[lane]) < 0.5f) continue;
-        // ACCENT knob blends flat (all 100%) -> full metric accent (100/50/25/25)
-        const float vel = juce::jlimit (0.0f, 1.0f, 1.0f - accent + accPat[ls % 4] * accent);
+        // ACCENT: flat BASEVEL at 0 -> 127/100/75/50 across the beat at full accent
+        const float v   = baseVel + accent * (scheme[ls % 4] - baseVel);
+        const float vel = juce::jlimit (0.0f, 1.0f, v / 127.0f);
         triggerDrum (lane, vel);
         if (midiOut)
         {

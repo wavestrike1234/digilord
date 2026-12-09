@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v0.7  2026-12-09"
+#define DL_BUILD "v0.8  2026-12-09"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -64,6 +64,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     wireAction ("drums_clear_grid", [this] { proc.pushDrumUndo(); proc.clearGrid();       repaint (rDrums); });
     wireAction ("drums_preset_store", [this] { proc.saveDrumPattern (drumsPatternBox.getSelectedId()); });
     wireAction ("drums_clear_edits",  [this] { proc.undoDrumGrid(); repaint (rDrums); });   // UNDO
+    wireAction ("drums_redo",         [this] { proc.redoDrumGrid(); repaint (rDrums); });   // REDO
+
+    // STORE lights up while the mouse is held down (momentary feedback)
+    for (auto* c : ctls)
+        if (juce::String (dlp::PARAMS[c->def].id) == "drums_preset_store" && c->isButton)
+        {
+            auto* b = &c->button;
+            b->setColour (juce::TextButton::buttonOnColourId, dl::orange);
+            b->onStateChange = [b] { b->setToggleState (b->isDown(), juce::dontSendNotification); };
+        }
 
     // piano-roll CLEAR / COPY / PASTE (ports Max rollclear / rollclip / rollpaste)
     wireAction ("roll_clear", [this] { proc.clearRollVoice (activeVoice); repaint (rRollGrid); });
@@ -1173,7 +1183,10 @@ void DigilordAudioProcessorEditor::resized()
               drumsPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
             placeCtl (byId ("drums_preset_store"), slot (C[5], 1, 5), "STORE");
             placeCtl (byId ("drums_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
-            placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "UNDO");
+            // UNDO | REDO share one row (half each)
+            { auto ur = slot (C[5], 3, 5);
+              placeCtl (byId ("drums_clear_edits"), ur.withWidth (ur.getWidth() / 2),            "UNDO");
+              placeCtl (byId ("drums_redo"),        ur.withTrimmedLeft (ur.getWidth() / 2),      "REDO"); }
             placeCtl (byId ("drums_generate"),     slot (C[5], 4, 5), "GENERATE");
         }
         else
@@ -2072,11 +2085,14 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
         const float cw = (float) rGrid.getWidth() / (float) kSteps;
-        // OLED screen
+        // OLED screen — fill (and clip) a few px wider horizontally so the leftmost
+        // column isn't sliced by the clip seam under fractional UI scaling (which left
+        // a cut-off look + residual sliver when a left-edge trigger was cleared).
+        auto oled = rGrid.expanded (3, 0);
         g.setColour (dl::oledBg);
-        g.fillRect (rGrid);
+        g.fillRect (oled);
         juce::Graphics::ScopedSaveState clipState (g);
-        g.reduceClipRegion (rGrid);                    // keep all cell/glow/playhead drawing inside the grid
+        g.reduceClipRegion (oled);                     // horizontal breathing room; vertical stays tight
         // lane backgrounds (active lane a faint phosphor wash) + separators
         for (int lane = 0; lane < kDrumLanes; ++lane)
         {

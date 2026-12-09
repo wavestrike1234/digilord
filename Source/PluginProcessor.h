@@ -103,6 +103,8 @@ public:
     void loadDrumPattern (int slot);            // PATTERN dropdown: recall a drum grid
     void pushDrumUndo();                         // snapshot grid before a change (UI thread)
     void undoDrumGrid();                         // UNDO: restore the last snapshot
+    void redoDrumGrid();                         // REDO: re-apply the last undone snapshot
+    int  computeBounceGaps (double qSamp, float tm, bool sync, bool rev, double* out) const; // Max bgaps()
     void clearGrid()                            // CLEAR GRID: wipe all steps
     {
         for (int l = 0; l < 9; ++l) for (int s = 0; s < kSteps; ++s) drumGrid[l][s].store (0);
@@ -169,10 +171,12 @@ private:
         int   burst = 0; double burstT = 0.0;        // clap retrigger bursts
         bool  useSample = false; double sPos = 0.0; float sRate = 1.0f;   // sample playback (kits)
         const juce::AudioBuffer<float>* sBuf = nullptr;
-        int   bounceLeft = 0; double bounceTimer = 0.0, bounceInterval = 0.0; bool bounceRev = false;  // BOUNCE
+        double bounceGaps[16] { 0 }; int bounceCount = 0, bounceIdx = 0;   // BOUNCE: Max bgaps() series
+        double bounceTimer = 0.0; bool bounceRev = false;
     };
     DrumVoice drums[8];
     std::deque<std::array<int, 9 * kSteps>> drumUndo;   // up to 10 grid snapshots (UNDO)
+    std::deque<std::array<int, 9 * kSteps>> drumRedo;   // snapshots popped by UNDO (REDO)
     juce::MidiBuffer drumMidiBuf;                 // drum hits emitted as MIDI (GM notes)
     int curTrigOffset = 0;                         // sample offset of the step being triggered
     double curStepSamples = 2756.0;                // samples per 16th-note (for bounce sync)

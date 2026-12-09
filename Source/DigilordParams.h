@@ -28,6 +28,7 @@ namespace dlp
         { "drums_preset_store", "Drums Preset Store", "Drums", "HEADER", "PRESET STORE", Button, 0.0f, 1.0f, 0.0f },
         { "drums_clear_grid", "Drums Clear Grid", "Drums", "MISC", "CLEAR GRID", Button, 0.0f, 1.0f, 0.0f },
         { "drums_clear_edits", "Drums Clear Edits", "Drums", "MISC", "CLEAR EDITS", Button, 0.0f, 1.0f, 0.0f },
+        { "drums_redo", "Drums Redo", "Drums", "MISC", "REDO", Button, 0.0f, 1.0f, 0.0f },
         { "drums_generate", "Drums Generate", "Drums", "MOD", "GENERATE", Button, 0.0f, 1.0f, 0.0f },
         { "drum_edit", "Drum Edit", "Drum", "MISC", "EDIT", Choice, 0.0f, 7.0f, 0.0f },
         { "kick_tune", "Kick Tune", "Kick", "MISC", "TUNE", Knob, 25.0f, 120.0f, 55.0f },
