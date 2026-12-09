@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include "DigilordParams.h"
 #include "BinaryData.h"
+#include "BeatDB.h"
 #include <algorithm>
 #include <vector>
 
@@ -458,41 +459,57 @@ void DigilordAudioProcessor::loadDevicePreset (int slot)
 
 void DigilordAudioProcessor::generatePattern()
 {
-    const float gd = getParam ("generate_dens");
-    const bool  acid = getParam ("generate_acid") > 0.5f;
-
-    // ---- drum grid: per-lane density with musical weighting (or Euclidean) ----
+    // ---- drum grid: Euclidean, or the Max beat database (ACID-weighted) ----
     static const char* dens[8] = { "kick_density","snare_density","midtom_density","rim_density",
                                    "clap_density","chat_density","ohat_density","cowbell_density" };
-    const bool euclid = getParam ("drums_euclid") > 0.5f;
-    if (euclid)
+    if (getParam ("drums_euclid") > 0.5f)
     {
-        for (int lane = 0; lane < 8; ++lane)
-            fillEuclidLane (lane, getParam (dens[lane]));
+        for (int lane = 0; lane < 8; ++lane) fillEuclidLane (lane, getParam (dens[lane]));
         return;   // EUC fills drums only; leave the note sequence as-is
     }
-    for (int lane = 0; lane < 8; ++lane)
-    {
-        const float d = juce::jlimit (0.0f, 1.0f, getParam (dens[lane]) * (0.5f + gd));
-        for (int s = 0; s < kSteps; ++s)
-        {
-            float w = d;                                   // base probability
-            const int sb = s % 16;
-            const bool down = (sb % 4 == 0), back = (sb == 4 || sb == 12), off = (sb % 2 == 1);
-            switch (lane)
-            {
-                case 0: w = down ? 0.55f + d * 0.4f : d * 0.25f; break;        // kick on downbeats
-                case 1: w = back ? 0.9f : d * 0.15f; break;                   // snare backbeat
-                case 5: w = 0.4f + d * 0.6f; break;                           // closed hat busy
-                case 6: w = off ? 0.3f + d * 0.4f : d * 0.1f; break;          // open hat offbeats
-                default: w = d * 0.5f; break;
-            }
-            drumGrid[lane][s].store (rng.nextFloat() < w ? 1 : 0);
-        }
-    }
+    genBeatDrums();
 
     // NOTE: drum GENERATE builds the drum grid only. The piano-roll GENERATE button
     // calls generateNotes() separately for the viewed voice.
+}
+
+// Port of the Max genbeat(): for each drum voice, weighted-pick a row from the beat
+// database (weight = hit-count x acid-weight), optionally shift it, and drop the odd
+// ghost note. ACID favours the acid patterns (weight 4) and suppresses them when off.
+void DigilordAudioProcessor::genBeatDrums()
+{
+    const bool acidOn = getParam ("generate_acid") > 0.5f;
+    static const int rowLane[7] = { 0, 3, 1, 4, 5, 6, 7 };   // DB row -> my lane (kick,rim,snare,clap,chat,ohat,cowbell)
+    auto wFor = [&] (const DlBeat& b) { return acidOn ? (b.acid ? 4.0f : 1.0f) : (b.acid ? 0.001f : 1.0f); };
+    auto hits = [] (const char* row) { int h = 0; for (int c = 0; c < kSteps; ++c) if (row[c] == 'x') ++h; return h; };
+    auto pickRow = [&] (int m) -> int
+    {
+        float total = 0.0f;
+        for (int p = 0; p < kBeatDBCount; ++p) { const int h = hits (kBeatDB[p].rows[m]); if (h > 0) total += h * wFor (kBeatDB[p]); }
+        if (total <= 0.0f) return -1;
+        float r = rng.nextFloat() * total;
+        for (int p = 0; p < kBeatDBCount; ++p) { const int h = hits (kBeatDB[p].rows[m]); if (h > 0) { r -= h * wFor (kBeatDB[p]); if (r <= 0.0f) return p; } }
+        return kBeatDBCount - 1;
+    };
+    auto clearLane = [&] (int lane) { for (int s = 0; s < kSteps; ++s) drumGrid[lane][s].store (0); };
+    auto doRow = [&] (int m)
+    {
+        const int p = pickRow (m), lane = rowLane[m];
+        if (p < 0) { clearLane (lane); return; }
+        const char* row = kBeatDB[p].rows[m];
+        const int shift = (m != 0 && m != 2 && rng.nextFloat() < 0.2f) ? (rng.nextFloat() < 0.5f ? -1 : 1) : 0;
+        for (int s = 0; s < kSteps; ++s)
+        {
+            bool on = row[((s - shift) % kSteps + kSteps) % kSteps] == 'x';
+            if (on && (s % 4 != 0) && rng.nextFloat() < 0.06f) on = false;      // occasional ghost drop
+            drumGrid[lane][s].store (on ? 1 : 0);
+        }
+    };
+    clearLane (2);                                   // midtom has no DB row
+    doRow (0); doRow (2); doRow (4); doRow (5);        // kick, snare, chat, ohat always
+    if (rng.nextFloat() < 0.25f) doRow (1); else clearLane (3);    // rim
+    if (rng.nextFloat() < 0.25f) doRow (3); else clearLane (4);    // clap
+    if (rng.nextFloat() < 0.30f) doRow (6); else clearLane (7);    // cowbell
 }
 
 // Generate a melodic line for the currently-viewed voice (used by GENERATE and the roll "1").

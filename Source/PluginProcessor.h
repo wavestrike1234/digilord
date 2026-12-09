@@ -105,6 +105,7 @@ public:
     int lockToScale (int note) const;            // snap a note to the master key/scale (Max lk())
 
     void generatePattern();                     // GENERATE: build drum grid + note sequence
+    void genBeatDrums();                          // GENERATE drums from the Max beat database (ACID-weighted)
     void generateNotes();                        // generate the viewed voice's melodic line
     void fillEuclidLane (int lane, float density); // EUC: even pulses across the pattern length
     void fillDensityLane (int lane, float density); // NORMAL: metric-weighted density fill
