@@ -9,6 +9,24 @@ When porting a new section, add its Max behavior here.
 
 ---
 
+## Building / installing (IMPORTANT)
+
+`DIGILORD` is only the shared-code static library — building it does NOT produce a
+plugin bundle. To build and install the actual plugin, build **`DIGILORD_All`**:
+
+```bash
+cd ~/digilord && git pull && cd build && cmake --build . --target DIGILORD_All -j8
+```
+
+`COPY_PLUGIN_AFTER_BUILD TRUE` then installs to `~/Library/Audio/Plug-Ins/VST3/`
+(and `.../Components/` for AU) on macOS automatically. Format targets:
+`DIGILORD_VST3`, `DIGILORD_AU`, `DIGILORD_Standalone`, or `DIGILORD_All` for all three.
+The header shows a `DL_BUILD` version stamp — confirm it matches after loading.
+(Headless Linux skips Standalone/AU: `juce_audio_utils` is linked only on APPLE/WIN32,
+so here build `DIGILORD_VST3` only.)
+
+---
+
 ## Piano roll (melodic sequencer)
 
 Max JS model (`RPARTS=['synth','bass','melody','melody2']`; 'synth' = the CHORDS voice):
