@@ -14,9 +14,10 @@ DigilordAudioProcessor::DigilordAudioProcessor()
     isStandalone = (wrapperType == wrapperType_Standalone);
 
     const int n[16] { 48,-1,51,-1,55,-1,48,-1, 53,-1,48,-1,46,-1,48,-1 };
-    for (int i = 0; i < 16; ++i) noteSeq[i].store (n[i]);
+    for (int i = 0; i < kSteps; ++i) noteSeq[i].store (n[i % 16]);
 
     // default drum pattern: lanes 0=Kick 1=Rim 2=Snare 3=Clap 4=C.Hat 5=O.Hat 6=Cowb 7=Samp
+    // default pattern over the first bar; it repeats across the 2-bar (32-step) grid
     const int def[9][16] = {
         {1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,1,0},  // 0 kick
         {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0},  // 1 snare
@@ -29,8 +30,8 @@ DigilordAudioProcessor::DigilordAudioProcessor()
         {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // 8 SAMPLE
     };
     for (int l = 0; l < 9; ++l)
-        for (int i = 0; i < 16; ++i)
-            drumGrid[l][i].store (def[l][i]);
+        for (int i = 0; i < kSteps; ++i)
+            drumGrid[l][i].store (def[l][i % 16]);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout
@@ -297,10 +298,11 @@ void DigilordAudioProcessor::generatePattern()
     for (int lane = 0; lane < 8; ++lane)
     {
         const float d = juce::jlimit (0.0f, 1.0f, getParam (dens[lane]) * (0.5f + gd));
-        for (int s = 0; s < 16; ++s)
+        for (int s = 0; s < kSteps; ++s)
         {
             float w = d;                                   // base probability
-            const bool down = (s % 4 == 0), back = (s == 4 || s == 12), off = (s % 2 == 1);
+            const int sb = s % 16;
+            const bool down = (sb % 4 == 0), back = (sb == 4 || sb == 12), off = (sb % 2 == 1);
             switch (lane)
             {
                 case 0: w = down ? 0.55f + d * 0.4f : d * 0.25f; break;        // kick on downbeats
@@ -324,7 +326,7 @@ void DigilordAudioProcessor::generatePattern()
     const int sc  = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
     const int span = (int) std::round (getParam ("generate_notes"));   // 1..12 scale steps
     int lastDeg = 0;
-    for (int s = 0; s < 16; ++s)
+    for (int s = 0; s < kSteps; ++s)
     {
         if (rng.nextFloat() > (0.3f + gd * 0.6f + (acid ? 0.12f : 0.0f))) { noteSeq[s].store (-1); continue; }
         // step mostly by small intervals for a more musical line; occasional leaps
@@ -367,7 +369,7 @@ dlsample::Params DigilordAudioProcessor::sampleParams() const
 
 void DigilordAudioProcessor::advanceStep()
 {
-    step = (step + 1) % juce::jlimit (1, 16, uiDrumPatLen.load());
+    step = (step + 1) % juce::jlimit (1, kSteps, uiDrumPatLen.load());
     ++seqAbs;
     triggerStep (step);
 }
@@ -425,11 +427,11 @@ void DigilordAudioProcessor::triggerStep (int s)
     static const char* laneLen[8] = { "kick_length","snare_length","midtom_length","rim_length",
                                       "clap_length","chat_length","ohat_length","cowbell_length" };
     const float accent = getParam ("drum_accent") * 0.01f;
-    const int patLen = juce::jlimit (1, 16, uiDrumPatLen.load());    // global grid length (handle)
+    const int patLen = juce::jlimit (1, kSteps, uiDrumPatLen.load());    // global grid length (handle)
     for (int lane = 0; lane < 8; ++lane)
     {
         // POLYMETER: each lane loops over its own length, bounded by the grid length
-        const int len = juce::jmin (patLen, juce::jlimit (1, 16, (int) std::round (getParam (laneLen[lane]))));
+        const int len = juce::jmin (patLen, juce::jlimit (1, kSteps, (int) std::round (getParam (laneLen[lane]))));
         const int ls  = (int) (((seqAbs % len) + len) % len);
         if (! drumGrid[lane][ls].load()) continue;
         if (getParam (laneOn[lane]) < 0.5f) continue;
@@ -470,7 +472,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             const int nn = m.getNoteNumber();
             if (uiRecord.load() && running.load())        // RECORD: quantize the played note into the sequence
-                noteSeq[juce::jlimit (0, 15, step)].store (nn);
+                noteSeq[juce::jlimit (0, kSteps - 1, step)].store (nn);
             if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
             switch (activeVoice) { case 0: juno.noteOn (nn); break; case 1: tb303.noteOn (nn); break;
                                    case 2: sh101.noteOn (nn); break; case 3: juno2.noteOn (nn); break;
@@ -642,7 +644,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 const double sAbs = (ppqStart + ppqPerSample * i) * stepsPerBeat;
                 const long cur = (long) std::floor (sAbs);
                 if (cur != lastAbsStep) { lastAbsStep = cur; seqAbs = cur;
-                    const int pl = juce::jlimit (1, 16, uiDrumPatLen.load());
+                    const int pl = juce::jlimit (1, kSteps, uiDrumPatLen.load());
                     triggerStep ((int) (((cur % pl) + pl) % pl)); }
             }
             else if (stepCounter <= 0.0)

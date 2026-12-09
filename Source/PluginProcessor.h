@@ -62,23 +62,24 @@ public:
     std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
     std::atomic<float> scReduction { 0.0f };   // live sidechain gain-reduction (0..1) for the cassette meter
     std::atomic<int>   uiTransposeIdx { 0 };    // active TRANSPOSE bar (0..3) for the panel LEDs
-    std::atomic<int>   uiDrumPatLen { 16 };     // global drum/sequence length (grid handle), 1..16
+    std::atomic<int>   uiDrumPatLen { 32 };     // global drum/sequence length (grid handle), 1..32
     std::atomic<bool>  uiRecord { false };      // RECORD armed: live MIDI writes into the note sequence
     std::atomic<bool>  uiTapeStopped { false }; // TAPE STOP engaged (varispeed pulldown to a halt)
     std::atomic<bool>  uiTapeRev     { false }; // TAPE REV
     std::atomic<float> uiTapeStopTime { 0.5f }; // stop/spin-up time (seconds)
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
-    std::atomic<int> noteSeq[16];      // melody midi note, or -1 for rest
-    std::atomic<int> drumGrid[9][16];  // 9 lanes x 16 steps: 8 drums + a SAMPLE row
+    static constexpr int kSteps = 32;  // 2 measures (16th notes) across the grid
+    std::atomic<int> noteSeq[kSteps];  // melody midi note, or -1 for rest
+    std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
 
     void generatePattern();                     // GENERATE: build drum grid + note sequence
     void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot
     void loadDevicePreset (int slot);           // recall a saved device preset
     void clearGrid()                            // CLEAR GRID: wipe all steps
     {
-        for (int l = 0; l < 9; ++l) for (int s = 0; s < 16; ++s) drumGrid[l][s].store (0);
-        for (int s = 0; s < 16; ++s) noteSeq[s].store (-1);
+        for (int l = 0; l < 9; ++l) for (int s = 0; s < kSteps; ++s) drumGrid[l][s].store (0);
+        for (int s = 0; s < kSteps; ++s) noteSeq[s].store (-1);
     }
 
 private:

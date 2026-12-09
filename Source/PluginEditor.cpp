@@ -79,8 +79,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     breakPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "break_preset", breakPatternBox);
     wireAction ("break_generate",     [this] { proc.generatePattern(); repaint (rDrums); });
-    wireAction ("break_clear_grid",   [this] { for (int s = 0; s < 16; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
-    wireAction ("break_reset",        [this] { for (int s = 0; s < 16; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
+    wireAction ("break_clear_grid",   [this] { for (int s = 0; s < kSteps; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
+    wireAction ("break_reset",        [this] { for (int s = 0; s < kSteps; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
     wireAction ("break_clear_sample", [this] { proc.setRollSample (""); });
     wireAction ("xfade_save", [this] {         // BREAKDOWN SAVE: store the whole device into the current slot
         proc.saveDevicePreset ((int) std::round (proc.apvts.getRawParameterValue ("xfade_slot")->load())); });
@@ -409,7 +409,8 @@ void DigilordAudioProcessorEditor::buildControls()
             c->button.setButtonText (d.label);
             c->button.setClickingTogglesState (true);
             c->button.setColour (juce::TextButton::buttonColourId, dl::blue);
-            c->button.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+            const bool isSolo = juce::String (d.id).contains ("solo");
+            c->button.setColour (juce::TextButton::buttonOnColourId, isSolo ? juce::Colour (0xffb266ff) : dl::orange);
             addAndMakeVisible (c->button);
             c->ba = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
                 proc.apvts, d.id, c->button);
@@ -1898,10 +1899,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         for (int i = 1; i < lanes; ++i)
             g.drawHorizontalLine (rRollGrid.getY() + (int) ((float) i * lh),
                                   (float) rRollGrid.getX(), (float) rRollGrid.getRight());
-        const float sw = (float) rRollGrid.getWidth() / 16.0f;
-        for (int s = 0; s <= 16; ++s)
+        const float sw = (float) rRollGrid.getWidth() / (float) kSteps;
+        for (int s = 0; s <= kSteps; ++s)
         {
-            g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? 0.30f : 0.12f));
+            g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? (s % 16 == 0 ? 0.45f : 0.30f) : 0.10f));
             g.drawVerticalLine (rRollGrid.getX() + (int) ((float) s * sw),
                                 (float) rRollGrid.getY(), (float) rRollGrid.getBottom());
         }
@@ -1913,7 +1914,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                                                 (float) rRollGrid.getY(), sw, (float) rRollGrid.getHeight()));
         }
         // notes
-        for (int s = 0; s < 16; ++s)
+        for (int s = 0; s < kSteps; ++s)
         {
             const int n = proc.noteSeq[s].load();
             if (n < 0) continue;
@@ -1933,7 +1934,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! rGrid.isEmpty() && ! customKit && ! sampleMode)   // sample manager replaces the grid
     {
         const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
-        const float cw = (float) rGrid.getWidth() / 16.0f;
+        const float cw = (float) rGrid.getWidth() / (float) kSteps;
         // OLED screen
         g.setColour (dl::oledBg);
         g.fillRect (rGrid);
@@ -1960,7 +1961,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         for (int lane = 0; lane < kDrumLanes; ++lane)
         {
             auto* data = rowData (lane);
-            for (int s = 0; s < 16; ++s)
+            for (int s = 0; s < kSteps; ++s)
             {
                 auto cell = cellRect (lane, s);
                 if (data[s].load() != 0)
@@ -1978,7 +1979,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             }
         }
         // bar separators every 4 steps
-        for (int b = 0; b <= 16; b += 4)
+        for (int b = 0; b <= kSteps; b += 4)
         {
             g.setColour (dl::phos.withAlpha (0.28f));
             g.drawVerticalLine (rGrid.getX() + (int) ((float) b * cw), (float) rGrid.getY(), (float) rGrid.getBottom());
@@ -1987,12 +1988,12 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawRect (rGrid, 1);
 
         // steps beyond the global pattern length are dimmed; a handle sets the length
-        const int patLen = juce::jlimit (1, 16, proc.uiDrumPatLen.load());
-        if (patLen < 16)
+        const int patLen = juce::jlimit (1, kSteps, proc.uiDrumPatLen.load());
+        if (patLen < kSteps)
         {
             g.setColour (juce::Colours::black.withAlpha (0.6f));
             g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) patLen * cw, (float) rGrid.getY(),
-                                                (float) (16 - patLen) * cw, (float) rGrid.getHeight()));
+                                                (float) (kSteps - patLen) * cw, (float) rGrid.getHeight()));
         }
         auto hr = gridHandleRect();
         g.setColour (dl::orange);
@@ -2008,7 +2009,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 //==============================================================================
 juce::Rectangle<int> DigilordAudioProcessorEditor::cellRect (int lane, int step) const
 {
-    const float cw = (float) rGrid.getWidth() / 16.0f;
+    const float cw = (float) rGrid.getWidth() / (float) kSteps;
     const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
     const int x = rGrid.getX() + (int) ((float) step * cw);
     const int y = rGrid.getY() + (int) ((float) lane * ch);
@@ -2025,8 +2026,8 @@ std::atomic<int>* DigilordAudioProcessorEditor::rowData (int lane) const
 juce::Rectangle<int> DigilordAudioProcessorEditor::gridHandleRect() const
 {
     if (rGrid.isEmpty()) return {};
-    const float cw = (float) rGrid.getWidth() / 16.0f;
-    const int patLen = juce::jlimit (1, 16, proc.uiDrumPatLen.load());
+    const float cw = (float) rGrid.getWidth() / (float) kSteps;
+    const int patLen = juce::jlimit (1, kSteps, proc.uiDrumPatLen.load());
     const int bx = rGrid.getX() + (int) ((float) patLen * cw);
     return { bx - 7, rGrid.getY() - 1, 14, 12 };      // grab tab at the length boundary (upper area)
 }
@@ -2042,16 +2043,16 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     if (! customKit && ! sampleMode && gridHandleRect().expanded (4).contains (p))
     {
         draggingLen = true;
-        const float cw = (float) rGrid.getWidth() / 16.0f;
-        proc.uiDrumPatLen.store (juce::jlimit (1, 16, (int) std::round ((p.x - rGrid.getX()) / cw)));
+        const float cw = (float) rGrid.getWidth() / (float) kSteps;
+        proc.uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) std::round ((p.x - rGrid.getX()) / cw)));
         repaint (rDrums);
         return;
     }
     if (rGrid.contains (p) && rGrid.getWidth() > 0)
     {
-        const int step = (int) ((float) (p.x - rGrid.getX()) / rGrid.getWidth() * 16.0f);
+        const int step = (int) ((float) (p.x - rGrid.getX()) / rGrid.getWidth() * (float) kSteps);
         const int lane = (int) ((float) (p.y - rGrid.getY()) / rGrid.getHeight() * kDrumLanes);
-        if (step >= 0 && step < 16 && lane >= 0 && lane < kDrumLanes)
+        if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumLanes)
         {
             auto* d = rowData (lane);
             d[step].store (d[step].load() ? 0 : 1);
@@ -2062,11 +2063,11 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     // piano roll: click a cell to place / clear a note (12 semitones, C3 base)
     if (! rRollGrid.isEmpty() && rRollGrid.contains (p))
     {
-        const float sw = (float) rRollGrid.getWidth() / 16.0f;
+        const float sw = (float) rRollGrid.getWidth() / (float) kSteps;
         const float lh = (float) rRollGrid.getHeight() / (float) kRollLanes;
         const int step = (int) ((p.x - rRollGrid.getX()) / sw);
         const int lane = (int) ((p.y - rRollGrid.getY()) / lh);
-        if (step >= 0 && step < 16 && lane >= 0 && lane < kRollLanes)
+        if (step >= 0 && step < kSteps && lane >= 0 && lane < kRollLanes)
         {
             const int pitch = kRollBase + (kRollLanes - 1 - lane);
             const int cur = proc.noteSeq[step].load();
@@ -2081,8 +2082,8 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
     if (! draggingLen || rGrid.isEmpty()) return;
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const int px = (int) (e.position.x * inv);
-    const float cw = (float) rGrid.getWidth() / 16.0f;
-    proc.uiDrumPatLen.store (juce::jlimit (1, 16, (int) std::round ((px - rGrid.getX()) / cw)));
+    const float cw = (float) rGrid.getWidth() / (float) kSteps;
+    proc.uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) std::round ((px - rGrid.getX()) / cw)));
     repaint (rDrums);
 }
 
