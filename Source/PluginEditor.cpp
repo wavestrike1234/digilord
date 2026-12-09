@@ -201,6 +201,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             addChildComponent (*s);
             synthSel[id] = std::move (s);
         } };
+    mkSel ("break_loop_mode", { "LOOP", "SEQ" });     // BREAK page option selectors (button + LEDs)
+    mkSel ("break_grid_mode", { "GRID", "EDIT" });
     mkSel ("chords_range",        { "16", "8", "4" });
     mkSel ("chords_pwm_mode",     { "L", "M", "E" });                // LFO / Manual / Envelope PWM source
     mkSel ("chords_env_polarity", { "+", "-" });
@@ -467,6 +469,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
             vis = shared || (activeDrum == 8);
         }
         if (cid == "break_preset") vis = false;                  // -> BREAK PATTERN dropdown
+        if (cid == "break_loop_mode" || cid == "break_grid_mode") vis = false;  // -> LED selectors
         if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
         if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
@@ -514,7 +517,8 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
                                            || (activeVoice == 1 && kv.first.startsWith ("bass_"))
                                            || (activeVoice == 2 && kv.first.startsWith ("melody_"))
-                                           || (activeVoice == kSampleVoice && kv.first.startsWith ("sample_")));
+                                           || (activeVoice == kSampleVoice && kv.first.startsWith ("sample_"))
+                                           || (activeDrum == 8 && kv.first.startsWith ("break_")));
     for (auto& kv : synthToggle)
         if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
                                            || (activeVoice == 1 && kv.first.startsWith ("bass_")));
@@ -1082,9 +1086,14 @@ void DigilordAudioProcessorEditor::resized()
         else
         {
             // ---- BREAK slicer page (SAMPLE row) ----
-            // col 1: LOOP / GRID mode, RND PITCH
-            placeCtl (byId ("break_loop_mode"), slot (C[0], 0, 3), "LOOP");
-            placeCtl (byId ("break_grid_mode"), slot (C[0], 1, 3), "GRID");
+            // col 1: LOOP / GRID selectors (button + LEDs), RND PITCH
+            auto putBrkSel = [this] (const char* id, juce::Rectangle<int> cell) {
+                auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
+                const int w = juce::jmin (cell.getWidth() - 4, it->second->contentWidth());
+                const int h = juce::jmin (cell.getHeight() - 4, it->second->contentHeight());
+                it->second->setBounds ({ cell.getX() + 4, cell.getCentreY() - h / 2, w, h }); };
+            putBrkSel ("break_loop_mode", slot (C[0], 0, 3));
+            putBrkSel ("break_grid_mode", slot (C[0], 1, 3));
             placeCtl (byId ("break_random_pitch"), slot (C[0], 2, 3), "RND PITCH");
             // col 2: DIV / PITCH / CLEAR SAMPLE
             placeCtl (byId ("break_divisions"),   slot (C[1], 0, 3), "DIV");

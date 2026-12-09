@@ -340,6 +340,7 @@ dlsample::Params DigilordAudioProcessor::sampleParams() const
 void DigilordAudioProcessor::advanceStep()
 {
     step = (step + 1) % 16;
+    ++seqAbs;
     triggerStep (step);
 }
 
@@ -384,11 +385,16 @@ void DigilordAudioProcessor::triggerStep (int s)
     }
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
-    static const char* laneOn[8] = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
+    static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
+    static const char* laneLen[8] = { "kick_length","snare_length","midtom_length","rim_length",
+                                      "clap_length","chat_length","ohat_length","cowbell_length" };
     const float accent = getParam ("drum_accent") * 0.01f;
     for (int lane = 0; lane < 8; ++lane)
     {
-        if (! drumGrid[lane][s].load()) continue;
+        // POLYMETER: each lane loops over its own length (1..16 steps)
+        const int len = juce::jlimit (1, 16, (int) std::round (getParam (laneLen[lane])));
+        const int ls  = (int) (((seqAbs % len) + len) % len);
+        if (! drumGrid[lane][ls].load()) continue;
         if (getParam (laneOn[lane]) < 0.5f) continue;
         triggerDrum (lane, accent);
         if (lane == 0) scEnv = 1.0f;                 // kick fires the sidechain duck
@@ -593,7 +599,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 // follow Ableton's timeline: 16th-note steps from the ppq position
                 const double sAbs = (ppqStart + ppqPerSample * i) * 4.0;
                 const long cur = (long) std::floor (sAbs);
-                if (cur != lastAbsStep) { lastAbsStep = cur; triggerStep ((int) (((cur % 16) + 16) % 16)); }
+                if (cur != lastAbsStep) { lastAbsStep = cur; seqAbs = cur; triggerStep ((int) (((cur % 16) + 16) % 16)); }
             }
             else if (stepCounter <= 0.0)
             {
