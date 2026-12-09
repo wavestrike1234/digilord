@@ -84,6 +84,20 @@ Selected via the SMP lane button (no row on the main 8-drum grid). Workflow:
   REVERSE, RND PITCH act on slice playback. `drumGrid[8]` is the break lane data (currently triggers the sampler).
 Max params: bkseg(1-16 slices), bkspeed, bklvl, BKSCRAM(scramble), plus the break_* params already in DigilordParams.h.
 
+## Key / scale lock + generation database
+
+- SCALES (Max, variable length): 0 minor-pentatonic {0,3,5,7,10}, 1 phrygian, 2 dorian,
+  3 aeolian {0,2,3,5,7,8,10}, 4 major {0,2,4,5,7,9,11}. In `kDlScales` (PluginProcessor.cpp).
+- `lockToScale()` = Max `lk()`: snaps a note to the nearest scale tone rooted at master_key,
+  when master_lock is on (default on). Applied to chords, bass, melody, melody2 and live play
+  (NOT the sampler voice). chordTones + generateNotes use these scales.
+- Beat database (BeatDB.h): 26 base + 8 acid patterns (Max BEATDB + ATPL), 7 rows
+  (kick,rim,snare,clap,chat,ohat,cowbell) x 32. `genBeatDrums()` = Max genbeat(): per-voice
+  weighted row pick (hits x acid-weight), random +-1 shift on non kick/snare, occasional ghost
+  drop; rim/clap/cowbell probabilistic. ACID weight: acid patterns 4 when ACID on, else 0.001.
+- HPF (chords, Juno output): Max 4-mode hpf 0 bass-boost shelf / 1 flat / 2 225Hz / 3 680Hz
+  (two cascaded 1-pole HPs). chords_hpf param is 0-3.
+
 ## FX
 
 - Gate (`MasterFx.h`): `gsubT` per-pattern subdivisions, bar-phase gating.
