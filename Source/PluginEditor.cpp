@@ -1263,14 +1263,16 @@ void DigilordAudioProcessorEditor::resized()
         putBtn (rid ("song_mode"), leftCol.removeFromTop (24).withSizeKeepingCentre (132, 22), "SONG MODE");
         leftCol.removeFromTop (8);
 
-        // SHIFT (arrows) + PAGE (1/2)
+        // SHIFT (arrows) + PAGE (1/2) — captions aligned on one row, controls below
         { auto row = leftCol.removeFromTop (42);
           auto sh = row.removeFromLeft (80);
+          auto pg = row;
           rollCaps.push_back ({ { sh.getX(), sh.getY(), sh.getWidth(), 11 }, "SHIFT" });
-          const int aw = 25, ay = sh.getY() + 15;
+          rollCaps.push_back ({ { pg.getX(), pg.getY(), pg.getWidth(), 11 }, "PAGE"  });
+          const int aw = 25, ay = sh.getY() + 14;
           shiftL.setBounds (sh.getX() + 6,          ay, aw, 22);
           shiftR.setBounds (sh.getX() + 6 + aw + 4, ay, aw, 22);
-          if (pageSel) pageSel->setBounds (row.withSizeKeepingCentre (row.getWidth(), 28)); }
+          if (pageSel) pageSel->setBounds (pg.getX() + 2, ay, juce::jmin (pg.getWidth() - 4, 56), 24); }
         leftCol.removeFromTop (6);
 
         // LENGTH: 4 draggable number boxes (CHORDS / BASS / MELODY / MEL 2)
@@ -1842,14 +1844,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         if (! rGateHd  .isEmpty()) g.drawText ("GATE",   rGateHd,   juce::Justification::centredLeft, false);
     }
 
-    // PIANO ROLL PAGE caption (above the LED selector)
-    if (pageSel != nullptr && ! pageSel->getBounds().isEmpty())
-    {
-        g.setColour (dl::inkDim);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
-        g.drawText ("PAGE", pageSel->getBounds().translated (0, -12).withHeight (11),
-                    juce::Justification::centred, false);
-    }
+    // (PAGE caption is now a rollCap, aligned with SHIFT)
 
     // ARP pattern + custom-pattern captions
     g.setColour (dl::inkDim);
