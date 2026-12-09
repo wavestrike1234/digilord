@@ -1369,19 +1369,18 @@ void DigilordAudioProcessorEditor::resized()
         auto gL = gcol.removeFromLeft (gcol.getWidth() / 2);
         auto gR = gcol;
         auto squareIn = [] (juce::Rectangle<int> r) {        // fixed-size square, centred
-            const int sq = 36;
+            const int sq = juce::jmin (46, juce::jmin (r.getWidth() - 6, r.getHeight() - 6));
             return juce::Rectangle<int> (0, 0, sq, sq).withCentre (r.getCentre()); };
         // left column: 1 / infinity, DENSITY, PLAY
         { auto ir = gL.removeFromTop (44).reduced (8, 10); const int bw2 = (ir.getWidth() - 6) / 2;
           genOnce.setBounds    (ir.getX(),             ir.getY(), bw2, ir.getHeight());
           genLoopInf.setBounds (ir.getX() + bw2 + 6,   ir.getY(), bw2, ir.getHeight()); }
         encBox (rid ("generate_dens"), gL.removeFromTop (74), "DENSITY");
-        runButton.setBounds (gL.removeFromTop (54).reduced (8, 9));
+        runButton.setBounds (squareIn (gL.removeFromTop (54)));         // square PLAY
         // right column: NORMAL/ACID, NOTES, REC
         if (genModeSel) genModeSel->setBounds (gR.removeFromTop (44).reduced (6, 4));
         encBox (rid ("generate_notes"), gR.removeFromTop (74), "NOTES");
-        putBtn (rid ("record"), gR.removeFromTop (54).reduced (8, 9), "REC");
-        juce::ignoreUnused (squareIn);
+        putBtn (rid ("record"), squareIn (gR.removeFromTop (54)), "REC");   // square REC
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
     rFX = { 1110, top + 324, 450, 266 };

@@ -9,6 +9,17 @@ int main()
     proc.prepareToPlay (44100.0, 512);
 
     // Optional offline audio smoke-test: run the sequencer on every voice and
+    // generate-notes test: fill the viewed voice and count notes (set DL_GENTEST=1, DL_VOICE=<0..4>).
+    if (std::getenv ("DL_GENTEST"))
+    {
+        const int v = std::getenv ("DL_VOICE") ? atoi (std::getenv ("DL_VOICE")) : 2;
+        proc.uiActiveVoice.store (v);
+        proc.generateNotes();
+        int cnt = 0; for (int s = 0; s < DigilordAudioProcessor::kRollSteps; ++s) if (proc.voiceSeq[v][s].load() >= 0) ++cnt;
+        printf ("DL_GENTEST voice=%d notes=%d / %d\n", v, cnt, DigilordAudioProcessor::kRollSteps);
+        return 0;
+    }
+
     // sweep one param low->high on one voice and report RMS (set DL_PARAMSWEEP=<paramId>, DL_VOICE=<0..4>).
     if (auto* ps = std::getenv ("DL_PARAMSWEEP"))
     {
