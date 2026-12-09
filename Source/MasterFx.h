@@ -45,41 +45,51 @@ namespace dlmaster
                     win[(size_t) i] = 0.5f - 0.5f * std::cos (2.0 * juce::MathConstants<double>::pi * i / (W - 1));
             }
         }
-        int latency() const { return W; }
+        int latency() const { return 0; }      // bypasses cleanly at neutral, so no fixed latency
 
         void process (float* L_, float* R_, int n, float ratio)
         {
             ratio = juce::jlimit (0.25f, 8.0f, ratio);
-            const int H = W / 2;                         // 50% overlap
+            const bool engage = std::abs (ratio - 1.0f) > 0.06f;   // knob 2 = neutral -> clean passthrough
+            const int H = W / 2;                                   // 50% overlap
+            // higher stretch -> shorter loop window -> faster, more obvious stutter
+            const double maxWin = (double) W * (2.0 + 10.0 / juce::jmax (1.0f, ratio));
             for (int i = 0; i < n; ++i)
             {
                 cb[0][(size_t) writeIdx] = L_[i];
                 cb[1][(size_t) writeIdx] = R_[i];
 
-                if (--hopCounter <= 0)
+                if (! engage)
                 {
-                    hopCounter = H;
-                    Grain& g = grains[nextGrain]; nextGrain ^= 1;
-                    g.active = true; g.age = 0;
-                    g.pos = (double) writeIdx - anchorDelay; while (g.pos < 0) g.pos += L;
-                    anchorDelay += (double) H * (1.0 - 1.0 / ratio);     // walk the record buffer
-                    if (anchorDelay > L - W) anchorDelay = 2.0 * W;      // re-sync (bounds the delay)
-                    if (anchorDelay < W)     anchorDelay = (double) W;
+                    for (auto& g : grains) g.active = false;       // keep armed, pass audio through dry
+                    anchorDelay = (double) W; hopCounter = 0;
                 }
-
-                float oL = 0.0f, oR = 0.0f;
-                for (auto& g : grains)
+                else
                 {
-                    if (! g.active) continue;
-                    double rp = g.pos + g.age; rp -= std::floor (rp / L) * L;
-                    const int i0 = (int) rp; const float fr = (float) (rp - i0);
-                    const int i1 = (i0 + 1) % L;
-                    const float wv = win[(size_t) g.age];
-                    oL += (cb[0][(size_t) i0] + (cb[0][(size_t) i1] - cb[0][(size_t) i0]) * fr) * wv;
-                    oR += (cb[1][(size_t) i0] + (cb[1][(size_t) i1] - cb[1][(size_t) i0]) * fr) * wv;
-                    if (++g.age >= W) g.active = false;
+                    if (--hopCounter <= 0)
+                    {
+                        hopCounter = H;
+                        Grain& g = grains[nextGrain]; nextGrain ^= 1;
+                        g.active = true; g.age = 0;
+                        g.pos = (double) writeIdx - anchorDelay; while (g.pos < 0) g.pos += L;
+                        anchorDelay += (double) H * (1.0 - 1.0 / ratio);     // walk the record buffer
+                        if (anchorDelay > maxWin || anchorDelay > L - W) anchorDelay = (double) W;  // loop -> stutter
+                        if (anchorDelay < W) anchorDelay = (double) W;
+                    }
+                    float oL = 0.0f, oR = 0.0f;
+                    for (auto& g : grains)
+                    {
+                        if (! g.active) continue;
+                        double rp = g.pos + g.age; rp -= std::floor (rp / L) * L;
+                        const int i0 = (int) rp; const float fr = (float) (rp - i0);
+                        const int i1 = (i0 + 1) % L;
+                        const float wv = win[(size_t) g.age];
+                        oL += (cb[0][(size_t) i0] + (cb[0][(size_t) i1] - cb[0][(size_t) i0]) * fr) * wv;
+                        oR += (cb[1][(size_t) i0] + (cb[1][(size_t) i1] - cb[1][(size_t) i0]) * fr) * wv;
+                        if (++g.age >= W) g.active = false;
+                    }
+                    L_[i] = oL; R_[i] = oR;
                 }
-                L_[i] = oL; R_[i] = oR;
                 if (++writeIdx >= L) writeIdx = 0;
             }
         }
@@ -161,8 +171,10 @@ namespace dlmaster
             reverb.setParameters (rv);
 
             const float wowDepth = p.wow * 0.012f + p.flutter * 0.003f;
-            const float wowInc = (float) (0.6 / sampleRate);
-            const float flutInc = (float) (7.0 / sampleRate);
+            const float wowInc  = (float) (0.8  / sampleRate);   // wow: slow pitch drift
+            const float flutInc = (float) (17.0 / sampleRate);   // flutter: fast
+            const float flut2Inc= (float) (34.0 / sampleRate);   // + a faster shimmer component
+            juce::ignoreUnused (wowDepth);
             const float driveAmt = 1.0f + p.drive * 8.0f + p.analog * 2.0f;
 
             for (int i = 0; i < n; ++i)
@@ -197,15 +209,19 @@ namespace dlmaster
                     l += dl * p.delayLevel; r += dr * p.delayLevel;
                 }
 
-                // tape wow/flutter (modulated short delay)
-                if (wowDepth > 0.00001f)
+                // tape wow (slow) + flutter (fast) as a modulated short delay
+                if (p.wow > 0.0001f || p.flutter > 0.0001f)
                 {
-                    wowPhase += wowInc;   if (wowPhase >= 1.0) wowPhase -= 1.0;
-                    flutPhase += flutInc; if (flutPhase >= 1.0) flutPhase -= 1.0;
-                    const float mod = std::sin ((float) (wowPhase * 2.0 * juce::MathConstants<double>::pi)) * p.wow
-                                    + std::sin ((float) (flutPhase * 2.0 * juce::MathConstants<double>::pi)) * p.flutter * 0.4f;
+                    wowPhase   += wowInc;   if (wowPhase   >= 1.0) wowPhase   -= 1.0;
+                    flutPhase  += flutInc;  if (flutPhase  >= 1.0) flutPhase  -= 1.0;
+                    flut2Phase += flut2Inc; if (flut2Phase >= 1.0) flut2Phase -= 1.0;
+                    const double TWO_PI = 2.0 * juce::MathConstants<double>::pi;
+                    const float wowMod  = std::sin ((float) (wowPhase * TWO_PI)) * p.wow * 0.012f;
+                    const float flutMod = (std::sin ((float) (flutPhase * TWO_PI)) * 0.7f
+                                        +  std::sin ((float) (flut2Phase * TWO_PI)) * 0.3f) * p.flutter * 0.011f;
+                    const float modFrac = wowMod + flutMod;
                     const float ds = juce::jlimit (1.0f, (float) (sampleRate * 0.045),
-                                                   (float) (sampleRate * 0.02) * (1.0f + mod * 0.5f));
+                                                   (float) (sampleRate * 0.02) * (1.0f + modFrac));
                     wowDelay.pushSample (0, l); wowDelay.pushSample (1, r);
                     wowDelay.setDelay (ds);
                     l = wowDelay.popSample (0); r = wowDelay.popSample (1);
@@ -232,7 +248,7 @@ namespace dlmaster
         }
 
     private:
-        double sampleRate = 44100.0, gatePhase = 0.0, wowPhase = 0.0, flutPhase = 0.0;
+        double sampleRate = 44100.0, gatePhase = 0.0, wowPhase = 0.0, flutPhase = 0.0, flut2Phase = 0.0;
         float  fbL = 0.0f, fbR = 0.0f;
         juce::dsp::StateVariableTPTFilter<float> djLP, djHP, wowLP;
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayL { 96000 }, delayR { 96000 }, wowDelay { 4096 };

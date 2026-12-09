@@ -1197,7 +1197,7 @@ void DigilordAudioProcessorEditor::resized()
         putBtn (rid ("record"), squareIn (gR.removeFromTop (54)), "REC");
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
-    rFX = { 1134, top + 324, 426, 266 };
+    rFX = { 1110, top + 324, 450, 266 };
     gPanels.push_back ({ rFX, "FX" });
     {
         auto fid = [this] (const char* id) -> int {
@@ -1359,7 +1359,7 @@ void DigilordAudioProcessorEditor::resized()
     }
     // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character
     // knobs and a transport stack at right, VARISPEED/TAPE STOP caption up top.
-    rTape = { 904, top + 856, 492, 290 };
+    rTape = { 896, top + 856, 500, 290 };
     gPanels.push_back ({ rTape, "TAPE" });
     {
         auto body = rTape.reduced (8); body.removeFromTop (18);
@@ -1385,8 +1385,8 @@ void DigilordAudioProcessorEditor::resized()
             tapeBtns[5 + i]->setBounds (juce::Rectangle<int> (xport.getX() + i * xbw, xport.getY(),
                                                              xbw, xport.getHeight()).reduced (2, 1));
     }
-    layBox ("SIDECHAIN", { 1412, top + 856, 148, 140 }, group ("Sidechain"), 2);
-    rXfade = { 1412, top + 1000, 148, 146 };
+    layBox ("SIDECHAIN", { 1400, top + 856, 160, 140 }, group ("Sidechain"), 2);
+    rXfade = { 1400, top + 1000, 160, 146 };
     gPanels.push_back ({ rXfade, "BREAKDOWN" });
     {
         auto inner = rXfade.reduced (8); inner.removeFromTop (16);
@@ -1562,7 +1562,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 
     // ---- header: DIGILORD MUSIC PROGRAMMER on one line ----
     juce::Rectangle<int> logo (woodW + 10, 6, 560, 54);
-    g.setColour (dl::panel);
+    g.setColour (dl::cream);                 // same gray as the tab sections
     g.fillRoundedRectangle (logo.toFloat(), 4.0f);
     const int bx = logo.getX() + 14;
     juce::Font big (juce::FontOptions().withHeight (28.0f)); big = big.boldened();
@@ -1872,7 +1872,10 @@ std::atomic<int>* DigilordAudioProcessorEditor::rowData (int lane) const
 
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
-    const auto p = e.getPosition();
+    // the UI is painted in design space and scaled to the window, so map the
+    // click back into design coordinates before hit-testing the painted grid
+    const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
+    const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
     if (rGrid.contains (p) && rGrid.getWidth() > 0)
     {
         const int step = (int) ((float) (p.x - rGrid.getX()) / rGrid.getWidth() * 16.0f);
