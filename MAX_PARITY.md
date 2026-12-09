@@ -71,6 +71,19 @@ SYNC button: no equivalent in Max — currently a placeholder (unwired).
 - TB-303 (`Tb303Voice.h`): ported from Max "Monkey Drummer 303" gen~ (BLEP osc, zero-delay ladder, accent sweep, sub, MOD cutoff mode).
 - SH-101 (`Sh101Voice.h`): ported SH-101 gen~ (BLEP saw + PWM pulse + sub + noise, 24 dB ZDF ladder, timing-cap ADSR, key tracking).
 
+## SMP / BREAK slicer page (to build)
+
+Selected via the SMP lane button (no row on the main 8-drum grid). Workflow:
+- Load a sample (drag, or click to browse) -> waveform shows, divided into DIV slices (`bkseg`, 1-16; the vertical lines).
+- `break_loop_mode` LOOP/SEQ: LOOP = the whole sample just loops; SEQ = the SMP grid plays.
+- `break_grid_mode` GRID/EDIT: EDIT = view the waveform (see slices); GRID = view the SMP's own step grid.
+- The 16 numbered pads AUDITION slices only: click pad N -> hear slice N (the Nth 1/DIV segment).
+- The SMP has its OWN step grid (separate from the 8 drums). Placement: auditioning a slice selects it;
+  clicking a step on the SMP grid drops the SELECTED slice there; clicking a filled step clears it.
+- Plays polyphonically alongside the drums. Controls PITCH, RANDOM(scramble), BOUNCE, GATE, RATE/LEN, TIME,
+  REVERSE, RND PITCH act on slice playback. `drumGrid[8]` is the break lane data (currently triggers the sampler).
+Max params: bkseg(1-16 slices), bkspeed, bklvl, BKSCRAM(scramble), plus the break_* params already in DigilordParams.h.
+
 ## FX
 
 - Gate (`MasterFx.h`): `gsubT` per-pattern subdivisions, bar-phase gating.
