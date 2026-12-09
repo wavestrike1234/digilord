@@ -120,6 +120,7 @@ void DigilordAudioProcessor::loadKits()
     };
     loadInto (3, "kit7_");   // KIT 7  = TR-707
     loadInto (2, "kit8_");   // KIT 8  = TR-808
+    loadInto (1, "kit9_");   // KIT 9
 }
 
 bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
