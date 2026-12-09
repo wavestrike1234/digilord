@@ -1632,13 +1632,13 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     }
     g.setColour (dl::cream);
     g.fillPath (p);
-    g.setColour (juce::Colours::white.withAlpha (0.92f));
+    g.setColour (dl::border.withAlpha (0.92f));
     g.strokePath (p, juce::PathStrokeType (1.8f));
     // thicker spine up the left side + tab
     g.drawLine (bx1, by2 - rr, bx1, tTop + tr, 3.2f);
     if (hasTab)
     {
-        g.setColour (juce::Colours::white);
+        g.setColour (dl::border.brighter (0.25f));
         g.setFont (f);
         g.drawText (title, juce::Rectangle<float> (bx1 + 10.0f, tTop, tw - 8.0f, (by1 - tTop) + 2.0f),
                     juce::Justification::centredLeft, false);

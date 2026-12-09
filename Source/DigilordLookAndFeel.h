@@ -16,12 +16,13 @@
 namespace dl
 {
 #if DL_VIRUS
-    const juce::Colour cream      { 0xff2a2b2e };   // section fill (gray)
+    const juce::Colour cream      { 0xff202228 };   // section fill (slightly darker blue-gray)
     const juce::Colour creamHi     { 0xff000000 };   // background (black)
     const juce::Colour creamLo     { 0xff000000 };
     const juce::Colour woodDark     { 0xff0a0a0b };
     const juce::Colour woodLite      { 0xff0a0a0b };
     const juce::Colour panel        { 0xff1c1d20 };  // tab label block
+    const juce::Colour border       { 0xff8c97a8 };  // blue-gray divider/outline (Access Virus)
     const juce::Colour ink           { 0xfff6f6f8 };  // bright text
     const juce::Colour headerInk      { 0xffffffff };
     const juce::Colour inkDim         { 0xffe4e4e8 };
