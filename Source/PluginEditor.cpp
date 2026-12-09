@@ -392,20 +392,26 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         for (int i = 0; i < 9; ++i)
         {
             auto* b = new juce::TextButton (tb[i]);
-            b->setClickingTogglesState (i >= 5);          // transport latch
+            b->setClickingTogglesState (true);            // all latch (stutter select / transport)
             if (i == 7) b->setColour (juce::TextButton::buttonColourId, juce::Colour (0xffb5301f)); // STOP red
             addAndMakeVisible (b);
             tapeBtns.add (b);
         }
-        // spin-up/stop time from the rate buttons (1 BAR slow ... 1/16 fast)
-        static const float stopT[5] = { 2.0f, 1.0f, 0.5f, 0.25f, 0.12f };
+        // 1 BAR / 1/2 / 1/4 / 1/8 / 1/16 = stutter subdivisions (radio; click again to release)
         for (int i = 0; i < 5; ++i)
-            tapeBtns[i]->onClick = [this, i] { proc.uiTapeStopTime.store (stopT[i]); };
+            tapeBtns[i]->onClick = [this, i]
+            {
+                const bool on = tapeBtns[i]->getToggleState();
+                for (int k = 0; k < 5; ++k) if (k != i) tapeBtns[k]->setToggleState (false, juce::dontSendNotification);
+                proc.uiTapeStutter.store (on ? (i + 1) : 0);
+            };
         tapeBtns[6]->setToggleState (true, juce::dontSendNotification);   // PLAY lit by default
-        tapeBtns[6]->onClick = [this]            // PLAY -> run the tape
+        tapeBtns[6]->onClick = [this]            // PLAY -> back to live (clear stutter / stop / rev)
         {
-            proc.uiTapeStopped.store (false);
+            proc.uiTapeStopped.store (false); proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0);
+            for (int k = 0; k < 5; ++k) tapeBtns[k]->setToggleState (false, juce::dontSendNotification);
             tapeBtns[7]->setToggleState (false, juce::dontSendNotification);
+            tapeBtns[8]->setToggleState (false, juce::dontSendNotification);
         };
         tapeBtns[7]->onClick = [this]            // STOP -> varispeed pulldown to a halt
         {

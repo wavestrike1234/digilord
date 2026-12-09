@@ -24,6 +24,7 @@ namespace dlmaster
         float wow = 0.0f, flutter = 0.0f, hiss = 0.0f, analog = 0.0f, stretch = 2.0f;
         // tape transport (varispeed / tape stop)
         bool  tapeStop = false, tapeRev = false; float tapeStopTime = 0.5f;
+        int   tapeStutter = 0; double tempo = 120.0;   // stutter subdivision (0 off..5 = 1/16)
         // BREAKDOWN crossfader (0 = full, 1 = filtered/dropped)
         float breakdown = 0.0f;
         // master drive
@@ -118,26 +119,43 @@ namespace dlmaster
         void prepare (double sr)
         {
             sampleRate = sr;
-            L = juce::jmax (4096, (int) (sr * 1.0));
+            L = juce::jmax (4096, (int) (sr * 10.0));       // ~10 s buffer for 1-bar stutter at slow tempo
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
             writeIdx = 0; readPos = 0.0; speed = 1.0; engaged = false;
+            stLoop = 0.0; stPos = 0.0; stActive = false;
         }
 
-        void process (float* Lp, float* Rp, int n, bool stop, bool rev, float stopTime)
+        // stutter: 0 off, 1 = 1 bar, 2 = 1/2, 3 = 1/4, 4 = 1/8, 5 = 1/16
+        void process (float* Lp, float* Rp, int n, bool stop, bool rev, float stopTime, int stutter, double tempo)
         {
             const double target = stop ? 0.0 : (rev ? -1.0 : 1.0);
             const double coef = 1.0 - std::exp (-1.0 / (juce::jmax (0.02f, stopTime) * sampleRate));
+            static const double subBeats[6] = { 0.0, 4.0, 2.0, 1.0, 0.5, 0.25 };
+            const double beat = 60.0 / juce::jmax (40.0, tempo) * sampleRate;
+            const double stWin = juce::jmin ((double) (L - 64), beat * subBeats[juce::jlimit (0, 5, stutter)]);
+
             for (int i = 0; i < n; ++i)
             {
                 cb[0][(size_t) writeIdx] = Lp[i];
                 cb[1][(size_t) writeIdx] = Rp[i];
 
-                speed += (target - speed) * coef;
-
-                if (! engaged)
+                // --- STUTTER: loop the last window while a subdivision key is held ---
+                if (stutter > 0 && stWin > 64.0)
                 {
-                    if (stop || rev) { engaged = true; readPos = (double) writeIdx; }
+                    if (! stActive) { stActive = true; stLoop = stWin; stPos = 0.0; stAnchor = (double) writeIdx - stWin; }
+                    const double rp = std::fmod (stAnchor + stPos + (double) L * 4.0, (double) L);
+                    const int i0 = (int) rp; const float fr = (float) (rp - i0); const int i1 = (i0 + 1) % L;
+                    Lp[i] = cb[0][(size_t) i0] + (cb[0][(size_t) i1] - cb[0][(size_t) i0]) * fr;
+                    Rp[i] = cb[1][(size_t) i0] + (cb[1][(size_t) i1] - cb[1][(size_t) i0]) * fr;
+                    stPos += 1.0; if (stPos >= stLoop) stPos -= stLoop;
+                    if (++writeIdx >= L) writeIdx = 0;
+                    continue;
                 }
+                stActive = false;
+
+                // --- VARISPEED / TAPE-STOP / REVERSE ---
+                speed += (target - speed) * coef;
+                if (! engaged) { if (stop || rev) { engaged = true; readPos = (double) writeIdx; } }
                 if (engaged)
                 {
                     double rp = readPos; rp -= std::floor (rp / L) * L;
@@ -157,6 +175,7 @@ namespace dlmaster
         double sampleRate = 44100.0, readPos = 0.0, speed = 1.0;
         int L = 44100, writeIdx = 0;
         bool engaged = false;
+        double stLoop = 0.0, stPos = 0.0, stAnchor = 0.0; bool stActive = false;
         std::vector<float> cb[2];
     };
 
@@ -429,7 +448,7 @@ namespace dlmaster
             tapeStretch.process (L, R, n, p.stretch * 0.5f);
 
             // tape transport: varispeed / tape stop (pulls pitch + speed down to a halt)
-            tapeVari.process (L, R, n, p.tapeStop, p.tapeRev, p.tapeStopTime);
+            tapeVari.process (L, R, n, p.tapeStop, p.tapeRev, p.tapeStopTime, p.tapeStutter, p.tempo);
 
             // BREAKDOWN: filter the mix down and dip the level as the crossfader rises
             if (p.breakdown > 0.01f)

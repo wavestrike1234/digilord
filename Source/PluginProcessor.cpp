@@ -1013,6 +1013,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.tapeStop  = uiTapeStopped.load();
     mp.tapeRev   = uiTapeRev.load();
     mp.tapeStopTime = uiTapeStopTime.load();
+    mp.tapeStutter  = uiTapeStutter.load();
+    mp.tempo        = tempo;
     mp.breakdown = getParam ("xfade");
     mp.drive     = getParam ("master_drive");
     // master FX + volume + soft-clip apply to the MAIN mix bus only (stems stay dry)
