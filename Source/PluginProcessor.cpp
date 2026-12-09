@@ -415,7 +415,14 @@ void DigilordAudioProcessor::generatePattern()
         }
     }
 
-    // ---- note sequence from the master key/scale ----
+    generateNotes();   // melodic line for the viewed voice
+}
+
+// Generate a melodic line for the currently-viewed voice (used by GENERATE and the roll "1").
+void DigilordAudioProcessor::generateNotes()
+{
+    const float gd   = getParam ("generate_dens");
+    const bool  acid = getParam ("generate_acid") > 0.5f;
     static const int scales[5][7] = {
         { 0,2,4,5,7,9,11 },   // major
         { 0,2,3,5,7,8,10 },   // minor

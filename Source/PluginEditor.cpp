@@ -117,7 +117,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         auto* b = new juce::TextButton (kVoiceLabel[i]);
         b->setClickingTogglesState (false);
         b->setColour (juce::TextButton::buttonColourId, dl::blue);
-        b->onClick = [this, i] { activeVoice = i; proc.uiActiveVoice.store (i); updateVisibility(); resized(); repaint(); };
+        b->onClick = [this, i] { activeVoice = i; proc.uiActiveVoice.store (i); bindRollLenKnob(); updateVisibility(); resized(); repaint(); };
         addAndMakeVisible (b);
         voiceSel.add (b);
     }
@@ -156,10 +156,36 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // SHIFT: nudge the whole sequence one step left / right (momentary)
     shiftL.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25C0));   // left triangle
     shiftR.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25B6));   // right triangle
-    shiftL.onClick = [this] { proc.uiRollShift.store (-1); };
-    shiftR.onClick = [this] { proc.uiRollShift.store (1); };
+    auto shiftRoll = [this] (int dir)
+    {
+        const int av = juce::jlimit (0, 4, activeVoice);
+        const int L = viewedVoiceLen();
+        std::vector<int> buf ((size_t) L);
+        for (int s = 0; s < L; ++s) buf[(size_t) s] = proc.voiceSeq[av][s].load();
+        for (int s = 0; s < L; ++s) proc.voiceSeq[av][s].store (buf[(size_t) (((s - dir) % L + L) % L)]);
+        repaint (rRollGrid);
+    };
+    shiftL.onClick = [shiftRoll] { shiftRoll (-1); };
+    shiftR.onClick = [shiftRoll] { shiftRoll (1); };
     addAndMakeVisible (shiftL);
     addAndMakeVisible (shiftR);
+
+    // LENGTH encoder for the currently-selected voice (1..64), like the drum POLYMETER
+    rollLenKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    rollLenKnob.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 46, 14);
+    rollLenKnob.setNumDecimalPlacesToDisplay (0);
+    rollLenKnob.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
+    rollLenKnob.valueFromTextFunction = [] (const juce::String& t) { return (double) t.getIntValue(); };
+    rollLenKnob.setColour (juce::Slider::textBoxTextColourId, dl::ink);
+    rollLenKnob.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::black.withAlpha (0.35f));
+    rollLenKnob.setColour (juce::Slider::textBoxOutlineColourId, dl::phos.withAlpha (0.4f));
+    addAndMakeVisible (rollLenKnob);
+    rollLenCap.setText ("LENGTH", juce::dontSendNotification);
+    rollLenCap.setJustificationType (juce::Justification::centred);
+    rollLenCap.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
+    rollLenCap.setColour (juce::Label::textColourId, dl::ink);
+    addAndMakeVisible (rollLenCap);
+    bindRollLenKnob();
 
     // GENERATE: NORMAL / ACID selector (button + 2 LEDs)
     if (auto* pa = proc.apvts.getParameter ("generate_acid"))
@@ -180,9 +206,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 genLoopInf.setToggleState ( loop, juce::dontSendNotification); });
         genLoopAttach->sendInitialUpdate();
         genOnce.onClick    = [this] { if (auto* p = proc.apvts.getParameter ("generate_loop"))
-                                          p->setValueNotifyingHost (0.0f); };
+                                          p->setValueNotifyingHost (0.0f);
+                                      proc.generateNotes(); repaint (rRollGrid); };   // generate the viewed voice
         genLoopInf.onClick = [this] { if (auto* p = proc.apvts.getParameter ("generate_loop"))
-                                          p->setValueNotifyingHost (1.0f); };
+                                          p->setValueNotifyingHost (1.0f);
+                                      proc.generateNotes(); repaint (rRollGrid); };
     }
     addAndMakeVisible (genOnce);
     addAndMakeVisible (genLoopInf);
@@ -1304,14 +1332,11 @@ void DigilordAudioProcessorEditor::resized()
           if (pageSel) pageSel->setBounds (pg.getX() + 2, ay, juce::jmin (pg.getWidth() - 4, 56), 24); }
         leftCol.removeFromTop (6);
 
-        // LENGTH: 4 draggable number boxes (CHORDS / BASS / MELODY / MEL 2)
-        { auto row = leftCol.removeFromTop (34);
-          rollCaps.push_back ({ { row.getX(), row.getY(), row.getWidth(), 11 }, "LENGTH" });
-          auto boxes = row.withTrimmedTop (12);
-          const char* lids[4] = { "chords_steps", "bass_steps", "melody_steps", "melody_2_steps" };
-          const int bw4 = boxes.getWidth() / 4;
-          for (int k = 0; k < 4; ++k)
-              dragBox (rid (lids[k]), { boxes.getX() + k * bw4, boxes.getY(), bw4 - 3, boxes.getHeight() }); }
+        // LENGTH: single encoder bound to the selected voice (1..64), like the drum POLYMETER
+        { auto row = leftCol.removeFromTop (64);
+          rollLenCap.setBounds (row.getX(), row.getY(), row.getWidth(), 11);
+          rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, 46, 50)
+                                   .withCentre ({ row.getCentreX(), row.getY() + 12 + 25 })); }
 
         // SAMPLE instrument: drop zone strip at the top of the grid window
         const bool sampleVoice = (activeVoice == kSampleVoice);
@@ -2133,6 +2158,15 @@ int DigilordAudioProcessorEditor::viewedVoiceLen() const   // active voice's STE
     if (auto* p = proc.apvts.getRawParameterValue (stepsId[juce::jlimit (0, 4, activeVoice)]))
         return juce::jlimit (1, DigilordAudioProcessor::kRollSteps, (int) std::round (p->load()));
     return DigilordAudioProcessor::kRollSteps;
+}
+
+void DigilordAudioProcessorEditor::bindRollLenKnob()
+{
+    static const char* stepsId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
+    rollLenAttach.reset();
+    rollLenAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+        proc.apvts, stepsId[juce::jlimit (0, 4, activeVoice)], rollLenKnob);
+    rollLenKnob.updateText();
 }
 
 void DigilordAudioProcessorEditor::setViewedVoiceLen (juce::Point<int> p)

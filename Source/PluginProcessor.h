@@ -80,6 +80,7 @@ public:
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
 
     void generatePattern();                     // GENERATE: build drum grid + note sequence
+    void generateNotes();                        // generate the viewed voice's melodic line
     void fillEuclidLane (int lane, float density); // EUC: even pulses across the pattern length
     void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot
     void loadDevicePreset (int slot);           // recall a saved device preset

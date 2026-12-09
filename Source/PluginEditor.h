@@ -109,6 +109,10 @@ private:
     SamplerPad rollSampler;                          // SAMPLE instrument drop zone
     std::unique_ptr<LedSelector> pageSel;            // PAGE 1 / 2 LED selector
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
+    juce::Slider rollLenKnob;                        // LENGTH encoder for the selected voice (1..64)
+    juce::Label  rollLenCap;                         // "LENGTH" caption
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> rollLenAttach;
+    void bindRollLenKnob();                          // (re)attach the LENGTH knob to the active voice
     std::unique_ptr<LedSelector> genModeSel;         // GENERATE: NORMAL / ACID selector
     juce::TextButton genOnce { "1" }, genLoopInf;    // GENERATE: play-once / loop (1 / infinity)
     std::unique_ptr<juce::ParameterAttachment> genLoopAttach;
