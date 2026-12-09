@@ -1,6 +1,10 @@
 #include "PluginEditor.h"
 #include <cstdlib>
 
+// Build stamp shown in the header so you can confirm which build is loaded.
+// Bump this every time we ship a change.
+#define DL_BUILD "v0.5  2026-12-09"
+
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
     const char* kVoiceSection[5] = { "Chords", "Bass", "Melody", "Melody 2", "Sample" };
@@ -406,7 +410,12 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             auto* b = new juce::TextButton (tb[i]);
             // 0-4 stutter + 8 REV are momentary (active while held); 5 SYNC / 6 PLAY / 7 STOP latch
             b->setClickingTogglesState (i == 5 || i == 6 || i == 7);
-            if (i == 7) b->setColour (juce::TextButton::buttonColourId, juce::Colour (0xffb5301f)); // STOP red
+            // normal (unlit) background is the usual blue; the LIT colour goes on buttonOnColourId
+            b->setColour (juce::TextButton::buttonColourId, dl::blue);
+            b->setColour (juce::TextButton::buttonOnColourId,
+                          i == 6 ? dl::green                       // PLAY lit = green
+                        : i == 7 ? juce::Colour (0xffb5301f)       // STOP lit = red
+                                 : dl::orange);                    // everything else lit = orange
             addAndMakeVisible (b);
             tapeBtns.add (b);
         }
@@ -1791,6 +1800,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white);
     g.setFont (sub);
     g.drawText ("MUSIC PROGRAMMER", bx + w1 + 14, logo.getY() + 6, 260, 42, juce::Justification::left);
+    // build stamp — confirm the loaded build
+    g.setColour (dl::orange);
+    g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
+    g.drawText (DL_BUILD, logo.getRight() - 150, logo.getY() + 34, 140, 14, juce::Justification::right);
 
     g.setColour (juce::Colours::white);
     g.setFont (juce::Font (juce::FontOptions().withHeight (14.0f)).boldened());
