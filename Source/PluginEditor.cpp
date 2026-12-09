@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v0.9  2026-12-09"
+#define DL_BUILD "v1.0  2026-12-09"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -422,8 +422,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         for (int i = 0; i < 5; ++i)
         {
             auto* b = new juce::TextButton (kn[i]);
-            if (i < 4) b->onClick = [this, kp, i] { customKit = false; kp->setValueNotifyingHost ((float) i / 3.0f); sampleSlots.setVisible (false); updateKitButtons(); repaint(); };
-            else       b->onClick = [this]        { customKit = true;  sampleSlots.setVisible (true);  updateKitButtons(); repaint(); };
+            if (i < 4) b->onClick = [this, kp, i] { customKit = false; proc.uiCustomKit.store (false); kp->setValueNotifyingHost ((float) i / 3.0f); sampleSlots.setVisible (false); updateKitButtons(); repaint(); };
+            else       b->onClick = [this]        { customKit = true;  proc.uiCustomKit.store (true);  sampleSlots.setVisible (true);  updateKitButtons(); repaint(); };
             addAndMakeVisible (b);
             kitBtns.add (b);
         }
@@ -1196,8 +1196,8 @@ void DigilordAudioProcessorEditor::resized()
               placeCtl (bid ("_bounce_time"), c4, "TIME");               // bottom = TIME knob
               // ACCENT in col 2 aligned with the TIME encoder
               placeCtl (byId ("drum_accent"), { C[1].getX(), c4.getY(), C[1].getWidth(), c4.getHeight() }); }
-            // col 5: RANDOM PITCH
-            placeCtl (byId ("break_random_pitch"), slot (C[4], 0, 2), "R.PITCH");
+            // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)
+            placeCtl (drumP ("RANDOM PITCH"), slot (C[4], 0, 2), "R.PITCH");
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
               drumsPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }

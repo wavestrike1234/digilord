@@ -190,6 +190,21 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     // Max: rp = pow(2, noise() * drp * 0.075) -> up to +-9 semitones per hit
     const float detune = std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp * 0.075f);
 
+    // CUSTOM KIT: play the lane's dropped sample; a lane with no sample is silent
+    // (no fall-through to the synth voices).
+    if (uiCustomKit.load())
+    {
+        auto& cs = customSample[juce::jlimit (0, 7, lane)];
+        if (cs.getNumSamples() > 2)
+        {
+            d.useSample = true; d.sBuf = &cs;
+            d.sRate = (float) (customRate[juce::jlimit (0, 7, lane)] / sampleRate)
+                        * juce::jlimit (0.25f, 4.0f, detune);
+        }
+        else { d.active = false; }                 // empty lane -> silent
+        return;
+    }
+
     // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample
     const int kit = juce::jlimit (0, 3, (int) std::round (getParam ("drum_kit")));
     if (kitSample[kit][lane].getNumSamples() > 2)
@@ -1211,6 +1226,7 @@ void DigilordAudioProcessor::setStateInformation (const void* data, int sizeInBy
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
     {
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
+        reloadCustomKit();                   // re-read dropped custom-kit samples from saved paths
         sendChangeMessage();                 // let an open editor refresh custom-kit slots
     }
 }
@@ -1219,6 +1235,32 @@ void DigilordAudioProcessor::setCustomKitSample (int slot, const juce::String& f
 {
     auto tree = apvts.state.getOrCreateChildWithName ("customKit", nullptr);
     tree.setProperty ("slot" + juce::String (slot), fullPath, nullptr);
+    loadCustomSampleFile (slot, fullPath);        // actually read the audio so it plays
+}
+
+// Read a dropped audio file into a CUSTOM KIT lane buffer (mono-summed).
+void DigilordAudioProcessor::loadCustomSampleFile (int slot, const juce::String& path)
+{
+    slot = juce::jlimit (0, 7, slot);
+    customSample[slot].setSize (0, 0);            // empty by default (silent lane)
+    if (path.isEmpty()) return;
+    juce::File f (path);
+    if (! f.existsAsFile()) return;
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (f));
+    if (rd == nullptr || rd->lengthInSamples < 2) return;
+    juce::AudioBuffer<float> tmp ((int) rd->numChannels, (int) rd->lengthInSamples);
+    rd->read (&tmp, 0, (int) rd->lengthInSamples, 0, true, true);
+    auto& dst = customSample[slot];
+    dst.setSize (1, (int) rd->lengthInSamples); dst.clear();
+    for (int ch = 0; ch < tmp.getNumChannels(); ++ch)
+        dst.addFrom (0, 0, tmp, ch, 0, tmp.getNumSamples(), 1.0f / juce::jmax (1, tmp.getNumChannels()));
+    customRate[slot] = rd->sampleRate > 0 ? rd->sampleRate : 48000.0;
+}
+
+void DigilordAudioProcessor::reloadCustomKit()
+{
+    for (int s = 0; s < 8; ++s) loadCustomSampleFile (s, getCustomKitSample (s));
 }
 
 juce::String DigilordAudioProcessor::getCustomKitSample (int slot) const

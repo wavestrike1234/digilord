@@ -64,6 +64,7 @@ public:
     std::atomic<int>  uiRollShift { 0 };       // SHIFT arrows: +1 / -1 step nudges
     std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
     std::atomic<int>  uiActiveDrum  { 0 };     // selected drum lane (for per-track EUC)
+    std::atomic<bool> uiCustomKit   { false }; // CUSTOM KIT engaged (play dropped samples, silence if empty)
     std::atomic<float> scReduction { 0.0f };   // live sidechain gain-reduction (0..1) for the cassette meter
     std::atomic<int>   uiTransposeIdx { 0 };    // active TRANSPOSE bar (0..3) for the panel LEDs
     std::atomic<int>   uiDrumPatLen { 32 };     // global drum/sequence length (grid handle), 1..32
@@ -185,6 +186,10 @@ private:
     // embedded drum-kit samples [kit index 0..3 = DS/9/8/7][lane] (empty = synthesize)
     juce::AudioBuffer<float> kitSample[4][8];
     double kitFileRate = 48000.0;
+    juce::AudioBuffer<float> customSample[8];     // CUSTOM KIT: user-dropped samples, one per lane
+    double customRate[8] { 48000,48000,48000,48000,48000,48000,48000,48000 };
+    void loadCustomSampleFile (int slot, const juce::String& path);   // read a dropped file into a lane
+    void reloadCustomKit();                                            // reload all lanes from saved paths
     void loadKits();
 
     void triggerDrum (int lane, float accent);
