@@ -140,6 +140,17 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
     d.amp = juce::jlimit (0.0f, 1.0f, velocity);     // velocity 0..1 -> amplitude
     d.useSample = false; d.sPos = 0.0; d.sRate = 1.0f; d.sBuf = nullptr;
+    // BOUNCE: retrigger the hit several times at shrinking (or growing w/ REV) intervals
+    if (getParam ("break_bounce") > 0.5f)
+    {
+        const float bt = getParam ("break_bounce_time");
+        const double iv = getParam ("break_bounce_sync") > 0.5f
+                            ? curStepSamples * (0.25 + bt * 0.75)        // musical: ~16th..quarter
+                            : (0.03 + bt * 0.22) * sampleRate;           // free: 30..250 ms
+        d.bounceLeft = 6; d.bounceInterval = iv; d.bounceTimer = iv;
+        d.bounceRev = getParam ("break_bounce_rev") > 0.5f;
+    }
+    else d.bounceLeft = 0;
 
     auto pr = [this] (const char* id) { return getParam (id); };
     static const char* pfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
@@ -184,8 +195,22 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
 
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
 {
-    if (! d.active) return 0.0f;
     const double sr = sampleRate;
+    // BOUNCE: re-strike the voice when the bounce timer elapses (runs even past decay)
+    if (d.bounceLeft > 0)
+    {
+        d.bounceTimer -= 1.0;
+        if (d.bounceTimer <= 0.0)
+        {
+            d.t = 0.0; d.phase = d.phase2 = 0.0; d.sPos = 0.0; d.active = true;
+            d.amp *= 0.72f;                                   // each bounce quieter
+            d.bounceInterval = juce::jlimit (60.0, sr * 0.5,
+                                   d.bounceRev ? d.bounceInterval / 0.72 : d.bounceInterval * 0.72);
+            d.bounceTimer = d.bounceInterval;
+            if (--d.bounceLeft == 0) {}                       // last strike decays naturally
+        }
+    }
+    if (! d.active) return 0.0f;
 
     // ---- sample playback (kits) ----
     if (d.useSample && d.sBuf != nullptr)
@@ -273,6 +298,27 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
     for (int i = 0; i < dlp::NUM_PARAMS; ++i)
         if (auto* v = apvts.getRawParameterValue (dlp::PARAMS[i].id))
             s.setProperty (dlp::PARAMS[i].id, v->load(), nullptr);
+}
+
+void DigilordAudioProcessor::saveDrumPattern (int slot)
+{
+    juce::String enc;
+    for (int l = 0; l < 9; ++l)
+        for (int s = 0; s < kSteps; ++s)
+            enc += drumGrid[l][s].load() ? '1' : '0';
+    auto tree = apvts.state.getOrCreateChildWithName ("drumPatterns", nullptr);
+    tree.setProperty ("p" + juce::String (juce::jlimit (1, 16, slot)), enc, nullptr);
+}
+
+void DigilordAudioProcessor::loadDrumPattern (int slot)
+{
+    auto tree = apvts.state.getChildWithName ("drumPatterns");
+    if (! tree.isValid()) return;
+    const juce::String enc = tree.getProperty ("p" + juce::String (juce::jlimit (1, 16, slot))).toString();
+    if (enc.length() < 9 * kSteps) return;                    // empty slot: leave grid as-is
+    for (int l = 0; l < 9; ++l)
+        for (int s = 0; s < kSteps; ++s)
+            drumGrid[l][s].store (enc[l * kSteps + s] == '1' ? 1 : 0);
 }
 
 void DigilordAudioProcessor::loadDevicePreset (int slot)
@@ -584,6 +630,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int timeMode = (int) std::round (getParam ("time_mode"));
     const double stepsPerBeat = (timeMode == 1) ? 6.0 : (timeMode == 2) ? 2.0 : 4.0;
     stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / stepsPerBeat;
+    curStepSamples = stepSamples;                     // for bounce sync
     if (! seqRun) lastAbsStep = -1;                  // re-arm host sync on the next play
     const double ppqPerSample = (tempo / 60.0) / sampleRate;   // beats per sample
 

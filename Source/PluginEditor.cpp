@@ -58,6 +58,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     };
     wireAction ("drums_generate",   [this] { proc.generatePattern(); repaint (rDrums); });
     wireAction ("drums_clear_grid", [this] { proc.clearGrid();       repaint (rDrums); });
+    wireAction ("drums_preset_store", [this] { proc.saveDrumPattern (drumsPatternBox.getSelectedId()); });
 
     // DRUMS PATTERN dropdown (replaces the knob, upper-right of the drum section)
     for (int i = 1; i <= 16; ++i) drumsPatternBox.addItem ("PATTERN " + juce::String (i), i);
@@ -68,6 +69,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (drumsPatternBox);
     drumsPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "drums_preset", drumsPatternBox);
+    drumsPatternBox.onChange = [this] { proc.loadDrumPattern (drumsPatternBox.getSelectedId()); repaint (rDrums); };
 
     // BREAK page PATTERN dropdown + momentary actions
     for (int i = 1; i <= 16; ++i) breakPatternBox.addItem ("PATTERN " + juce::String (i), i);
@@ -1080,22 +1082,26 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (drumP ("TUNE"),   slot (C[0], 0, 3));
             placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
             placeCtl (drumP ("LENGTH"), slot (C[0], 2, 3), "POLYMETER");
-            // col 2: DENSITY + NORMAL/EUC switch stacked right below it, column-aligned
-            placeCtl (drumP ("DENSITY"), slot (C[1], 0, 3));
-            if (euclidSel)
-            {
-                auto ec = slot (C[1], 1, 3);
-                euclidSel->setBounds (ec.withSizeKeepingCentre (juce::jmin (ec.getWidth() - 10, 58),
-                                                                juce::jmin (ec.getHeight() - 4, 34)));
-            }
-            // col 3: DRIVE / ACCENT
-            placeCtl (byId ("drum_drive"),  slot (C[2], 0, 2));
-            placeCtl (byId ("drum_accent"), slot (C[2], 1, 2));
-            // col 4: BOUNCE effect column -> BOUNCE / SYNC / REV above the TIME encoder
-            placeCtl (byId ("break_bounce"),      slot (C[3], 0, 4), "BOUNCE");
-            placeCtl (byId ("break_bounce_sync"), slot (C[3], 1, 4), "SYNC");
-            placeCtl (byId ("break_bounce_rev"),  slot (C[3], 2, 4), "REV");
-            placeCtl (byId ("break_bounce_time"), slot (C[3], 3, 4), "TIME");
+            // col 2: DENSITY (top) / NORMAL-EUC switch just under it / ACCENT (aligned w/ POLYMETER)
+            { auto dcell = slot (C[1], 0, 3);
+              placeCtl (drumP ("DENSITY"), dcell);
+              if (euclidSel)
+              {
+                  auto sw = juce::Rectangle<int> (dcell.getX(), dcell.getBottom() - 4, dcell.getWidth(), 22);
+                  euclidSel->setBounds (sw.withSizeKeepingCentre (juce::jmin (sw.getWidth() - 10, 58), 16));
+              } }
+            // col 3: DRIVE (top row, aligned with TUNE/DENSITY)
+            placeCtl (byId ("drum_drive"),  slot (C[2], 0, 3));
+            // col 4: BOUNCE / SYNC / REV squeezed into the top, TIME encoder below
+            { auto c4 = C[3];
+              auto btns = c4.removeFromTop ((c4.getHeight() * 2) / 5);   // top 40% = 3 thin buttons
+              const int bh = btns.getHeight() / 3;
+              placeCtl (byId ("break_bounce"),      { btns.getX(), btns.getY(),          btns.getWidth(), bh }, "BOUNCE");
+              placeCtl (byId ("break_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC");
+              placeCtl (byId ("break_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV");
+              placeCtl (byId ("break_bounce_time"), c4, "TIME");          // bottom = TIME knob
+              // ACCENT in col 2 aligned with the TIME encoder
+              placeCtl (byId ("drum_accent"), { C[1].getX(), c4.getY(), C[1].getWidth(), c4.getHeight() }); }
             // col 5: RANDOM PITCH
             placeCtl (byId ("break_random_pitch"), slot (C[4], 0, 2), "R.PITCH");
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE

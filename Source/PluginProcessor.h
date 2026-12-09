@@ -78,6 +78,8 @@ public:
     void fillEuclidLane (int lane, float density); // EUC: even pulses across the pattern length
     void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot
     void loadDevicePreset (int slot);           // recall a saved device preset
+    void saveDrumPattern (int slot);            // STORE: save the drum grid to a pattern slot
+    void loadDrumPattern (int slot);            // PATTERN dropdown: recall a drum grid
     void clearGrid()                            // CLEAR GRID: wipe all steps
     {
         for (int l = 0; l < 9; ++l) for (int s = 0; s < kSteps; ++s) drumGrid[l][s].store (0);
@@ -136,10 +138,12 @@ private:
         int   burst = 0; double burstT = 0.0;        // clap retrigger bursts
         bool  useSample = false; double sPos = 0.0; float sRate = 1.0f;   // sample playback (kits)
         const juce::AudioBuffer<float>* sBuf = nullptr;
+        int   bounceLeft = 0; double bounceTimer = 0.0, bounceInterval = 0.0; bool bounceRev = false;  // BOUNCE
     };
     DrumVoice drums[8];
     juce::MidiBuffer drumMidiBuf;                 // drum hits emitted as MIDI (GM notes)
     int curTrigOffset = 0;                         // sample offset of the step being triggered
+    double curStepSamples = 2756.0;                // samples per 16th-note (for bounce sync)
     juce::Random rng;
 
     // embedded drum-kit samples [kit index 0..3 = DS/9/8/7][lane] (empty = synthesize)
