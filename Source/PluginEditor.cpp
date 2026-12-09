@@ -126,7 +126,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         auto* b = new juce::TextButton (i < 8 ? kDrumLabel[i] : "SMP");
         b->setClickingTogglesState (false);
-        b->onClick = [this, i] { activeDrum = i; updateVisibility(); resized(); repaint(); };
+        b->onClick = [this, i] { activeDrum = i; proc.uiActiveDrum.store (i); updateVisibility(); resized(); repaint(); };
         addAndMakeVisible (b);
         drumSel.add (b);
     }

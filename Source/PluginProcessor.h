@@ -84,6 +84,7 @@ public:
     void generatePattern();                     // GENERATE: build drum grid + note sequence
     void generateNotes();                        // generate the viewed voice's melodic line
     void fillEuclidLane (int lane, float density); // EUC: even pulses across the pattern length
+    void fillDensityLane (int lane, float density); // NORMAL: metric-weighted density fill
     void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot
     void loadDevicePreset (int slot);           // recall a saved device preset
     void saveDrumPattern (int slot);            // STORE: save the drum grid to a pattern slot
@@ -113,6 +114,7 @@ private:
     bool eucPrev = false;                         // EUC mode latch (fill on enable)
     int  eucLenPrev = 0;                          // pattern length when EUC last filled
     float eucDensPrev[8] { -1,-1,-1,-1,-1,-1,-1,-1 };  // per-lane density when EUC last filled
+    float eucDensActivePrev = -1.0f; int eucLanePrev = -1;   // per-track density fill tracking
 
     // chord arpeggiator (CHORDS voice)
     std::vector<int> arpHeld;                     // currently held notes

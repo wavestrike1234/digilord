@@ -465,6 +465,19 @@ void DigilordAudioProcessor::fillEuclidLane (int lane, float density)
     }
 }
 
+// NORMAL density fill: place round(density*N) hits by metric priority (downbeats first).
+void DigilordAudioProcessor::fillDensityLane (int lane, float density)
+{
+    const int n = juce::jlimit (1, kSteps, uiDrumPatLen.load());
+    const int k = juce::jlimit (0, n, (int) std::round (juce::jlimit (0.0f, 1.0f, density) * n));
+    auto wt = [] (int s) { return (s % 16 == 0) ? 0 : (s % 8 == 0) ? 1 : (s % 4 == 0) ? 2 : (s % 2 == 0) ? 3 : 4; };
+    std::array<int, (size_t) kSteps> ord {};
+    for (int s = 0; s < n; ++s) ord[(size_t) s] = s;
+    std::stable_sort (ord.begin(), ord.begin() + n, [&] (int a, int b) { return wt (a) < wt (b); });
+    for (int s = 0; s < kSteps; ++s) drumGrid[lane][s].store (0);
+    for (int i = 0; i < k; ++i) drumGrid[lane][ord[(size_t) i]].store (1);
+}
+
 dlsample::Params DigilordAudioProcessor::sampleParams() const
 {
     dlsample::Params p;
@@ -668,25 +681,26 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         genPrev = now;
     }
 
-    // EUC mode: turning a lane's DENSITY live-fills that lane with Euclidean pulses
+    // DENSITY dial fills the SELECTED lane only (per-track, like the Max): EUC -> euclidean,
+    // NORMAL -> metric-weighted density. Fills on the density/length change or when EUC is toggled on.
     {
         static const char* eDens[8] = { "kick_density","snare_density","midtom_density","rim_density",
                                         "clap_density","chat_density","ohat_density","cowbell_density" };
         const bool eucOn = getParam ("drums_euclid") > 0.5f;
-        const int  eLen  = juce::jlimit (1, kSteps, uiDrumPatLen.load());
-        if (eucOn)
+        const int  al = uiActiveDrum.load();
+        const int  eLen = juce::jlimit (1, kSteps, uiDrumPatLen.load());
+        if (al >= 0 && al < 8)
         {
-            const bool lenChanged = (eLen != eucLenPrev);
-            for (int l = 0; l < 8; ++l)
+            const float d = getParam (eDens[al]);
+            const bool eucJustOn = eucOn && ! eucPrev;
+            const bool densChanged = (al == eucLanePrev) && std::abs (d - eucDensActivePrev) > 0.0015f;
+            const bool lenChanged  = (al == eucLanePrev) && (eLen != eucLenPrev);
+            if (eucJustOn || densChanged || lenChanged)
             {
-                const float d = getParam (eDens[l]);
-                if (! eucPrev || lenChanged || std::abs (d - eucDensPrev[l]) > 0.0015f)
-                {
-                    fillEuclidLane (l, d);
-                    eucDensPrev[l] = d;
-                }
+                if (eucOn) fillEuclidLane (al, d);
+                else       fillDensityLane (al, d);
             }
-            eucLenPrev = eLen;
+            eucDensActivePrev = d; eucLanePrev = al; eucLenPrev = eLen;
         }
         eucPrev = eucOn;
     }
