@@ -1,0 +1,62 @@
+# DIGILORD — Max → VST parity reference
+
+Authoritative notes on how the original Max for Live device (`DIGILORD_v363`) behaves,
+extracted from the uploaded `.amxd` patch (embedded gen~ + JavaScript), so the VST port
+can match it without re-reverse-engineering the patch every session.
+
+Source of truth, in order: this file → the `.amxd` patch JSON/JS → git history.
+When porting a new section, add its Max behavior here.
+
+---
+
+## Piano roll (melodic sequencer)
+
+Max JS model (`RPARTS=['synth','bass','melody','melody2']`; 'synth' = the CHORDS voice):
+
+- `ROLL[voice]` — a note list: each note is `[step, pitch, len, acc]`.
+- `PSTEP[voice]` — the voice's length in steps (`plen()` → default 32).
+- `RONLY[voice]` — 0 = play the generated pattern (`ghost`), 1 = play the hand-edited `ROLL`.
+- `ghost(voice)` — derives notes from the step pattern `PAT[voice]`:
+  - bass: `[step, 36+KEY+pitch, slide?min(len+1,9):1, acc]`
+  - melody/melody2: `[step, melat()/melatP(), min(len,4), acc]`
+  - synth (chords): expands `chordat(step)` into up to 4 chord tones, each `[step, note, min(len,8), acc]`
+- `rollclear()` → `ROLL[view]=[]; RONLY[view]=1` (empty + manual mode).
+- `rollclip()`  → copy current view (its notes, or the ghost) to `DLCLIP`.
+- `rollpaste()` → paste `DLCLIP` into the view, dropping notes past `plen`.
+- `chordat()` builds a diatonic chord from the master KEY/scale rooted on the step's pitch.
+
+### VST port (this repo)
+
+Simplified but behavior-matched. One note per step per voice, plus a per-step length:
+- `voiceSeq[5][kRollSteps]` — root MIDI note per step (or -1 = rest). Voices: 0 chords, 1 bass, 2 melody, 3 melody2, 4 sample.
+- `voiceLen[5][kRollSteps]` — note length in steps (>=1); a note sustains this many steps before note-off (`seqHoldV`).
+- CHORDS voice (0): the single root is baked into a diatonic triad+octave by `chordTones(root)` (master key/scale), matching Max `ghost`/`chordat`. Plays polyphonically (`seqChord0`), shows chord tones faintly behind the root in the roll draw.
+- CLEAR/COPY/PASTE buttons (`roll_clear`/`roll_copy`/`roll_paste`) → `clearRollVoice`/`copyRollVoice`/`pasteRollVoice` (clipboard = `rollClipSeq/Len`).
+- Editing: click a cell to place a 1-step note (click same note again to remove); drag right to lengthen (covered steps are cleared so they don't retrigger).
+- Voice selector buttons only change the VIEW; every voice plays its own line at its own length simultaneously.
+
+Not yet ported: the explicit `RONLY` generated-vs-manual toggle (the port treats `voiceSeq` as the single source), and chords spanning more than the one-octave roll window.
+
+---
+
+## Tape section (master gen~)
+
+Drag-based, no STOP/PLAY buttons in Max. Controls: `thold` (dragging the cassette),
+`tspd` (dragged speed 1→0), `trew` (reverse), `tstut` (stutter 0–5).
+Physics: `tlag` (samples behind live), `trate` (speed, ~60 ms inertia), snap-back crossfade on release.
+Ported in `MasterFx.h` (`TapeVari`); reels in `TapeDisplay.h` follow `tapeSpeed()`.
+The VST's STOP (latch) / PLAY (lit when live) buttons are extras on top of the Max drag model.
+SYNC button: no equivalent in Max — currently a placeholder (unwired).
+
+## Synth engines
+
+- TB-303 (`Tb303Voice.h`): ported from Max "Monkey Drummer 303" gen~ (BLEP osc, zero-delay ladder, accent sweep, sub, MOD cutoff mode).
+- SH-101 (`Sh101Voice.h`): ported SH-101 gen~ (BLEP saw + PWM pulse + sub + noise, 24 dB ZDF ladder, timing-cap ADSR, key tracking).
+
+## FX
+
+- Gate (`MasterFx.h`): `gsubT` per-pattern subdivisions, bar-phase gating.
+- Delay: tempo-synced tape delay (beat selector, age-driven wow/flutter/dropouts/hiss, ping-pong).
+- Reverb: SPRING (dispersive allpass) / PLATE; wet-only (send architecture).
+- Mixer sends: reverb/delay are per-channel sends feeding send buses, not master inserts.
+- Sidechain: active only when the kick (or chosen source) is actually audible.

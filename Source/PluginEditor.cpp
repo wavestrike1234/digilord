@@ -61,6 +61,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     wireAction ("drums_preset_store", [this] { proc.saveDrumPattern (drumsPatternBox.getSelectedId()); });
     wireAction ("drums_clear_edits",  [this] { proc.undoDrumGrid(); repaint (rDrums); });   // UNDO
 
+    // piano-roll CLEAR / COPY / PASTE (ports Max rollclear / rollclip / rollpaste)
+    wireAction ("roll_clear", [this] { proc.clearRollVoice (activeVoice); repaint (rRollGrid); });
+    wireAction ("roll_copy",  [this] { proc.copyRollVoice  (activeVoice); });
+    wireAction ("roll_paste", [this] { proc.pasteRollVoice (activeVoice); repaint (rRollGrid); });
+
     // DRUMS PATTERN dropdown (replaces the knob, upper-right of the drum section)
     for (int i = 1; i <= 16; ++i) drumsPatternBox.addItem ("PATTERN " + juce::String (i), i);
     drumsPatternBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
@@ -1987,14 +1992,31 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 g.fillRect (juce::Rectangle<float> (rNotes.getX() + (float) (pos - off) * sw, (float) rNotes.getY(), sw, (float) rNotes.getHeight()));
             }
         }
-        // notes for the viewed voice on the shown page
+        // notes for the viewed voice on the shown page. notes are bars spanning their
+        // length; the CHORDS voice (av==0) also shows its baked triad tones faintly.
+        auto noteLane = [] (int n) {                    // fold a midi note into the one-octave window
+            int f = n - kRollBase; while (f < 0) f += 12; while (f > 11) f -= 12;
+            return (kRollLanes - 1) - f; };
         for (int s = 0; s < kSteps; ++s)
         {
             const int n = proc.voiceSeq[av][off + s].load();
             if (n < 0) continue;
-            const int lane = juce::jlimit (0, kRollLanes - 1, (kRollLanes - 1) - (n - kRollBase));
+            const int len = juce::jmax (1, proc.voiceLen[av][off + s].load());
+            const float w = (float) len * sw;           // bar width = length in steps
+
+            if (av == 0)                                 // faint chord tones behind the root
+                for (int ct : proc.chordTones (n))
+                {
+                    if (ct == n) continue;
+                    const int cl = noteLane (ct);
+                    auto cc = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
+                               rNotes.getY() + (float) cl * lh, w, lh).reduced (2.0f);
+                    g.setColour (dl::orange.withAlpha (0.28f)); g.fillRoundedRectangle (cc, 2.0f);
+                }
+
+            const int lane = noteLane (n);
             auto cell = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
-                                                rNotes.getY() + (float) lane * lh, sw, lh).reduced (2.0f);
+                                                rNotes.getY() + (float) lane * lh, w, lh).reduced (2.0f);
             g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
             g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
         }
@@ -2273,9 +2295,16 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             const int idx = rollPageOffset() + step;
             const int pitch = kRollBase + (kRollLanes - 1 - lane);
             const int cur = proc.voiceSeq[av][idx].load();
-            rollPaintPitch = (cur == pitch) ? -1 : pitch;    // toggle; drag paints this
-            paintingRoll = true;
-            proc.voiceSeq[av][idx].store (rollPaintPitch);
+            if (cur == pitch)                                 // click the same note again -> remove it
+            {
+                proc.voiceSeq[av][idx].store (-1); proc.voiceLen[av][idx].store (1);
+                paintingRoll = false; rollDragOnset = -1;
+            }
+            else                                              // place a 1-step note; drag right to lengthen
+            {
+                proc.voiceSeq[av][idx].store (pitch); proc.voiceLen[av][idx].store (1);
+                rollPaintPitch = pitch; rollDragOnset = idx; paintingRoll = true;
+            }
             repaint (rRollGrid);
         }
     }
@@ -2307,18 +2336,25 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
     }
     // piano-roll length drag
     if (draggingRollLen) { setViewedVoiceLen (p); repaint (rRollGrid); return; }
-    // paint notes while dragging across the piano roll (same lane -> fills the row)
-    if (paintingRoll)
+    // drag right from a placed note to lengthen it (long notes, like the Max roll).
+    if (paintingRoll && rollDragOnset >= 0 && rollPaintPitch >= 0)
     {
         auto rn = rollNotesRect();
-        if (! rn.isEmpty() && rn.contains (p))
+        if (! rn.isEmpty())
         {
             const float sw = (float) rn.getWidth() / (float) kSteps;
-            const int step = (int) ((p.x - rn.getX()) / sw);
-            if (step >= 0 && step < kSteps)
+            int step = (int) ((p.x - rn.getX()) / sw);
+            step = juce::jlimit (0, kSteps - 1, step);
+            const int av  = juce::jlimit (0, 4, activeVoice);
+            const int idx = rollPageOffset() + step;
+            if (idx >= rollDragOnset)
             {
-                const int av = juce::jlimit (0, 4, activeVoice);
-                proc.voiceSeq[av][rollPageOffset() + step].store (rollPaintPitch);
+                const int len = juce::jlimit (1, DigilordAudioProcessor::kRollSteps - rollDragOnset,
+                                              idx - rollDragOnset + 1);
+                proc.voiceLen[av][rollDragOnset].store (len);
+                // clear any onsets covered by the sustained note so they don't retrigger
+                for (int k = rollDragOnset + 1; k < rollDragOnset + len; ++k)
+                { proc.voiceSeq[av][k].store (-1); proc.voiceLen[av][k].store (1); }
                 repaint (rRollGrid);
             }
         }
@@ -2327,7 +2363,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 
 void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 {
-    draggingLen = false; paintingGrid = false; draggingRollLen = false; paintingRoll = false;
+    draggingLen = false; paintingGrid = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
 }
 
 void DigilordAudioProcessorEditor::timerCallback()

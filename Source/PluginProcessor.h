@@ -82,7 +82,16 @@ public:
     // per-voice note sequences: 0 CHORDS 1 BASS 2 MELODY 3 MELODY2 4 SAMPLE.
     // all voices play their own line simultaneously; the piano roll views/edits one.
     std::atomic<int> voiceSeq[5][kRollSteps];   // midi note per step, or -1 for rest
+    std::atomic<int> voiceLen[5][kRollSteps];   // note length in steps (>=1) for a note starting here
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
+
+    // piano-roll CLEAR / COPY / PASTE (ports Max rollclear / rollclip / rollpaste).
+    void clearRollVoice (int v);                 // empty the viewed voice's line
+    void copyRollVoice  (int v);                 // remember the viewed voice to the clipboard
+    void pasteRollVoice (int v);                 // paste the clipboard into the viewed voice
+    // chord tones for the CHORDS voice: a diatonic triad (+octave) on the master key/scale,
+    // matching the Max ghost()/chordat() behaviour of baking chords from a single root.
+    std::vector<int> chordTones (int root) const;
 
     void generatePattern();                     // GENERATE: build drum grid + note sequence
     void generateNotes();                        // generate the viewed voice's melodic line
@@ -98,7 +107,7 @@ public:
     {
         for (int l = 0; l < 9; ++l) for (int s = 0; s < kSteps; ++s) drumGrid[l][s].store (0);
         const int v = juce::jlimit (0, 4, uiActiveVoice.load());        // clear only the viewed voice's line
-        for (int s = 0; s < kRollSteps; ++s) voiceSeq[v][s].store (-1);
+        for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); }
     }
 
 private:
@@ -128,6 +137,12 @@ private:
     double stepCounter = 0.0;
     int    step        = 0;
     int    seqNoteV[5] { -1, -1, -1, -1, -1 };   // per-voice held note for note-off
+    int    seqHoldV[5] { 0, 0, 0, 0, 0 };        // steps remaining before the held note is released
+    std::vector<int> seqChord0;                  // CHORDS voice: all tones currently sounding (polyphonic)
+    // piano-roll clipboard (message thread): one voice's line, copied for PASTE
+    int    rollClipSeq[kRollSteps];
+    int    rollClipLen[kRollSteps];
+    bool   rollClipValid = false;
     bool   isStandalone = false;
     float  scEnv       = 0.0f;   // sidechain ducking envelope (audio thread)
 

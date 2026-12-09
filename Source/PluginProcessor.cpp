@@ -29,7 +29,10 @@ DigilordAudioProcessor::DigilordAudioProcessor()
     const int n[16] { 48,-1,51,-1,55,-1,48,-1, 53,-1,48,-1,46,-1,48,-1 };
     for (int v = 0; v < 5; ++v)
         for (int i = 0; i < kRollSteps; ++i)
+        {
             voiceSeq[v][i].store (v == 0 ? n[i % 16] : -1);   // chords gets a default line; others empty
+            voiceLen[v][i].store (1);                          // every note starts one step long
+        }
 
     // default drum pattern: lanes 0=Kick 1=Rim 2=Snare 3=Clap 4=C.Hat 5=O.Hat 6=Cowb 7=Samp
     // default pattern over the first bar; it repeats across the 2-bar (32-step) grid
@@ -439,6 +442,7 @@ void DigilordAudioProcessor::generateNotes()
     int lastDeg = 0;
     for (int s = 0; s < kRollSteps; ++s)
     {
+        voiceLen[gv][s].store (1);
         if (rng.nextFloat() > (0.3f + gd * 0.6f + (acid ? 0.12f : 0.0f))) { voiceSeq[gv][s].store (-1); continue; }
         // step mostly by small intervals for a more musical line; occasional leaps
         int deg = (rng.nextFloat() < 0.65f) ? lastDeg + (rng.nextInt (5) - 2)   // -2..+2 scale steps
@@ -448,6 +452,61 @@ void DigilordAudioProcessor::generateNotes()
         const int semi = (key + scales[sc][deg % 7]) % 12;
         voiceSeq[gv][s].store (48 + semi);            // keep within the one-octave piano roll
     }
+}
+
+// CHORDS voice: build a diatonic triad (root, 3rd, 5th) plus the octave, on the
+// master key + scale. Ports the Max ghost()/chordat() idea of baking a chord from a
+// single programmed root note, so placing one note in the roll sounds a full chord.
+std::vector<int> DigilordAudioProcessor::chordTones (int root) const
+{
+    static const int scales[5][7] = {
+        { 0,2,4,5,7,9,11 },   // major
+        { 0,2,3,5,7,8,10 },   // minor
+        { 0,2,3,5,7,9,10 },   // dorian
+        { 0,3,5,6,7,10,12 },  // blues-ish
+        { 0,2,4,7,9,12,14 } };// major pentatonic spread
+    const int key = (int) std::round (getParam ("master_key"));
+    const int sc  = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
+
+    // locate the root's scale degree (nearest), then stack diatonic thirds off it
+    const int pc = (((root - key) % 12) + 12) % 12;
+    int deg = 0, bestd = 99;
+    for (int i = 0; i < 7; ++i)
+    {
+        const int d = std::abs ((scales[sc][i] % 12) - pc);
+        if (d < bestd) { bestd = d; deg = i; }
+    }
+    auto degNote = [&] (int dd)
+    {
+        int oct = 0; while (dd >= 7) { dd -= 7; oct += 12; }
+        return root + (scales[sc][dd] - scales[sc][deg]) + oct;   // interval above the root
+    };
+    std::vector<int> out { root, degNote (deg + 2), degNote (deg + 4), root + 12 };
+    for (auto& t : out) t = juce::jlimit (0, 127, t);
+    return out;
+}
+
+// CLEAR (rollclear): empty the viewed voice's line.
+void DigilordAudioProcessor::clearRollVoice (int v)
+{
+    v = juce::jlimit (0, 4, v);
+    for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); }
+}
+
+// COPY (rollclip): remember the viewed voice exactly as shown.
+void DigilordAudioProcessor::copyRollVoice (int v)
+{
+    v = juce::jlimit (0, 4, v);
+    for (int s = 0; s < kRollSteps; ++s) { rollClipSeq[s] = voiceSeq[v][s].load(); rollClipLen[s] = voiceLen[v][s].load(); }
+    rollClipValid = true;
+}
+
+// PASTE (rollpaste): write the clipboard into the viewed voice.
+void DigilordAudioProcessor::pasteRollVoice (int v)
+{
+    if (! rollClipValid) return;
+    v = juce::jlimit (0, 4, v);
+    for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (rollClipSeq[s]); voiceLen[v][s].store (juce::jmax (1, rollClipLen[s])); }
 }
 
 // Fill one drum lane with an evenly-distributed Euclidean rhythm.
@@ -534,9 +593,12 @@ void DigilordAudioProcessor::triggerStep (int s)
     };
 
     // --- CHORDS (voice 0): arpeggiator when held notes exist, else its sequence line ---
+    // The chords voice is polyphonic: each programmed root is baked into a diatonic
+    // triad (chordTones), and a note sustains for its length (voiceLen) before release.
     if (getParam ("chords_arp") > 0.5f && ! arpHeld.empty())
     {
-        if (seqNoteV[0] >= 0) { juno.noteOff (seqNoteV[0]); seqNoteV[0] = -1; }
+        for (int h : seqChord0) juno.noteOff (h);
+        seqChord0.clear(); seqNoteV[0] = -1; seqHoldV[0] = 0;
         if (arpLastNote >= 0) { juno.noteOff (arpLastNote); arpLastNote = -1; }
         std::vector<int> seq = arpHeld; std::sort (seq.begin(), seq.end());
         const int pat = (int) std::round (getParam ("chords_arp_pattern"));
@@ -547,18 +609,43 @@ void DigilordAudioProcessor::triggerStep (int s)
     }
     else
     {
-        if (seqNoteV[0] >= 0) { juno.noteOff (seqNoteV[0]); seqNoteV[0] = -1; }
-        int nn = voiceSeq[0][rollStepFor (0)].load(); if (nn >= 0) { nn += tOff; juno.noteOn (nn); seqNoteV[0] = nn; }
+        const int st0  = rollStepFor (0);
+        const int root = voiceSeq[0][st0].load();
+        if (root >= 0)
+        {
+            for (int h : seqChord0) juno.noteOff (h);
+            seqChord0.clear();
+            for (int ct : chordTones (root + tOff)) { juno.noteOn (ct); seqChord0.push_back (ct); }
+            seqHoldV[0] = juce::jmax (1, voiceLen[0][st0].load());
+        }
+        else if (! seqChord0.empty() && --seqHoldV[0] <= 0)
+        {
+            for (int h : seqChord0) juno.noteOff (h);
+            seqChord0.clear();
+        }
     }
-    // --- BASS / MELODY / MELODY2 / SAMPLE (voices 1..4): each plays its own line ---
-    if (seqNoteV[1] >= 0) { tb303.noteOff  (seqNoteV[1]); seqNoteV[1] = -1; }
-    { int nn = voiceSeq[1][rollStepFor (1)].load(); if (nn >= 0) { nn += tOff; tb303.noteOn (nn, getParam ("bass_accent") > 0.5f); seqNoteV[1] = nn; } }
-    if (seqNoteV[2] >= 0) { sh101.noteOff  (seqNoteV[2]); seqNoteV[2] = -1; }
-    { int nn = voiceSeq[2][rollStepFor (2)].load(); if (nn >= 0) { nn += tOff; sh101.noteOn (nn); seqNoteV[2] = nn; } }
-    if (seqNoteV[3] >= 0) { juno2.noteOff  (seqNoteV[3]); seqNoteV[3] = -1; }
-    { int nn = voiceSeq[3][rollStepFor (3)].load(); if (nn >= 0) { nn += tOff; juno2.noteOn (nn); seqNoteV[3] = nn; } }
-    if (seqNoteV[4] >= 0) { sampler.noteOff (seqNoteV[4]); seqNoteV[4] = -1; }
-    { int nn = voiceSeq[4][rollStepFor (4)].load(); if (nn >= 0) { nn += tOff; sampler.noteOn (nn, sampleParams()); seqNoteV[4] = nn; } }
+    // --- BASS / MELODY / MELODY2 / SAMPLE (voices 1..4): each plays its own line,
+    //     holding a note for its length before release (long notes drawn in the roll) ---
+    auto playVoice = [&] (int v, auto onFn, auto offFn)
+    {
+        const int st  = rollStepFor (v);
+        const int raw = voiceSeq[v][st].load();
+        if (raw >= 0)
+        {
+            if (seqNoteV[v] >= 0) offFn (seqNoteV[v]);
+            const int nn = raw + tOff;
+            onFn (nn); seqNoteV[v] = nn;
+            seqHoldV[v] = juce::jmax (1, voiceLen[v][st].load());
+        }
+        else if (seqNoteV[v] >= 0 && --seqHoldV[v] <= 0)
+        {
+            offFn (seqNoteV[v]); seqNoteV[v] = -1;
+        }
+    };
+    playVoice (1, [&] (int n) { tb303.noteOn (n, getParam ("bass_accent") > 0.5f); }, [&] (int n) { tb303.noteOff (n); });
+    playVoice (2, [&] (int n) { sh101.noteOn (n); },                                 [&] (int n) { sh101.noteOff (n); });
+    playVoice (3, [&] (int n) { juno2.noteOn (n); },                                 [&] (int n) { juno2.noteOff (n); });
+    playVoice (4, [&] (int n) { sampler.noteOn (n, sampleParams()); },               [&] (int n) { sampler.noteOff (n); });
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
     static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
@@ -638,7 +725,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 static const char* stId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
                 const int av = juce::jlimit (0, 4, activeVoice);
                 const int len = juce::jlimit (1, kRollSteps, (int) std::round (getParam (stId[av])));
-                voiceSeq[av][(int) (((seqAbs % len) + len) % len)].store (nn);
+                { const int rs = (int) (((seqAbs % len) + len) % len);
+                  voiceSeq[av][rs].store (nn); voiceLen[av][rs].store (1); }
             }
             if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
             switch (activeVoice) { case 0: juno.noteOn (nn); break; case 1: tb303.noteOn (nn); break;
@@ -722,11 +810,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     if (! seqRun)   // stopped: release any held sequencer notes on every voice
     {
         if (seqNoteV[0] >= 0) juno.noteOff  (seqNoteV[0]);
+        for (int h : seqChord0) juno.noteOff (h);          // release the sounding chord
+        seqChord0.clear();
         if (seqNoteV[1] >= 0) tb303.noteOff (seqNoteV[1]);
         if (seqNoteV[2] >= 0) sh101.noteOff (seqNoteV[2]);
         if (seqNoteV[3] >= 0) juno2.noteOff (seqNoteV[3]);
         if (seqNoteV[4] >= 0) sampler.noteOff (seqNoteV[4]);
-        for (int v = 0; v < 5; ++v) seqNoteV[v] = -1;
+        for (int v = 0; v < 5; ++v) { seqNoteV[v] = -1; seqHoldV[v] = 0; }
     }
 
     // --- CHORDS voice -> Juno engine ---

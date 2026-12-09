@@ -46,6 +46,7 @@ public:
     bool draggingRollLen = false; // piano-roll length handle drag
     bool paintingRoll = false;    // drag-to-paint piano-roll notes
     int  rollPaintPitch = -1;     // pitch (or -1) being painted across the roll
+    int  rollDragOnset = -1;      // step index of the note being length-dragged (-1 = none)
 
 private:
     void timerCallback() override;
