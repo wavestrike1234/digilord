@@ -740,10 +740,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     sp.pwmSrc  = (int) std::round (getParam ("melody_pwmsrc"));
     sp.subOct  = (int) std::round (getParam ("melody_suboct"));
     sp.range   = (int) std::round (getParam ("melody_range"));
-    sp.atk     = 0.001f + getParam ("melody_a") * 0.4f;
-    sp.dec     = 0.010f + getParam ("melody_d") * 0.6f;
+    sp.atk     = getParam ("melody_a");     // raw 0..1 (SH-101 env scales internally)
+    sp.dec     = getParam ("melody_d");
     sp.sus     = getParam ("melody_s");
-    sp.rel     = 0.010f + getParam ("melody_r") * 0.8f;
+    sp.rel     = getParam ("melody_r");
     sp.glide   = getParam ("melody_glide");
     sp.lfoRate = 0.1f + getParam ("melody_rate");
     sp.lfoWave = (int) std::round (getParam ("melody_lfo_wave"));

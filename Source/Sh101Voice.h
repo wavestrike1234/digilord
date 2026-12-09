@@ -36,7 +36,8 @@ namespace dlsh101
         float glide = 0.0f;        // 0..1 -> portamento time
         float lfoRate = 4.0f;      // Hz
         int   lfoWave = 0;         // 0 tri, 1 saw, 2 square, 3 random
-        float mod = 0.0f;          // LFO -> pitch depth
+        float mod = 0.0f;          // LFO -> pitch depth (mlfovco)
+        float lfoVcf = 0.0f;       // LFO -> cutoff depth (mlfovcf)
         bool  lfoRetrig = false;
     };
 
@@ -52,6 +53,11 @@ namespace dlsh101
         int    subDiv = 0; float subState = 1.0f;   // sub = flip-flop divider off the main VCO (hard-synced)
         float  lfoRnd = 0.0f;
         float  drift = 0.0f, driftTarget = 0.0f; int driftCount = 0;
+        // ported SH-101 state
+        int    curNote = 60;
+        double mph = 0.0; int msubcnt = 0;
+        float  mz1 = 0, mz2 = 0, mz3 = 0, mz4 = 0, mfcs = 1200.0f;
+        float  mecap = 0.0f; int mstg = 0;
 
         juce::ADSR env;
         juce::dsp::StateVariableTPTFilter<float> f1, f2;
@@ -76,18 +82,19 @@ namespace dlsh101
             held.erase (std::remove (held.begin(), held.end(), n), held.end());
             held.push_back (n);
             targetFreq = midiToHz (n);
-            if (! gate) { curFreq = targetFreq; env.noteOn(); gate = true; lfoPhase = 0.0; }
-            else        { env.noteOn(); }        // re-trigger on legato-ish
+            curNote = n;
+            mstg = 1;                             // SH-101 env attack
+            if (! gate) { curFreq = targetFreq; gate = true; lfoPhase = 0.0; }
         }
 
         void noteOff (int n)
         {
             held.erase (std::remove (held.begin(), held.end(), n), held.end());
-            if (held.empty()) { env.noteOff(); gate = false; }
-            else              { targetFreq = midiToHz (held.back()); }
+            if (held.empty()) { gate = false; if (mstg != 0) mstg = 4; }   // -> release
+            else              { targetFreq = midiToHz (held.back()); curNote = held.back(); }
         }
 
-        void allOff() { held.clear(); env.noteOff(); gate = false; }
+        void allOff() { held.clear(); gate = false; if (mstg != 0) mstg = 4; }
 
         float rangeMul (int r) const
         {
@@ -116,87 +123,76 @@ namespace dlsh101
             }
         }
 
-        // renders into a stereo buffer (adds; actually replaces its own content region)
+        // renders into a stereo buffer — ported from the Max SH-101 clone
         void renderBlock (juce::AudioBuffer<float>& stereo, const Params& p, float /*unused*/)
         {
             const int n = stereo.getNumSamples();
-            setBlockParams (p);
             auto* L = stereo.getWritePointer (0);
             auto* R = stereo.getNumChannels() > 1 ? stereo.getWritePointer (1) : L;
 
             const float glideCoef = (p.glide <= 0.0001f) ? 1.0f
-                                    : 1.0f - std::exp (-1.0f / juce::jmax (1.0f, (float) (sr * p.glide * 0.6f)));
+                                    : 1.0f - std::exp (-1.0f / std::max (1.0f, p.glide * p.glide * (float) sr * 4.0f + 1.0f));
+            // SH-101 ADSR times (per the spec)
+            const float tA = p.atk * 6.7f + 0.0025f, tD = p.dec * 4.7f + 0.0052f, tR = p.rel * 4.7f + 0.0014f;
 
             for (int i = 0; i < n; ++i)
             {
-                if (! env.isActive()) { L[i] = 0.0f; if (R != L) R[i] = 0.0f; continue; }
+                // SH-101 envelope (timing-cap model) drives VCF + VCA
+                if (mstg == 1) { mecap += (2.2196f - mecap) * (1.0f - std::exp (-1.0f / (tA * (float) sr)));
+                                 if (mecap >= 1.0f) mstg = 2; }
+                else if (mstg == 2) { mecap += (((3.2f + p.sus * 6.08f) * 1.03f - 5.0f) / 4.28f - mecap) * (1.0f - std::exp (-1.0f / (tD * (float) sr))); }
+                else if (mstg == 4) { mecap *= std::exp (-1.0f / (tR * (float) sr));
+                                      if (std::abs (mecap) < 1.0e-5f) { mecap = 0.0f; mstg = 0; } }
+                const float envv = juce::jlimit (0.0f, 1.1f, mecap);
+                if (mstg == 0 && ! gate) { L[i] = 0.0f; if (R != L) R[i] = 0.0f; continue; }
 
-                // glide toward the target
                 curFreq += (targetFreq - curFreq) * glideCoef;
-
-                // slow drift
-                if (--driftCount <= 0) { driftTarget = rng.nextFloat() * 2.0f - 1.0f; driftCount = (int) (sr * 0.08); }
-                drift += (driftTarget - drift) * 0.0007f;
-
                 const float lfoV = lfo (p);
-                const double modCents = (double) p.mod * lfoV * 700.0 + drift * 2.0;
-                const double f  = curFreq * (double) rangeMul (p.range) * std::pow (2.0, modCents / 1200.0);
-                const double dt = juce::jlimit (0.0, 0.49, f / sr);
+                const double f  = curFreq * (double) rangeMul (p.range) * std::pow (2.0, (double) p.mod * lfoV * 0.24);
+                const double dt = juce::jlimit (0.0, 0.45, f / sr);
 
-                // band-limited saw
-                float saw = (float) (2.0 * phase - 1.0) - polyBlep (phase, dt);
-
-                // PWM pulse: width from PW + modulation source
-                float pwMod = 0.0f;
-                if (p.pwmSrc == 0)      pwMod = lfoV * p.pwm * 0.45f;
-                else if (p.pwmSrc == 2) pwMod = env.getNextSample() * 0.0f;  // (env read below)
-                double pw = juce::jlimit (0.05, 0.95, (double) p.pw + pwMod);
-                float pulse = (phase < pw ? 1.0f : -1.0f);
-                pulse += polyBlep (phase, dt);
-                double t2 = phase - pw; if (t2 < 0.0) t2 += 1.0;
-                pulse -= polyBlep (t2, dt);
-
-                // advance the single VCO; the sub is a flip-flop divider locked to its wraps
-                phase += dt;
-                bool wrapped = false;
-                if (phase >= 1.0) { phase -= 1.0; wrapped = true; }
-
-                // sub oscillator derived from the SAME oscillation (hard-synced)
-                // subOct: 0 = -1 oct (/2), 1 = -2 oct (/4), 2 = same oct (square of main)
-                float sub;
-                if (p.subOct == 2) { sub = (phase < 0.5 ? 1.0f : -1.0f); }
-                else
-                {
-                    const int divN = (p.subOct == 1) ? 4 : 2;
-                    if (wrapped) { if (++subDiv >= divN / 2) { subState = -subState; subDiv = 0; } }
-                    sub = subState;
-                }
-
+                // single phase core
+                const double phl = mph;
+                mph = mph + dt; if (mph >= 1.0) mph -= 1.0;
+                const bool wrapped = mph < phl;
+                // BLEP saw
+                float saw = (float) (2.0 * mph - 1.0) - polyBlep (mph, dt);
+                // pulse with PWM (manual / LFO / env source)
+                const double pw0 = std::min ((double) p.pw, 1.0 - p.pw);
+                const double pwmAmt = p.pwm * 0.46 * (((lfoV + 1.0) * 0.5) * (p.pwmSrc == 0) + juce::jlimit (0.0f, 1.0f, envv) * (p.pwmSrc == 2));
+                const double pwn = juce::jlimit (0.04, 0.5, pw0 - pwmAmt);
+                const double pwid = pwn + (p.pw > 0.5 ? (1.0 - 2.0 * pwn) : 0.0);
+                const double phq = std::fmod (mph + pwid, 1.0), ph2 = std::fmod (phq - pwid + 1.0, 1.0);
+                const float pulse = (float) (((phq < pwid) ? 1.0f : -1.0f) + polyBlep (phq, dt) - polyBlep (ph2, dt) + 1.0 - 2.0 * pwid);
+                // phase-locked sub (counter divider): 0 = -1oct sq, 1 = -2oct sq, 2 = -2oct pulse
+                if (wrapped) { msubcnt++; if (msubcnt >= 4) msubcnt -= 4; }
+                const float sub1 = ((msubcnt % 2) < 1) ? 1.0f : -1.0f;
+                const float sub2 = (msubcnt < 2) ? 1.0f : -1.0f;
+                const float subp = (msubcnt < 1) ? 1.0f : -1.0f;
+                const float sub  = (p.subOct == 0) ? sub1 : (p.subOct == 1 ? sub2 : subp);
                 const float noise = rng.nextFloat() * 2.0f - 1.0f;
+                const float osc = (saw * p.saw + pulse * p.pulse + sub * p.sub + noise * p.noise) * 0.5f;
 
-                float vco = saw   * p.saw   * 0.9f
-                          + pulse * p.pulse * 0.8f
-                          + sub   * p.sub   * 0.9f
-                          + noise * p.noise * 0.3f;
+                // VCF: 24 dB ladder, zero-delay feedback, with key tracking + env + LFO
+                const float kf = p.cutoff * std::pow (2.0f, (float) (curNote - 60) / 12.0f * p.keyf);
+                float fc = kf * std::pow (2.0f, p.envAmt * 7.0f * envv + lfoV * p.lfoVcf * 3.0f);
+                fc = juce::jlimit (20.0f, (float) std::min (sr * 0.45, 20000.0), fc);
+                mfcs += (fc - mfcs) * (1.0f - std::exp (-1.0f / (0.0003f * (float) sr)));
+                const float gg = std::tan (juce::MathConstants<float>::pi * mfcs / (float) sr);
+                const float gk = gg / (1.0f + gg);
+                const float kk = p.reso * 4.2f;
+                const float g2 = gk * gk, g4 = g2 * g2;
+                const float sig = g2 * gk * (1 - gk) * mz1 + g2 * (1 - gk) * mz2 + gk * (1 - gk) * mz3 + (1 - gk) * mz4;
+                const float y4e = (g4 * osc + sig) / (1.0f + kk * g4);
+                const float fin = std::tanh ((osc - kk * y4e) * 1.3f);
+                const float v1 = (fin - mz1) * gk; const float y1 = v1 + mz1; mz1 = y1 + v1;
+                const float v2 = (y1 - mz2) * gk;  const float y2 = v2 + mz2; mz2 = y2 + v2;
+                const float v3 = (y2 - mz3) * gk;  const float y3 = v3 + mz3; mz3 = y3 + v3;
+                const float v4 = (y3 - mz4) * gk;  const float y4 = v4 + mz4; mz4 = y4 + v4;
+                if (std::isnan (mz1 + mz2 + mz3 + mz4) || std::abs (mz4) > 50.0f) { mz1 = mz2 = mz3 = mz4 = 0.0f; }
 
-                // envelope (one read per sample) drives VCA + cutoff
-                const float e = env.getNextSample();
-
-                // cutoff: base + env + keyboard tracking
-                const float kt   = 1.0f + p.keyf * (float) ((f / 261.63) - 1.0) * 0.5f;
-                const float cut  = juce::jlimit (30.0f, 16000.0f,
-                                                 p.cutoff * kt + e * p.envAmt * 9000.0f);
-                f1.setCutoffFrequency (cut);
-                f2.setCutoffFrequency (cut);
-
-                // drive into the ladder-ish filter (gritty 101 edge)
-                float x = std::tanh (vco * 1.3f);
-                float y = f1.processSample (0, x);
-                y = f2.processSample (0, y);
-                y = std::tanh (y * 1.1f);
-
-                const float s = y * e * 0.5f;
-                L[i] = s; if (R != L) R[i] = s;
+                const float out = y4 * (1.0f + p.reso * 0.6f) * envv;
+                L[i] = out; if (R != L) R[i] = out;
             }
         }
     };
