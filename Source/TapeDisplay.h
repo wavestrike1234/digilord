@@ -77,8 +77,8 @@ public:
         const float cy = shell.getCentreY() - shell.getHeight() * 0.03f;
         const float lx = capx - rR - gap * 0.5f;
         const float rx = capx + rR + gap * 0.5f;
-        drawReel (g, lx, cy, rR, phase,         ph);
-        drawReel (g, rx, cy, rR, phase * 1.3f,  ph);
+        drawReel (g, lx, cy, rR, phase,  ph);
+        drawReel (g, rx, cy, rR, phaseR, ph);
 
         // tape path: outside-left down, AROUND the left wheel, up over the head,
         // down AROUND the right wheel, up outside-right (tape wraps the wheels)
@@ -200,13 +200,18 @@ private:
 
     void timerCallback() override
     {
-        phase += running ? 0.085f : 0.03f;    // cassette-hub speed (was too fast)
-        if (phase > juce::MathConstants<float>::twoPi) phase -= juce::MathConstants<float>::twoPi;
+        const float step = running ? 0.085f : 0.03f;    // cassette-hub speed (was too fast)
+        phase  += step;
+        phaseR += step * 1.3f;                 // right reel winds slightly faster
+        // wrap each independently so neither snaps when the other wraps
+        if (phase  > juce::MathConstants<float>::twoPi) phase  -= juce::MathConstants<float>::twoPi;
+        if (phaseR > juce::MathConstants<float>::twoPi) phaseR -= juce::MathConstants<float>::twoPi;
         if (running) ++frame;
         repaint();
     }
 
     float phase { 0.0f };
+    float phaseR { 0.0f };     // right-reel angle (own accumulator, wraps cleanly)
     int   frame { 317 };
     bool  running { false };
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
