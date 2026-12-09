@@ -446,6 +446,13 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     c.label.setJustificationType (juce::Justification::centred);
     if (label) c.label.setText (label, juce::dontSendNotification);
     styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, boxW), boxH);
+    // POLYMETER / length knobs read as whole step counts and snap to integers
+    if (juce::String (dlp::PARAMS[c.def].id).endsWith ("_length"))
+    {
+        c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
+        c.slider.setRange (1.0, (double) kSteps, 1.0);
+        c.slider.updateText();
+    }
     const int bodyH = sz + boxH;
     c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 10, bodyH)
                             .withCentre ({ cell.getCentreX(), cell.getY() + labH + 1 + bodyH / 2 }));
@@ -1952,11 +1959,38 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setColour (dl::phos.withAlpha (0.12f));
             g.drawHorizontalLine ((int) laneR.getY(), (float) rGrid.getX(), (float) rGrid.getRight());
         }
-        // playhead column
+        // playhead column (master)
         if (run)
         {
             g.setColour (dl::orange.withAlpha (0.22f));
             g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) cur * cw, (float) rGrid.getY(), cw, (float) rGrid.getHeight()));
+        }
+        // ---- active-lane POLYMETER: shrink indicator + independent playhead ----
+        if (activeDrum >= 0 && activeDrum < 8)
+        {
+            static const char* lenIds[8] = { "kick_length","snare_length","midtom_length","rim_length",
+                                             "clap_length","chat_length","ohat_length","cowbell_length" };
+            int activeLen = kSteps;
+            if (auto* lp = proc.apvts.getRawParameterValue (lenIds[activeDrum]))
+                activeLen = juce::jlimit (1, kSteps, (int) std::round (lp->load()));
+            const float ly = rGrid.getY() + (float) activeDrum * ch;
+            // steps past this lane's length are greyed out (track gets visibly shorter)
+            if (activeLen < kSteps)
+            {
+                g.setColour (juce::Colours::black.withAlpha (0.55f));
+                g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) activeLen * cw, ly,
+                                                    (float) (kSteps - activeLen) * cw, ch));
+                g.setColour (dl::orange.withAlpha (0.85f));            // loop boundary marker
+                g.drawVerticalLine ((int) (rGrid.getX() + (float) activeLen * cw), ly, ly + ch);
+            }
+            // this lane's own playhead (green), cycling at its own length
+            if (run)
+            {
+                const long sa = proc.seqAbsUi.load();
+                const int lanePos = (int) (((sa % activeLen) + activeLen) % activeLen);
+                g.setColour (dl::green.withAlpha (0.55f));
+                g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) lanePos * cw, ly, cw, ch));
+            }
         }
         // trigger cells (lit = orange phosphor with glow)
         for (int lane = 0; lane < kDrumLanes; ++lane)

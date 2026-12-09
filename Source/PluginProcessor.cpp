@@ -394,6 +394,7 @@ void DigilordAudioProcessor::advanceStep()
 {
     step = (step + 1) % juce::jlimit (1, kSteps, uiDrumPatLen.load());
     ++seqAbs;
+    seqAbsUi.store (seqAbs);
     triggerStep (step);
 }
 
@@ -689,7 +690,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 // follow Ableton's timeline at the selected grid (straight/triplet/half)
                 const double sAbs = (ppqStart + ppqPerSample * i) * stepsPerBeat;
                 const long cur = (long) std::floor (sAbs);
-                if (cur != lastAbsStep) { lastAbsStep = cur; seqAbs = cur;
+                if (cur != lastAbsStep) { lastAbsStep = cur; seqAbs = cur; seqAbsUi.store (seqAbs);
                     const int pl = juce::jlimit (1, kSteps, uiDrumPatLen.load());
                     triggerStep ((int) (((cur % pl) + pl) % pl)); }
             }
