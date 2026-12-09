@@ -50,6 +50,22 @@ public:
         if (juce::isPositiveAndBelow (slot, files.size())) { files.set (slot, fullPath); repaint(); }
     }
 
+    // Click a slot to browse for a file — reliable when a host browser drag
+    // (e.g. Ableton's) doesn't deliver a path to the plugin.
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        const int s = slotAt (e.x, e.y);
+        if (s < 0) return;
+        chooser = std::make_unique<juce::FileChooser> ("Choose a sample for " + labels[s], juce::File(),
+                                                       "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this, s] (const juce::FileChooser& fc)
+            {
+                auto f = fc.getResult();
+                if (f.existsAsFile()) { files.set (s, f.getFullPathName()); if (onAssign) onAssign (s, f.getFullPathName()); repaint(); }
+            });
+    }
+
     std::function<void (int, const juce::String&)> onAssign;   // (slot, full path)
 
     void paint (juce::Graphics& g) override
@@ -84,7 +100,7 @@ public:
             else
             {
                 g.setColour (dl::phos.withAlpha (0.4f));
-                g.drawText ("drop sample", cell, juce::Justification::centred, false);
+                g.drawText ("drop / click", cell, juce::Justification::centred, false);
             }
         }
     }
@@ -109,6 +125,7 @@ private:
     juce::StringArray labels;
     juce::StringArray files;
     int hover { -1 };
+    std::unique_ptr<juce::FileChooser> chooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SampleSlots)
 };

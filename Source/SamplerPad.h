@@ -32,6 +32,20 @@ public:
 
     void setPath (const juce::String& p) { path = p; repaint(); }
 
+    // Click to browse — a reliable fallback when dragging from a host browser
+    // (e.g. Ableton's) doesn't deliver a file path to the plugin.
+    void mouseDown (const juce::MouseEvent&) override
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Choose a sample", juce::File(),
+                                                       "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+            [this] (const juce::FileChooser& fc)
+            {
+                auto f = fc.getResult();
+                if (f.existsAsFile()) { path = f.getFullPathName(); if (onAssign) onAssign (path); repaint(); }
+            });
+    }
+
     void paint (juce::Graphics& g) override
     {
         auto b = getLocalBounds().toFloat();
@@ -49,7 +63,7 @@ public:
         else
         {
             g.setColour (dl::phos.withAlpha (0.7f));
-            g.drawText ("drop a sample  -  played polyphonically", getLocalBounds(),
+            g.drawText ("drop or click to load a sample  -  played polyphonically", getLocalBounds(),
                         juce::Justification::centred, false);
         }
     }
@@ -57,6 +71,7 @@ public:
 private:
     juce::String path;
     bool hover { false };
+    std::unique_ptr<juce::FileChooser> chooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SamplerPad)
 };
