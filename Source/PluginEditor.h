@@ -42,6 +42,7 @@ public:
     bool draggingLen = false;
     bool paintingGrid = false;    // drag-to-paint drum triggers
     int  paintValue = 0;
+    bool genOnceDownPrev = false; // momentary GENERATE "1" edge latch
     bool draggingRollLen = false; // piano-roll length handle drag
     bool paintingRoll = false;    // drag-to-paint piano-roll notes
     int  rollPaintPitch = -1;     // pitch (or -1) being painted across the roll

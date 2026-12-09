@@ -204,18 +204,23 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     genLoopInf.getProperties().set ("bigGlyph", true);                                  // larger infinity symbol
     genOnce.setColour (juce::TextButton::buttonOnColourId, dl::orange);
     genLoopInf.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+    // GENERATE "1": momentary — lights only while the mouse is held, generates on the press
+    genOnce.setClickingTogglesState (false);
+    genOnce.onStateChange = [this]
+    {
+        const bool down = genOnce.isDown();
+        genOnce.setToggleState (down, juce::dontSendNotification);     // orange light only while pressed
+        if (down && ! genOnceDownPrev) { proc.generateNotes(); repaint (rRollGrid); }
+        genOnceDownPrev = down;
+    };
+    // infinity: loop-generate mode toggle (kept)
     if (auto* pl = proc.apvts.getParameter ("generate_loop"))
     {
         genLoopAttach = std::make_unique<juce::ParameterAttachment> (*pl,
-            [this] (float v) { const bool loop = v > 0.5f;
-                genOnce.setToggleState   (! loop, juce::dontSendNotification);
-                genLoopInf.setToggleState ( loop, juce::dontSendNotification); });
+            [this] (float v) { genLoopInf.setToggleState (v > 0.5f, juce::dontSendNotification); });
         genLoopAttach->sendInitialUpdate();
-        genOnce.onClick    = [this] { if (auto* p = proc.apvts.getParameter ("generate_loop"))
-                                          p->setValueNotifyingHost (0.0f);
-                                      proc.generateNotes(); repaint (rRollGrid); };   // generate the viewed voice
         genLoopInf.onClick = [this] { if (auto* p = proc.apvts.getParameter ("generate_loop"))
-                                          p->setValueNotifyingHost (1.0f);
+                                          p->setValueNotifyingHost (genLoopInf.getToggleState() ? 1.0f : 0.0f);
                                       proc.generateNotes(); repaint (rRollGrid); };
     }
     addAndMakeVisible (genOnce);
