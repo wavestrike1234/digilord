@@ -1788,12 +1788,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             if (! cap.first.isEmpty()) g.drawText (cap.second, cap.first, juce::Justification::centred, false);
     }
 
-    // TRANSPOSE: red LED beside each bar
-    for (auto& r : barLedRects)
+    // TRANSPOSE: red LED beside each bar (active bar lit, others dim)
+    const int tActive = proc.uiTransposeIdx.load();
+    for (int li = 0; li < (int) barLedRects.size(); ++li)
     {
-        g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.3f));
+        auto& r = barLedRects[li];
+        const bool on = (li == tActive && proc.running.load());
+        g.setColour (juce::Colour (0xffff2a1a).withAlpha (on ? 0.5f : 0.12f));
         g.fillEllipse (r.toFloat().expanded (2.0f));
-        g.setColour (juce::Colour (0xffff3326));
+        g.setColour (on ? juce::Colour (0xffff5544) : juce::Colour (0xff6e1a14));
         g.fillEllipse (r.toFloat());
         g.setColour (juce::Colours::black.withAlpha (0.5f));
         g.drawEllipse (r.toFloat(), 0.6f);

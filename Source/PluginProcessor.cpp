@@ -353,7 +353,15 @@ void DigilordAudioProcessor::triggerStep (int s)
     step = s;
     currentStep.store (s);
 
-    const int note = noteSeq[s].load();
+    // TRANSPOSE sequencer: walk BAR 1-4 at the SPEED rate, offsetting played notes
+    static const char* tbar[4] = { "transpose_bar_1","transpose_bar_2","transpose_bar_3","transpose_bar_4" };
+    const int tHold = juce::jmax (1, (int) std::round (32.0f / juce::jmax (0.5f, getParam ("transpose_speed"))));
+    const int tIdx  = (int) (((seqAbs / tHold) % 4 + 4) % 4);
+    const int tOff  = (int) std::round (getParam (tbar[tIdx]));
+    uiTransposeIdx.store (tIdx);
+
+    int note = noteSeq[s].load();
+    if (note >= 0) note += tOff;
     const int av = uiActiveVoice.load();
 
     // CHORDS arpeggiator: step held notes through the Juno instead of the sequencer line
@@ -364,7 +372,7 @@ void DigilordAudioProcessor::triggerStep (int s)
         const int pat = (int) std::round (getParam ("chords_arp_pattern"));
         if (pat == 1) std::reverse (seq.begin(), seq.end());                 // down
         else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // up-down
-        const int n = seq[arpIndex % (int) seq.size()];
+        const int n = seq[arpIndex % (int) seq.size()] + tOff;
         juno.noteOn (n); arpLastNote = n; ++arpIndex;
     }
     else
@@ -486,7 +494,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const bool armed = uiRun.load();
     const bool seqRun = hasHostTransport ? (hostPlaying && armed) : armed;
     running.store (seqRun);
-    stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / 4.0;
+    // TIME grid: straight 16ths (4/beat), triplet (6/beat), or half-time (2/beat)
+    const int timeMode = (int) std::round (getParam ("time_mode"));
+    const double stepsPerBeat = (timeMode == 1) ? 6.0 : (timeMode == 2) ? 2.0 : 4.0;
+    stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / stepsPerBeat;
     if (! seqRun) lastAbsStep = -1;                  // re-arm host sync on the next play
     const double ppqPerSample = (tempo / 60.0) / sampleRate;   // beats per sample
 
@@ -603,8 +614,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             if (hasHostTransport)
             {
-                // follow Ableton's timeline: 16th-note steps from the ppq position
-                const double sAbs = (ppqStart + ppqPerSample * i) * 4.0;
+                // follow Ableton's timeline at the selected grid (straight/triplet/half)
+                const double sAbs = (ppqStart + ppqPerSample * i) * stepsPerBeat;
                 const long cur = (long) std::floor (sAbs);
                 if (cur != lastAbsStep) { lastAbsStep = cur; seqAbs = cur;
                     const int pl = juce::jlimit (1, 16, uiDrumPatLen.load());
