@@ -415,7 +415,8 @@ void DigilordAudioProcessor::generatePattern()
         }
     }
 
-    generateNotes();   // melodic line for the viewed voice
+    // NOTE: drum GENERATE builds the drum grid only. The piano-roll GENERATE button
+    // calls generateNotes() separately for the viewed voice.
 }
 
 // Generate a melodic line for the currently-viewed voice (used by GENERATE and the roll "1").
@@ -448,15 +449,17 @@ void DigilordAudioProcessor::generateNotes()
 }
 
 // Fill one drum lane with an evenly-distributed Euclidean rhythm.
-// k = round(density * N) pulses spread over the current pattern length N.
+// Max drumcalc(): euclidean over d = min(16, NSTEP) steps, e = round(density*d) onsets,
+// repeating across the 32-step grid (matches the Max device exactly).
 void DigilordAudioProcessor::fillEuclidLane (int lane, float density)
 {
-    const int n = juce::jlimit (1, kSteps, uiDrumPatLen.load());
-    const int k = juce::jlimit (0, n, (int) std::round (juce::jlimit (0.0f, 1.0f, density) * n));
+    const int nstep = juce::jlimit (1, kSteps, uiDrumPatLen.load());
+    const int d = juce::jmin (16, nstep);
+    const int e = juce::jlimit (0, d, (int) std::round (juce::jlimit (0.0f, 1.0f, density) * d));
     for (int s = 0; s < kSteps; ++s)
     {
-        const bool on = (s < n) && k > 0 && (((long) s * k) % n) < k;   // E(k,n)
-        drumGrid[lane][s].store (on ? 1 : 0);
+        const int f = ((s % d) + d) % d;
+        drumGrid[lane][s].store ((e > 0 && (f * e) % d < e) ? 1 : 0);
     }
 }
 
