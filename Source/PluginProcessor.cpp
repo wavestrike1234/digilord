@@ -8,7 +8,20 @@
 //==============================================================================
 DigilordAudioProcessor::DigilordAudioProcessor()
     : AudioProcessor (BusesProperties()
-          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+          .withOutput ("Mix",      juce::AudioChannelSet::stereo(), true)
+          .withOutput ("Kick",     juce::AudioChannelSet::stereo(), false)
+          .withOutput ("Snare",    juce::AudioChannelSet::stereo(), false)
+          .withOutput ("MidTom",   juce::AudioChannelSet::stereo(), false)
+          .withOutput ("Rim",      juce::AudioChannelSet::stereo(), false)
+          .withOutput ("Clap",     juce::AudioChannelSet::stereo(), false)
+          .withOutput ("ClosedHat",juce::AudioChannelSet::stereo(), false)
+          .withOutput ("OpenHat",  juce::AudioChannelSet::stereo(), false)
+          .withOutput ("Cowbell",  juce::AudioChannelSet::stereo(), false)
+          .withOutput ("Bass",     juce::AudioChannelSet::stereo(), false)
+          .withOutput ("Chords",   juce::AudioChannelSet::stereo(), false)
+          .withOutput ("Melody",   juce::AudioChannelSet::stereo(), false)
+          .withOutput ("Melody2",  juce::AudioChannelSet::stereo(), false)
+          .withOutput ("Sample",   juce::AudioChannelSet::stereo(), false)),
       apvts (*this, nullptr, "PARAMS", createParameterLayout())
 {
     isStandalone = (wrapperType == wrapperType_Standalone);
@@ -127,8 +140,17 @@ void DigilordAudioProcessor::loadKits()
 
 bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    const auto out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo();
+    const auto main = layouts.getMainOutputChannelSet();
+    if (main != juce::AudioChannelSet::mono() && main != juce::AudioChannelSet::stereo())
+        return false;
+    // each stem bus must be stereo or disabled (so stereo-only hosts still work)
+    for (int b = 1; b < layouts.outputBuses.size(); ++b)
+    {
+        const auto s = layouts.outputBuses[b];
+        if (s != juce::AudioChannelSet::stereo() && s != juce::AudioChannelSet::disabled())
+            return false;
+    }
+    return true;
 }
 
 //==============================================================================
@@ -757,6 +779,22 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const Strip sB = strip ("bass"), sC = strip ("chords"), sM = strip ("melody"),
                 sM2 = strip ("melody_2"), sS = strip ("sample");
 
+    // --- stem output buses: bus 0 = main mix, buses 1..13 = per-instrument stems ---
+    // stem idx: 0 kick 1 snare 2 midtom 3 rim 4 clap 5 chat 6 ohat 7 cowbell
+    //           8 bass 9 chords 10 melody 11 melody2 12 sample
+    float* stemL[13] = {}; float* stemR[13] = {};
+    for (int k = 0; k < 13; ++k)
+    {
+        const int busIdx = k + 1;
+        if (busIdx < getBusCount (false))
+            if (auto* bus = getBus (false, busIdx))
+                if (bus->isEnabled())
+                {
+                    auto bb = getBusBuffer (buffer, false, busIdx);
+                    if (bb.getNumChannels() >= 2) { stemL[k] = bb.getWritePointer (0); stemR[k] = bb.getWritePointer (1); }
+                }
+    }
+
     // --- drums: clock + per-lane render with channel strip, into a stereo bus ---
     juce::HeapBlock<float> drumL (numSamples), drumR (numSamples);
     const float drive = 1.0f + getParam ("drum_drive") * 0.04f;   // 1..5
@@ -787,7 +825,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         for (int l = 0; l < 8; ++l)
         {
             float s = renderDrum (drums[l]);
-            if (s != 0.0f) { s = std::tanh (s * drive) / driveNorm; dl += s * drumStrip[l].gL; dr += s * drumStrip[l].gR; }
+            if (s != 0.0f)
+            {
+                s = std::tanh (s * drive) / driveNorm;
+                const float ls = s * drumStrip[l].gL, rs = s * drumStrip[l].gR;
+                dl += ls; dr += rs;
+                if (stemL[l]) { stemL[l][i] = ls; stemR[l][i] = rs; }   // per-lane drum stem
+            }
         }
         drumL[i] = dl; drumR[i] = dr;
     }
@@ -856,13 +900,25 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             default: break;
         }
 
+        // per-instrument stems (post level/pan, pre sidechain + group + master FX)
+        const float cl = jL[i] * chordsLvl * sC.gL,  cr = jR[i] * chordsLvl * sC.gR;
+        const float ml = sL[i] * melodyLvl * sM.gL,  mr = sR[i] * melodyLvl * sM.gR;
+        const float bl = bL[i] * bassLvl   * sB.gL,  br = bR[i] * bassLvl   * sB.gR;
+        const float n2l= m2L[i]* mel2Lvl   * sM2.gL, n2r= m2R[i]* mel2Lvl   * sM2.gR;
+        const float pl = spL[i]* sS.gL,              pr = spR[i]* sS.gR;
+        if (stemL[9])  { stemL[9][i]  = cl;  stemR[9][i]  = cr;  }   // chords
+        if (stemL[10]) { stemL[10][i] = ml;  stemR[10][i] = mr;  }   // melody
+        if (stemL[8])  { stemL[8][i]  = bl;  stemR[8][i]  = br;  }   // bass
+        if (stemL[11]) { stemL[11][i] = n2l; stemR[11][i] = n2r; }   // melody2
+        if (stemL[12]) { stemL[12][i] = pl;  stemR[12][i] = pr;  }   // sample
+
         float l = 0.0f, r = 0.0f;
-        l += jL[i]  * chordsLvl * sC.gL  * gC  * gGrpC;  r += jR[i]  * chordsLvl * sC.gR  * gC  * gGrpC;   // CHORDS
-        l += sL[i]  * melodyLvl * sM.gL  * gM  * gGrpM;  r += sR[i]  * melodyLvl * sM.gR  * gM  * gGrpM;   // MELODY
-        l += bL[i]  * bassLvl   * sB.gL  * gB  * gGrpB;  r += bR[i]  * bassLvl   * sB.gR  * gB  * gGrpB;   // BASS
-        l += m2L[i] * mel2Lvl   * sM2.gL * gM2 * gGrpM2; r += m2R[i] * mel2Lvl   * sM2.gR * gM2 * gGrpM2;  // MELODY 2
-        l += spL[i] * sS.gL     * gS     * gGrpS;        r += spR[i] * sS.gR     * gS     * gGrpS;         // SAMPLE
-        l += drumL[i] * gD * gGrpD;                      r += drumR[i] * gD * gGrpD;                       // DRUMS
+        l += cl  * gC  * gGrpC;  r += cr  * gC  * gGrpC;   // CHORDS
+        l += ml  * gM  * gGrpM;  r += mr  * gM  * gGrpM;   // MELODY
+        l += bl  * gB  * gGrpB;  r += br  * gB  * gGrpB;   // BASS
+        l += n2l * gM2 * gGrpM2; r += n2r * gM2 * gGrpM2;  // MELODY 2
+        l += pl  * gS  * gGrpS;  r += pr  * gS  * gGrpS;   // SAMPLE
+        l += drumL[i] * gD * gGrpD;  r += drumR[i] * gD * gGrpD;   // DRUMS
         l *= gMix; r *= gMix;
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
@@ -902,13 +958,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.tapeStopTime = uiTapeStopTime.load();
     mp.breakdown = getParam ("xfade");
     mp.drive     = getParam ("master_drive");
-    masterFx.process (buffer, mp, stepSamples, seqRun);
-
-    // master volume + gentle safety soft-clip (keeps a busy full mix from hard-clipping)
-    buffer.applyGain (juce::jlimit (0.0f, 1.0f, master));
-    for (int ch = 0; ch < numCh; ++ch)
+    // master FX + volume + soft-clip apply to the MAIN mix bus only (stems stay dry)
+    auto mainBus = getBusBuffer (buffer, false, 0);
+    masterFx.process (mainBus, mp, stepSamples, seqRun);
+    mainBus.applyGain (juce::jlimit (0.0f, 1.0f, master));
+    for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)
     {
-        auto* w = buffer.getWritePointer (ch);
+        auto* w = mainBus.getWritePointer (ch);
         for (int i = 0; i < numSamples; ++i)
             w[i] = std::tanh (w[i] * 1.2f) * 0.84f;
     }

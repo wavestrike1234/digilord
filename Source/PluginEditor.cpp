@@ -2100,8 +2100,10 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumLanes)
         {
             auto* d = rowData (lane);
-            proc.pushDrumUndo();                       // snapshot for UNDO before the edit
-            d[step].store (d[step].load() ? 0 : 1);
+            proc.pushDrumUndo();                       // snapshot for UNDO before the edit (one per stroke)
+            paintValue = d[step].load() ? 0 : 1;        // drag paints this value across cells
+            paintingGrid = true;
+            d[step].store (paintValue);
             repaint (rDrums);
         }
         return;
@@ -2125,15 +2127,30 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 
 void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 {
-    if (! draggingLen || rGrid.isEmpty()) return;
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
-    const int px = (int) (e.position.x * inv);
-    const float cw = (float) rGrid.getWidth() / (float) kSteps;
-    proc.uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) std::round ((px - rGrid.getX()) / cw)));
-    repaint (rDrums);
+    const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
+
+    if (draggingLen && ! rGrid.isEmpty())
+    {
+        const float cw = (float) rGrid.getWidth() / (float) kSteps;
+        proc.uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) std::round ((p.x - rGrid.getX()) / cw)));
+        repaint (rDrums);
+        return;
+    }
+    // paint triggers while dragging across the grid
+    if (paintingGrid && ! rGrid.isEmpty() && rGrid.contains (p))
+    {
+        const int step = (int) ((float) (p.x - rGrid.getX()) / rGrid.getWidth()  * (float) kSteps);
+        const int lane = (int) ((float) (p.y - rGrid.getY()) / rGrid.getHeight() * kDrumLanes);
+        if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumLanes)
+        {
+            rowData (lane)[step].store (paintValue);
+            repaint (rDrums);
+        }
+    }
 }
 
-void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&) { draggingLen = false; }
+void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&) { draggingLen = false; paintingGrid = false; }
 
 void DigilordAudioProcessorEditor::timerCallback()
 {

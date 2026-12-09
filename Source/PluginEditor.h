@@ -35,6 +35,8 @@ public:
     void mouseUp   (const juce::MouseEvent&) override;
     juce::Rectangle<int> gridHandleRect() const;     // draggable step-length handle (grid upper-right)
     bool draggingLen = false;
+    bool paintingGrid = false;    // drag-to-paint drum triggers
+    int  paintValue = 0;
 
 private:
     void timerCallback() override;
