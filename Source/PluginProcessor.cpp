@@ -807,6 +807,25 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const Strip sB = strip ("bass"), sC = strip ("chords"), sM = strip ("melody"),
                 sM2 = strip ("melody_2"), sS = strip ("sample");
 
+    // --- FX send buses (reverb / delay): each channel contributes via its send knob ---
+    juce::HeapBlock<float> revSendL (numSamples), revSendR (numSamples), delSendL (numSamples), delSendR (numSamples);
+    juce::FloatVectorOperations::clear (revSendL, numSamples); juce::FloatVectorOperations::clear (revSendR, numSamples);
+    juce::FloatVectorOperations::clear (delSendL, numSamples); juce::FloatVectorOperations::clear (delSendR, numSamples);
+    auto sendAmt = [&] (const char* base, const char* which) {
+        return getParam ((juce::String ("mixer_") + base + "_" + which).toRawUTF8()); };
+    float drumRev[8], drumDel[8];
+    for (int l = 0; l < 8; ++l)
+    {
+        const bool noChan = (juce::String (drumChan[l]) == "midtom");
+        drumRev[l] = noChan ? 0.0f : sendAmt (drumChan[l], "reverb");
+        drumDel[l] = noChan ? 0.0f : sendAmt (drumChan[l], "delay");
+    }
+    const float bRev = sendAmt ("bass","reverb"),   bDel = sendAmt ("bass","delay");
+    const float cRev = sendAmt ("chords","reverb"), cDel = sendAmt ("chords","delay");
+    const float mRev = sendAmt ("melody","reverb"), mDel = sendAmt ("melody","delay");
+    const float m2Rev= sendAmt ("melody_2","reverb"),m2Del= sendAmt ("melody_2","delay");
+    const float sRev = sendAmt ("sample","reverb"), sDel = sendAmt ("sample","delay");
+
     // --- stem output buses: bus 0 = main mix, buses 1..13 = per-instrument stems ---
     // stem idx: 0 kick 1 snare 2 midtom 3 rim 4 clap 5 chat 6 ohat 7 cowbell
     //           8 bass 9 chords 10 melody 11 melody2 12 sample
@@ -859,6 +878,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 const float ls = s * drumStrip[l].gL, rs = s * drumStrip[l].gR;
                 dl += ls; dr += rs;
                 if (stemL[l]) { stemL[l][i] = ls; stemR[l][i] = rs; }   // per-lane drum stem
+                revSendL[i] += ls * drumRev[l]; revSendR[i] += rs * drumRev[l];   // FX sends
+                delSendL[i] += ls * drumDel[l]; delSendR[i] += rs * drumDel[l];
             }
         }
         drumL[i] = dl; drumR[i] = dr;
@@ -939,6 +960,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (stemL[8])  { stemL[8][i]  = bl;  stemR[8][i]  = br;  }   // bass
         if (stemL[11]) { stemL[11][i] = n2l; stemR[11][i] = n2r; }   // melody2
         if (stemL[12]) { stemL[12][i] = pl;  stemR[12][i] = pr;  }   // sample
+        // voice FX sends (added to the drum sends already accumulated this sample)
+        revSendL[i] += cl*cRev + ml*mRev + bl*bRev + n2l*m2Rev + pl*sRev;
+        revSendR[i] += cr*cRev + mr*mRev + br*bRev + n2r*m2Rev + pr*sRev;
+        delSendL[i] += cl*cDel + ml*mDel + bl*bDel + n2l*m2Del + pl*sDel;
+        delSendR[i] += cr*cDel + mr*mDel + br*bDel + n2r*m2Del + pr*sDel;
 
         float l = 0.0f, r = 0.0f;
         l += cl  * gC  * gGrpC;  r += cr  * gC  * gGrpC;   // CHORDS
@@ -990,7 +1016,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.drive     = getParam ("master_drive");
     // master FX + volume + soft-clip apply to the MAIN mix bus only (stems stay dry)
     auto mainBus = getBusBuffer (buffer, false, 0);
-    masterFx.process (mainBus, mp, stepSamples, seqRun);
+    masterFx.process (mainBus, mp, stepSamples, seqRun, revSendL, revSendR, delSendL, delSendR);
     mainBus.applyGain (juce::jlimit (0.0f, 1.0f, master));
     for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)
     {

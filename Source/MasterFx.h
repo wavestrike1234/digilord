@@ -241,7 +241,9 @@ namespace dlmaster
             fbL = fbR = dLpL = dLpR = 0.0f; gatePhase = 0.0; wowPhase = flutPhase = 0.0; dModPhase = 0.0;
         }
 
-        void process (juce::AudioBuffer<float>& buf, const Params& p, double stepSamples, bool seqRun)
+        void process (juce::AudioBuffer<float>& buf, const Params& p, double stepSamples, bool seqRun,
+                      const float* revSendL = nullptr, const float* revSendR = nullptr,
+                      const float* delSendL = nullptr, const float* delSendR = nullptr)
         {
             const int n = buf.getNumSamples();
             auto* L = buf.getWritePointer (0);
@@ -284,7 +286,7 @@ namespace dlmaster
             juce::Reverb::Parameters rv;
             rv.roomSize = juce::jlimit (0.1f, 0.98f, p.revSize * 0.5f + juce::jmap (p.revDecay, 0.2f, 12.0f, 0.3f, 0.95f) * 0.5f);
             rv.damping  = juce::jlimit (0.0f, 1.0f, 1.0f - p.revTone);
-            rv.wetLevel = p.revLevel; rv.dryLevel = 1.0f; rv.width = 1.0f;
+            rv.wetLevel = 1.0f; rv.dryLevel = 0.0f; rv.width = 1.0f;   // wet-only (reverb is a send)
             reverb.setParameters (rv);
 
             const float wowDepth = p.wow * 0.012f + p.flutter * 0.003f;
@@ -331,7 +333,9 @@ namespace dlmaster
                 {
                     auto noise = [this] { return rng.nextFloat() * 2.0f - 1.0f; };   // -1..1
                     const float age = p.delayAge;
-                    const float din = (l + r) * 0.5f;
+                    // delay is a SEND: its input is the per-channel delay-send bus (not the full mix)
+                    const float din = delSendL ? (delSendL[i] + (delSendR ? delSendR[i] : delSendL[i])) * 0.5f
+                                               : (l + r) * 0.5f;
                     dts += (dTgt - dts) * 0.00015;                              // glide to the new time
                     dWowPh = std::fmod (dWowPh + (0.45 + age * 0.5) / sampleRate, 1.0);
                     dFlPh  = std::fmod (dFlPh  + (6.5  + age * 3.0) / sampleRate, 1.0);
@@ -390,23 +394,33 @@ namespace dlmaster
                 L[i] = l; R[i] = r;
             }
 
-            // reverb: SPRING (modeled tank) or PLATE (Schroeder)
+            // reverb is a SEND: fed by the per-channel reverb-send bus. SPRING or PLATE.
             if (p.reverbOn && p.revLevel > 0.0001f)
             {
                 if (p.reverbType == 0)                 // SPRING
                 {
                     for (int i = 0; i < n; ++i)
                     {
-                        const float wl = springL.process (L[i], p.revDecay, p.revTone);
-                        const float wr = springR.process (R[i], p.revDecay, p.revTone);
+                        const float inL = revSendL ? revSendL[i] : L[i];
+                        const float inR = revSendR ? revSendR[i] : (revSendL ? revSendL[i] : R[i]);
+                        const float wl = springL.process (inL, p.revDecay, p.revTone);
+                        const float wr = springR.process (inR, p.revDecay, p.revTone);
                         L[i] += wl * p.revLevel; R[i] += wr * p.revLevel;
                     }
                 }
-                else                                   // PLATE
+                else                                   // PLATE: wet-only tank on the send bus
                 {
-                    juce::dsp::AudioBlock<float> block (buf);
+                    revTmp.setSize (2, n, false, false, true);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        revTmp.setSample (0, i, revSendL ? revSendL[i] : L[i]);
+                        revTmp.setSample (1, i, revSendR ? revSendR[i] : (revSendL ? revSendL[i] : R[i]));
+                    }
+                    juce::dsp::AudioBlock<float> block (revTmp);
                     juce::dsp::ProcessContextReplacing<float> ctx (block);
                     reverb.process (ctx);
+                    for (int i = 0; i < n; ++i)
+                    { L[i] += revTmp.getSample (0, i) * p.revLevel; R[i] += revTmp.getSample (1, i) * p.revLevel; }
                 }
             }
 
@@ -436,6 +450,7 @@ namespace dlmaster
         float  dRnd = 0.0f, dLpf = 0.0f, dHpf = 0.0f, dDg = 1.0f, dAct = 0.0f, dHg = 0.0f, dLms = 1.0f;
         float  dDropCt = 0.0f, ppSide = 0.0f, dpLs = 1.0f, dpRs = 1.0f;
         float  gSm = 1.0f;     // smoothed gate gain
+        juce::AudioBuffer<float> revTmp;   // plate reverb send scratch
         juce::dsp::StateVariableTPTFilter<float> djLP, djHP, wowLP, bdLP;
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayL { 96000 }, delayR { 96000 }, wowDelay { 4096 };
         juce::dsp::Reverb reverb;
