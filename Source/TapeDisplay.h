@@ -17,6 +17,7 @@ public:
     ~TapeDisplay() override  { stopTimer(); }
 
     void setRunning (bool shouldRun) { running = shouldRun; }
+    void setReelSpeed (float s) { reelSpeed = s; }   // tape speed: slows/stops/reverses the reels
 
     // pull down on the cassette to slow the tape (varispeed); release to snap back to live
     std::function<void (float)> onDragSpeed;   // target speed (1 live .. 0 stop .. -1 reverse)
@@ -212,18 +213,23 @@ private:
 
     void timerCallback() override
     {
-        const float step = running ? 0.085f : 0.03f;    // cassette-hub speed (was too fast)
+        // reels follow the tape speed (varispeed/stop/reverse); idle creep when not running
+        const float base = running ? 0.085f : 0.03f;
+        const float step = running ? base * reelSpeed : base;
         phase  += step;
         phaseR += step * 1.3f;                 // right reel winds slightly faster
-        // wrap each independently so neither snaps when the other wraps
-        if (phase  > juce::MathConstants<float>::twoPi) phase  -= juce::MathConstants<float>::twoPi;
-        if (phaseR > juce::MathConstants<float>::twoPi) phaseR -= juce::MathConstants<float>::twoPi;
+        // wrap each independently in both directions so neither snaps
+        while (phase  >  juce::MathConstants<float>::twoPi) phase  -= juce::MathConstants<float>::twoPi;
+        while (phase  < 0.0f)                               phase  += juce::MathConstants<float>::twoPi;
+        while (phaseR >  juce::MathConstants<float>::twoPi) phaseR -= juce::MathConstants<float>::twoPi;
+        while (phaseR < 0.0f)                               phaseR += juce::MathConstants<float>::twoPi;
         if (running) ++frame;
         repaint();
     }
 
     float phase { 0.0f };
     float phaseR { 0.0f };     // right-reel angle (own accumulator, wraps cleanly)
+    float reelSpeed { 1.0f };  // tape speed (1 live, 0 stopped, -1 reverse)
     int   frame { 317 };
     bool  running { false };
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels

@@ -186,6 +186,8 @@ namespace dlmaster
             }
         }
 
+        float speedNow() const { return (float) trate; }   // current tape speed for the reels
+
     private:
         double sampleRate = 44100.0, readPos = 0.0, speed = 1.0;
         int L = 44100, writeIdx = 0;
@@ -493,6 +495,9 @@ namespace dlmaster
         SpringReverb springL, springR;
         juce::Random rng;
         TapeStretch tapeStretch;
+    public:
+        float tapeSpeed() const { return tapeVari.speedNow(); }   // for the cassette reels
+    private:
         TapeVari tapeVari;
     };
 }

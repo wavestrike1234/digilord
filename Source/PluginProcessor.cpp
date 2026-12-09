@@ -1041,6 +1041,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // master FX + volume + soft-clip apply to the MAIN mix bus only (stems stay dry)
     auto mainBus = getBusBuffer (buffer, false, 0);
     masterFx.process (mainBus, mp, stepSamples, seqRun, revSendL, revSendR, delSendL, delSendR);
+    uiTapeSpeed.store (masterFx.tapeSpeed());        // drive the cassette reels
     mainBus.applyGain (juce::jlimit (0.0f, 1.0f, master));
     for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)
     {

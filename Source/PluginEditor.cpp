@@ -2349,6 +2349,7 @@ void DigilordAudioProcessorEditor::timerCallback()
         }
     }
     tapeDisplay.setRunning (proc.running.load());
+    tapeDisplay.setReelSpeed (proc.uiTapeSpeed.load());    // reels follow varispeed/stop/reverse
     tapeDisplay.setSidechain (proc.scReduction.load());    // meter lives on the cassette OLED now
     // PLAY lit when the tape is live (not stopped / reversed / stuttering / dragged); STOP reflects its state
     if (tapeBtns.size() >= 9)
