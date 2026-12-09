@@ -1577,7 +1577,11 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setColour (juce::Colour (0xff55554f));
     g.setFont (juce::Font (juce::FontOptions().withHeight (14.0f)).boldened());
-    g.drawText ("Digiphex Electronics", kDesignW - woodW - 300, 20, 290, 18,
+    g.drawText ("DIGIPHEX ELECTRONICS", kDesignW - woodW - 320, 12, 310, 17,
+                juce::Justification::right);
+    g.setColour (juce::Colour (0xff6d6d64));
+    g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)));
+    g.drawText ("A Digital Effects Company", kDesignW - woodW - 320, 30, 310, 14,
                 juce::Justification::right);
 
     for (auto& p : gPanels) panelBox (g, p.r, p.title);
