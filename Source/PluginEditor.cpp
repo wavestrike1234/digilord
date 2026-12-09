@@ -502,8 +502,6 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "generate_arrange") vis = false;                // not surfaced in the Max generate panel
         if (cid == "fx_reverb_type")   vis = false;                // -> SPRING/PLATE LED selector
         if (cid == "time_mode")        vis = false;                // -> STRAIGHT/TRIPLET/HALF selector
-        if (cid == "fx_gate_pattern" || cid == "fx_gate_length"
-            || cid == "fx_gate_depth" || cid == "fx_gate_target") vis = false;   // GATE = activator only
         // CHORDS Juno switches are drawn as LED selectors; octave/porta-on dropped
         if (cid == "chords_range" || cid == "chords_pwm_mode" || cid == "chords_env_polarity"
             || cid == "chords_vca_mode" || cid == "chords_chorus") vis = false;
@@ -1373,12 +1371,14 @@ void DigilordAudioProcessorEditor::resized()
           encRow (sec.reduced (2, 2), { {"fx_tape_time","TIME"}, {"fx_tape_feedback","F.BACK"},
                                         {"fx_tape_age","AGE"}, {"fx_tape_level","LEVEL"} }); }
 
-        // ---- GATE: just an activator button (PLAY-sized square) ----
+        // ---- GATE: ON activator + PATTERN / LENGTH / DEPTH / TARGET encoders ----
         { auto sec = inner;
           rGateHd = sec.removeFromTop (14);
-          auto left = sec.removeFromLeft (34); juce::ignoreUnused (left);
+          auto left = sec.removeFromLeft (46);
           mBtn (fid ("fx_gate_mute"),
-                juce::Rectangle<int> (0, 0, 36, 36).withCentre ({ sec.getX() + 40, sec.getCentreY() }), "ON"); }
+                juce::Rectangle<int> (0, 0, 34, 30).withCentre ({ left.getCentreX(), left.getCentreY() }), "ON");
+          encRow (sec.reduced (2, 2), { {"fx_gate_pattern","PATT"}, {"fx_gate_length","LEN"},
+                                        {"fx_gate_depth","DEPTH"}, {"fx_gate_target","TARGET"} }); }
     }
 
     // ===== ROW 3: VOICE (one wide strip) | DJ FILTER | TRANSPOSE / TIME =====

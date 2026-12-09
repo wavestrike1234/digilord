@@ -17,7 +17,7 @@ namespace dlmaster
         // delay
         bool  delayOn = true; float delayTime = 2.0f, delayFb = 0.45f, delayAge = 0.3f, delayLevel = 0.6f; bool pingpong = false;
         // reverb
-        bool  reverbOn = true; float revSize = 0.3f, revDecay = 4.0f, revTone = 0.6f, revLevel = 0.6f;
+        bool  reverbOn = true; int reverbType = 0; float revSize = 0.3f, revDecay = 4.0f, revTone = 0.6f, revLevel = 0.6f;
         // tape
         float wow = 0.0f, flutter = 0.0f, hiss = 0.0f, analog = 0.0f, stretch = 2.0f;
         // tape transport (varispeed / tape stop)
@@ -158,6 +158,64 @@ namespace dlmaster
         std::vector<float> cb[2];
     };
 
+    // A spring-reverb model: a cascade of dispersive allpass filters (the source of
+    // the characteristic chirp/"boing") around a modulated feedback delay, plus
+    // damping. Much closer to a real tank than a Schroeder/plate reverb.
+    class SpringReverb
+    {
+    public:
+        void prepare (double sr)
+        {
+            sampleRate = sr;
+            static const double apMs[kAP] = { 4.77, 3.59, 12.73, 9.31, 7.97, 5.19 };
+            for (int i = 0; i < kAP; ++i)
+            {
+                ap[i].len = juce::jmax (2, (int) (apMs[i] * 0.001 * sr));
+                ap[i].buf.assign ((size_t) ap[i].len, 0.0f); ap[i].idx = 0; ap[i].g = 0.62f;
+            }
+            dLen = juce::jmax (8, (int) (0.0431 * sr));
+            dBuf.assign ((size_t) dLen + 4, 0.0f); dIdx = 0;
+            lp = 0.0f; modPhase = 0.0;
+        }
+
+        // returns the wet spring output for one sample
+        float process (float x, float decay, float tone)
+        {
+            // dispersive allpass chain (the spring chirp)
+            float y = x;
+            for (int i = 0; i < kAP; ++i)
+            {
+                auto& a = ap[i];
+                const float d = a.buf[(size_t) a.idx];
+                const float v = -a.g * y + d;                      // allpass output
+                a.buf[(size_t) a.idx] = y + a.g * v;
+                if (++a.idx >= a.len) a.idx = 0;
+                y = v;
+            }
+            // modulated feedback delay (the spring tank)
+            modPhase += 0.9 / sampleRate; if (modPhase >= 1.0) modPhase -= 1.0;
+            const float mod = std::sin ((float) (modPhase * 2.0 * juce::MathConstants<double>::pi)) * 2.0f;
+            double rp = (double) dIdx - (dLen - 2) + mod; while (rp < 0) rp += dBuf.size();
+            const int i0 = (int) rp % (int) dBuf.size(); const float fr = (float) (rp - std::floor (rp));
+            const int i1 = (i0 + 1) % (int) dBuf.size();
+            float dly = dBuf[(size_t) i0] + (dBuf[(size_t) i1] - dBuf[(size_t) i0]) * fr;
+            // damping lowpass in the loop
+            const float damp = juce::jlimit (0.05f, 0.95f, 1.0f - tone);
+            lp += (1.0f - damp) * (dly - lp);
+            const float fb = juce::jlimit (0.1f, 0.96f, 0.6f + decay * 0.03f);
+            dBuf[(size_t) dIdx] = y + lp * fb;
+            if (++dIdx >= (int) dBuf.size()) dIdx = 0;
+            return std::tanh ((y * 0.3f + dly) * 1.1f);
+        }
+
+    private:
+        static constexpr int kAP = 6;
+        struct AP { std::vector<float> buf; int idx = 0, len = 2; float g = 0.6f; };
+        AP ap[kAP];
+        std::vector<float> dBuf; int dLen = 1, dIdx = 0;
+        float lp = 0.0f; double sampleRate = 44100.0, modPhase = 0.0;
+    };
+
     class Engine
     {
     public:
@@ -166,6 +224,7 @@ namespace dlmaster
         {
             tapeStretch.prepare (sr);
             tapeVari.prepare (sr);
+            springL.prepare (sr); springR.prepare (sr);
             sampleRate = sr;
             juce::dsp::ProcessSpec spec { sr, (juce::uint32) juce::jmax (1, block), 2 };
             djLP.prepare (spec); djLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
@@ -177,7 +236,7 @@ namespace dlmaster
             wowLP.prepare (spec); wowLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
             bdLP.prepare (spec); bdLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
             wowDelay.prepare (spec); wowDelay.setMaximumDelayInSamples ((int) (sr * 0.05) + 4);
-            fbL = fbR = 0.0f; gatePhase = 0.0; wowPhase = flutPhase = 0.0;
+            fbL = fbR = dLpL = dLpR = 0.0f; gatePhase = 0.0; wowPhase = flutPhase = 0.0; dModPhase = 0.0;
         }
 
         void process (juce::AudioBuffer<float>& buf, const Params& p, double stepSamples, bool seqRun)
@@ -205,20 +264,16 @@ namespace dlmaster
                 }
             }
 
-            // --- gate rate (tempo-synced) ---
-            static const double div[9] = { 0, 4, 2, 1.333, 1, 0.667, 0.5, 0.25, 0.125 };  // in 16th steps
-            const double gateStepSamps = juce::jmax (1.0, stepSamples * (p.gatePattern < 9 ? div[juce::jlimit (0,8,p.gatePattern)] : 1.0));
-            const double gateInc = (p.gateOn && p.gatePattern > 0 && seqRun) ? 1.0 / gateStepSamps : 0.0;
+            // --- gate rate (tempo-synced); PATTERN picks the rate, ON alone is musical ---
+            static const double div[8] = { 4, 2, 1.333, 1, 0.667, 0.5, 0.25, 0.125 };  // in 16th steps
+            const double gateStepSamps = juce::jmax (1.0, stepSamples * div[juce::jlimit (0,7,p.gatePattern)]);
+            const double gateInc = (p.gateOn && seqRun) ? 1.0 / gateStepSamps : 0.0;
 
-            const float delaySamps = juce::jlimit (1.0f, (float) (sampleRate * 1.99f),
-                                                   (float) (p.delayTime * 0.001f * 48000.0f) + (float) (stepSamples * 2.0));
-            // use a musical delay: time knob 0..5 -> 2..0.? we map to tempo: 2 steps default
-            const float dTime = (float) juce::jlimit (1.0, sampleRate * 1.99, stepSamples * (1.0 + p.delayTime));
-            delayL.setDelay (dTime);
-            delayR.setDelay (dTime * (p.pingpong ? 1.0f : 1.0f));
-            juce::ignoreUnused (delaySamps);
-
-            const float ageCut = 2000.0f + (1.0f - p.delayAge) * 10000.0f;
+            // tape delay: tempo-synced base time, wobble + darkened/saturated feedback
+            const double dBaseSamps = juce::jlimit (4.0, sampleRate * 1.99, stepSamples * (1.0 + p.delayTime));
+            const float  dAgeCut = 1400.0f + (1.0f - p.delayAge) * 8500.0f;   // repeats darken with AGE
+            const float  dLpCoef = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * dAgeCut / (float) sampleRate);
+            const double dModInc = 0.7 / sampleRate;                          // tape wow on the repeats
 
             // reverb params
             juce::Reverb::Parameters rv;
@@ -250,19 +305,21 @@ namespace dlmaster
                     l *= g; r *= g;
                 }
 
-                // tape delay (feedback with age lowpass)
+                // tape delay: wobbled read, darkened + saturated feedback (ping-pong aware)
                 if (p.delayOn)
                 {
+                    dModPhase += dModInc; if (dModPhase >= 1.0) dModPhase -= 1.0;
+                    const float wob = std::sin ((float) (dModPhase * 2.0 * juce::MathConstants<double>::pi))
+                                      * (0.0012f + p.delayAge * 0.004f);
+                    const float dtm = (float) juce::jlimit (4.0, sampleRate * 1.99, dBaseSamps * (1.0 + wob));
+                    delayL.setDelay (dtm); delayR.setDelay (dtm);
                     const float dl = delayL.popSample (0);
                     const float dr = delayR.popSample (1);
-                    float inL = l + (p.pingpong ? fbR : fbL) * p.delayFb;
-                    float inR = r + (p.pingpong ? fbL : fbR) * p.delayFb;
-                    delayL.pushSample (0, inL);
-                    delayR.pushSample (1, inR);
-                    // age = darken feedback path
-                    wowLP.setCutoffFrequency (juce::jlimit (800.0f, 16000.0f, ageCut));
-                    fbL = wowLP.processSample (0, dl);
-                    fbR = wowLP.processSample (1, dr);
+                    dLpL += dLpCoef * (dl - dLpL); dLpR += dLpCoef * (dr - dLpR);   // darken repeats
+                    const float fbInL = std::tanh (dLpL * 1.25f);                   // tape saturation
+                    const float fbInR = std::tanh (dLpR * 1.25f);
+                    delayL.pushSample (0, l + (p.pingpong ? fbInR : fbInL) * p.delayFb);
+                    delayR.pushSample (1, r + (p.pingpong ? fbInL : fbInR) * p.delayFb);
                     l += dl * p.delayLevel; r += dr * p.delayLevel;
                 }
 
@@ -291,12 +348,24 @@ namespace dlmaster
                 L[i] = l; R[i] = r;
             }
 
-            // reverb (block) — processes in place, wet mixed per params
+            // reverb: SPRING (modeled tank) or PLATE (Schroeder)
             if (p.reverbOn && p.revLevel > 0.0001f)
             {
-                juce::dsp::AudioBlock<float> block (buf);
-                juce::dsp::ProcessContextReplacing<float> ctx (block);
-                reverb.process (ctx);
+                if (p.reverbType == 0)                 // SPRING
+                {
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const float wl = springL.process (L[i], p.revDecay, p.revTone);
+                        const float wr = springR.process (R[i], p.revDecay, p.revTone);
+                        L[i] += wl * p.revLevel; R[i] += wr * p.revLevel;
+                    }
+                }
+                else                                   // PLATE
+                {
+                    juce::dsp::AudioBlock<float> block (buf);
+                    juce::dsp::ProcessContextReplacing<float> ctx (block);
+                    reverb.process (ctx);
+                }
             }
 
             // Akai S1000 time stretch — always running on the tape/output buffer
@@ -318,11 +387,12 @@ namespace dlmaster
         }
 
     private:
-        double sampleRate = 44100.0, gatePhase = 0.0, wowPhase = 0.0, flutPhase = 0.0, flut2Phase = 0.0;
-        float  fbL = 0.0f, fbR = 0.0f;
+        double sampleRate = 44100.0, gatePhase = 0.0, wowPhase = 0.0, flutPhase = 0.0, flut2Phase = 0.0, dModPhase = 0.0;
+        float  fbL = 0.0f, fbR = 0.0f, dLpL = 0.0f, dLpR = 0.0f;
         juce::dsp::StateVariableTPTFilter<float> djLP, djHP, wowLP, bdLP;
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayL { 96000 }, delayR { 96000 }, wowDelay { 4096 };
         juce::dsp::Reverb reverb;
+        SpringReverb springL, springR;
         juce::Random rng;
         TapeStretch tapeStretch;
         TapeVari tapeVari;

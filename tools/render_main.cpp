@@ -9,6 +9,31 @@ int main()
     proc.prepareToPlay (44100.0, 512);
 
     // Optional offline audio smoke-test: run the sequencer on every voice and
+    // sweep one param low->high on one voice and report RMS (set DL_PARAMSWEEP=<paramId>, DL_VOICE=<0..4>).
+    if (auto* ps = std::getenv ("DL_PARAMSWEEP"))
+    {
+        const int voice = std::getenv ("DL_VOICE") ? atoi (std::getenv ("DL_VOICE")) : 0;
+        auto rmsFor = [&] (float norm) -> double
+        {
+            if (auto* pr = proc.apvts.getParameter (ps)) pr->setValueNotifyingHost (norm);
+            proc.uiActiveVoice.store (voice);
+            juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            double sum = 0.0; int ns = 0;
+            for (int blk = 0; blk < 120; ++blk)
+            { buf.clear(); proc.processBlock (buf, midi); midi.clear();
+              for (int i = 0; i < 512; ++i) { double s = buf.getSample (0, i); sum += s*s; ++ns; } }
+            return std::sqrt (sum / juce::jmax (1, ns));
+        };
+        const double lo = rmsFor (0.0f);
+        proc.prepareToPlay (44100.0, 512);           // reset state between sweeps
+        const double hi = rmsFor (1.0f);
+        printf ("DL_PARAMSWEEP %s voice=%d  lo=%.5f  hi=%.5f  delta=%.5f %s\n",
+                ps, voice, lo, hi, std::abs (hi - lo),
+                std::abs (hi - lo) > 1.0e-4 ? "CHANGES" : "NO-CHANGE");
+        return 0;
+    }
+
     // verify the output is finite and non-silent (set DL_AUDIOTEST=1).
     if (std::getenv ("DL_AUDIOTEST"))
     {

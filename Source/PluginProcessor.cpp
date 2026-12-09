@@ -747,6 +747,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.delayLevel= getParam ("fx_tape_level");
     mp.pingpong  = getParam ("fx_ping_pong") > 0.5f;
     mp.reverbOn  = getParam ("fx_reverb_mute") < 0.5f;
+    mp.reverbType = (int) std::round (getParam ("fx_reverb_type"));   // 0 SPRING, 1 PLATE
     mp.revSize   = getParam ("fx_reverb_size");
     mp.revDecay  = getParam ("fx_reverb_decay");
     mp.revTone   = getParam ("fx_reverb_tone");
