@@ -31,6 +31,10 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp   (const juce::MouseEvent&) override;
+    juce::Rectangle<int> gridHandleRect() const;     // draggable step-length handle (grid upper-right)
+    bool draggingLen = false;
 
 private:
     void timerCallback() override;
@@ -135,6 +139,7 @@ private:
     float scMeterLevel = 0.0f;   // live sidechain gain-reduction for the cassette-top meter
 
     static constexpr int kDrumLanes = 9; // KICK..COWB + SAMPLE row
+    static constexpr int kRollLanes = 12, kRollBase = 48;  // piano roll: one octave from C3
     int lastStep = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DigilordAudioProcessorEditor)

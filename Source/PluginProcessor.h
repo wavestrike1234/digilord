@@ -61,6 +61,8 @@ public:
     std::atomic<int>  uiRollShift { 0 };       // SHIFT arrows: +1 / -1 step nudges
     std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
     std::atomic<float> scReduction { 0.0f };   // live sidechain gain-reduction (0..1) for the cassette meter
+    std::atomic<int>   uiDrumPatLen { 16 };     // global drum/sequence length (grid handle), 1..16
+    std::atomic<bool>  uiRecord { false };      // RECORD armed: live MIDI writes into the note sequence
     std::atomic<bool>  uiTapeStopped { false }; // TAPE STOP engaged (varispeed pulldown to a halt)
     std::atomic<bool>  uiTapeRev     { false }; // TAPE REV
     std::atomic<float> uiTapeStopTime { 0.5f }; // stop/spin-up time (seconds)

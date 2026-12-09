@@ -106,7 +106,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // drum selector (8 drums + a SAMPLE row)
     for (int i = 0; i < 9; ++i)
     {
-        auto* b = new juce::TextButton (i < 8 ? kDrumLabel[i] : "SAMP");
+        auto* b = new juce::TextButton (i < 8 ? kDrumLabel[i] : "SMP");
         b->setClickingTogglesState (false);
         b->onClick = [this, i] { activeDrum = i; updateVisibility(); resized(); repaint(); };
         addAndMakeVisible (b);
@@ -126,7 +126,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     sampleBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
     sampleBtn.onClick = [this] { sampleMode = sampleBtn.getToggleState();
                                  sampleSlots.setVisible (customKit || sampleMode); resized(); repaint(); };
-    addAndMakeVisible (sampleBtn);
+    addChildComponent (sampleBtn);                   // hidden: SAMPLE row is the SMP lane button now
 
     // PAGE 1 / 2 LED selector
     if (auto* pp = proc.apvts.getParameter ("roll_page"))
@@ -472,6 +472,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "break_loop_mode" || cid == "break_grid_mode") vis = false;  // -> LED selectors
         if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
+        if (cid == "drum_edit")    vis = false;            // removed — had no function
         if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
         if (cid.startsWith ("arp_step") || cid.startsWith ("arp_repeat")) vis = false;  // -> ArpPatternLeds
         if (cid == "chords_arp") vis = true;                       // ARP ON button
@@ -1120,7 +1121,8 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (byId ("break_generate"),     slot (C[5], 4, 5), "GENERATE");
         }
 
-        // top strip: small M/S (upper-left, like the mixer) + EDIT + SAMPLE
+        // top strip: just small M/S (upper-left, like the mixer). The SAMPLE row is
+        // selected by the SMP lane button on the right, so no large SAMPLE button.
         auto topStrip = inner.removeFromTop (30);
         {
             auto ms = topStrip.removeFromLeft (56);
@@ -1128,10 +1130,6 @@ void DigilordAudioProcessorEditor::resized()
             if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.setButtonText ("M"); ctls[i]->button.setBounds (mcell.reduced (3, 5)); }
             if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.setButtonText ("S"); ctls[i]->button.setBounds (ms.reduced (3, 5)); }
         }
-        const int tcw = topStrip.getWidth() / 2;
-        placeCtl (byId ("drum_edit"), juce::Rectangle<int> (topStrip.getX(), topStrip.getY(), tcw, topStrip.getHeight()));
-        sampleBtn.setBounds (juce::Rectangle<int> (topStrip.getX() + tcw, topStrip.getY(), tcw, topStrip.getHeight())
-                                 .reduced (4, 6).withSizeKeepingCentre (juce::jmin (tcw - 8, 74), juce::jmin (topStrip.getHeight() - 8, 22)));
 
         // grid + selector buttons (left remainder)
         auto selCol = inner.removeFromRight (58);
@@ -1432,8 +1430,8 @@ void DigilordAudioProcessorEditor::resized()
         static const char* chans[13] = { "Kick","Rim","Snare","Clap","C.Hat","O.Hat","Cowbell",
                                           "Break","Bass","Chords","Melody","Melody 2","Sample" };
         auto inner = rMixer.reduced (8); inner.removeFromTop (16);
+        inner.removeFromTop (17);                  // channel-name strip at the TOP (above M/S)
         inner.removeFromLeft (30);                 // row-label gutter (REV/DLY/PAN/VOL)
-        inner.removeFromBottom (14);               // channel-name strip
         const int n = 13, cw = inner.getWidth() / n;
         for (int ch = 0; ch < n; ++ch)
         {
@@ -1864,12 +1862,12 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! rMixer.isEmpty())
     {
         auto inner = rMixer.reduced (8); inner.removeFromTop (16);
+        auto nameStrip = inner.removeFromTop (17);  // channel names at the TOP (above M/S)
         const int gx = inner.getX();              // gutter sits in the 30px removed by the layout
         auto cols = inner; cols.removeFromLeft (30);
-        auto nameStrip = cols.removeFromBottom (14);
         // Mirror the column layout's vertical math so each gutter label lines up with its row.
         const int y0 = inner.getY();              // == channel column top
-        const int knobH = (inner.getHeight() - 14 - 6 - 32 - 62) / 3;   // mirrors layout: (c2 knob region - VOL reserve)/3
+        const int knobH = (inner.getHeight() - 6 - 32 - 62) / 3;   // (c2 knob region - VOL reserve)/3
         const int ky0 = y0 + 35;                  // first knob cell top
         g.setColour (dl::inkDim);
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
@@ -1879,13 +1877,14 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         rowLbl ("REV", ky0 + knobH / 2);                          // REV knob row
         rowLbl ("DLY", ky0 + knobH + knobH / 2);                  // DLY knob row
         rowLbl ("PAN", ky0 + 2 * knobH + knobH / 2);              // PAN knob row
-        rowLbl ("VOL", nameStrip.getY() - 30);                    // VOL knob near the foot
-        // channel names (chans order: Kick,Rim,Snare,Clap,C.Hat,O.Hat,Cowbell,Bass,Chords,Melody,Melody2,Break)
+        rowLbl ("VOL", inner.getBottom() - 46);                   // VOL knob near the foot
+        // channel names at the top, slightly larger
         static const char* nm[13] = { "BD","RS","SD","HC","CH","OH","CB","BRK","BASS","CHORDS","MEL","MEL2","SAMP" };
         const int cw = cols.getWidth() / 13;
         g.setColour (dl::ink);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (10.5f)).boldened());
         for (int ch = 0; ch < 13; ++ch)
-            g.drawText (nm[ch], cols.getX() + ch * cw, nameStrip.getY(), cw, 12, juce::Justification::centred);
+            g.drawText (nm[ch], cols.getX() + ch * cw, nameStrip.getY() + 1, cw, 15, juce::Justification::centred);
     }
 
     // piano-roll grid — OLED screen (black with phosphor grid lines)
@@ -1905,6 +1904,24 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? 0.30f : 0.12f));
             g.drawVerticalLine (rRollGrid.getX() + (int) ((float) s * sw),
                                 (float) rRollGrid.getY(), (float) rRollGrid.getBottom());
+        }
+        // playhead
+        if (proc.running.load())
+        {
+            g.setColour (dl::orange.withAlpha (0.20f));
+            g.fillRect (juce::Rectangle<float> (rRollGrid.getX() + (float) proc.currentStep.load() * sw,
+                                                (float) rRollGrid.getY(), sw, (float) rRollGrid.getHeight()));
+        }
+        // notes
+        for (int s = 0; s < 16; ++s)
+        {
+            const int n = proc.noteSeq[s].load();
+            if (n < 0) continue;
+            const int lane = juce::jlimit (0, kRollLanes - 1, (kRollLanes - 1) - (n - kRollBase));
+            auto cell = juce::Rectangle<float> (rRollGrid.getX() + (float) s * sw,
+                                                rRollGrid.getY() + (float) lane * lh, sw, lh).reduced (2.0f);
+            g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
+            g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
         }
         g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rRollGrid, 1);
@@ -1968,6 +1985,21 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         }
         g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rGrid, 1);
+
+        // steps beyond the global pattern length are dimmed; a handle sets the length
+        const int patLen = juce::jlimit (1, 16, proc.uiDrumPatLen.load());
+        if (patLen < 16)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.6f));
+            g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) patLen * cw, (float) rGrid.getY(),
+                                                (float) (16 - patLen) * cw, (float) rGrid.getHeight()));
+        }
+        auto hr = gridHandleRect();
+        g.setColour (dl::orange);
+        g.fillRoundedRectangle (hr.toFloat(), 2.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        for (int k = -1; k <= 1; ++k)
+            g.drawVerticalLine (hr.getCentreX() + k * 3, (float) hr.getY() + 2, (float) hr.getBottom() - 2);
     }
     g.setColour (run ? dl::green : juce::Colour (0xff204020));
     g.fillEllipse ((float) rDrums.getRight() - 22, (float) rDrums.getY() + 5, 9.0f, 9.0f);
@@ -1990,12 +2022,31 @@ std::atomic<int>* DigilordAudioProcessorEditor::rowData (int lane) const
     return proc.drumGrid[juce::jlimit (0, kDrumLanes - 1, lane)];
 }
 
+juce::Rectangle<int> DigilordAudioProcessorEditor::gridHandleRect() const
+{
+    if (rGrid.isEmpty()) return {};
+    const float cw = (float) rGrid.getWidth() / 16.0f;
+    const int patLen = juce::jlimit (1, 16, proc.uiDrumPatLen.load());
+    const int bx = rGrid.getX() + (int) ((float) patLen * cw);
+    return { bx - 7, rGrid.getY() - 1, 14, 12 };      // grab tab at the length boundary (upper area)
+}
+
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
     // the UI is painted in design space and scaled to the window, so map the
     // click back into design coordinates before hit-testing the painted grid
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
+
+    // grid step-length handle (upper-right) — start a length drag
+    if (! customKit && ! sampleMode && gridHandleRect().expanded (4).contains (p))
+    {
+        draggingLen = true;
+        const float cw = (float) rGrid.getWidth() / 16.0f;
+        proc.uiDrumPatLen.store (juce::jlimit (1, 16, (int) std::round ((p.x - rGrid.getX()) / cw)));
+        repaint (rDrums);
+        return;
+    }
     if (rGrid.contains (p) && rGrid.getWidth() > 0)
     {
         const int step = (int) ((float) (p.x - rGrid.getX()) / rGrid.getWidth() * 16.0f);
@@ -2006,13 +2057,42 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             d[step].store (d[step].load() ? 0 : 1);
             repaint (rDrums);
         }
+        return;
+    }
+    // piano roll: click a cell to place / clear a note (12 semitones, C3 base)
+    if (! rRollGrid.isEmpty() && rRollGrid.contains (p))
+    {
+        const float sw = (float) rRollGrid.getWidth() / 16.0f;
+        const float lh = (float) rRollGrid.getHeight() / (float) kRollLanes;
+        const int step = (int) ((p.x - rRollGrid.getX()) / sw);
+        const int lane = (int) ((p.y - rRollGrid.getY()) / lh);
+        if (step >= 0 && step < 16 && lane >= 0 && lane < kRollLanes)
+        {
+            const int pitch = kRollBase + (kRollLanes - 1 - lane);
+            const int cur = proc.noteSeq[step].load();
+            proc.noteSeq[step].store (cur == pitch ? -1 : pitch);
+            repaint (rRollGrid);
+        }
     }
 }
+
+void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! draggingLen || rGrid.isEmpty()) return;
+    const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
+    const int px = (int) (e.position.x * inv);
+    const float cw = (float) rGrid.getWidth() / 16.0f;
+    proc.uiDrumPatLen.store (juce::jlimit (1, 16, (int) std::round ((px - rGrid.getX()) / cw)));
+    repaint (rDrums);
+}
+
+void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&) { draggingLen = false; }
 
 void DigilordAudioProcessorEditor::timerCallback()
 {
     const int cur = proc.currentStep.load();
-    if (cur != lastStep) { lastStep = cur; repaint (rDrums); }
+    if (cur != lastStep) { lastStep = cur; repaint (rDrums); repaint (rRollGrid); }
+    proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
     tapeDisplay.setRunning (proc.running.load());
     const float sc = proc.scReduction.load();
     if (std::abs (sc - scMeterLevel) > 0.01f) { scMeterLevel = sc; repaint (rScMeter); }
