@@ -23,9 +23,9 @@ namespace dl
     const juce::Colour woodLite      { 0xff0a0a0b };
     const juce::Colour panel        { 0xff1c1d20 };  // tab label block
     const juce::Colour border       { 0xff8c97a8 };  // blue-gray divider/outline (Access Virus)
-    const juce::Colour ink           { 0xfff6f6f8 };  // bright text
+    const juce::Colour ink           { 0xffffffff };  // bright white text
     const juce::Colour headerInk      { 0xffffffff };
-    const juce::Colour inkDim         { 0xffe4e4e8 };
+    const juce::Colour inkDim         { 0xffffffff };
     const juce::Colour orange          { 0xffe11818 };  // red accent/LED
     const juce::Colour orangeLit        { 0xffff3a2a };
 #else

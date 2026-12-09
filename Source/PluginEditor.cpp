@@ -1719,15 +1719,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("DIGILORD", bx, logo.getY() + 6, 200, 42, juce::Justification::left);
     const int w1 = big.getStringWidth ("DIGILORD");
     juce::Font sub (juce::FontOptions().withHeight (13.0f)); sub = sub.boldened();
-    g.setColour (juce::Colour (0xffb8b2a4));
+    g.setColour (juce::Colours::white);
     g.setFont (sub);
     g.drawText ("MUSIC PROGRAMMER", bx + w1 + 14, logo.getY() + 6, 260, 42, juce::Justification::left);
 
-    g.setColour (juce::Colour (0xff55554f));
+    g.setColour (juce::Colours::white);
     g.setFont (juce::Font (juce::FontOptions().withHeight (14.0f)).boldened());
     g.drawText ("DIGIPHEX ELECTRONICS", kDesignW - woodW - 320, 12, 310, 17,
                 juce::Justification::right);
-    g.setColour (juce::Colour (0xff6d6d64));
+    g.setColour (juce::Colours::white);
     g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)));
     g.drawText ("A Digital Effects Company", kDesignW - woodW - 320, 30, 310, 14,
                 juce::Justification::right);
