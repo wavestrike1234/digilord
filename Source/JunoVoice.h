@@ -113,10 +113,8 @@ namespace dljuno
                       + sub   * p.sub   * 0.7f
                       + noise * p.noise * 0.25f;
 
-            // non-resonant HPF (input - lowpassed state)
-            const float hpCoef = p.hpf * p.hpf * 0.35f;
-            hpState += hpCoef * (dco - hpState);
-            float x = dco - hpState;
+            // (HPF moved to the output stage; see the Max-ported 4-mode filter in renderBlock)
+            float x = dco;
 
             // pre-filter soft saturation = analog warmth
             x = std::tanh (x * (1.0f + p.drive * 1.6f));
@@ -137,6 +135,7 @@ namespace dljuno
         std::vector<Voice> voices;
         juce::dsp::Chorus<float> chorus;
         double sr = 44100.0;
+        float hpLp = 0.0f, hp1x = 0.0f, hp1y = 0.0f, hp2x = 0.0f, hp2y = 0.0f;  // output HPF state
 
         void prepare (double sampleRate, int blockSize)
         {
@@ -183,13 +182,29 @@ namespace dljuno
             auto* L = stereo.getWritePointer (0);
             auto* R = stereo.getNumChannels() > 1 ? stereo.getWritePointer (1) : L;
 
+            // Max output HPF: hpf 0 = bass boost, 1 = flat, 2 = 225 Hz, 3 = 680 Hz (two 1-pole HP)
+            const int   hstep = juce::jlimit (0, 3, (int) std::floor (p.hpf + 0.5f));
+            const float lpC   = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 120.0f / (float) sr);
+            const float fh    = (hstep > 2) ? 680.0f : 225.0f;
+            const float aHP   = std::exp (-juce::MathConstants<float>::twoPi * fh / (float) sr);
+
             for (int i = 0; i < n; ++i)
             {
                 float s = 0.0f;
                 for (auto& v : voices) if (v.active) s += v.render (p);
                 s *= 0.3f;
-                L[i] = s;
-                if (R != L) R[i] = s;
+                hpLp += lpC * (s - hpLp);                     // 120 Hz lowpass for the bass-boost shelf
+                float y = s;
+                if (hstep < 1) y = s + hpLp * 0.8f;           // 0: shelving bass boost
+                else if (hstep > 1)                           // 2/3: two cascaded 1-pole HPFs
+                {
+                    const float h1 = aHP * (hp1y + s - hp1x);  hp1x = s;  hp1y = h1;
+                    const float h2 = aHP * (hp2y + h1 - hp2x); hp2x = h1; hp2y = h2;
+                    y = h2;
+                }
+                else { hp1x = s; hp1y = hp2x = hp2y = 0.0f; }  // 1: flat (reset HP state)
+                L[i] = y;
+                if (R != L) R[i] = y;
             }
 
             juce::dsp::AudioBlock<float> block (stereo);

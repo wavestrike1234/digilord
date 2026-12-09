@@ -982,7 +982,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     jp2.pulse  = getParam ("melody_2_pls");
     jp2.pwm    = getParam ("melody_2_pwm");
     jp2.noise  = getParam ("melody_2_noi");
-    jp2.hpf    = 0.0f;
+    jp2.hpf    = 1.0f;   // melody-2 Juno: flat (1 = no HPF / no boost)
     jp2.drive  = getParam ("master_drive");
     jp2.atk    = 0.001f + getParam ("melody_2_a") * 0.4f;
     jp2.dec    = 0.010f + getParam ("melody_2_d") * 0.6f;

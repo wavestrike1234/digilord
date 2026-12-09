@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v1.4  2026-12-09"
+#define DL_BUILD "v1.5  2026-12-09"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -199,6 +199,17 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto* sp = proc.apvts.getParameter ("fx_tape_sync"))
         tapeSyncAttach = std::make_unique<juce::ParameterAttachment> (*sp,
             [this] (float) { if (tapeTimeSlider) tapeTimeSlider->updateText(); }, nullptr);
+
+    // DRUM GROUP SOLO -> lights (and soloes) every drum channel on the mixer
+    if (auto* sp = proc.apvts.getParameter ("drums_solo"))
+        drumsSoloLink = std::make_unique<juce::ParameterAttachment> (*sp,
+            [this] (float v)
+            {
+                const bool on = v > 0.5f;
+                static const char* ms[7] = { "mixer_kick_solo","mixer_rim_solo","mixer_snare_solo",
+                                             "mixer_clap_solo","mixer_chat_solo","mixer_ohat_solo","mixer_cowbell_solo" };
+                for (auto* id : ms) if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (on ? 1.0f : 0.0f);
+            }, nullptr);
 
     // FX GATE: PATTERN dial reads out clock divisions (Max gsub {4,2,4,4,4,3,6,6,6}),
     // and the ON button is momentary — the gate runs only while the button is held.

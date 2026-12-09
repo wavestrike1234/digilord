@@ -89,7 +89,7 @@ namespace dlp
         { "chords_pwm", "Chords PWM", "Chords", "OSC", "PWM", Slider, 0.0f, 1.0f, 0.0f },
         { "chords_sub", "Chords Sub", "Chords", "OSC", "SUB", Slider, 0.0f, 1.0f, 0.0f },
         { "chords_noise", "Chords Noise", "Chords", "OSC", "NOISE", Slider, 0.0f, 1.0f, 0.0f },
-        { "chords_hpf", "Chords HPF", "Chords", "FILTER", "HPF", Slider, 0.0f, 1.0f, 0.0f },
+        { "chords_hpf", "Chords HPF", "Chords", "FILTER", "HPF", Knob, 0.0f, 3.0f, 1.0f },  // 0 boost,1 flat,2 225Hz,3 680Hz
         { "chords_hpf_res", "Chords HPF Res", "Chords", "FILTER", "HPF RES", Knob, 0.0f, 1.0f, 0.2f },
         { "chords_vcf_freq", "Chords VCF Freq", "Chords", "FILTER", "VCF FREQ", Slider, 0.0f, 1.0f, 0.54f },
         { "chords_vcf_res", "Chords VCF Res", "Chords", "FILTER", "VCF RES", Slider, 0.0f, 1.0f, 0.34f },
