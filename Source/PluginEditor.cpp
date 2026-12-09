@@ -82,6 +82,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     wireAction ("break_clear_grid",   [this] { for (int s = 0; s < 16; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
     wireAction ("break_reset",        [this] { for (int s = 0; s < 16; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
     wireAction ("break_clear_sample", [this] { proc.setRollSample (""); });
+
+    // SIDECHAIN target dropdown (named targets)
+    { int id = 1; for (auto* t : { "MIX","DRUMS","BASS","CHORDS","MELODY","MEL 2","SAMPLE","SYNTHS" }) scTargetBox.addItem (t, id++); }
+    scTargetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
+    scTargetBox.setColour (juce::ComboBox::textColourId,    dl::ink);
+    scTargetBox.setColour (juce::ComboBox::outlineColourId, dl::phos.withAlpha (0.5f));
+    scTargetBox.setColour (juce::ComboBox::arrowColourId,   dl::phos);
+    addAndMakeVisible (scTargetBox);
+    scTargetAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        proc.apvts, "sidechain_target", scTargetBox);
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
     if (auto* e = std::getenv ("DL_DRUM"))  activeDrum  = juce::jlimit (0, 8, atoi (e));  // render harness helper
     proc.uiActiveVoice.store (activeVoice);
@@ -469,6 +479,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
             vis = shared || (activeDrum == 8);
         }
         if (cid == "break_preset") vis = false;                  // -> BREAK PATTERN dropdown
+        if (cid == "sidechain_target") vis = false;              // -> TARGET dropdown
         if (cid == "break_loop_mode" || cid == "break_grid_mode") vis = false;  // -> LED selectors
         if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
@@ -1483,8 +1494,7 @@ void DigilordAudioProcessorEditor::resized()
     gPanels.push_back ({ rTape, "TAPE" });
     {
         auto body = rTape.reduced (8); body.removeFromTop (18);
-        rScMeter = body.removeFromTop (16);        // SIDECHAIN meter across the top of the cassette (paint)
-        body.removeFromTop (4);
+        rScMeter = {};                             // sidechain meter now drawn inside the cassette OLED
         auto rightCol = body.removeFromRight (176);
         body.removeFromRight (6);
         rTapeCap = body.removeFromTop (16);        // VARISPEED / TAPE STOP caption (paint)
@@ -1505,7 +1515,19 @@ void DigilordAudioProcessorEditor::resized()
             tapeBtns[5 + i]->setBounds (juce::Rectangle<int> (xport.getX() + i * xbw, xport.getY(),
                                                              xbw, xport.getHeight()).reduced (2, 1));
     }
-    layBox ("SIDECHAIN", { 1400, top + 856, 160, 140 }, group ("Sidechain"), 2);
+    {   // SIDECHAIN: TARGET dropdown on top, RELEASE / DEPTH knobs below
+        juce::Rectangle<int> rSC { 1400, top + 856, 160, 140 };
+        gPanels.push_back ({ rSC, "SIDECHAIN" });
+        auto bd = rSC.reduced (8); bd.removeFromTop (16);
+        auto trow = bd.removeFromTop (34);
+        synthCaps.push_back ({ { trow.getX(), trow.getY(), trow.getWidth(), 11 }, "TARGET" });
+        scTargetBox.setBounds (trow.withTrimmedTop (12).reduced (2, 0).withTrimmedBottom (2));
+        auto findCtl = [this] (const char* id) -> Ctl* {
+            for (auto* c : ctls) if (juce::String (dlp::PARAMS[c->def].id) == id) return c; return nullptr; };
+        const int cw = bd.getWidth() / 2;
+        if (Ctl* r = findCtl ("sidechain_release")) placeKnob (*r, { bd.getX(),      bd.getY(), cw, bd.getHeight() }, 34, 46, "RELEASE");
+        if (Ctl* d = findCtl ("sidechain_depth"))   placeKnob (*d, { bd.getX() + cw, bd.getY(), cw, bd.getHeight() }, 34, 46, "DEPTH");
+    }
     rXfade = { 1400, top + 1000, 160, 146 };
     gPanels.push_back ({ rXfade, "BREAKDOWN" });
     {
@@ -1707,32 +1729,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     for (auto& p : gPanels) panelBox (g, p.r, p.title);
 
     // SIDECHAIN meter across the top of the cassette: label + segmented pump meter
-    if (! rScMeter.isEmpty())
-    {
-        auto r = rScMeter;
-        g.setColour (dl::ink);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
-        g.drawText ("SIDECHAIN", r.removeFromLeft (76), juce::Justification::centredLeft, false);
-        // meter bar: segmented LEDs; fill reflects the live ducking (gain reduction)
-        auto bar = r.reduced (2, 3);
-        g.setColour (dl::oledBg);
-        g.fillRect (bar);
-        g.setColour (dl::ink.withAlpha (0.25f));
-        g.drawRect (bar, 1);
-        const int segs = 20;
-        const float sw = (float) bar.getWidth() / (float) segs;
-        const float duck = juce::jlimit (0.0f, 1.0f, scMeterLevel);   // 0..1 gain reduction
-        const int lit = (int) std::round (duck * segs);
-        for (int i = 0; i < segs; ++i)
-        {
-            juce::Rectangle<float> seg (bar.getX() + i * sw + 1.0f, (float) bar.getY() + 1.0f,
-                                        sw - 1.5f, (float) bar.getHeight() - 2.0f);
-            const bool on = i < lit;
-            juce::Colour c = (i > segs * 3 / 4) ? dl::orange : (i > segs / 2 ? juce::Colours::yellow : dl::phos);
-            g.setColour (on ? c : c.withAlpha (0.12f));
-            g.fillRect (seg);
-        }
-    }
+    // (sidechain meter now lives on the cassette OLED — see TapeDisplay)
 
     // BREAKDOWN: XFADE caption over the crossfader encoder
     if (! rXfadeCap.isEmpty())
@@ -2092,6 +2089,5 @@ void DigilordAudioProcessorEditor::timerCallback()
     if (cur != lastStep) { lastStep = cur; repaint (rDrums); repaint (rRollGrid); }
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
     tapeDisplay.setRunning (proc.running.load());
-    const float sc = proc.scReduction.load();
-    if (std::abs (sc - scMeterLevel) > 0.01f) { scMeterLevel = sc; repaint (rScMeter); }
+    tapeDisplay.setSidechain (proc.scReduction.load());    // meter lives on the cassette OLED now
 }

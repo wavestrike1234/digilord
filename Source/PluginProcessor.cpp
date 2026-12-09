@@ -668,23 +668,36 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float scDepth  = getParam ("sidechain_depth");
     const float scRelMs  = juce::jlimit (10.0f, 1000.0f, getParam ("sidechain_release"));
     const float scCoef   = std::exp (-1.0f / (float) (scRelMs * 0.001 * sampleRate));
-    const int   scTarget = (int) std::round (getParam ("sidechain_target"));  // 0 synths 1 drums 2 all 3 off
+    // TARGET: 0 MIX, 1 DRUMS, 2 BASS, 3 CHORDS, 4 MELODY, 5 MEL2, 6 SAMPLE, 7 SYNTHS
+    const int scTarget = juce::jlimit (0, 7, (int) std::round (getParam ("sidechain_target")));
     float scPeak = 0.0f;
 
     for (int i = 0; i < numSamples; ++i)
     {
-        const float duck = (scTarget == 3) ? 0.0f : scDepth * scEnv;
-        const float gSyn = (scTarget == 1) ? 1.0f : (1.0f - duck);
-        const float gDrm = (scTarget == 0 || scTarget == 3) ? 1.0f : (1.0f - duck);
+        const float duck = scDepth * scEnv;
+        const float d = 1.0f - duck;
+        float gC = 1, gM = 1, gB = 1, gM2 = 1, gS = 1, gD = 1, gMix = 1;
+        switch (scTarget)
+        {
+            case 0: gMix = d; break;                                 // MIX (whole output)
+            case 1: gD  = d; break;                                  // DRUMS
+            case 2: gB  = d; break;                                  // BASS
+            case 3: gC  = d; break;                                  // CHORDS
+            case 4: gM  = d; break;                                  // MELODY
+            case 5: gM2 = d; break;                                  // MEL2
+            case 6: gS  = d; break;                                  // SAMPLE
+            case 7: gC = gM = gB = gM2 = gS = d; break;              // SYNTHS
+            default: break;
+        }
 
         float l = 0.0f, r = 0.0f;
-        l += jL[i]  * chordsLvl * sC.gL;  r += jR[i]  * chordsLvl * sC.gR;   // CHORDS
-        l += sL[i]  * melodyLvl * sM.gL;  r += sR[i]  * melodyLvl * sM.gR;   // MELODY
-        l += bL[i]  * bassLvl   * sB.gL;  r += bR[i]  * bassLvl   * sB.gR;   // BASS
-        l += m2L[i] * mel2Lvl   * sM2.gL; r += m2R[i] * mel2Lvl   * sM2.gR;  // MELODY 2
-        l += spL[i] * sS.gL;              r += spR[i] * sS.gR;               // SAMPLE (its own vol baked in)
-        l *= gSyn; r *= gSyn;
-        l += drumL[i] * gDrm; r += drumR[i] * gDrm;                          // DRUMS
+        l += jL[i]  * chordsLvl * sC.gL  * gC;  r += jR[i]  * chordsLvl * sC.gR  * gC;   // CHORDS
+        l += sL[i]  * melodyLvl * sM.gL  * gM;  r += sR[i]  * melodyLvl * sM.gR  * gM;   // MELODY
+        l += bL[i]  * bassLvl   * sB.gL  * gB;  r += bR[i]  * bassLvl   * sB.gR  * gB;   // BASS
+        l += m2L[i] * mel2Lvl   * sM2.gL * gM2; r += m2R[i] * mel2Lvl   * sM2.gR * gM2;  // MELODY 2
+        l += spL[i] * sS.gL     * gS;           r += spR[i] * sS.gR     * gS;            // SAMPLE
+        l += drumL[i] * gD;                     r += drumR[i] * gD;                      // DRUMS
+        l *= gMix; r *= gMix;
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;

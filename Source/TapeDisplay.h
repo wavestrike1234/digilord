@@ -17,6 +17,7 @@ public:
     ~TapeDisplay() override  { stopTimer(); }
 
     void setRunning (bool shouldRun) { running = shouldRun; }
+    void setSidechain (float v) { if (std::abs (v - scLevel) > 0.008f) { scLevel = v; repaint(); } }
 
     void paint (juce::Graphics& g) override
     {
@@ -37,6 +38,27 @@ public:
         auto shell = scr.reduced (scr.getWidth() * 0.035f, scr.getHeight() * 0.07f);
         g.setColour (ph.withAlpha (0.55f));
         g.drawRoundedRectangle (shell, 7.0f, 1.3f);
+
+        // SIDECHAIN meter — OLED bar across the top of the shell, above the reels,
+        // with a bright white light that pumps like the Max device
+        {
+            auto mr = juce::Rectangle<float> (shell.getX() + shell.getWidth() * 0.12f,
+                                              shell.getY() + shell.getHeight() * 0.055f,
+                                              shell.getWidth() * 0.76f, 5.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.10f));
+            g.fillRoundedRectangle (mr, 2.0f);                     // dim track
+            const float lv = juce::jlimit (0.0f, 1.0f, scLevel);
+            if (lv > 0.001f)
+            {
+                auto fill = mr.withWidth (mr.getWidth() * lv);
+                g.setColour (juce::Colours::white.withAlpha (0.30f));
+                g.fillRoundedRectangle (fill.expanded (1.0f, 1.5f), 2.5f);   // glow
+                g.setColour (juce::Colours::white.withAlpha (0.92f));
+                g.fillRoundedRectangle (fill, 2.0f);              // bright white light
+            }
+            g.setColour (ph.withAlpha (0.4f));
+            g.drawRoundedRectangle (mr, 2.0f, 0.7f);
+        }
         for (auto corner : { shell.getTopLeft(), shell.getTopRight(),
                              shell.getBottomLeft(), shell.getBottomRight() })
         {
@@ -186,6 +208,7 @@ private:
     float phase { 0.0f };
     int   frame { 317 };
     bool  running { false };
+    float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TapeDisplay)
 };

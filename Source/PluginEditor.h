@@ -122,6 +122,8 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> drumsPatternAttach;
     juce::ComboBox breakPatternBox;                  // BREAK page PATTERN dropdown
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> breakPatternAttach;
+    juce::ComboBox scTargetBox;                      // SIDECHAIN target dropdown
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> scTargetAttach;
     juce::Rectangle<int> rBreakName;                 // "BREAK" sample-name display (paint)
     void updateKitButtons();
 
