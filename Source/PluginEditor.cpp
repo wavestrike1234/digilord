@@ -305,7 +305,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         }
     }
 
-    setSize (1600, 1236);
+    // resizable: lock the aspect ratio and scale the whole UI to the window.
+    // Start at 75% so it fits on smaller screens.
+    setResizable (true, false);
+    sizeConstrainer.setFixedAspectRatio ((double) kDesignW / (double) kDesignH);
+    sizeConstrainer.setSizeLimits (kDesignW / 2, kDesignH / 2, kDesignW * 2, kDesignH * 2);
+    setConstrainer (&sizeConstrainer);
+    resizer = std::make_unique<juce::ResizableCornerComponent> (this, &sizeConstrainer);
+    addAndMakeVisible (*resizer);
+
+    setSize ((int) (kDesignW * 0.75), (int) (kDesignH * 0.75));
     updateVisibility();
     startTimerHz (30);
 }
@@ -1326,23 +1335,24 @@ void DigilordAudioProcessorEditor::resized()
             if (mute >= 0) { ctls[mute]->button.setButtonText ("M"); ctls[mute]->button.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1)); }
             if (solo >= 0) { ctls[solo]->button.setButtonText ("S"); ctls[solo]->button.setBounds (ms.reduced (2, 1)); }
             c2.removeFromTop (6);
-            // REV / DLY / PAN knobs spread down the strip, bigger
+            // REV / DLY / PAN / VOL knobs — all the same encoder size down the strip
+            const int mixKnob = 34;
             const int knobCellH = (c2.getHeight() - 62) / 3;
             for (int k : { rev, dly, pan })
                 if (k >= 0)
                 {
                     auto kr = c2.removeFromTop (knobCellH);
                     ctls[k]->showLabel = false;
-                    const int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), 38);
+                    const int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), mixKnob);
                     ctls[k]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre()));
                 }
-            if (vol >= 0)      // big VOL knob at the foot of the strip, with value box
+            if (vol >= 0)      // VOL knob at the foot of the strip, with value box (same knob size)
             {
                 ctls[vol]->showLabel = false;
                 const int boxH = 11;
-                const int sz = juce::jmin (juce::jmin (c2.getWidth(), c2.getHeight() - boxH), 46);
+                const int sz = mixKnob;
                 styleValueBox (ctls[vol]->slider, juce::jmin (c2.getWidth() - 2, 46), boxH);
-                ctls[vol]->slider.setBounds (juce::Rectangle<int> (0, 0, juce::jmax (sz + 6, 46), sz + boxH)
+                ctls[vol]->slider.setBounds (juce::Rectangle<int> (0, 0, sz + 6, sz + boxH)
                                                  .withCentre ({ c2.getCentreX(), c2.getBottom() - (sz + boxH) / 2 - 1 }));
             }
         }
@@ -1401,6 +1411,19 @@ void DigilordAudioProcessorEditor::resized()
     }
 
     updateVisibility();
+
+    // scale the whole (design-coordinate) UI to the current window size
+    const float s = (float) getWidth() / (float) kDesignW;
+    const auto xform = juce::AffineTransform::scale (s);
+    for (auto* c : getChildren())
+        if (c != resizer.get())
+            c->setTransform (xform);
+    if (resizer)
+    {
+        resizer->setTransform ({});
+        resizer->setBounds (getWidth() - 16, getHeight() - 16, 16, 16);
+        resizer->toFront (false);
+    }
 }
 
 //==============================================================================
@@ -1495,8 +1518,9 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
 
 void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 {
+    g.addTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kDesignW));  // scale to window
     const int woodW = 34;
-    const float W = (float) getWidth(), H = (float) getHeight();
+    const float W = (float) kDesignW, H = (float) kDesignH;
 
     // ---- brushed anodized-aluminium faceplate ----
     juce::Rectangle<float> fp (woodW - 2.0f, 0, W - 2 * (woodW - 2.0f), H);
@@ -1536,37 +1560,25 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     drawWood ({ 0, 0, (float) woodW, H }, true);
     drawWood ({ W - woodW, 0, (float) woodW, H }, false);
 
-    // ---- header: DIGILORD logo block + TEMPO VFD + MicroComposer ----
-    juce::Rectangle<int> logo (woodW + 10, 6, 300, 54);
+    // ---- header: DIGILORD MUSIC PROGRAMMER on one line ----
+    juce::Rectangle<int> logo (woodW + 10, 6, 560, 54);
     g.setColour (dl::panel);
     g.fillRoundedRectangle (logo.toFloat(), 4.0f);
+    const int bx = logo.getX() + 14;
+    juce::Font big (juce::FontOptions().withHeight (28.0f)); big = big.boldened();
     g.setColour (dl::headerInk);
-    g.setFont (juce::Font (juce::FontOptions().withHeight (30.0f)).boldened());
-    g.drawText ("DIGILORD", logo.getX() + 12, logo.getY() + 4, logo.getWidth() - 20, 30, juce::Justification::left);
+    g.setFont (big);
+    g.drawText ("DIGILORD", bx, logo.getY() + 6, 200, 42, juce::Justification::left);
+    const int w1 = big.getStringWidth ("DIGILORD");
+    juce::Font sub (juce::FontOptions().withHeight (13.0f)); sub = sub.boldened();
     g.setColour (juce::Colour (0xffb8b2a4));
-    g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)).boldened());
-    g.drawText ("MUSIC PROGRAMMER", logo.getX() + 14, logo.getBottom() - 17, 220, 13, juce::Justification::left);
+    g.setFont (sub);
+    g.drawText ("MUSIC PROGRAMMER", bx + w1 + 14, logo.getY() + 6, 260, 42, juce::Justification::left);
 
     g.setColour (juce::Colour (0xff55554f));
     g.setFont (juce::Font (juce::FontOptions().withHeight (14.0f)).boldened());
-    g.drawText ("DIGIPHEX ELECTRONICS", getWidth() - woodW - 300, 20, 290, 18,
+    g.drawText ("Digiphex Electronics", kDesignW - woodW - 300, 20, 290, 18,
                 juce::Justification::right);
-
-    // TEMPO / MEAS·BEAT·STEP VFD
-    if (! rTempo.isEmpty())
-    {
-        g.setColour (juce::Colour (0xff0a0e0a));
-        g.fillRoundedRectangle (rTempo.toFloat(), 3.0f);
-        g.setColour (juce::Colour (0xff35e0b0));   // teal VFD
-        g.setFont (juce::Font (juce::FontOptions().withHeight (28.0f)).boldened());
-        g.drawText ("120.0", rTempo.getX() + 14, rTempo.getY() + 2, 130, 34, juce::Justification::centredLeft);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (24.0f)).boldened());
-        g.drawText ("-.-.-", rTempo.getX() + 170, rTempo.getY() + 2, 150, 34, juce::Justification::centredLeft);
-        g.setColour (juce::Colour (0xff1c6b55));
-        g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)));
-        g.drawText ("TEMPO", rTempo.getX() + 14, rTempo.getBottom() - 13, 60, 10, juce::Justification::centredLeft);
-        g.drawText ("MEAS  BEAT  STEP", rTempo.getX() + 170, rTempo.getBottom() - 13, 150, 10, juce::Justification::centredLeft);
-    }
 
     for (auto& p : gPanels) panelBox (g, p.r, p.title);
 

@@ -339,9 +339,15 @@ dlsample::Params DigilordAudioProcessor::sampleParams() const
 void DigilordAudioProcessor::advanceStep()
 {
     step = (step + 1) % 16;
-    currentStep.store (step);
+    triggerStep (step);
+}
 
-    const int note = noteSeq[step].load();
+void DigilordAudioProcessor::triggerStep (int s)
+{
+    step = s;
+    currentStep.store (s);
+
+    const int note = noteSeq[s].load();
     const int av = uiActiveVoice.load();
 
     // CHORDS arpeggiator: step held notes through the Juno instead of the sequencer line
@@ -381,7 +387,7 @@ void DigilordAudioProcessor::advanceStep()
     const float accent = getParam ("drum_accent") * 0.01f;
     for (int lane = 0; lane < 8; ++lane)
     {
-        if (! drumGrid[lane][step].load()) continue;
+        if (! drumGrid[lane][s].load()) continue;
         if (getParam (laneOn[lane]) < 0.5f) continue;
         triggerDrum (lane, accent);
         if (lane == 0) scEnv = 1.0f;                 // kick fires the sidechain duck
@@ -436,14 +442,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
     }
 
-    // --- transport / tempo ---
+    // --- transport / tempo (tied to the host: follows Ableton's tempo and
+    //     play/stop; the RUN button is only an internal clock for standalone) ---
     double tempo = 120.0;
-    bool hostPlaying = false;
+    bool hostPlaying = false, hasHostTransport = false;
+    double ppqStart = 0.0;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
+            hasHostTransport = true;
             if (auto bpm = pos->getBpm()) tempo = *bpm;
             hostPlaying = pos->getIsPlaying();
+            if (auto ppq = pos->getPpqPosition()) ppqStart = *ppq;
         }
 
     // GENERATE button (rising edge) -> build a fresh drum grid + note sequence
@@ -453,9 +463,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         genPrev = now;
     }
 
-    const bool seqRun = hostPlaying || uiRun.load();
+    // In a host, the host transport runs it (stop when Ableton stops). Only when
+    // there is no host transport (standalone) does the RUN button free-run it.
+    const bool seqRun = hasHostTransport ? hostPlaying : uiRun.load();
     running.store (seqRun);
     stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / 4.0;
+    if (! seqRun) lastAbsStep = -1;                  // re-arm host sync on the next play
+    const double ppqPerSample = (tempo / 60.0) / sampleRate;   // beats per sample
 
     if (! seqRun && seqNote >= 0)
     {
@@ -564,13 +578,20 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         if (seqRun)
         {
-            if (stepCounter <= 0.0)
+            if (hasHostTransport)
+            {
+                // follow Ableton's timeline: 16th-note steps from the ppq position
+                const double sAbs = (ppqStart + ppqPerSample * i) * 4.0;
+                const long cur = (long) std::floor (sAbs);
+                if (cur != lastAbsStep) { lastAbsStep = cur; triggerStep ((int) (((cur % 16) + 16) % 16)); }
+            }
+            else if (stepCounter <= 0.0)
             {
                 advanceStep();
                 const double sw = getParam ("master_swing") * 0.5;      // shuffle the offbeats
                 stepCounter += stepSamples * ((step % 2 == 0) ? (1.0 + sw) : (1.0 - sw));
             }
-            stepCounter -= 1.0;
+            if (! hasHostTransport) stepCounter -= 1.0;
         }
         float dl = 0.0f, dr = 0.0f;
         for (int l = 0; l < 8; ++l)

@@ -74,6 +74,8 @@ private:
     }
 
     void advanceStep();
+    void triggerStep (int s);
+    long lastAbsStep = -1;                        // host-synced 16th-note index last fired
     dlsample::Params sampleParams() const;
     void generatePattern();                     // GENERATE: build drum grid + note sequence
     bool genPrev = false;                        // rising-edge latch for the GENERATE button

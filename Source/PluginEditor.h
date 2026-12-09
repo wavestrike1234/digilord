@@ -37,6 +37,11 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void loadCustomKit();
 
+    // fixed design size; the whole UI scales to the window via an affine transform
+    static constexpr int kDesignW = 1600, kDesignH = 1236;
+    juce::ComponentBoundsConstrainer sizeConstrainer;
+    std::unique_ptr<juce::ResizableCornerComponent> resizer;
+
     struct Ctl
     {
         int  def = -1;            // index into dlp::PARAMS
