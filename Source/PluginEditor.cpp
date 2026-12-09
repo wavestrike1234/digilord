@@ -683,7 +683,7 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("chords_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
           putBtnLocal ("chords_solo", rowM.reduced (2, 1), "SOLO");
           bd.removeFromTop (4);
-          synthCaps.push_back ({ bd.removeFromTop (11), "PRESET" });
+          bd.removeFromTop (11);   // (preset dropdown already shows the name)
           chordsPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
           bd.removeFromTop (4);
           putBtnLocal ("chords_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE");
@@ -783,7 +783,7 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("bass_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
           putBtnLocal ("bass_solo", rowM.reduced (2, 1), "SOLO");
           bd.removeFromTop (6);
-          synthCaps.push_back ({ bd.removeFromTop (11), "PRESET" });
+          bd.removeFromTop (11);   // (preset dropdown already shows the name)
           bassPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
           bd.removeFromTop (6);
           putBtnLocal ("bass_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
@@ -873,7 +873,7 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("melody_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
           putBtnLocal ("melody_solo", rowM.reduced (2, 1), "SOLO");
           bd.removeFromTop (6);
-          synthCaps.push_back ({ bd.removeFromTop (11), "PRESET" });
+          bd.removeFromTop (11);   // (preset dropdown already shows the name)
           melodyPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
           bd.removeFromTop (6);
           putBtnLocal ("melody_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
@@ -1638,7 +1638,7 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     g.drawLine (bx1, by2 - rr, bx1, tTop + tr, 3.2f);
     if (hasTab)
     {
-        g.setColour (dl::border.brighter (0.25f));
+        g.setColour (juce::Colours::white);             // section headings bright white
         g.setFont (f);
         g.drawText (title, juce::Rectangle<float> (bx1 + 10.0f, tTop, tw - 8.0f, (by1 - tTop) + 2.0f),
                     juce::Justification::centredLeft, false);
@@ -1788,7 +1788,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! synthCaps.empty())
     {
         g.setColour (dl::ink);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
+        g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)));   // match knob-label size (getLabelFont)
         for (auto& cap : synthCaps)
             if (! cap.first.isEmpty()) g.drawText (cap.second, cap.first, juce::Justification::centred, false);
     }
