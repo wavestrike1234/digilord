@@ -1037,7 +1037,7 @@ void DigilordAudioProcessorEditor::resized()
     rTempo = { 338, 6, 346, 54 };
 
     // ===== ROW 1: DRUMS | ARP | MASTER =====
-    rDrums = { 40, top, 1000, 316 };
+    rDrums = { 40, top, 1058, 316 };     // widened; the extra width goes to the grid
     gPanels.push_back ({ rDrums, "DRUMS" });
     {
         auto byId = [this] (const char* id) -> int {
@@ -1175,7 +1175,7 @@ void DigilordAudioProcessorEditor::resized()
         sampleSlots.setVisible (customKit || sampleMode);
     }
     {   // ARP: ON button + pattern + rate knob, step buttons, repeat faders (period-correct)
-        juce::Rectangle<int> rArp (1048, top, 230, 316);
+        juce::Rectangle<int> rArp (1106, top, 230, 316);
         gPanels.push_back ({ rArp, "ARP" });
         auto inner = rArp.reduced (8); inner.removeFromTop (16);
         int rate = -1, onb = -1, pat = -1;
@@ -1201,7 +1201,7 @@ void DigilordAudioProcessorEditor::resized()
         if (arpLeds) arpLeds->setBounds (inner.removeFromTop (46).reduced (4, 0));
     }
     {   // MASTER: 6 encoders, each with a value number-box indicator
-        juce::Rectangle<int> rMaster (1286, top, 274, 316);
+        juce::Rectangle<int> rMaster (1344, top, 216, 316);
         gPanels.push_back ({ rMaster, "MASTER" });
         auto inner = rMaster.reduced (8); inner.removeFromTop (18);
         std::vector<int> mp = group ("Master");
