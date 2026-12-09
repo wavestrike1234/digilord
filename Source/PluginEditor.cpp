@@ -1903,44 +1903,82 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.drawText (nm[ch], cols.getX() + ch * cw, nameStrip.getY() + 1, cw, 15, juce::Justification::centred);
     }
 
-    // piano-roll grid — OLED screen (black with phosphor grid lines)
+    // piano-roll grid — OLED screen with a keyboard strip at the left edge
     if (! rRollGrid.isEmpty())
     {
+        const int   lanes = kRollLanes;                 // 12 semitones (one octave)
+        auto full   = rRollGrid;
+        auto rKeys  = full.removeFromLeft (26);          // keyboard strip
+        auto rNotes = full;                              // note area to the right of the keys
+        const float lh = (float) rNotes.getHeight() / (float) lanes;
+        const float sw = (float) rNotes.getWidth() / (float) kSteps;
+        const int   av = juce::jlimit (0, 4, activeVoice);
+        const int   off = rollPageOffset();             // 0 or 32 (PAGE 1 / 2)
+        const int   vlen = viewedVoiceLen();            // this voice's length (1..64)
+
         g.setColour (dl::oledBg);
-        g.fillRect (rRollGrid);
-        const int lanes = 12;
-        const float lh = (float) rRollGrid.getHeight() / (float) lanes;
+        g.fillRect (rNotes);
+        // horizontal lane lines
         g.setColour (dl::phos.withAlpha (0.16f));
         for (int i = 1; i < lanes; ++i)
-            g.drawHorizontalLine (rRollGrid.getY() + (int) ((float) i * lh),
-                                  (float) rRollGrid.getX(), (float) rRollGrid.getRight());
-        const float sw = (float) rRollGrid.getWidth() / (float) kSteps;
+            g.drawHorizontalLine (rNotes.getY() + (int) ((float) i * lh), (float) rNotes.getX(), (float) rNotes.getRight());
+        // vertical step lines
         for (int s = 0; s <= kSteps; ++s)
         {
             g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? (s % 16 == 0 ? 0.45f : 0.30f) : 0.10f));
-            g.drawVerticalLine (rRollGrid.getX() + (int) ((float) s * sw),
-                                (float) rRollGrid.getY(), (float) rRollGrid.getBottom());
+            g.drawVerticalLine (rNotes.getX() + (int) ((float) s * sw), (float) rNotes.getY(), (float) rNotes.getBottom());
         }
-        // playhead
+        // playhead (this voice's position within its length, if on the shown page)
         if (proc.running.load())
         {
-            g.setColour (dl::orange.withAlpha (0.20f));
-            g.fillRect (juce::Rectangle<float> (rRollGrid.getX() + (float) proc.currentStep.load() * sw,
-                                                (float) rRollGrid.getY(), sw, (float) rRollGrid.getHeight()));
+            const int pos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
+            if (pos >= off && pos < off + kSteps)
+            {
+                g.setColour (dl::orange.withAlpha (0.20f));
+                g.fillRect (juce::Rectangle<float> (rNotes.getX() + (float) (pos - off) * sw, (float) rNotes.getY(), sw, (float) rNotes.getHeight()));
+            }
         }
-        // notes
+        // notes for the viewed voice on the shown page
         for (int s = 0; s < kSteps; ++s)
         {
-            const int n = proc.noteSeq[s].load();
+            const int n = proc.voiceSeq[av][off + s].load();
             if (n < 0) continue;
             const int lane = juce::jlimit (0, kRollLanes - 1, (kRollLanes - 1) - (n - kRollBase));
-            auto cell = juce::Rectangle<float> (rRollGrid.getX() + (float) s * sw,
-                                                rRollGrid.getY() + (float) lane * lh, sw, lh).reduced (2.0f);
+            auto cell = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
+                                                rNotes.getY() + (float) lane * lh, sw, lh).reduced (2.0f);
             g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
             g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
         }
+        // dim steps beyond this voice's length on the shown page
+        const int onPage = juce::jlimit (0, kSteps, vlen - off);
+        if (onPage < kSteps)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.fillRect (juce::Rectangle<float> (rNotes.getX() + (float) onPage * sw, (float) rNotes.getY(),
+                                                (float) (kSteps - onPage) * sw, (float) rNotes.getHeight()));
+        }
+        { auto hr = rollHandleRect();
+          g.setColour (dl::orange); g.fillRoundedRectangle (hr.toFloat(), 2.0f);
+          g.setColour (juce::Colours::black.withAlpha (0.55f));
+          for (int k = -1; k <= 1; ++k) g.drawVerticalLine (hr.getCentreX() + k * 3, (float) hr.getY() + 2, (float) hr.getBottom() - 2); }
+
+        // keyboard keys (one per lane; black keys shaded). lane 0 = top = highest note
+        static const bool blackKey[12] = { false,true,false,true,false,false,true,false,true,false,true,false };
+        g.setColour (dl::oledBg); g.fillRect (rKeys);
+        for (int i = 0; i < lanes; ++i)
+        {
+            const int semi = (kRollBase + (kRollLanes - 1 - i)) % 12;   // note of this lane
+            auto kr = juce::Rectangle<float> ((float) rKeys.getX(), rNotes.getY() + (float) i * lh, (float) rKeys.getWidth(), lh);
+            g.setColour (blackKey[semi] ? juce::Colour (0xff202228) : juce::Colour (0xffd8dadf));
+            g.fillRect (kr.reduced (0.0f, 0.5f));
+            g.setColour (dl::border.withAlpha (0.5f));
+            g.drawHorizontalLine ((int) kr.getY(), (float) rKeys.getX(), (float) rKeys.getRight());
+            if (semi == 0)   // label the C
+            { g.setColour (dl::ink); g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)));
+              g.drawText ("C", kr.reduced (2.0f), juce::Justification::centredRight, false); }
+        }
         g.setColour (dl::phos.withAlpha (0.55f));
-        g.drawRect (rRollGrid, 1);
+        g.drawRect (rNotes, 1);
     }
 
     // 8-lane drum grid (lanes vertically aligned with the KICK..SAMP buttons)
@@ -2077,6 +2115,49 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::gridHandleRect() const
     return { bx - 7, rGrid.getY() - 1, 14, 12 };      // grab tab at the length boundary (upper area)
 }
 
+juce::Rectangle<int> DigilordAudioProcessorEditor::rollNotesRect() const
+{
+    return rRollGrid.isEmpty() ? juce::Rectangle<int>() : rRollGrid.withTrimmedLeft (26);
+}
+
+int DigilordAudioProcessorEditor::rollPageOffset() const   // 0 or 32 (PAGE 1 / 2)
+{
+    if (auto* p = proc.apvts.getRawParameterValue ("roll_page"))
+        return juce::jlimit (0, 1, (int) std::round (p->load())) * DigilordAudioProcessor::kSteps;
+    return 0;
+}
+
+int DigilordAudioProcessorEditor::viewedVoiceLen() const   // active voice's STEPS (1..64)
+{
+    static const char* stepsId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
+    if (auto* p = proc.apvts.getRawParameterValue (stepsId[juce::jlimit (0, 4, activeVoice)]))
+        return juce::jlimit (1, DigilordAudioProcessor::kRollSteps, (int) std::round (p->load()));
+    return DigilordAudioProcessor::kRollSteps;
+}
+
+void DigilordAudioProcessorEditor::setViewedVoiceLen (juce::Point<int> p)
+{
+    auto rn = rollNotesRect();
+    if (rn.isEmpty()) return;
+    const float sw = (float) rn.getWidth() / (float) DigilordAudioProcessor::kSteps;
+    const int onPage = juce::jlimit (0, DigilordAudioProcessor::kSteps, (int) std::round ((p.x - rn.getX()) / sw));
+    const int len = juce::jlimit (1, DigilordAudioProcessor::kRollSteps, rollPageOffset() + onPage);
+    static const char* stepsId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
+    if (auto* pr = proc.apvts.getParameter (stepsId[juce::jlimit (0, 4, activeVoice)]))
+        pr->setValueNotifyingHost (pr->convertTo0to1 ((float) len));
+}
+
+juce::Rectangle<int> DigilordAudioProcessorEditor::rollHandleRect() const
+{
+    auto rn = rollNotesRect();
+    if (rn.isEmpty()) return {};
+    const float sw = (float) rn.getWidth() / (float) DigilordAudioProcessor::kSteps;
+    const int off = rollPageOffset();
+    const int onPage = juce::jlimit (0, DigilordAudioProcessor::kSteps, viewedVoiceLen() - off);  // 0..32 on this page
+    const int bx = rn.getX() + (int) ((float) onPage * sw);
+    return { bx - 7, rn.getY() - 1, 14, 12 };
+}
+
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
     // the UI is painted in design space and scaled to the window, so map the
@@ -2108,18 +2189,31 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         }
         return;
     }
-    // piano roll: click a cell to place / clear a note (12 semitones, C3 base)
-    if (! rRollGrid.isEmpty() && rRollGrid.contains (p))
+    // piano-roll length handle — start a length drag (sets the viewed voice's STEPS)
+    if (rollHandleRect().expanded (4).contains (p))
     {
-        const float sw = (float) rRollGrid.getWidth() / (float) kSteps;
-        const float lh = (float) rRollGrid.getHeight() / (float) kRollLanes;
-        const int step = (int) ((p.x - rRollGrid.getX()) / sw);
-        const int lane = (int) ((p.y - rRollGrid.getY()) / lh);
+        draggingRollLen = true;
+        setViewedVoiceLen (p);
+        repaint (rRollGrid);
+        return;
+    }
+    // piano roll: click a cell to place / clear a note (12 semitones, C3 base), drag to paint
+    auto rn = rollNotesRect();
+    if (! rn.isEmpty() && rn.contains (p))
+    {
+        const float sw = (float) rn.getWidth() / (float) kSteps;
+        const float lh = (float) rn.getHeight() / (float) kRollLanes;
+        const int step = (int) ((p.x - rn.getX()) / sw);
+        const int lane = (int) ((p.y - rn.getY()) / lh);
         if (step >= 0 && step < kSteps && lane >= 0 && lane < kRollLanes)
         {
+            const int av = juce::jlimit (0, 4, activeVoice);
+            const int idx = rollPageOffset() + step;
             const int pitch = kRollBase + (kRollLanes - 1 - lane);
-            const int cur = proc.noteSeq[step].load();
-            proc.noteSeq[step].store (cur == pitch ? -1 : pitch);
+            const int cur = proc.voiceSeq[av][idx].load();
+            rollPaintPitch = (cur == pitch) ? -1 : pitch;    // toggle; drag paints this
+            paintingRoll = true;
+            proc.voiceSeq[av][idx].store (rollPaintPitch);
             repaint (rRollGrid);
         }
     }
@@ -2147,10 +2241,32 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
             rowData (lane)[step].store (paintValue);
             repaint (rDrums);
         }
+        return;
+    }
+    // piano-roll length drag
+    if (draggingRollLen) { setViewedVoiceLen (p); repaint (rRollGrid); return; }
+    // paint notes while dragging across the piano roll (same lane -> fills the row)
+    if (paintingRoll)
+    {
+        auto rn = rollNotesRect();
+        if (! rn.isEmpty() && rn.contains (p))
+        {
+            const float sw = (float) rn.getWidth() / (float) kSteps;
+            const int step = (int) ((p.x - rn.getX()) / sw);
+            if (step >= 0 && step < kSteps)
+            {
+                const int av = juce::jlimit (0, 4, activeVoice);
+                proc.voiceSeq[av][rollPageOffset() + step].store (rollPaintPitch);
+                repaint (rRollGrid);
+            }
+        }
     }
 }
 
-void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&) { draggingLen = false; paintingGrid = false; }
+void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
+{
+    draggingLen = false; paintingGrid = false; draggingRollLen = false; paintingRoll = false;
+}
 
 void DigilordAudioProcessorEditor::timerCallback()
 {

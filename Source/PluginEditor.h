@@ -34,9 +34,17 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp   (const juce::MouseEvent&) override;
     juce::Rectangle<int> gridHandleRect() const;     // draggable step-length handle (grid upper-right)
+    juce::Rectangle<int> rollNotesRect() const;      // piano-roll note area (right of the keyboard keys)
+    juce::Rectangle<int> rollHandleRect() const;     // piano-roll length handle
+    int rollPageOffset() const;                      // 0 or 32 for PAGE 1 / 2
+    int viewedVoiceLen() const;                      // active voice STEPS length (1..64)
+    void setViewedVoiceLen (juce::Point<int> p);     // set active voice STEPS from a handle x
     bool draggingLen = false;
     bool paintingGrid = false;    // drag-to-paint drum triggers
     int  paintValue = 0;
+    bool draggingRollLen = false; // piano-roll length handle drag
+    bool paintingRoll = false;    // drag-to-paint piano-roll notes
+    int  rollPaintPitch = -1;     // pitch (or -1) being painted across the roll
 
 private:
     void timerCallback() override;

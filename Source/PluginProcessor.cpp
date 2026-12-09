@@ -27,7 +27,9 @@ DigilordAudioProcessor::DigilordAudioProcessor()
     isStandalone = (wrapperType == wrapperType_Standalone);
 
     const int n[16] { 48,-1,51,-1,55,-1,48,-1, 53,-1,48,-1,46,-1,48,-1 };
-    for (int i = 0; i < kSteps; ++i) noteSeq[i].store (n[i % 16]);
+    for (int v = 0; v < 5; ++v)
+        for (int i = 0; i < kRollSteps; ++i)
+            voiceSeq[v][i].store (v == 0 ? n[i % 16] : -1);   // chords gets a default line; others empty
 
     // default drum pattern: lanes 0=Kick 1=Rim 2=Snare 3=Clap 4=C.Hat 5=O.Hat 6=Cowb 7=Samp
     // default pattern over the first bar; it repeats across the 2-bar (32-step) grid
@@ -90,7 +92,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     sampleRate  = sr;
     stepSamples = sr * 60.0 / 128.0 / 4.0;
     stepCounter = 0.0;
-    step = 0; seqNote = -1;
+    step = 0; for (int v = 0; v < 5; ++v) seqNoteV[v] = -1;
 
     juno.prepare (sr, samplesPerBlock);
     junoBuf.setSize (2, samplesPerBlock);
@@ -423,17 +425,18 @@ void DigilordAudioProcessor::generatePattern()
     const int key = (int) std::round (getParam ("master_key"));
     const int sc  = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
     const int span = (int) std::round (getParam ("generate_notes"));   // 1..12 scale steps
+    const int gv = juce::jlimit (0, 4, uiActiveVoice.load());   // generate for the viewed voice
     int lastDeg = 0;
-    for (int s = 0; s < kSteps; ++s)
+    for (int s = 0; s < kRollSteps; ++s)
     {
-        if (rng.nextFloat() > (0.3f + gd * 0.6f + (acid ? 0.12f : 0.0f))) { noteSeq[s].store (-1); continue; }
+        if (rng.nextFloat() > (0.3f + gd * 0.6f + (acid ? 0.12f : 0.0f))) { voiceSeq[gv][s].store (-1); continue; }
         // step mostly by small intervals for a more musical line; occasional leaps
         int deg = (rng.nextFloat() < 0.65f) ? lastDeg + (rng.nextInt (5) - 2)   // -2..+2 scale steps
                                             : rng.nextInt (juce::jmax (1, span));
         deg = juce::jlimit (0, juce::jmax (1, span) - 1, deg);
         lastDeg = deg;
         const int semi = (key + scales[sc][deg % 7]) % 12;
-        noteSeq[s].store (48 + semi);                 // keep within the one-octave piano roll
+        voiceSeq[gv][s].store (48 + semi);            // keep within the one-octave piano roll
     }
 }
 
@@ -498,13 +501,17 @@ void DigilordAudioProcessor::triggerStep (int s)
     const int tOff  = (int) std::round (getParam (tbar[tIdx]));
     uiTransposeIdx.store (tIdx);
 
-    int note = noteSeq[s].load();
-    if (note >= 0) note += tOff;
-    const int av = uiActiveVoice.load();
+    // every voice plays its OWN line at its OWN length (selectors only change the view)
+    static const char* stepsId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
+    auto rollStepFor = [&] (int v) {
+        const int len = juce::jlimit (1, kRollSteps, (int) std::round (getParam (stepsId[v])));
+        return (int) (((seqAbs % len) + len) % len);
+    };
 
-    // CHORDS arpeggiator: step held notes through the Juno instead of the sequencer line
-    if (av == 0 && getParam ("chords_arp") > 0.5f && ! arpHeld.empty())
+    // --- CHORDS (voice 0): arpeggiator when held notes exist, else its sequence line ---
+    if (getParam ("chords_arp") > 0.5f && ! arpHeld.empty())
     {
+        if (seqNoteV[0] >= 0) { juno.noteOff (seqNoteV[0]); seqNoteV[0] = -1; }
         if (arpLastNote >= 0) { juno.noteOff (arpLastNote); arpLastNote = -1; }
         std::vector<int> seq = arpHeld; std::sort (seq.begin(), seq.end());
         const int pat = (int) std::round (getParam ("chords_arp_pattern"));
@@ -515,24 +522,18 @@ void DigilordAudioProcessor::triggerStep (int s)
     }
     else
     {
-        if (seqNote >= 0)
-        {
-            juno.noteOff (seqNote); sh101.noteOff (seqNote); tb303.noteOff (seqNote);
-            juno2.noteOff (seqNote); sampler.noteOff (seqNote); seqNote = -1;
-        }
-        if (note >= 0)
-        {
-            switch (av)
-            {
-                case 1: tb303.noteOn (note, getParam ("bass_accent") > 0.5f); break;
-                case 2: sh101.noteOn (note); break;
-                case 3: juno2.noteOn (note); break;
-                case 4: sampler.noteOn (note, sampleParams()); break;
-                default: juno.noteOn (note); break;   // CHORDS
-            }
-            seqNote = note;
-        }
+        if (seqNoteV[0] >= 0) { juno.noteOff (seqNoteV[0]); seqNoteV[0] = -1; }
+        int nn = voiceSeq[0][rollStepFor (0)].load(); if (nn >= 0) { nn += tOff; juno.noteOn (nn); seqNoteV[0] = nn; }
     }
+    // --- BASS / MELODY / MELODY2 / SAMPLE (voices 1..4): each plays its own line ---
+    if (seqNoteV[1] >= 0) { tb303.noteOff  (seqNoteV[1]); seqNoteV[1] = -1; }
+    { int nn = voiceSeq[1][rollStepFor (1)].load(); if (nn >= 0) { nn += tOff; tb303.noteOn (nn, getParam ("bass_accent") > 0.5f); seqNoteV[1] = nn; } }
+    if (seqNoteV[2] >= 0) { sh101.noteOff  (seqNoteV[2]); seqNoteV[2] = -1; }
+    { int nn = voiceSeq[2][rollStepFor (2)].load(); if (nn >= 0) { nn += tOff; sh101.noteOn (nn); seqNoteV[2] = nn; } }
+    if (seqNoteV[3] >= 0) { juno2.noteOff  (seqNoteV[3]); seqNoteV[3] = -1; }
+    { int nn = voiceSeq[3][rollStepFor (3)].load(); if (nn >= 0) { nn += tOff; juno2.noteOn (nn); seqNoteV[3] = nn; } }
+    if (seqNoteV[4] >= 0) { sampler.noteOff (seqNoteV[4]); seqNoteV[4] = -1; }
+    { int nn = voiceSeq[4][rollStepFor (4)].load(); if (nn >= 0) { nn += tOff; sampler.noteOn (nn, sampleParams()); seqNoteV[4] = nn; } }
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
     static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
@@ -596,8 +597,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (m.isNoteOn())
         {
             const int nn = m.getNoteNumber();
-            if (uiRecord.load() && running.load())        // RECORD: quantize the played note into the sequence
-                noteSeq[juce::jlimit (0, kSteps - 1, step)].store (nn);
+            if (uiRecord.load() && running.load())        // RECORD: quantize into the viewed voice's line
+            {
+                static const char* stId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
+                const int av = juce::jlimit (0, 4, activeVoice);
+                const int len = juce::jlimit (1, kRollSteps, (int) std::round (getParam (stId[av])));
+                voiceSeq[av][(int) (((seqAbs % len) + len) % len)].store (nn);
+            }
             if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
             switch (activeVoice) { case 0: juno.noteOn (nn); break; case 1: tb303.noteOn (nn); break;
                                    case 2: sh101.noteOn (nn); break; case 3: juno2.noteOn (nn); break;
@@ -676,10 +682,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     if (! seqRun) lastAbsStep = -1;                  // re-arm host sync on the next play
     const double ppqPerSample = (tempo / 60.0) / sampleRate;   // beats per sample
 
-    if (! seqRun && seqNote >= 0)
+    if (! seqRun)   // stopped: release any held sequencer notes on every voice
     {
-        juno.noteOff (seqNote); sh101.noteOff (seqNote); tb303.noteOff (seqNote);
-        juno2.noteOff (seqNote); sampler.noteOff (seqNote); seqNote = -1;
+        if (seqNoteV[0] >= 0) juno.noteOff  (seqNoteV[0]);
+        if (seqNoteV[1] >= 0) tb303.noteOff (seqNoteV[1]);
+        if (seqNoteV[2] >= 0) sh101.noteOff (seqNoteV[2]);
+        if (seqNoteV[3] >= 0) juno2.noteOff (seqNoteV[3]);
+        if (seqNoteV[4] >= 0) sampler.noteOff (seqNoteV[4]);
+        for (int v = 0; v < 5; ++v) seqNoteV[v] = -1;
     }
 
     // --- CHORDS voice -> Juno engine ---

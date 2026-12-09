@@ -72,8 +72,11 @@ public:
     std::atomic<float> uiTapeStopTime { 0.5f }; // stop/spin-up time (seconds)
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
-    static constexpr int kSteps = 32;  // 2 measures (16th notes) across the grid
-    std::atomic<int> noteSeq[kSteps];  // melody midi note, or -1 for rest
+    static constexpr int kSteps = 32;      // drum grid: 2 measures (16th notes)
+    static constexpr int kRollSteps = 64;  // melodic sequences: up to 4 measures (2 pages of 32)
+    // per-voice note sequences: 0 CHORDS 1 BASS 2 MELODY 3 MELODY2 4 SAMPLE.
+    // all voices play their own line simultaneously; the piano roll views/edits one.
+    std::atomic<int> voiceSeq[5][kRollSteps];   // midi note per step, or -1 for rest
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
 
     void generatePattern();                     // GENERATE: build drum grid + note sequence
@@ -87,7 +90,8 @@ public:
     void clearGrid()                            // CLEAR GRID: wipe all steps
     {
         for (int l = 0; l < 9; ++l) for (int s = 0; s < kSteps; ++s) drumGrid[l][s].store (0);
-        for (int s = 0; s < kSteps; ++s) noteSeq[s].store (-1);
+        const int v = juce::jlimit (0, 4, uiActiveVoice.load());        // clear only the viewed voice's line
+        for (int s = 0; s < kRollSteps; ++s) voiceSeq[v][s].store (-1);
     }
 
 private:
@@ -115,7 +119,7 @@ private:
     double stepSamples = 0.0;
     double stepCounter = 0.0;
     int    step        = 0;
-    int    seqNote     = -1;
+    int    seqNoteV[5] { -1, -1, -1, -1, -1 };   // per-voice held note for note-off
     bool   isStandalone = false;
     float  scEnv       = 0.0f;   // sidechain ducking envelope (audio thread)
 
