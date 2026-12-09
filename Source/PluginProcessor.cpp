@@ -133,12 +133,12 @@ bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 
 //==============================================================================
 // lane: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
-void DigilordAudioProcessor::triggerDrum (int lane, float accent)
+void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
 {
     auto& d = drums[juce::jlimit (0, 7, lane)];
     d.lane = lane; d.t = 0.0; d.phase = 0.0; d.phase2 = 0.0; d.active = true;
     d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
-    d.amp = 0.6f + 0.4f * accent;
+    d.amp = juce::jlimit (0.0f, 1.0f, velocity);     // velocity 0..1 -> amplitude
     d.useSample = false; d.sPos = 0.0; d.sRate = 1.0f; d.sBuf = nullptr;
 
     auto pr = [this] (const char* id) { return getParam (id); };
@@ -450,7 +450,11 @@ void DigilordAudioProcessor::triggerStep (int s)
     static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
     static const char* laneLen[8] = { "kick_length","snare_length","midtom_length","rim_length",
                                       "clap_length","chat_length","ohat_length","cowbell_length" };
-    const float accent = getParam ("drum_accent") * 0.01f;
+    const float accent = getParam ("drum_accent") * 0.01f;              // 0..1 accent amount
+    // metric accent pattern within each beat: hit1 100%, hit2 50%, hit3/4 25%
+    static const float accPat[4] = { 1.0f, 0.5f, 0.25f, 0.25f };
+    static const int   gmNote[8] = { 36, 38, 45, 37, 39, 42, 46, 56 };  // GM drum notes
+    const bool midiOut = getParam ("drums_midi_out") > 0.5f;
     const int patLen = juce::jlimit (1, kSteps, uiDrumPatLen.load());    // global grid length (handle)
     for (int lane = 0; lane < 8; ++lane)
     {
@@ -459,7 +463,15 @@ void DigilordAudioProcessor::triggerStep (int s)
         const int ls  = (int) (((seqAbs % len) + len) % len);
         if (! drumGrid[lane][ls].load()) continue;
         if (getParam (laneOn[lane]) < 0.5f) continue;
-        triggerDrum (lane, accent);
+        // ACCENT knob blends flat (all 100%) -> full metric accent (100/50/25/25)
+        const float vel = juce::jlimit (0.0f, 1.0f, 1.0f - accent + accPat[ls % 4] * accent);
+        triggerDrum (lane, vel);
+        if (midiOut)
+        {
+            const int v127 = juce::jlimit (1, 127, (int) std::round (vel * 127.0f));
+            drumMidiBuf.addEvent (juce::MidiMessage::noteOn  (10, gmNote[lane], (juce::uint8) v127), curTrigOffset);
+            drumMidiBuf.addEvent (juce::MidiMessage::noteOff (10, gmNote[lane]), curTrigOffset + 24);
+        }
         if (lane == 0) scEnv = 1.0f;                 // kick fires the sidechain duck
     }
     // lane 8 = SAMPLE row: trigger the sample voice as a one-shot
@@ -474,6 +486,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     juce::ScopedNoDenormals noDenormals;
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
+    drumMidiBuf.clear();                               // collects this block's drum MIDI
 
     // --- load the SAMPLE voice's sample if the UI changed it ---
     {
@@ -683,6 +696,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float driveNorm = std::tanh (drive);
     for (int i = 0; i < numSamples; ++i)
     {
+        curTrigOffset = i;                             // sample offset for any MIDI this step emits
         if (seqRun)
         {
             if (hasHostTransport)
@@ -831,6 +845,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         for (int i = 0; i < numSamples; ++i)
             w[i] = std::tanh (w[i] * 1.2f) * 0.84f;
     }
+
+    // --- drum MIDI out: send this block's drum hits (clamped within the block) ---
+    for (const auto meta : drumMidiBuf)
+        midi.addEvent (meta.getMessage(), juce::jmin (meta.samplePosition, numSamples - 1));
 }
 
 //==============================================================================

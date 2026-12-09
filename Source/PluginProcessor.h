@@ -30,7 +30,7 @@ public:
 
     const juce::String getName() const override { return "DIGILORD"; }
     bool acceptsMidi() const override { return true; }
-    bool producesMidi() const override { return false; }
+    bool producesMidi() const override { return true; }   // drum MIDI out
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 2.0; }
 
@@ -138,6 +138,8 @@ private:
         const juce::AudioBuffer<float>* sBuf = nullptr;
     };
     DrumVoice drums[8];
+    juce::MidiBuffer drumMidiBuf;                 // drum hits emitted as MIDI (GM notes)
+    int curTrigOffset = 0;                         // sample offset of the step being triggered
     juce::Random rng;
 
     // embedded drum-kit samples [kit index 0..3 = DS/9/8/7][lane] (empty = synthesize)

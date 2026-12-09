@@ -258,6 +258,7 @@ namespace dlp
         { "tape_stretch", "Tape Stretch", "Tape", "ENV", "TIME\nSTRETCH", Knob, 0.0f, 15.0f, 2.0f },
         { "run", "Run", "Run", "MISC", "RUN", Button, 0.0f, 1.0f, 1.0f },
         { "drums_euclid", "Drums Euclid", "Drums", "MISC", "EUCLID", Button, 0.0f, 1.0f, 0.0f },
+        { "drums_midi_out", "Drums MIDI Out", "Drums", "MISC", "MIDI OUT", Button, 0.0f, 1.0f, 0.0f },
         { "generate_loop", "Generate Loop", "Generate", "MISC", "LOOP", Button, 0.0f, 1.0f, 0.0f },
         { "chords_arp", "Chords Arp", "Chords", "ENV", "ARP", Button, 0.0f, 1.0f, 0.0f },
         { "melody_transpose", "Melody Transpose", "Melody", "AMP", "TRANSPOSE", Choice, 0.0f, 2.0f, 1.0f },
