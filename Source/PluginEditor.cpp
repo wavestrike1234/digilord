@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v1.0  2026-12-09"
+#define DL_BUILD "v1.1  2026-12-09"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -199,6 +199,37 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto* sp = proc.apvts.getParameter ("fx_tape_sync"))
         tapeSyncAttach = std::make_unique<juce::ParameterAttachment> (*sp,
             [this] (float) { if (tapeTimeSlider) tapeTimeSlider->updateText(); }, nullptr);
+
+    // FX GATE: PATTERN dial reads out clock divisions (Max gsub {4,2,4,4,4,3,6,6,6}),
+    // and the ON button is momentary — the gate runs only while the button is held.
+    for (auto* c : ctls)
+    {
+        const juce::String id = dlp::PARAMS[c->def].id;
+        if (id == "fx_gate_pattern")
+        {
+            c->slider.textFromValueFunction = [] (double v) -> juce::String
+            {   // division (+ letter where several patterns share a division)
+                static const char* lab[9] = { "1/16 A","1/8","1/16 B","1/16 C","1/16 D",
+                                              "1/8T","1/16T A","1/16T B","1/16T C" };
+                return lab[juce::jlimit (0, 8, (int) std::round (v))];
+            };
+            c->slider.updateText();
+        }
+        else if (id == "fx_gate_mute" && c->isButton)
+        {
+            auto* b = &c->button;
+            c->ba.reset();                               // detach: we drive the param by hand
+            b->setClickingTogglesState (false);
+            b->setColour (juce::TextButton::buttonOnColourId, dl::orange);
+            b->onStateChange = [this, b]
+            {
+                const bool down = b->isDown();
+                b->setToggleState (down, juce::dontSendNotification);
+                if (auto* p = proc.apvts.getParameter ("fx_gate_mute"))
+                    p->setValueNotifyingHost (down ? 1.0f : 0.0f);
+            };
+        }
+    }
 
     // SHIFT: nudge the whole sequence one step left / right (momentary)
     shiftL.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25C0));   // left triangle
@@ -2298,8 +2329,13 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
 
-    // grid step-length handle (upper-right) — start a length drag
-    if (! customKit && ! sampleMode && gridHandleRect().expanded (4).contains (p))
+    // grid step-length handle — grabbable along the whole boundary column height, so
+    // pulling it to shorten the grid never gets mistaken for painting a row of triggers
+    auto gridHandleHit = [this] {
+        auto h = gridHandleRect();
+        return h.isEmpty() ? h : juce::Rectangle<int> (h.getX() - 2, rGrid.getY() - 2,
+                                                        h.getWidth() + 4, rGrid.getHeight() + 4); };
+    if (! customKit && ! sampleMode && gridHandleHit().contains (p))
     {
         draggingLen = true;
         const float cw = (float) rGrid.getWidth() / (float) kSteps;
