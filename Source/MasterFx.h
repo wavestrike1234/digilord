@@ -322,7 +322,7 @@ namespace dlmaster
             reverb.setParameters (rv);
 
             const float wowDepth = p.wow * 0.012f + p.flutter * 0.003f;
-            const float wowInc  = (float) (0.8  / sampleRate);   // wow: slow pitch drift
+            const float wowInc  = (float) (0.55 / sampleRate);   // wow: slow pitch drift (Max rate)
             const float flutInc = (float) (17.0 / sampleRate);   // flutter: fast
             const float flut2Inc= (float) (34.0 / sampleRate);   // + a faster shimmer component
             juce::ignoreUnused (wowDepth);
@@ -408,12 +408,12 @@ namespace dlmaster
                     flutPhase  += flutInc;  if (flutPhase  >= 1.0) flutPhase  -= 1.0;
                     flut2Phase += flut2Inc; if (flut2Phase >= 1.0) flut2Phase -= 1.0;
                     const double TWO_PI = 2.0 * juce::MathConstants<double>::pi;
-                    const float wowMod  = std::sin ((float) (wowPhase * TWO_PI)) * p.wow * 0.012f;
+                    // WOW: slow LFO on the tape speed (read-head position) -> audible pitch wobble, like the Max
+                    const float wowMod  = std::sin ((float) (wowPhase * TWO_PI)) * p.wow * 0.006f * (float) sampleRate;   // +-6 ms
                     const float flutMod = (std::sin ((float) (flutPhase * TWO_PI)) * 0.7f
-                                        +  std::sin ((float) (flut2Phase * TWO_PI)) * 0.3f) * p.flutter * 0.011f;
-                    const float modFrac = wowMod + flutMod;
+                                        +  std::sin ((float) (flut2Phase * TWO_PI)) * 0.3f) * p.flutter * 0.0012f * (float) sampleRate;
                     const float ds = juce::jlimit (1.0f, (float) (sampleRate * 0.045),
-                                                   (float) (sampleRate * 0.02) * (1.0f + modFrac));
+                                                   (float) (sampleRate * 0.015) + wowMod + flutMod);
                     wowDelay.pushSample (0, l); wowDelay.pushSample (1, r);
                     wowDelay.setDelay (ds);
                     l = wowDelay.popSample (0); r = wowDelay.popSample (1);

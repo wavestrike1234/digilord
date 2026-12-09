@@ -63,6 +63,7 @@ public:
     std::atomic<bool> uiRun       { false };   // RUN button on the panel
     std::atomic<int>  uiRollShift { 0 };       // SHIFT arrows: +1 / -1 step nudges
     std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
+    std::atomic<int>  uiActiveDrum  { 0 };     // selected drum lane (for per-track EUC)
     std::atomic<float> scReduction { 0.0f };   // live sidechain gain-reduction (0..1) for the cassette meter
     std::atomic<int>   uiTransposeIdx { 0 };    // active TRANSPOSE bar (0..3) for the panel LEDs
     std::atomic<int>   uiDrumPatLen { 32 };     // global drum/sequence length (grid handle), 1..32

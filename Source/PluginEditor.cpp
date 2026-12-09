@@ -397,33 +397,35 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         for (int i = 0; i < 9; ++i)
         {
             auto* b = new juce::TextButton (tb[i]);
-            b->setClickingTogglesState (true);            // all latch (stutter select / transport)
+            // 0-4 stutter, 7 STOP, 8 REV are momentary (active only while held); 5 SYNC / 6 PLAY latch
+            b->setClickingTogglesState (i == 5 || i == 6);
             if (i == 7) b->setColour (juce::TextButton::buttonColourId, juce::Colour (0xffb5301f)); // STOP red
             addAndMakeVisible (b);
             tapeBtns.add (b);
         }
-        // 1 BAR / 1/2 / 1/4 / 1/8 / 1/16 = stutter subdivisions (radio; click again to release)
+        // 1 BAR / 1/2 / 1/4 / 1/8 / 1/16 = stutter subdivisions — hold to stutter, lights while held
         for (int i = 0; i < 5; ++i)
-            tapeBtns[i]->onClick = [this, i]
+            tapeBtns[i]->onStateChange = [this, i]
             {
-                const bool on = tapeBtns[i]->getToggleState();
-                for (int k = 0; k < 5; ++k) if (k != i) tapeBtns[k]->setToggleState (false, juce::dontSendNotification);
-                proc.uiTapeStutter.store (on ? (i + 1) : 0);
+                const bool down = tapeBtns[i]->isDown();
+                tapeBtns[i]->setToggleState (down, juce::dontSendNotification);   // light while held
+                if (down || proc.uiTapeStutter.load() == i + 1) proc.uiTapeStutter.store (down ? (i + 1) : 0);
             };
         tapeBtns[6]->setToggleState (true, juce::dontSendNotification);   // PLAY lit by default
-        tapeBtns[6]->onClick = [this]            // PLAY -> back to live (clear stutter / stop / rev)
+        tapeBtns[6]->onClick = [this] { proc.uiTapeStopped.store (false); proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0); };
+        // STOP / REV = momentary: engaged + lit only while the mouse is held down
+        tapeBtns[7]->onStateChange = [this]
         {
-            proc.uiTapeStopped.store (false); proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0);
-            for (int k = 0; k < 5; ++k) tapeBtns[k]->setToggleState (false, juce::dontSendNotification);
-            tapeBtns[7]->setToggleState (false, juce::dontSendNotification);
-            tapeBtns[8]->setToggleState (false, juce::dontSendNotification);
+            const bool down = tapeBtns[7]->isDown();
+            tapeBtns[7]->setToggleState (down, juce::dontSendNotification);
+            proc.uiTapeStopped.store (down);
         };
-        tapeBtns[7]->onClick = [this]            // STOP -> varispeed pulldown to a halt
+        tapeBtns[8]->onStateChange = [this]
         {
-            proc.uiTapeStopped.store (tapeBtns[7]->getToggleState());
-            if (tapeBtns[7]->getToggleState()) tapeBtns[6]->setToggleState (false, juce::dontSendNotification);
+            const bool down = tapeBtns[8]->isDown();
+            tapeBtns[8]->setToggleState (down, juce::dontSendNotification);
+            proc.uiTapeRev.store (down);
         };
-        tapeBtns[8]->onClick = [this] { proc.uiTapeRev.store (tapeBtns[8]->getToggleState()); };  // REV
     }
 
     // resizable: lock the aspect ratio and scale the whole UI to the window.
@@ -2039,6 +2041,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         // OLED screen
         g.setColour (dl::oledBg);
         g.fillRect (rGrid);
+        juce::Graphics::ScopedSaveState clipState (g);
+        g.reduceClipRegion (rGrid);                    // keep all cell/glow/playhead drawing inside the grid
         // lane backgrounds (active lane a faint phosphor wash) + separators
         for (int lane = 0; lane < kDrumLanes; ++lane)
         {
@@ -2094,9 +2098,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 auto cell = cellRect (lane, s);
                 if (data[s].load() != 0)
                 {
+                    // glow expands only vertically + to the right/inside, never past the left column edge
+                    auto glow = cell.toFloat().expanded (0.0f, 1.5f);
                     g.setColour (dl::orange.withAlpha (0.30f));
-                    // clamp the glow to the grid so it never bleeds past an edge (no leftover trace)
-                    g.fillRoundedRectangle (cell.toFloat().expanded (1.5f).getIntersection (rGrid.toFloat()), 2.0f);
+                    g.fillRoundedRectangle (glow, 2.0f);
                     g.setColour (dl::orangeLit);
                     g.fillRoundedRectangle (cell.toFloat(), 1.0f);
                 }
