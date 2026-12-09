@@ -300,6 +300,26 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
             s.setProperty (dlp::PARAMS[i].id, v->load(), nullptr);
 }
 
+void DigilordAudioProcessor::pushDrumUndo()
+{
+    std::array<int, 9 * kSteps> snap;
+    for (int l = 0; l < 9; ++l)
+        for (int s = 0; s < kSteps; ++s)
+            snap[l * kSteps + s] = drumGrid[l][s].load();
+    drumUndo.push_back (snap);
+    while (drumUndo.size() > 10) drumUndo.pop_front();
+}
+
+void DigilordAudioProcessor::undoDrumGrid()
+{
+    if (drumUndo.empty()) return;
+    const auto snap = drumUndo.back();
+    drumUndo.pop_back();
+    for (int l = 0; l < 9; ++l)
+        for (int s = 0; s < kSteps; ++s)
+            drumGrid[l][s].store (snap[l * kSteps + s]);
+}
+
 void DigilordAudioProcessor::saveDrumPattern (int slot)
 {
     juce::String enc;

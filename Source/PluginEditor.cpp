@@ -56,9 +56,10 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 return;
             }
     };
-    wireAction ("drums_generate",   [this] { proc.generatePattern(); repaint (rDrums); });
-    wireAction ("drums_clear_grid", [this] { proc.clearGrid();       repaint (rDrums); });
+    wireAction ("drums_generate",   [this] { proc.pushDrumUndo(); proc.generatePattern(); repaint (rDrums); });
+    wireAction ("drums_clear_grid", [this] { proc.pushDrumUndo(); proc.clearGrid();       repaint (rDrums); });
     wireAction ("drums_preset_store", [this] { proc.saveDrumPattern (drumsPatternBox.getSelectedId()); });
+    wireAction ("drums_clear_edits",  [this] { proc.undoDrumGrid(); repaint (rDrums); });   // UNDO
 
     // DRUMS PATTERN dropdown (replaces the knob, upper-right of the drum section)
     for (int i = 1; i <= 16; ++i) drumsPatternBox.addItem ("PATTERN " + juce::String (i), i);
@@ -69,7 +70,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (drumsPatternBox);
     drumsPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "drums_preset", drumsPatternBox);
-    drumsPatternBox.onChange = [this] { proc.loadDrumPattern (drumsPatternBox.getSelectedId()); repaint (rDrums); };
+    drumsPatternBox.onChange = [this] { proc.pushDrumUndo(); proc.loadDrumPattern (drumsPatternBox.getSelectedId()); repaint (rDrums); };
 
     // BREAK page PATTERN dropdown + momentary actions
     for (int i = 1; i <= 16; ++i) breakPatternBox.addItem ("PATTERN " + juce::String (i), i);
@@ -1109,7 +1110,7 @@ void DigilordAudioProcessorEditor::resized()
               drumsPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
             placeCtl (byId ("drums_preset_store"), slot (C[5], 1, 5), "STORE");
             placeCtl (byId ("drums_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
-            placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "RESET");
+            placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "UNDO");
             placeCtl (byId ("drums_generate"),     slot (C[5], 4, 5), "GENERATE");
         }
         else
@@ -2099,6 +2100,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumLanes)
         {
             auto* d = rowData (lane);
+            proc.pushDrumUndo();                       // snapshot for UNDO before the edit
             d[step].store (d[step].load() ? 0 : 1);
             repaint (rDrums);
         }

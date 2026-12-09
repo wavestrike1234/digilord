@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_dsp/juce_dsp.h>
+#include <deque>
+#include <array>
 #include "JunoVoice.h"
 #include "Sh101Voice.h"
 #include "Tb303Voice.h"
@@ -80,6 +82,8 @@ public:
     void loadDevicePreset (int slot);           // recall a saved device preset
     void saveDrumPattern (int slot);            // STORE: save the drum grid to a pattern slot
     void loadDrumPattern (int slot);            // PATTERN dropdown: recall a drum grid
+    void pushDrumUndo();                         // snapshot grid before a change (UI thread)
+    void undoDrumGrid();                         // UNDO: restore the last snapshot
     void clearGrid()                            // CLEAR GRID: wipe all steps
     {
         for (int l = 0; l < 9; ++l) for (int s = 0; s < kSteps; ++s) drumGrid[l][s].store (0);
@@ -141,6 +145,7 @@ private:
         int   bounceLeft = 0; double bounceTimer = 0.0, bounceInterval = 0.0; bool bounceRev = false;  // BOUNCE
     };
     DrumVoice drums[8];
+    std::deque<std::array<int, 9 * kSteps>> drumUndo;   // up to 10 grid snapshots (UNDO)
     juce::MidiBuffer drumMidiBuf;                 // drum hits emitted as MIDI (GM notes)
     int curTrigOffset = 0;                         // sample offset of the step being triggered
     double curStepSamples = 2756.0;                // samples per 16th-note (for bounce sync)
