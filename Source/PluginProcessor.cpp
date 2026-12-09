@@ -568,7 +568,18 @@ void DigilordAudioProcessor::triggerStep (int s)
             drumMidiBuf.addEvent (juce::MidiMessage::noteOn  (10, gmNote[lane], (juce::uint8) v127), curTrigOffset);
             drumMidiBuf.addEvent (juce::MidiMessage::noteOff (10, gmNote[lane]), curTrigOffset + 24);
         }
-        if (lane == 0) scEnv = 1.0f;                 // kick fires the sidechain duck
+        if (lane == 0)                               // kick fires the sidechain — only when it's AUDIBLE
+        {
+            static const char* scMix[13] = { "kick","rim","snare","clap","chat","ohat","cowbell",
+                                             "break","bass","chords","melody","melody_2","sample" };
+            bool anySolo = false;
+            for (auto* b : scMix) if (getParam ((juce::String ("mixer_") + b + "_solo").toRawUTF8()) > 0.5f) { anySolo = true; break; }
+            const bool kickAudible = getParam ("drums_mute") < 0.5f
+                                   && getParam ("mixer_kick_mute") < 0.5f
+                                   && getParam ("mixer_kick_volume") > 0.001f
+                                   && (! anySolo || getParam ("mixer_kick_solo") > 0.5f);
+            if (kickAudible) scEnv = 1.0f;
+        }
     }
     // lane 8 = SAMPLE row: trigger the sample voice as a one-shot
     if (drumGrid[8][s].load() && sampler.hasSample())
