@@ -108,6 +108,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpPatternAttach;
     SamplerPad rollSampler;                          // SAMPLE instrument drop zone
     std::unique_ptr<LedSelector> pageSel;            // PAGE 1 / 2 LED selector
+    std::unique_ptr<LedSelector> delaySyncSel;       // delay T(ime) / S(ync) selector
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
     juce::Slider rollLenKnob;                        // LENGTH encoder for the selected voice (1..64)
     juce::Label  rollLenCap;                         // "LENGTH" caption

@@ -15,7 +15,7 @@ namespace dlmaster
         // gate
         bool  gateOn = false; int gatePattern = 0; float gateLen = 0.5f, gateDepth = 1.0f;
         // delay
-        bool  delayOn = true; float delayTime = 2.0f, delayFb = 0.45f, delayAge = 0.3f, delayLevel = 0.6f; bool pingpong = false;
+        bool  delayOn = true; float delayTime = 2.0f, delayFb = 0.45f, delayAge = 0.3f, delayLevel = 0.6f; bool pingpong = false; bool delaySync = true;
         // reverb
         bool  reverbOn = true; int reverbType = 0; float revSize = 0.3f, revDecay = 4.0f, revTone = 0.6f, revLevel = 0.6f;
         // tape
@@ -230,7 +230,7 @@ namespace dlmaster
             djLP.prepare (spec); djLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
             djHP.prepare (spec); djHP.setType (juce::dsp::StateVariableTPTFilterType::highpass);
             delayL.prepare (spec); delayR.prepare (spec);
-            delayL.setMaximumDelayInSamples ((int) (sr * 2.0) + 4);
+            delayL.setMaximumDelayInSamples ((int) (sr * 3.5) + 4);
             delayR.setMaximumDelayInSamples ((int) (sr * 2.0) + 4);
             reverb.prepare (spec);
             wowLP.prepare (spec); wowLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
@@ -269,11 +269,14 @@ namespace dlmaster
             const double gateStepSamps = juce::jmax (1.0, stepSamples * div[juce::jlimit (0,7,p.gatePattern)]);
             const double gateInc = (p.gateOn && seqRun) ? 1.0 / gateStepSamps : 0.0;
 
-            // tape delay: tempo-synced base time, wobble + darkened/saturated feedback
-            const double dBaseSamps = juce::jlimit (4.0, sampleRate * 1.99, stepSamples * (1.0 + p.delayTime));
-            const float  dAgeCut = 1400.0f + (1.0f - p.delayAge) * 8500.0f;   // repeats darken with AGE
-            const float  dLpCoef = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * dAgeCut / (float) sampleRate);
-            const double dModInc = 0.7 / sampleRate;                          // tape wow on the repeats
+            // tape delay (ported from the Max device): tempo-synced beat selector OR free time,
+            // age-driven wow/flutter, darkening, dropouts, hiss, age-dependent saturation + makeup
+            static const double dMult[6] = { 0.25, 0.5, 0.75, 1.0, 1.5, 2.0 };   // beat fractions
+            const double dBeat = stepSamples * 4.0;                              // samples per beat
+            const double dTgt = p.delaySync
+                ? dBeat * dMult[juce::jlimit (0, 5, (int) std::round (p.delayTime))]
+                : (0.05 + juce::jlimit (0.0f, 5.0f, p.delayTime) / 5.0 * 0.75) * sampleRate;   // 50..800 ms
+            const double dMaxTap = juce::jmin (sampleRate * 1.95, 299000.0);
 
             // reverb params
             juce::Reverb::Parameters rv;
@@ -305,22 +308,43 @@ namespace dlmaster
                     l *= g; r *= g;
                 }
 
-                // tape delay: wobbled read, darkened + saturated feedback (ping-pong aware)
+                // tape delay (Max port): mono tape loop, wow/flutter + dropouts + hiss + saturation
                 if (p.delayOn)
                 {
-                    dModPhase += dModInc; if (dModPhase >= 1.0) dModPhase -= 1.0;
-                    const float wob = std::sin ((float) (dModPhase * 2.0 * juce::MathConstants<double>::pi))
-                                      * (0.0012f + p.delayAge * 0.004f);
-                    const float dtm = (float) juce::jlimit (4.0, sampleRate * 1.99, dBaseSamps * (1.0 + wob));
-                    delayL.setDelay (dtm); delayR.setDelay (dtm);
-                    const float dl = delayL.popSample (0);
-                    const float dr = delayR.popSample (1);
-                    dLpL += dLpCoef * (dl - dLpL); dLpR += dLpCoef * (dr - dLpR);   // darken repeats
-                    const float fbInL = std::tanh (dLpL * 1.25f);                   // tape saturation
-                    const float fbInR = std::tanh (dLpR * 1.25f);
-                    delayL.pushSample (0, l + (p.pingpong ? fbInR : fbInL) * p.delayFb);
-                    delayR.pushSample (1, r + (p.pingpong ? fbInL : fbInR) * p.delayFb);
-                    l += dl * p.delayLevel; r += dr * p.delayLevel;
+                    auto noise = [this] { return rng.nextFloat() * 2.0f - 1.0f; };   // -1..1
+                    const float age = p.delayAge;
+                    const float din = (l + r) * 0.5f;
+                    dts += (dTgt - dts) * 0.00015;                              // glide to the new time
+                    dWowPh = std::fmod (dWowPh + (0.45 + age * 0.5) / sampleRate, 1.0);
+                    dFlPh  = std::fmod (dFlPh  + (6.5  + age * 3.0) / sampleRate, 1.0);
+                    dRnd  += (noise() - dRnd) * 0.0004f;
+                    const double dmod = age * (std::sin (6.2831853 * dWowPh) * 0.0045
+                                              + std::sin (6.2831853 * dFlPh) * 0.0007 + dRnd * 0.012) * sampleRate;
+                    const float dtap = delayL.popSample (0, (float) juce::jlimit (4.0, dMaxTap, dts + dmod), true);
+                    // darken (age lowpass) then DC-block (highpass) -> the repeats' tone
+                    const float lpCut = 1.0f - std::exp (-6.2831853f * (11000.0f - age * 8800.0f) / (float) sampleRate);
+                    dLpf += lpCut * (dtap - dLpf);
+                    dHpf += 0.008f * (dLpf - dHpf);
+                    const float dsig = dLpf - dHpf;
+                    // dropouts (more with age)
+                    if (dDropCt <= 0.0f && age > 0.45f && noise() > 1.0f - (age - 0.45f) * 0.0006f)
+                        dDropCt = (float) (sampleRate * (0.03 + std::abs (noise()) * 0.15));
+                    dDropCt -= 1.0f;
+                    dDg += ((dDropCt > 0.0f ? 0.08f : 1.0f) - dDg) * 0.003f;
+                    // hiss only while the delay is in use
+                    dAct = (std::abs (din) > 0.0005f) ? (float) (sampleRate * 5) : juce::jmax (dAct - 1.0f, 0.0f);
+                    dHg += ((dAct > 0.0f ? 1.0f : 0.0f) - dHg) * (1.0f - std::exp (-1.0f / (float) (sampleRate * 0.15)));
+                    const float dhiss = noise() * age * age * 0.006f * dHg;
+                    // feedback write with age-dependent tape saturation
+                    delayL.pushSample (0, std::tanh ((din + dsig * p.delayFb * dDg) * (1.0f + age * 2.5f)) / (1.0f + age * 1.3f) + dhiss);
+                    dLms += ((1.0f) - dLms) * 0.002f;
+                    const float dout = dsig * dDg * p.delayLevel * dLms * (1.0f + age);
+                    // ping-pong: flip side every delay period
+                    ppacc += 1.0; if (ppacc >= dts) { ppacc -= dts; ppSide = 1.0f - ppSide; }
+                    const float dpp = p.pingpong ? 1.0f : 0.0f;
+                    dpLs += ((dpp * ppSide       + (1.0f - dpp)) - dpLs) * 0.02f;
+                    dpRs += ((dpp * (1.0f-ppSide)+ (1.0f - dpp)) - dpRs) * 0.02f;
+                    l += dout * dpLs; r += dout * dpRs;
                 }
 
                 // tape wow (slow) + flutter (fast) as a modulated short delay
@@ -389,6 +413,10 @@ namespace dlmaster
     private:
         double sampleRate = 44100.0, gatePhase = 0.0, wowPhase = 0.0, flutPhase = 0.0, flut2Phase = 0.0, dModPhase = 0.0;
         float  fbL = 0.0f, fbR = 0.0f, dLpL = 0.0f, dLpR = 0.0f;
+        // Max-style tape delay state
+        double dts = 4800.0, dWowPh = 0.0, dFlPh = 0.0, ppacc = 0.0;
+        float  dRnd = 0.0f, dLpf = 0.0f, dHpf = 0.0f, dDg = 1.0f, dAct = 0.0f, dHg = 0.0f, dLms = 1.0f;
+        float  dDropCt = 0.0f, ppSide = 0.0f, dpLs = 1.0f, dpRs = 1.0f;
         juce::dsp::StateVariableTPTFilter<float> djLP, djHP, wowLP, bdLP;
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayL { 96000 }, delayR { 96000 }, wowDelay { 4096 };
         juce::dsp::Reverb reverb;

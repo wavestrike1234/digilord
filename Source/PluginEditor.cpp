@@ -152,6 +152,12 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         pageSel = std::make_unique<LedSelector> (*pp, juce::StringArray { "1", "2" });
         addAndMakeVisible (*pageSel);
     }
+    // DELAY T(ime) / S(ync) selector (0 = T, 1 = S)
+    if (auto* ds = proc.apvts.getParameter ("fx_tape_sync"))
+    {
+        delaySyncSel = std::make_unique<LedSelector> (*ds, juce::StringArray { "T", "S" });
+        addAndMakeVisible (*delaySyncSel);
+    }
 
     // SHIFT: nudge the whole sequence one step left / right (momentary)
     shiftL.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25C0));   // left triangle
@@ -1408,8 +1414,12 @@ void DigilordAudioProcessorEditor::resized()
           mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 23, 26, 20), "M");
           mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() + 1,  26, 20), "PP");
           rDelayHd = sec.removeFromTop (14);
-          encRow (sec.reduced (2, 2), { {"fx_tape_time","TIME"}, {"fx_tape_feedback","F.BACK"},
-                                        {"fx_tape_age","AGE"}, {"fx_tape_level","LEVEL"} }); }
+          auto body = sec.reduced (2, 2);
+          const int cw = (body.getWidth() - 24) / 4;                 // 4 encoders + a 24px S/T strip
+          encRow (body.removeFromLeft (cw), { {"fx_tape_time","TIME"} });
+          { auto ss = body.removeFromLeft (24);                      // S/T right of the TIME dial
+            if (delaySyncSel) delaySyncSel->setBounds (ss.withSizeKeepingCentre (20, 36)); }
+          encRow (body, { {"fx_tape_feedback","F.BACK"}, {"fx_tape_age","AGE"}, {"fx_tape_level","LEVEL"} }); }
 
         // ---- GATE: ON activator + PATTERN / LENGTH / DEPTH / TARGET encoders ----
         { auto sec = inner;
