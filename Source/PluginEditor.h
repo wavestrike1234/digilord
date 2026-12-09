@@ -129,7 +129,7 @@ private:
                          rMixer, rFX, rGlobal, rXfade, rTempo, rTape, rTapeCap, rDJ, rScMeter, rXfadeCap;
     float scMeterLevel = 0.0f;   // live sidechain gain-reduction for the cassette-top meter
 
-    static constexpr int kDrumLanes = 8; // KICK..SAMP, one lane per drum-voice button
+    static constexpr int kDrumLanes = 9; // KICK..COWB + SAMPLE row
     int lastStep = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DigilordAudioProcessorEditor)

@@ -17,17 +17,18 @@ DigilordAudioProcessor::DigilordAudioProcessor()
     for (int i = 0; i < 16; ++i) noteSeq[i].store (n[i]);
 
     // default drum pattern: lanes 0=Kick 1=Rim 2=Snare 3=Clap 4=C.Hat 5=O.Hat 6=Cowb 7=Samp
-    const int def[8][16] = {
-        {1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,1,0},  // kick
-        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // rim
-        {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0},  // snare
-        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // clap
-        {1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1},  // closed hat
-        {0,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,1,0},  // open hat
-        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // cowbell
-        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // samp
+    const int def[9][16] = {
+        {1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,1,0},  // 0 kick
+        {0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0},  // 1 snare
+        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // 2 midtom
+        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // 3 rim
+        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // 4 clap
+        {1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1},  // 5 closed hat
+        {0,0,0,0, 0,0,1,0, 0,0,0,0, 0,0,1,0},  // 6 open hat
+        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // 7 cowbell
+        {0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0},  // 8 SAMPLE
     };
-    for (int l = 0; l < 8; ++l)
+    for (int l = 0; l < 9; ++l)
         for (int i = 0; i < 16; ++i)
             drumGrid[l][i].store (def[l][i]);
 }
@@ -392,6 +393,9 @@ void DigilordAudioProcessor::triggerStep (int s)
         triggerDrum (lane, accent);
         if (lane == 0) scEnv = 1.0f;                 // kick fires the sidechain duck
     }
+    // lane 8 = SAMPLE row: trigger the sample voice as a one-shot
+    if (drumGrid[8][s].load() && sampler.hasSample())
+        sampler.noteOn (60, sampleParams());
 }
 
 //==============================================================================

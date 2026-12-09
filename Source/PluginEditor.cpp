@@ -63,10 +63,10 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         addAndMakeVisible (b);
         voiceSel.add (b);
     }
-    // drum selector
-    for (int i = 0; i < 8; ++i)
+    // drum selector (8 drums + a SAMPLE row)
+    for (int i = 0; i < 9; ++i)
     {
-        auto* b = new juce::TextButton (kDrumLabel[i]);
+        auto* b = new juce::TextButton (i < 8 ? kDrumLabel[i] : "SAMP");
         b->setClickingTogglesState (false);
         b->onClick = [this, i] { activeDrum = i; updateVisibility(); resized(); repaint(); };
         addAndMakeVisible (b);
@@ -410,7 +410,7 @@ std::vector<int> DigilordAudioProcessorEditor::group (const char* section, const
 void DigilordAudioProcessorEditor::updateVisibility()
 {
     const juce::String av = kVoiceSection[activeVoice];
-    const juce::String ad = kDrumSection[activeDrum];
+    const juce::String ad = kDrumSection[juce::jlimit (0, 7, activeDrum)];
     for (auto* c : ctls)
     {
         const juce::String s = dlp::PARAMS[c->def].section;
@@ -969,7 +969,7 @@ void DigilordAudioProcessorEditor::resized()
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
             return -1; };
         auto drumP = [this] (const char* label) -> int {
-            const juce::String sec = kDrumSection[activeDrum];
+            const juce::String sec = kDrumSection[juce::jlimit (0, 7, activeDrum)];
             for (int i = 0; i < ctls.size(); ++i) {
                 auto& p = dlp::PARAMS[ctls[i]->def];
                 if (sec == juce::String (p.section) && juce::String (p.label) == label) return i; }
@@ -1038,7 +1038,7 @@ void DigilordAudioProcessorEditor::resized()
             kitBtns[i]->setBounds (juce::Rectangle<int> (kitRow.getX() + i * kbw, kitRow.getY(), kbw, kitRow.getHeight()).reduced (3, 3));
         rGrid = inner.reduced (2);
         const int laneH = rGrid.getHeight() / kDrumLanes;
-        for (int i = 0; i < 8; ++i)
+        for (int i = 0; i < drumSel.size(); ++i)
             drumSel[i]->setBounds (selCol.getX() + 2, rGrid.getY() + i * laneH + 1, 54, laneH - 2);
         sampleSlots.setBounds (rGrid);                 // sample slots occupy the grid area
         sampleSlots.setVisible (customKit || sampleMode);

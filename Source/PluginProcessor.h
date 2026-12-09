@@ -67,7 +67,7 @@ public:
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
     std::atomic<int> noteSeq[16];      // melody midi note, or -1 for rest
-    std::atomic<int> drumGrid[8][16];  // 8 drum lanes x 16 steps (KICK..SAMP)
+    std::atomic<int> drumGrid[9][16];  // 9 lanes x 16 steps: 8 drums + a SAMPLE row
 
 private:
     float getParam (const char* id) const

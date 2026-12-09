@@ -177,7 +177,7 @@ private:
 
     void timerCallback() override
     {
-        phase += running ? 0.26f : 0.10f;
+        phase += running ? 0.085f : 0.03f;    // cassette-hub speed (was too fast)
         if (phase > juce::MathConstants<float>::twoPi) phase -= juce::MathConstants<float>::twoPi;
         if (running) ++frame;
         repaint();
