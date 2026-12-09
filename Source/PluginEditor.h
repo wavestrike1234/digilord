@@ -111,6 +111,8 @@ private:
     SamplerPad rollSampler;                          // SAMPLE instrument drop zone
     std::unique_ptr<LedSelector> pageSel;            // PAGE 1 / 2 LED selector
     std::unique_ptr<LedSelector> delaySyncSel;       // delay T(ime) / S(ync) selector
+    juce::Slider* tapeTimeSlider = nullptr;          // TIME encoder (shows ms or sync division)
+    std::unique_ptr<juce::ParameterAttachment> tapeSyncAttach;   // refresh TIME text when S/T flips
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
     juce::Slider rollLenKnob;                        // LENGTH encoder for the selected voice (1..64)
     juce::Label  rollLenCap;                         // "LENGTH" caption

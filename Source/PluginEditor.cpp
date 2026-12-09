@@ -179,6 +179,26 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         delaySyncSel = std::make_unique<LedSelector> (*ds, juce::StringArray { "T", "S" });
         addAndMakeVisible (*delaySyncSel);
     }
+    // TIME encoder reads out musical divisions in SYNC mode, milliseconds in TIME mode
+    for (auto* c : ctls)
+        if (juce::String (dlp::PARAMS[c->def].id) == "fx_tape_time")
+        {
+            tapeTimeSlider = &c->slider;
+            c->slider.textFromValueFunction = [this] (double v) -> juce::String
+            {
+                const bool sync = proc.apvts.getRawParameterValue ("fx_tape_sync")->load() > 0.5f;
+                if (sync)   // dMult { 0.25, 0.5, 0.75, 1, 1.5, 2 } beats -> note values (. = dotted)
+                {
+                    static const char* div[6] = { "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2" };
+                    return div[juce::jlimit (0, 5, (int) std::round (v))];
+                }
+                return juce::String ((int) std::round ((0.05 + v / 5.0 * 0.75) * 1000.0)) + " ms";
+            };
+            c->slider.updateText();
+        }
+    if (auto* sp = proc.apvts.getParameter ("fx_tape_sync"))
+        tapeSyncAttach = std::make_unique<juce::ParameterAttachment> (*sp,
+            [this] (float) { if (tapeTimeSlider) tapeTimeSlider->updateText(); }, nullptr);
 
     // SHIFT: nudge the whole sequence one step left / right (momentary)
     shiftL.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25C0));   // left triangle
