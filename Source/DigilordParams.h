@@ -440,6 +440,14 @@ namespace dlp
         { "sample_vol", "Sample Vol", "Sample", "VCA", "VOL", Knob, 0.0f, 1.0f, 0.8f },
         { "sample_overdrive", "Sample Overdrive", "Sample", "VCA", "OD", Knob, 0.0f, 1.0f, 0.0f },
         { "sample_pan", "Sample Pan", "Sample", "VCA", "PAN", Knob, -1.0f, 1.0f, 0.0f },
+        // ===== BREAK slicer page (shown when the SAMPLE drum row is selected) =====
+        { "break_loop_mode", "Break Loop Mode", "Break", "MISC", "LOOP", Choice, 0.0f, 1.0f, 0.0f }, // 0 LOOP, 1 SEQ
+        { "break_grid_mode", "Break Grid Mode", "Break", "MISC", "GRID", Choice, 0.0f, 1.0f, 0.0f }, // 0 GRID, 1 EDIT
+        { "break_clear_sample", "Break Clear Sample", "Break", "MISC", "CLEAR SAMPLE", Button, 0.0f, 1.0f, 0.0f },
+        { "break_preset", "Break Preset", "Break", "HEADER", "PATTERN", Choice, 0.0f, 15.0f, 0.0f },
+        { "break_preset_store", "Break Preset Store", "Break", "HEADER", "STORE", Button, 0.0f, 1.0f, 0.0f },
+        { "break_reset", "Break Reset", "Break", "MISC", "RESET", Button, 0.0f, 1.0f, 0.0f },
+        { "break_generate", "Break Generate", "Break", "MISC", "GENERATE", Button, 0.0f, 1.0f, 0.0f },
     };
-    static constexpr int NUM_PARAMS = 431;
+    static constexpr int NUM_PARAMS = 438;
 }

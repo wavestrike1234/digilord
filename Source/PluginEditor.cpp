@@ -68,7 +68,22 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (drumsPatternBox);
     drumsPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "drums_preset", drumsPatternBox);
+
+    // BREAK page PATTERN dropdown + momentary actions
+    for (int i = 1; i <= 16; ++i) breakPatternBox.addItem ("PATTERN " + juce::String (i), i);
+    breakPatternBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
+    breakPatternBox.setColour (juce::ComboBox::textColourId,    dl::ink);
+    breakPatternBox.setColour (juce::ComboBox::outlineColourId, dl::phos.withAlpha (0.5f));
+    breakPatternBox.setColour (juce::ComboBox::arrowColourId,   dl::phos);
+    addChildComponent (breakPatternBox);
+    breakPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
+        proc.apvts, "break_preset", breakPatternBox);
+    wireAction ("break_generate",     [this] { proc.generatePattern(); repaint (rDrums); });
+    wireAction ("break_clear_grid",   [this] { for (int s = 0; s < 16; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
+    wireAction ("break_reset",        [this] { for (int s = 0; s < 16; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
+    wireAction ("break_clear_sample", [this] { proc.setRollSample (""); });
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
+    if (auto* e = std::getenv ("DL_DRUM"))  activeDrum  = juce::jlimit (0, 8, atoi (e));  // render harness helper
     proc.uiActiveVoice.store (activeVoice);
 
     // crossfader (now a knob — all-knob 909 layout)
@@ -442,11 +457,16 @@ void DigilordAudioProcessorEditor::updateVisibility()
         const juce::String cid = dlp::PARAMS[c->def].id;
         bool vis = true;
         if (isVoice (s)) vis = (s == av);
-        else if (isDrum (s)) vis = (s == ad);
-        // Break controls shown globally in the DRUMS columns (not only when Break is selected)
+        else if (isDrum (s)) vis = (activeDrum < 8 && s == ad);   // no per-drum controls on the SAMPLE page
+        // Break controls: the bounce-effect set shows in every drum's column; the
+        // rest only on the BREAK slicer page (SAMPLE row selected).
         if (s == "Break")
-            vis = (cid == "break_bounce" || cid == "break_bounce_time" || cid == "break_random_pitch"
-                   || cid == "break_bounce_sync" || cid == "break_bounce_rev");
+        {
+            const bool shared = (cid == "break_bounce" || cid == "break_bounce_time" || cid == "break_random_pitch"
+                                 || cid == "break_bounce_sync" || cid == "break_bounce_rev");
+            vis = shared || (activeDrum == 8);
+        }
+        if (cid == "break_preset") vis = false;                  // -> BREAK PATTERN dropdown
         if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
         if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
@@ -1022,30 +1042,74 @@ void DigilordAudioProcessorEditor::resized()
         juce::Rectangle<int> C[6];
         for (int i = 0; i < 6; ++i) C[i] = colArea.removeFromLeft (i < 5 ? cw : colArea.getWidth());
 
-        // col 1: TUNE / DECAY / POLYMETER (active drum)
-        placeCtl (drumP ("TUNE"),   slot (C[0], 0, 3));
-        placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
-        placeCtl (drumP ("LENGTH"), slot (C[0], 2, 3), "POLYMETER");
-        // col 2: DENSITY + NORMAL/EUC multi-press switch
-        placeCtl (drumP ("DENSITY"), slot (C[1], 0, 2));
-        if (euclidSel) euclidSel->setBounds (slot (C[1], 1, 2).reduced (6, 10));
-        // col 3: DRIVE / ACCENT
-        placeCtl (byId ("drum_drive"),  slot (C[2], 0, 2));
-        placeCtl (byId ("drum_accent"), slot (C[2], 1, 2));
-        // col 4: BOUNCE / TIME / RANDOM PITCH
-        placeCtl (byId ("break_bounce"),       slot (C[3], 0, 3), "BOUNCE");
-        placeCtl (byId ("break_bounce_time"),  slot (C[3], 1, 3), "TIME");
-        placeCtl (byId ("break_random_pitch"), slot (C[3], 2, 3), "R.PITCH");
-        // col 5: SYNC / REV
-        placeCtl (byId ("break_bounce_sync"), slot (C[4], 0, 2), "SYNC");
-        placeCtl (byId ("break_bounce_rev"),  slot (C[4], 1, 2), "REV");
-        // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
-        { auto pr = slot (C[5], 0, 5).reduced (3, 0);
-          drumsPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
-        placeCtl (byId ("drums_preset_store"), slot (C[5], 1, 5), "STORE");
-        placeCtl (byId ("drums_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
-        placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "RESET");
-        placeCtl (byId ("drums_generate"),     slot (C[5], 4, 5), "GENERATE");
+        const bool brk = (activeDrum == 8);     // SAMPLE row selected -> BREAK slicer page
+        breakPatternBox.setVisible (brk);
+        drumsPatternBox.setVisible (! brk);
+        rBreakName = {};
+        if (! brk)
+        {
+            // ---- normal per-drum controls ----
+            // col 1: TUNE / DECAY / POLYMETER (active drum)
+            placeCtl (drumP ("TUNE"),   slot (C[0], 0, 3));
+            placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
+            placeCtl (drumP ("LENGTH"), slot (C[0], 2, 3), "POLYMETER");
+            // col 2: DENSITY + NORMAL/EUC switch stacked right below it, column-aligned
+            placeCtl (drumP ("DENSITY"), slot (C[1], 0, 3));
+            if (euclidSel)
+            {
+                auto ec = slot (C[1], 1, 3);
+                euclidSel->setBounds (ec.withSizeKeepingCentre (juce::jmin (ec.getWidth() - 10, 58),
+                                                                juce::jmin (ec.getHeight() - 4, 34)));
+            }
+            // col 3: DRIVE / ACCENT
+            placeCtl (byId ("drum_drive"),  slot (C[2], 0, 2));
+            placeCtl (byId ("drum_accent"), slot (C[2], 1, 2));
+            // col 4: BOUNCE effect column -> BOUNCE / SYNC / REV above the TIME encoder
+            placeCtl (byId ("break_bounce"),      slot (C[3], 0, 4), "BOUNCE");
+            placeCtl (byId ("break_bounce_sync"), slot (C[3], 1, 4), "SYNC");
+            placeCtl (byId ("break_bounce_rev"),  slot (C[3], 2, 4), "REV");
+            placeCtl (byId ("break_bounce_time"), slot (C[3], 3, 4), "TIME");
+            // col 5: RANDOM PITCH
+            placeCtl (byId ("break_random_pitch"), slot (C[4], 0, 2), "R.PITCH");
+            // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
+            { auto pr = slot (C[5], 0, 5).reduced (3, 0);
+              drumsPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
+            placeCtl (byId ("drums_preset_store"), slot (C[5], 1, 5), "STORE");
+            placeCtl (byId ("drums_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
+            placeCtl (byId ("drums_clear_edits"),  slot (C[5], 3, 5), "RESET");
+            placeCtl (byId ("drums_generate"),     slot (C[5], 4, 5), "GENERATE");
+        }
+        else
+        {
+            // ---- BREAK slicer page (SAMPLE row) ----
+            // col 1: LOOP / GRID mode, RND PITCH
+            placeCtl (byId ("break_loop_mode"), slot (C[0], 0, 3), "LOOP");
+            placeCtl (byId ("break_grid_mode"), slot (C[0], 1, 3), "GRID");
+            placeCtl (byId ("break_random_pitch"), slot (C[0], 2, 3), "RND PITCH");
+            // col 2: DIV / PITCH / CLEAR SAMPLE
+            placeCtl (byId ("break_divisions"),   slot (C[1], 0, 3), "DIV");
+            placeCtl (byId ("break_pitch"),       slot (C[1], 1, 3), "PITCH");
+            placeCtl (byId ("break_clear_sample"),slot (C[1], 2, 3), "CLR SMP");
+            // col 3: RANDOM / BOUNCE / REVERSE
+            placeCtl (byId ("break_random"),  slot (C[2], 0, 3), "RANDOM");
+            placeCtl (byId ("break_bounce"),  slot (C[2], 1, 3), "BOUNCE");
+            placeCtl (byId ("break_reverse"), slot (C[2], 2, 3), "REVERSE");
+            // col 4: GATE / RATE / LEN
+            placeCtl (byId ("break_gate"),        slot (C[3], 0, 3), "GATE");
+            placeCtl (byId ("break_gate_rate"),   slot (C[3], 1, 3), "RATE");
+            placeCtl (byId ("break_gate_length"), slot (C[3], 2, 3), "LEN");
+            // col 5: TIME / SYN / REV
+            placeCtl (byId ("break_bounce_time"), slot (C[4], 0, 3), "TIME");
+            placeCtl (byId ("break_bounce_sync"), slot (C[4], 1, 3), "SYN");
+            placeCtl (byId ("break_bounce_rev"),  slot (C[4], 2, 3), "REV");
+            // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
+            { auto pr = slot (C[5], 0, 5).reduced (3, 0);
+              breakPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
+            placeCtl (byId ("break_preset_store"), slot (C[5], 1, 5), "STORE");
+            placeCtl (byId ("break_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
+            placeCtl (byId ("break_reset"),        slot (C[5], 3, 5), "RESET");
+            placeCtl (byId ("break_generate"),     slot (C[5], 4, 5), "GENERATE");
+        }
 
         // EDIT / SAMPLE / MUTE / SOLO strip at the top
         auto topStrip = inner.removeFromTop (30);

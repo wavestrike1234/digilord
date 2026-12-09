@@ -116,6 +116,9 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> melodyPresetAttach;
     juce::ComboBox drumsPatternBox;                  // DRUMS PATTERN dropdown
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> drumsPatternAttach;
+    juce::ComboBox breakPatternBox;                  // BREAK page PATTERN dropdown
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> breakPatternAttach;
+    juce::Rectangle<int> rBreakName;                 // "BREAK" sample-name display (paint)
     void updateKitButtons();
 
     // piano-roll header: draggable number-box outlines + small captions (drawn in paint)
