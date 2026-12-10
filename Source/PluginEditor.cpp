@@ -206,6 +206,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             c->slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
             c->slider.updateText();
         }
+        else if (cid == "transpose_speed")   // SPEED reads clock divisions
+        {
+            c->slider.textFromValueFunction = [] (double v) {
+                static const char* d[5] = { "1/8", "1/4", "1/2", "1 BAR", "2 BAR" };
+                return juce::String (d[juce::jlimit (0, 4, (int) std::round (v))]); };
+            c->slider.updateText();
+        }
     }
 
     // DRUM GROUP SOLO -> lights (and soloes) every drum channel on the mixer

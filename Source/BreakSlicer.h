@@ -59,6 +59,9 @@ public:
     }
     void stopLoop() { voices[0].loop = false; voices[0].active = false; }
 
+    // restart the loop from its start (used to phase-lock the loop to the drum grid's bar)
+    void syncLoopToStart() { if (voices[0].loop) voices[0].pos = voices[0].rev ? voices[0].end - 1.0 : voices[0].start; }
+
     float process()
     {
         if (! hasSample()) return 0.0f;

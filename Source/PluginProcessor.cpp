@@ -680,11 +680,14 @@ void DigilordAudioProcessor::triggerStep (int s)
 {
     step = s;
     currentStep.store (s);
+    if (s == 0 && getParam ("break_loop_mode") < 0.5f && breakSlicer.hasSample())
+        breakSlicer.syncLoopToStart();   // phase-lock the SMP loop to the drum grid's bar
 
     // TRANSPOSE sequencer: walk BAR 1-4 at the SPEED rate, offsetting played notes
     static const char* tbar[4] = { "transpose_bar_1","transpose_bar_2","transpose_bar_3","transpose_bar_4" };
-    const int tHold = juce::jmax (1, (int) std::round (32.0f / juce::jmax (0.5f, getParam ("transpose_speed"))));
-    const int tIdx  = (int) (((seqAbs / tHold) % 4 + 4) % 4);
+    static const int tdiv[5] = { 2, 4, 8, 16, 32 };   // 1/8, 1/4, 1/2, 1 bar, 2 bars (in 1/16 steps)
+    const int tHold = tdiv[juce::jlimit (0, 4, (int) std::round (getParam ("transpose_speed")))];
+    const int tIdx  = (int) (((seqAbs / tHold) % 4 + 4) % 4);   // runs continuously, bar 1 lands on the "1"
     const int tOff  = (int) std::round (getParam (tbar[tIdx]));
     uiTransposeIdx.store (tIdx);
 
