@@ -1074,6 +1074,16 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     uiTempo.store ((float) tempo);                      // panel readout
     uiHostSync.store (hasHostTransport ? 1 : 0);
 
+    // TEMPO-SYNC the SMP/break LOOP to the drum grid: one full pass of the sample spans
+    // the pattern length at the host tempo, so its playback + waveform cursor move in
+    // lockstep with the drum grid and piano roll instead of at the sample's own rate.
+    if (getParam ("break_loop_mode") < 0.5f && running.load() && tempo > 1.0)
+    {
+        const int    patLen       = juce::jlimit (1, kSteps, uiDrumPatLen.load());
+        const double samplesPer16 = getSampleRate() * 60.0 / tempo / 4.0;
+        breakSlicer.syncLoopRate ((double) patLen * samplesPer16, getParam ("break_pitch"));
+    }
+
     // GENERATE button (rising edge) -> build a fresh drum grid + note sequence
     {
         const bool now = getParam ("drums_generate") > 0.5f;
@@ -1278,6 +1288,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     juce::HeapBlock<float> drumL (numSamples), drumR (numSamples);
     const float drive = 1.0f + getParam ("drum_drive") * 0.04f;   // 1..5
     const float driveNorm = std::tanh (drive);
+    // --- SMP/break rhythmic GATE: tempo-synced tremolo gate on the break channel ---
+    const bool  bGateOn   = getParam ("break_gate") > 0.5f;
+    // RATE 0..8 -> cycles per beat (musical divisions, shown as note values in the UI)
+    static const float gateCps[9] = { 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 12.0f };
+    const int   bGateIdx  = juce::jlimit (0, 8, (int) std::round (getParam ("break_gate_rate")));
+    const float bGateFreq = (float) (tempo / 60.0) * gateCps[bGateIdx];       // Hz
+    const float bGateInc  = bGateFreq / (float) juce::jmax (1.0, getSampleRate());
+    const float bGateDuty = juce::jlimit (0.02f, 0.98f, getParam ("break_gate_length"));
     for (int i = 0; i < numSamples; ++i)
     {
         curTrigOffset = i;                             // sample offset for any MIDI this step emits
@@ -1333,7 +1351,16 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             }
         }
         // SMP / BREAK slice player (polyphonic) -> its own mixer channel -> drum bus
-        const float bs = breakSlicer.process();
+        float bs = breakSlicer.process();
+        // rhythmic GATE (tempo-synced): advance phase, open for the first `duty` of each cycle
+        if (bGateOn)
+        {
+            bGatePhase += bGateInc; if (bGatePhase >= 1.0f) bGatePhase -= 1.0f;
+            const float target = (bGatePhase < bGateDuty) ? 1.0f : 0.0f;
+            bGateEnv += (target - bGateEnv) * 0.02f;   // one-pole smoothing for click-free edges
+            bs *= bGateEnv;
+        }
+        else bGateEnv = 1.0f;
         const float bsl = bs * sBrk.gL, bsr = bs * sBrk.gR;        // SMP channel: mute/solo/vol/pan
         revSendL[i] += bsl * brkRev; revSendR[i] += bsr * brkRev;  // SMP/break -> reverb send
         delSendL[i] += bsl * brkDel; delSendR[i] += bsr * brkDel;  // SMP/break -> delay send

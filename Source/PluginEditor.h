@@ -1,6 +1,9 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#if DL_USE_OPENGL
+ #include <juce_opengl/juce_opengl.h>
+#endif
 #include "PluginProcessor.h"
 #include "DigilordLookAndFeel.h"
 #include "DigilordParams.h"
@@ -66,6 +69,10 @@ private:
     void timerCallback() override;
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void loadCustomKit();
+
+#if DL_USE_OPENGL
+    juce::OpenGLContext openGLContext;   // GPU-accelerated 2D rendering (fixes Retina UI lag)
+#endif
 
     // fixed design size; the whole UI scales to the window via an affine transform
     static constexpr int kDesignW = 1600, kDesignH = 1236;

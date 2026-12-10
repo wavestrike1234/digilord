@@ -62,6 +62,20 @@ public:
     // restart the loop from its start (used to phase-lock the loop to the drum grid's bar)
     void syncLoopToStart() { if (voices[0].loop) voices[0].pos = voices[0].rev ? voices[0].end - 1.0 : voices[0].start; }
 
+    // TEMPO-SYNC the loop: re-pitch so one full pass of the sample spans exactly
+    // `durSamples` (the drum pattern length at the host tempo). This locks the loop's
+    // playback speed - and therefore the waveform cursor - to the grid. pitch still
+    // nudges it. durSamples<=0 restores natural (unsynced) playback.
+    void syncLoopRate (double durSamples, float pitch)
+    {
+        if (! voices[0].loop) return;
+        const double N = (double) buffer.getNumSamples();
+        if (durSamples > 1.0 && N > 1.0)
+            voices[0].rate = (N / durSamples) * juce::jlimit (0.25f, 4.0f, pitch);
+        else
+            voices[0].rate = (fileRate / sampleRate) * juce::jlimit (0.25f, 4.0f, pitch);
+    }
+
     float process()
     {
         if (! hasSample()) return 0.0f;

@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v8.1  2026-12-10"
+#define DL_BUILD "v8.2  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -580,9 +580,24 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     setSize ((int) (kDesignW * 0.75), (int) (kDesignH * 0.75));
     updateVisibility();
     startTimerHz (30);
+
+#if DL_USE_OPENGL
+    // Offload the whole editor's 2D vector/gradient rendering to the GPU. The
+    // software (CoreGraphics) renderer bogs down repainting this large UI on
+    // Retina/HiDPI, starving the message thread so controls lag seconds behind
+    // the audio. A GL context makes repaints cheap and keeps the UI responsive.
+    openGLContext.setContinuousRepainting (false);
+    openGLContext.attachTo (*this);
+#endif
 }
 
-DigilordAudioProcessorEditor::~DigilordAudioProcessorEditor() { proc.removeChangeListener (this); setLookAndFeel (nullptr); }
+DigilordAudioProcessorEditor::~DigilordAudioProcessorEditor()
+{
+#if DL_USE_OPENGL
+    openGLContext.detach();
+#endif
+    proc.removeChangeListener (this); setLookAndFeel (nullptr);
+}
 
 //==============================================================================
 void DigilordAudioProcessorEditor::buildControls()
@@ -639,10 +654,25 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     if (label) c.label.setText (label, juce::dontSendNotification);
     styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, boxW), boxH);
     // POLYMETER / length knobs read as whole step counts and snap to integers
-    if (juce::String (dlp::PARAMS[c.def].id).endsWith ("_length"))
+    // (break_gate_length is a 0..1 duty, NOT a step count - handled separately below)
+    if (juce::String (dlp::PARAMS[c.def].id).endsWith ("_length")
+        && juce::String (dlp::PARAMS[c.def].id) != "break_gate_length")
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
         c.slider.setRange (1.0, (double) kSteps, 1.0);
+        c.slider.updateText();
+    }
+    // SMP GATE: RATE reads musical note divisions; LEN reads duty as a percentage
+    if (juce::String (dlp::PARAMS[c.def].id) == "break_gate_rate")
+    {
+        c.slider.textFromValueFunction = [] (double v) -> juce::String
+        { static const char* d[9] = { "1/2","1/4","1/4T","1/8","1/8T","1/16","1/16T","1/32","1/32T" };
+          return d[juce::jlimit (0, 8, (int) std::round (v))]; };
+        c.slider.updateText();
+    }
+    if (juce::String (dlp::PARAMS[c.def].id) == "break_gate_length")
+    {
+        c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 100.0)) + "%"; };
         c.slider.updateText();
     }
     // SMP DIV (1-16 sample slices) and RND PITCH read as whole numbers, no decimals
@@ -1434,12 +1464,23 @@ void DigilordAudioProcessorEditor::resized()
         gPanels.push_back ({ rMaster, "MASTER" });
         auto inner = rMaster.reduced (8); inner.removeFromTop (18);
         std::vector<int> mp = group ("Master");
-        const int cols = 2, rows = 4;   // 7 controls (incl. SWING) — 4 rows so nothing overflows the panel
+        // The LOCK toggle is a button, not an encoder - pull it out of the knob grid
+        // (leaving it in staggered the two columns). Knobs lay out in a clean 2x3 grid;
+        // the LOCK button sits on its own strip at the bottom of the panel.
+        std::vector<int> knobs; int lockIdx = -1;
+        for (int id : mp) { if (ctls[id]->isButton) lockIdx = id; else knobs.push_back (id); }
+        auto lockStrip = inner.removeFromBottom (26);
+        const int cols = 2, rows = 3;   // 6 encoders -> 2 columns x 3 rows, perfectly aligned
         const int cw = inner.getWidth() / cols, rh = inner.getHeight() / rows;
-        for (int n = 0; n < (int) mp.size(); ++n)
+        for (int n = 0; n < (int) knobs.size(); ++n)
         {
             juce::Rectangle<int> cell (inner.getX() + (n % cols) * cw, inner.getY() + (n / cols) * rh, cw, rh);
-            placeKnob (*ctls[mp[n]], cell, 44, 56);
+            placeKnob (*ctls[knobs[n]], cell, 44, 56);
+        }
+        if (lockIdx >= 0 && ctls[lockIdx]->isButton)
+        {
+            ctls[lockIdx]->button.setButtonText ("KEY LOCK");
+            ctls[lockIdx]->button.setBounds (lockStrip.reduced (10, 3));
         }
     }
 
@@ -2216,6 +2257,20 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? (s % 16 == 0 ? 0.45f : 0.30f) : 0.10f));
             g.drawVerticalLine (rNotes.getX() + (int) ((float) s * sw), (float) rNotes.getY(), (float) rNotes.getBottom());
         }
+        // steps past this voice's LENGTH are greyed out (so a short voice shows a shorter
+        // track + loop boundary, instead of the playhead appearing to only cross part-way)
+        if (vlen - off < kSteps)
+        {
+            const int endCol = juce::jmax (0, vlen - off);   // first greyed column on this page
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.fillRect (juce::Rectangle<float> (rNotes.getX() + (float) endCol * sw, (float) rNotes.getY(),
+                                                (float) (kSteps - endCol) * sw, (float) rNotes.getHeight()));
+            if (endCol > 0)
+            {
+                g.setColour (dl::orange.withAlpha (0.8f));
+                g.drawVerticalLine (rNotes.getX() + (int) ((float) endCol * sw), (float) rNotes.getY(), (float) rNotes.getBottom());
+            }
+        }
         // playhead (this voice's position within its length, if on the shown page)
         if (proc.running.load())
         {
@@ -2537,6 +2592,19 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
             g.setColour (dl::orange.withAlpha (0.20f));
             g.fillRect (juce::Rectangle<float> (main.getX() + cur * cw, (float) main.getY(), cw, (float) main.getHeight()));
         }
+        // Single thin separators (one line per boundary) instead of a bordered rect per
+        // cell - per-cell borders doubled up at every seam and read as a picket fence of
+        // bright lines over the first columns. Draw column + row lines once, then fill triggers.
+        for (int s = 0; s <= kSteps; ++s)
+        {
+            g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? 0.20f : 0.07f));
+            g.drawVerticalLine (main.getX() + (int) ((float) s * cw), (float) main.getY(), (float) main.getBottom());
+        }
+        for (int r = 0; r <= div; ++r)
+        {
+            g.setColour (dl::phos.withAlpha (0.14f));
+            g.drawHorizontalLine (main.getY() + (int) ((float) r * rh), (float) main.getX(), (float) main.getRight());
+        }
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
         for (int r = 0; r < div; ++r)
         {
@@ -2544,13 +2612,11 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
             g.setColour (dl::ink.withAlpha (0.5f));       // row label = slice number
             g.drawText (juce::String (r + 1), main.getX() - 16, (int) ry, 14, (int) rh, juce::Justification::centredRight, false);
             for (int s = 0; s < kSteps; ++s)
-            {
-                auto cell = juce::Rectangle<float> (main.getX() + s * cw, ry, cw, rh).reduced (1.0f);
-                g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? 0.22f : 0.10f));
-                g.drawRect (cell, 0.8f);
                 if (proc.smpCell[r][s].load())
-                { g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f); }
-            }
+                {
+                    auto cell = juce::Rectangle<float> (main.getX() + s * cw, ry, cw, rh).reduced (1.5f);
+                    g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
+                }
         }
     }
 }

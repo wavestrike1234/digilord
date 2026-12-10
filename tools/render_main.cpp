@@ -178,6 +178,19 @@ int main()
             proc.rollPeaks[i].store (0.2f + 0.7f * std::abs (std::sin (i * 0.06f)) * std::exp (-i * 0.004f));
         proc.rollPeakCount.store (DigilordAudioProcessor::kBreakPeaks);
     }
+    if (std::getenv ("DL_SMPGRID"))              // SMP page, GRID view, sample loaded, triggers placed
+    {
+        for (int i = 0; i < DigilordAudioProcessor::kBreakPeaks; ++i)
+            proc.breakPeaks[i].store (0.2f + 0.7f * std::abs (std::sin (i * 0.06f)) * std::exp (-i * 0.004f));
+        proc.breakPeakCount.store (DigilordAudioProcessor::kBreakPeaks);
+        if (auto* p = proc.apvts.getParameter ("break_grid_mode")) p->setValueNotifyingHost (0.0f); // GRID
+        if (auto* p = proc.apvts.getParameter ("break_divisions"))
+            p->setValueNotifyingHost (p->convertTo0to1 (8.0f));
+        for (int r = 0; r < 8; ++r)
+            for (int s = 0; s < 32; ++s)
+                proc.smpCell[r][s].store (((r + s) % 5 == 0) ? 1 : 0);
+        proc.running.store (true); proc.currentStep.store (5);
+    }
     if (std::getenv ("DL_SONG"))                 // show the SONG MODE grid with a couple of blocks set
     {
         proc.uiSongView.store (1);
@@ -198,6 +211,28 @@ int main()
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
     juce::Image img = ed->createComponentSnapshot (ed->getLocalBounds());
+    if (std::getenv ("DL_OUTLINE"))
+    {
+        juce::Graphics g (img);
+        std::function<void(juce::Component*, juce::Point<int>)> walk =
+          [&] (juce::Component* c, juce::Point<int> off)
+        {
+            for (int i = 0; i < c->getNumChildComponents(); ++i)
+            {
+                auto* ch = c->getChildComponent (i);
+                if (! ch->isVisible()) continue;
+                auto b = ch->getBounds().translated (off.x, off.y);
+                g.setColour (juce::Colours::red);
+                g.drawRect (b, 1);
+                g.setColour (juce::Colours::yellow);
+                g.setFont (9.0f);
+                g.drawText (ch->getName(), b.getX(), b.getY() - 9, 120, 9,
+                            juce::Justification::topLeft);
+                walk (ch, off + ch->getPosition());
+            }
+        };
+        walk (ed.get(), {});
+    }
     juce::File out ("/tmp/dl_editor.png");
     out.deleteFile();
     juce::FileOutputStream fos (out);
