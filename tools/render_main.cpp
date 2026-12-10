@@ -45,6 +45,23 @@ int main()
         return 0;
     }
 
+    // tape-stop probe: run a beat, engage STOP, print per-block peak (set DL_TAPESTOP=1).
+    if (std::getenv ("DL_TAPESTOP"))
+    {
+        proc.uiRun.store (true);
+        if (auto* g = proc.apvts.getParameter ("drums_generate")) g->setValueNotifyingHost (1.0f);
+        juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+        const double sr = 48000.0; const double blkMs = 512.0 / sr * 1000.0;
+        for (int blk = 0; blk < 60; ++blk)
+        {
+            if (blk == 20) proc.uiTapeStopped.store (true);   // hit STOP at ~213 ms
+            buf.clear(); proc.processBlock (buf, midi);
+            double pk = 0.0; for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < 512; ++i) pk = juce::jmax (pk, (double) std::abs (buf.getSample (ch, i)));
+            printf ("blk %2d  t=%6.1fms  %s peak=%.4f reel=%.3f\n", blk, blk * blkMs,
+                    blk == 20 ? "[STOP]" : "      ", pk, (double) proc.uiTapeSpeed.load());
+        }
+        return 0;
+    }
     // verify the output is finite and non-silent (set DL_AUDIOTEST=1).
     if (std::getenv ("DL_AUDIOTEST"))
     {

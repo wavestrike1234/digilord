@@ -522,18 +522,19 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // TAPE varispeed/tape-stop buttons (visual parity with the Max; wired later)
     {
-        static const char* tb[9] = { "1 BAR", "1/2", "1/4", "1/8", "1/16",
-                                     "SYNC", "PLAY", "STOP", "REV" };
-        for (int i = 0; i < 9; ++i)
+        // 0-4 stutter subdivisions, 5 PLAY, 6 STOP, 7 REV (SYNC removed)
+        static const char* tb[8] = { "1 BAR", "1/2", "1/4", "1/8", "1/16",
+                                     "PLAY", "STOP", "REV" };
+        for (int i = 0; i < 8; ++i)
         {
             auto* b = new juce::TextButton (tb[i]);
-            // 0-4 stutter + 8 REV are momentary (active while held); 5 SYNC / 6 PLAY / 7 STOP latch
-            b->setClickingTogglesState (i == 5 || i == 6 || i == 7);
+            // 0-4 stutter + 7 REV are momentary (active while held); 5 PLAY / 6 STOP latch
+            b->setClickingTogglesState (i == 5 || i == 6);
             // normal (unlit) background is the usual blue; the LIT colour goes on buttonOnColourId
             b->setColour (juce::TextButton::buttonColourId, dl::blue);
             b->setColour (juce::TextButton::buttonOnColourId,
-                          i == 6 ? dl::green                       // PLAY lit = green
-                        : i == 7 ? juce::Colour (0xffb5301f)       // STOP lit = red
+                          i == 5 ? dl::green                       // PLAY lit = green
+                        : i == 6 ? juce::Colour (0xffb5301f)       // STOP lit = red
                                  : dl::orange);                    // everything else lit = orange
             addAndMakeVisible (b);
             tapeBtns.add (b);
@@ -546,16 +547,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 tapeBtns[i]->setToggleState (down, juce::dontSendNotification);   // light while held
                 if (down || proc.uiTapeStutter.load() == i + 1) proc.uiTapeStutter.store (down ? (i + 1) : 0);
             };
-        tapeBtns[6]->setToggleState (true, juce::dontSendNotification);   // PLAY lit by default
-        tapeBtns[6]->onClick = [this] { proc.uiTapeStopped.store (false); proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0);
-                                        tapeBtns[7]->setToggleState (false, juce::dontSendNotification); };
-        // STOP = latch: click stops the tape and stays lit; click again (or PLAY) releases
-        tapeBtns[7]->onClick = [this] { proc.uiTapeStopped.store (tapeBtns[7]->getToggleState()); };
+        tapeBtns[5]->setToggleState (true, juce::dontSendNotification);   // PLAY lit by default
+        tapeBtns[5]->onClick = [this] { proc.uiTapeStopped.store (false); proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0);
+                                        tapeBtns[6]->setToggleState (false, juce::dontSendNotification); };
+        // STOP = latch: click engages the motor brake and stays lit; click again (or PLAY) releases
+        tapeBtns[6]->onClick = [this] { proc.uiTapeStopped.store (tapeBtns[6]->getToggleState()); };
         // REV = momentary: engaged + lit only while the mouse is held down
-        tapeBtns[8]->onStateChange = [this]
+        tapeBtns[7]->onStateChange = [this]
         {
-            const bool down = tapeBtns[8]->isDown();
-            tapeBtns[8]->setToggleState (down, juce::dontSendNotification);
+            const bool down = tapeBtns[7]->isDown();
+            tapeBtns[7]->setToggleState (down, juce::dontSendNotification);
             proc.uiTapeRev.store (down);
         };
     }
@@ -616,11 +617,12 @@ void DigilordAudioProcessorEditor::buildControls()
 }
 
 void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
-                                              int maxSz, int boxW, const char* label)
+                                              int maxSz, int boxW, const char* label, int forcedLabH)
 {
     const int boxH = 13;
     const juce::String ltxt = label ? juce::String (label) : c.label.getText();
-    const int labH = ltxt.containsChar ('\n') ? 20 : 11;    // two-line caption (e.g. TIME / STRETCH)
+    // forcedLabH lets a whole row share one caption height so the encoders line up
+    const int labH = forcedLabH > 0 ? forcedLabH : (ltxt.containsChar ('\n') ? 20 : 11);
     const int availH = cell.getHeight() - boxH - labH;
     const int sz = juce::jmax (12, juce::jmin (juce::jmin (cell.getWidth(), availH), maxSz));
     c.showLabel = true;
@@ -775,6 +777,12 @@ void DigilordAudioProcessorEditor::layoutGroup (const std::vector<int>& idx,
     const int rows = ((int) idx.size() + cols - 1) / cols;
     const int cw = area.getWidth() / cols;
     const int rh = area.getHeight() / juce::jmax (1, rows);
+    // a row's caption height = the tallest caption in that row, so every encoder on the
+    // row lines up even when one label wraps to two lines (e.g. TIME / STRETCH)
+    std::vector<int> rowLabH ((size_t) rows, 11);
+    for (int n = 0; n < (int) idx.size(); ++n)
+        if (! ctls[idx[n]]->isButton && ctls[idx[n]]->label.getText().containsChar ('\n'))
+            rowLabH[(size_t) (n / cols)] = 20;
     for (int n = 0; n < (int) idx.size(); ++n)
     {
         const int r = n / cols, col = n % cols;
@@ -788,7 +796,7 @@ void DigilordAudioProcessorEditor::layoutGroup (const std::vector<int>& idx,
         }
         else
         {
-            placeKnob (*c, cell, 36, 48);                 // label hugs the encoder
+            placeKnob (*c, cell, 36, 48, nullptr, rowLabH[(size_t) r]);   // label hugs the encoder; row-aligned
         }
     }
 }
@@ -1734,8 +1742,8 @@ void DigilordAudioProcessorEditor::resized()
         auto xport = rightCol.removeFromBottom (30);
         rightCol.removeFromBottom (6);
         layoutGroup (group ("Tape"), rightCol, 2);
-        const int xbw = xport.getWidth() / 4;
-        for (int i = 0; i < 4; ++i)
+        const int xbw = xport.getWidth() / 3;        // PLAY / STOP / REV (SYNC removed)
+        for (int i = 0; i < 3; ++i)
             tapeBtns[5 + i]->setBounds (juce::Rectangle<int> (xport.getX() + i * xbw, xport.getY(),
                                                              xbw, xport.getHeight()).reduced (2, 1));
     }
@@ -2911,12 +2919,12 @@ void DigilordAudioProcessorEditor::timerCallback()
       if (k != lastTapeKick) { lastTapeKick = k; tapeDisplay.kick(); } }
     tapeDisplay.setSidechain (proc.scReduction.load());    // meter lives on the cassette OLED now
     // PLAY lit when the tape is live (not stopped / reversed / stuttering / dragged); STOP reflects its state
-    if (tapeBtns.size() >= 9)
+    if (tapeBtns.size() >= 8)
     {
         const bool live = ! proc.uiTapeStopped.load() && ! proc.uiTapeRev.load()
                           && proc.uiTapeStutter.load() == 0 && ! proc.uiTapeDragging.load();
-        tapeBtns[6]->setToggleState (live, juce::dontSendNotification);
-        tapeBtns[7]->setToggleState (proc.uiTapeStopped.load(), juce::dontSendNotification);
+        tapeBtns[5]->setToggleState (live, juce::dontSendNotification);              // PLAY
+        tapeBtns[6]->setToggleState (proc.uiTapeStopped.load(), juce::dontSendNotification);  // STOP
     }
     {   // cassette turns purple ONLY when the tape is not in normal play (stopped / reversed / stuttering / dragged)
         const bool fx = proc.uiTapeStopped.load() || proc.uiTapeRev.load()
