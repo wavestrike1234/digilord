@@ -193,11 +193,12 @@ int main()
     }
     if (std::getenv ("DL_SONG"))                 // show the SONG MODE grid with a couple of blocks set
     {
+        if (std::getenv ("DL_VOICE")) proc.uiActiveVoice.store (atoi (std::getenv ("DL_VOICE")));
         proc.uiSongView.store (1);
         proc.songPat[0].store (4); proc.songBars[0].store (1); proc.songTimes[0].store (1);
         proc.songPat[1].store (2); proc.songBars[1].store (2); proc.songTimes[1].store (3);
         proc.songPat[4].store (1); proc.songBars[4].store (4); proc.songTimes[4].store (2);
-        proc.uiSongRun.store (2); proc.uiSongPtr.store (1);
+        proc.uiSongRun.store (std::getenv("DL_SONGRUN")?atoi(std::getenv("DL_SONGRUN")):2); proc.uiSongPtr.store (1);
     }
     if (std::getenv ("DL_ROLLRUN"))              // arm the sequencer so the roll draws a live playhead
     {

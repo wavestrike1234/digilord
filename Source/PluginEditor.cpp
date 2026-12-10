@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.0  2026-12-10"
+#define DL_BUILD "v10.1  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1601,7 +1601,7 @@ void DigilordAudioProcessorEditor::resized()
         leftCol.removeFromTop (4);
 
         // SONG MODE (up near the top)
-        putBtn (rid ("song_mode"), leftCol.removeFromTop (24).withSizeKeepingCentre (132, 22), "SONG MODE");
+        putBtn (rid ("song_mode"), leftCol.removeFromTop (24).withSizeKeepingCentre (94, 22), "SONG MODE");
         leftCol.removeFromTop (8);
 
         // SHIFT (arrows) + PAGE (1/2) — captions aligned on one row, controls below
@@ -1622,10 +1622,12 @@ void DigilordAudioProcessorEditor::resized()
           rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, 46, 50)
                                    .withCentre ({ row.getCentreX(), row.getY() + 12 + 25 })); }
 
-        // SAMPLE instrument: drop zone strip at the top of the grid window
+        // SAMPLE instrument: drop zone strip at the top of the grid window. Hidden in SONG
+        // MODE - otherwise it draws over the song blocks (the "black band" over the grid).
         const bool sampleVoice = (activeVoice == kSampleVoice);
-        if (sampleVoice) rollSampler.setBounds (inner.removeFromTop (26).reduced (2, 1));
-        rollSampler.setVisible (sampleVoice);
+        const bool showSampler = sampleVoice && ! songView();
+        if (showSampler) rollSampler.setBounds (inner.removeFromTop (26).reduced (2, 1));
+        rollSampler.setVisible (showSampler);
 
         rRollGrid = inner.reduced (2);
 
@@ -3080,6 +3082,10 @@ void DigilordAudioProcessorEditor::timerCallback()
     if (songModeBtn) songModeBtn->setToggleState (songView(), juce::dontSendNotification);
     { const int sp = proc.uiSongPtr.load();
       if (sp != lastSongPtr) { lastSongPtr = sp; if (songView()) repaint (rRoll); } }
+    // keep the SONG PLAY / LOOP buttons fully redrawn when the run mode toggles (guards against
+    // a dropped partial repaint leaving a button half-lit under the GPU renderer)
+    { const int sr = proc.uiSongRun.load();
+      if (sr != lastSongRun) { lastSongRun = sr; if (songView()) repaint (rRoll); } }
     // piano-roll PAGE auto-follows the playhead while running, so the cursor stays
     // visible — but a manual PAGE click wins until the next measure, then auto resumes.
     if (proc.running.load() && ! songView())

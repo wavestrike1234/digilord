@@ -260,6 +260,8 @@ private:
     int lastStep = -1;
     bool lastRollRunning = false;   // running->stopped edge, to clear the roll playhead
     int  genLoopLastStep = 0;       // GENERATE-loop wrap detector (regenerate each loop cycle)
+    bool lastSongView = false;      // song-view toggle edge
+    int  lastSongRun = -1;          // song run/loop mode edge (keep PLAY/LOOP fully redrawn)
     int lastTapeKick = 0;   // tracks stutter-loop restarts to hitch the cassette reels
     float lastSmpPos   = -2.0f;   // last SMP waveform cursor position (for smooth repaint)
     float lastTempo    = -1.0f;   // last tempo shown in the panel readout

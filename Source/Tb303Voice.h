@@ -27,6 +27,12 @@ namespace dltb303
         float overdrive = 0.0f;// kept for API compatibility
         float sub    = 0.0f;   // 0..1 sub oscillator level
         int   mod    = 0;      // 0 calibrated 303, 1 MOD (squelchier, wider sweep)
+        // MOD section LFOs: LFO1 sweeps the filter CUTOFF, LFO2 sweeps the RESONANCE
+        float lfo1Rate = 1.0f; // Hz
+        float lfo1Amt  = 0.0f; // 0..1 depth into cutoff
+        int   lfo1Shape= 0;    // 0 sine, 1 sample & hold
+        float lfo2Rate = 1.0f; // Hz
+        float lfo2Amt  = 0.0f; // 0..1 depth into resonance
     };
 
     class Engine
@@ -38,6 +44,7 @@ namespace dltb303
             tbph = tbsph = 0.0; tbf = tbtg = 55.0;
             tbfe = tbae = 0.0f; tbst = 0; tbsw = 0.0f;
             tbcs = tbrs = 0.0f;
+            lfo1ph = lfo2ph = 0.0; lfo1sh = 0.0f;
             z1 = z2 = z3 = z4 = 0.0f; fbz = 0.0f;
             ohp = ol1 = ol2 = 0.0f;
             held.clear(); gate = false; curAccent = false;
@@ -110,19 +117,31 @@ namespace dltb303
                 tbcs += (p.cutoff - tbcs) * 0.004f;
                 tbrs += (p.reso   - tbrs) * 0.004f;
                 const float acc = p.accent;
+
+                // MOD LFOs: LFO1 -> cutoff, LFO2 -> resonance. Advance phases, derive values.
+                lfo1ph += (double) p.lfo1Rate / sr;
+                if (lfo1ph >= 1.0) { lfo1ph -= 1.0; lfo1sh = noise(); }   // new S&H value each cycle
+                lfo2ph += (double) p.lfo2Rate / sr; if (lfo2ph >= 1.0) lfo2ph -= 1.0;
+                const float l1 = (p.lfo1Shape < 0.5f)
+                                   ? std::sin (juce::MathConstants<float>::twoPi * (float) lfo1ph)
+                                   : lfo1sh;                                           // sine or sample & hold
+                const float l2 = std::sin (juce::MathConstants<float>::twoPi * (float) lfo2ph);
+                const float cutM = juce::jlimit (0.0f, 1.0f, tbcs + l1 * p.lfo1Amt * 0.5f);   // modulated 0..1
+                const float resM = juce::jlimit (0.0f, 1.0f, tbrs + l2 * p.lfo2Amt * 0.5f);
+
                 // calibrated 303 cutoff (314 Hz..2.4 kHz) or MOD (wider, squelchier)
                 float fc;
                 if (p.mod < 0.5f)
-                    fc = 314.0f * std::pow (2.0f, tbcs * 2.93f - p.envMod * 0.5f + p.envMod * 2.9f * tbfe
+                    fc = 314.0f * std::pow (2.0f, cutM * 2.93f - p.envMod * 0.5f + p.envMod * 2.9f * tbfe
                                                   + tbsw * acc * 0.6f * accn + tbfe * acc * 0.3f * accn);
                 else
-                    fc = 45.0f * std::pow (2.0f, tbcs * 7.4f + p.envMod * 4.8f * tbfe
+                    fc = 45.0f * std::pow (2.0f, cutM * 7.4f + p.envMod * 4.8f * tbfe
                                                  + tbsw * acc * 1.4f * accn + tbfe * acc * 1.2f * accn);
                 fc = juce::jlimit (25.0f, (float) std::min (9000.0, sr * 0.42), fc);
 
                 const float g  = std::tan (juce::MathConstants<float>::pi * fc / (float) sr);
                 const float gk = g / (1.0f + g);
-                const float k  = tbrs * (2.5f + (p.mod < 0.5f ? 0.0f : 1.8f));
+                const float k  = resM * (2.5f + (p.mod < 0.5f ? 0.0f : 1.8f));
 
                 // feedback high-pass keeps the low end at high resonance
                 const float fbh = z4 - fbz;
@@ -136,7 +155,7 @@ namespace dltb303
                 const float v4 = (y3 - z4) * gk;        const float y4 = v4 + z4; z4 = y4 + v4;
 
                 const float vca = tbae * (0.62f + 0.38f * accn * acc);
-                float sig = y4 * (1.0f + tbrs * (0.6f + (p.mod < 0.5f ? 0.0f : 0.3f))) * vca;
+                float sig = y4 * (1.0f + resM * (0.6f + (p.mod < 0.5f ? 0.0f : 0.3f))) * vca;
                 // sub oscillator (sine, one octave feel via same phase)
                 tbsph = tbsph + dt; if (tbsph >= 1.0) tbsph -= 1.0;
                 sig += (float) std::sin (6.2831853 * tbsph) * tbae * p.sub * 1.3f;
@@ -167,6 +186,15 @@ namespace dltb303
         float  z1 = 0, z2 = 0, z3 = 0, z4 = 0, fbz = 0;
         float  ohp = 0, ol1 = 0, ol2 = 0;
         bool   gate = false, curAccent = false;
+        double lfo1ph = 0.0, lfo2ph = 0.0;    // MOD LFO phases (0..1)
+        float  lfo1sh = 0.0f;                 // LFO1 sample & hold value
+        uint32_t rngState = 0x1234567u;       // S&H noise
         std::vector<int> held;
+
+        float noise()                         // -1..1 white noise for S&H
+        {
+            rngState ^= rngState << 13; rngState ^= rngState >> 17; rngState ^= rngState << 5;
+            return (float) ((int32_t) rngState) / 2147483648.0f;
+        }
     };
 }

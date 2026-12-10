@@ -88,7 +88,14 @@ DigilordAudioProcessor::createParameterLayout()
                     pid, d.name, lo, hi, juce::jlimit (lo, hi, (int) d.def)));
                 break;
             }
-            default: // Knob, Number
+            case dlp::Number:   // integer quantity (steps, voices, polyphony...) - snaps 1..N
+            {
+                const int lo = (int) d.mn, hi = juce::jmax (lo + 1, (int) d.mx);
+                params.push_back (std::make_unique<juce::AudioParameterInt> (
+                    pid, d.name, lo, hi, juce::jlimit (lo, hi, (int) d.def)));
+                break;
+            }
+            default: // Knob
                 params.push_back (std::make_unique<juce::AudioParameterFloat> (
                     pid, d.name, R (d.mn, d.mx), d.def));
                 break;
@@ -1220,6 +1227,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     bp.osc2   = getParam ("bass_osc2_pitch");
     bp.overdrive = getParam ("bass_overdrive");
     bp.mod    = (int) std::round (getParam ("bass_mod"));   // 0 calibrated 303, 1 MOD
+    bp.lfo1Rate  = getParam ("bass_lfo1_rate");             // MOD LFO1 -> filter cutoff
+    bp.lfo1Amt   = getParam ("bass_lfo1_amt");
+    bp.lfo1Shape = (int) std::round (getParam ("bass_lfo1_sandh"));   // 0 sine / 1 S&H
+    bp.lfo2Rate  = getParam ("bass_lfo2_rate");             // MOD LFO2 -> resonance
+    bp.lfo2Amt   = getParam ("bass_lfo2_amt");
 
     // --- MELODY 2 voice -> second (poly) Juno engine ---
     dljuno::Params jp2;
