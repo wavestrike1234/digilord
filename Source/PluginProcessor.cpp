@@ -1314,7 +1314,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int   bGateIdx  = juce::jlimit (0, 8, (int) std::round (getParam ("break_gate_rate")));
     const float bGateFreq = (float) (tempo / 60.0) * gateCps[bGateIdx];       // Hz
     const float bGateInc  = bGateFreq / (float) juce::jmax (1.0, getSampleRate());
-    const float bGateDuty = juce::jlimit (0.02f, 0.98f, getParam ("break_gate_length"));
+    const float bGateShape = juce::jlimit (0.0f, 0.98f, getParam ("break_gate_length"));   // LEN = LFO "Shape"
     for (int i = 0; i < numSamples; ++i)
     {
         curTrigOffset = i;                             // sample offset for any MIDI this step emits
@@ -1376,8 +1376,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (bGateOn)
         {
             bGatePhase += bGateInc; if (bGatePhase >= 1.0f) bGatePhase -= 1.0f;
-            const float target = (bGatePhase < bGateDuty) ? 1.0f : 0.0f;
-            bGateEnv += (target - bGateEnv) * 0.02f;   // one-pole smoothing for click-free edges
+            // Ableton "Down" LFO shape -> volume: each cycle starts FULL and ramps down to 0.
+            // LEN is the Shape: 0 = a straight saw ramp over the whole cycle; as LEN rises the
+            // fall compresses toward the end (holds high longer), approaching a square with a
+            // narrow dip at ~100%. This shape modulating the level IS the gate effect.
+            const float p = bGatePhase;
+            const float target = (p < bGateShape) ? 1.0f
+                                                  : 1.0f - (p - bGateShape) / (1.0f - bGateShape);
+            bGateEnv += (target - bGateEnv) * 0.02f;   // light smoothing: declick the reset, round corners
             bs *= bGateEnv;
         }
         else bGateEnv = 1.0f;
