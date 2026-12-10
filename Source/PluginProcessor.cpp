@@ -1018,7 +1018,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (loopMode && running.load()) breakSlicer.startLoop (getParam ("break_pitch"), getParam ("break_reverse") > 0.5f);
         else                            breakSlicer.stopLoop();
     }
-    uiSmpLoopPos.store (breakSlicer.playPos());        // waveform cursor position
+    // (SMP waveform cursor is set from the bar phase below, not the sample read position, so
+    //  it sweeps the window once per measure regardless of pitch - like the Max device)
     dlsample::Params smp = sampleParams();
 
     // --- live MIDI into the selected voice's engine ---
@@ -1398,7 +1399,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             phaseCont = (double) seqAbs + frac;
         }
         uiSeqPhase.store ((float) phaseCont);
+        // SMP waveform cursor = bar phase (phaseCont runs 0..16 per measure in every time mode),
+        // so the cursor sweeps the one-measure window once, at constant speed, whatever the
+        // break_pitch / varispeed is doing to the audio read rate.
+        double mp = std::fmod ((double) phaseCont, 16.0); if (mp < 0.0) mp += 16.0;
+        uiSmpLoopPos.store ((float) (mp / 16.0));
     }
+    else uiSmpLoopPos.store (-1.0f);     // hide the cursor when stopped
 
     // --- synth voices into their stereo buffers ---
     junoBuf.setSize (2, numSamples, false, false, true);  junoBuf.clear();
