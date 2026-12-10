@@ -2,6 +2,46 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <cmath>
+
+//==============================================================================
+// Time-preserving pitch shifter (2-grain delay-line, triangular crossfade). Shifts
+// pitch WITHOUT changing playback duration, so the break can play through exactly
+// once per measure at any pitch. ratio = output pitch multiplier (1 = no shift).
+//==============================================================================
+struct BreakPitchShift
+{
+    void reset() { for (auto& b : buf) b = 0.0f; wp = 0; ph = 0.0f; }
+    float process (float x, float ratio)
+    {
+        buf[wp] = x;
+        const int wpc = wp;
+        wp = (wp + 1) % SIZE;
+        if (ratio > 0.999f && ratio < 1.001f) return x;          // unity: passthrough
+        const float g = (float) GRAIN;
+        ph += (1.0f - ratio);                                     // delay advances; sets the shift
+        if (ph >= g)   ph -= g;
+        if (ph < 0.0f) ph += g;
+        const float ph2 = (ph >= g * 0.5f) ? (ph - g * 0.5f) : (ph + g * 0.5f);
+        auto rd = [this, wpc] (float d) -> float
+        {
+            const float rpos = (float) wpc - d;
+            int i0 = (int) std::floor (rpos);
+            const float fr = rpos - (float) i0;
+            i0 = ((i0 % SIZE) + SIZE) % SIZE;
+            const int i1 = (i0 + 1) % SIZE;
+            return buf[i0] + (buf[i1] - buf[i0]) * fr;
+        };
+        const float w1 = 1.0f - std::abs (ph  - g * 0.5f) / (g * 0.5f);   // triangular windows
+        const float w2 = 1.0f - std::abs (ph2 - g * 0.5f) / (g * 0.5f);
+        return rd (ph) * w1 + rd (ph2) * w2;
+    }
+    static constexpr int GRAIN = 2400;   // ~50 ms grain
+    static constexpr int SIZE  = 8192;
+    float buf[SIZE] = { 0.0f };
+    int   wp = 0;
+    float ph = 0.0f;
+};
 
 //==============================================================================
 // SMP / BREAK slicer: holds its own sample, divided into N slices. Plays slices
@@ -101,7 +141,11 @@ public:
         return out;
     }
 
-    void allOff() { for (auto& v : voices) v = Voice{}; }
+    void allOff() { for (auto& v : voices) v = Voice{}; pshift.reset(); }
+
+    // time-preserving pitch shift of the (already measure-locked) break output, so the pitch
+    // changes while the playback still runs through once per measure, in step with the cursor
+    float pitchShift (float x, float ratio) { return pshift.process (x, juce::jlimit (0.25f, 4.0f, ratio)); }
 
     // normalized playback position (0..1) of the loop or the newest one-shot, or -1 if silent,
     // so the UI can sweep a cursor across the waveform
@@ -127,5 +171,6 @@ private:
     static constexpr int kVoices = 12;
     Voice voices[kVoices];
     juce::AudioBuffer<float> buffer;
+    BreakPitchShift pshift;
     double sampleRate = 44100.0, fileRate = 48000.0;
 };

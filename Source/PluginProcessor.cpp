@@ -948,9 +948,9 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (smpCell[r][s].load())
             {
                 const int   sl  = rnd ? rng.nextInt (div) : r;                        // RANDOM: random division per hit
-                const float pit = getParam ("break_pitch") * (rp > 0.001f ? std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp / 12.0f) : 1.0f);
-                // warp the whole sample to ONE MEASURE so slices stay locked to the grid at any
-                // tempo; break_pitch still vari-speeds the pitch on top without moving the grid
+                // only the RANDOM-pitch variation vari-speeds here; the main break_pitch encoder is
+                // a time-preserving shift applied to the summed output, so slices stay measure-locked
+                const float pit = (rp > 0.001f ? std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp / 12.0f) : 1.0f);
                 breakSlicer.playSlice (sl, div, pit, rev, 1.0f, smpMeasureSamples);
             }
     }
@@ -1083,7 +1083,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     if (getParam ("break_loop_mode") < 0.5f && running.load() && tempo > 1.0)
     {
         const double samplesPerMeasure = getSampleRate() * 60.0 / tempo * 4.0;   // 4 beats = 1 bar
-        breakSlicer.syncLoopRate (samplesPerMeasure, getParam ("break_pitch"));
+        breakSlicer.syncLoopRate (samplesPerMeasure, 1.0f);   // one play per measure; pitch is a separate time-preserving shift
     }
 
     // GENERATE button (rising edge) -> build a fresh drum grid + note sequence
@@ -1292,6 +1292,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float drive = 1.0f + getParam ("drum_drive") * 0.04f;   // 1..5
     const float driveNorm = std::tanh (drive);
     // --- SMP/break rhythmic GATE: tempo-synced tremolo gate on the break channel ---
+    const float bPitch    = getParam ("break_pitch");   // time-preserving pitch shift (not a speed change)
     const bool  bGateOn   = getParam ("break_gate") > 0.5f;
     // RATE 0..8 -> cycles per beat (musical divisions, shown as note values in the UI)
     static const float gateCps[9] = { 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 12.0f };
@@ -1355,6 +1356,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
         // SMP / BREAK slice player (polyphonic) -> its own mixer channel -> drum bus
         float bs = breakSlicer.process();
+        bs = breakSlicer.pitchShift (bs, bPitch);   // PITCH: shift pitch, keep the one-per-measure timing
         // rhythmic GATE (tempo-synced): advance phase, open for the first `duty` of each cycle
         if (bGateOn)
         {
