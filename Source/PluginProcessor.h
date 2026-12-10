@@ -60,6 +60,7 @@ public:
 
     std::atomic<int>  currentStep { 0 };
     std::atomic<long> seqAbsUi { 0 };            // UI-safe mirror of seqAbs (per-lane playhead)
+    std::atomic<float> uiSeqPhase { 0.0f };      // CONTINUOUS 16th-step position for a smooth (non-snapping) UI playhead
     std::atomic<bool> running     { false };
     std::atomic<bool> uiRun       { false };   // RUN button on the panel
     std::atomic<int>  uiRollShift { 0 };       // SHIFT arrows: +1 / -1 step nudges

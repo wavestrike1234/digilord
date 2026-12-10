@@ -28,7 +28,8 @@
 class RollPlayhead : public juce::Component
 {
 public:
-    struct Info { juce::Rectangle<int> notes; float sw = 0.0f; int col = -1; };  // col<0 => hidden
+    // x = cursor column's LEFT edge (continuous, design coords); on=false => hidden
+    struct Info { juce::Rectangle<int> notes; float x = 0.0f; float sw = 0.0f; bool on = false; };
 
     RollPlayhead()
     {
@@ -36,42 +37,43 @@ public:
         vblank = juce::VBlankAttachment (this, [this] { tick(); });
     }
 
-    std::function<Info()> query;   // the editor supplies the current note area + cursor column
+    std::function<Info()> query;   // the editor supplies the current note area + continuous cursor x
 
     void paint (juce::Graphics& g) override
     {
         if (! query) return;
         const auto in = query();
-        if (in.col < 0 || in.notes.isEmpty() || in.sw <= 0.0f) return;
-        const float cx  = (float) in.notes.getX() + (float) in.col * in.sw;
-        const float top = (float) in.notes.getY();
-        const float ht  = (float) in.notes.getHeight();
-        g.setColour (dl::orange.withAlpha (0.30f));                               // column body
-        g.fillRect (juce::Rectangle<float> (cx, top, in.sw, ht));
-        g.setColour (dl::orangeLit);                                              // bright centre line
-        g.fillRect (juce::Rectangle<float> (cx + in.sw * 0.5f - 1.5f, top, 3.0f, ht));
+        if (! in.on || in.notes.isEmpty() || in.sw <= 0.0f) return;
+        // a translucent column highlight, exactly like the drum grid's playhead (no bright
+        // centre line / "laser beam"); positioned at the CONTINUOUS x so it glides smoothly
+        auto col = juce::Rectangle<float> (in.x, (float) in.notes.getY(), in.sw, (float) in.notes.getHeight());
+        g.setColour (dl::orange.withAlpha (0.22f));
+        g.fillRect (col.getIntersection (in.notes.toFloat()));
     }
 
     void tick()
     {
         if (! query) return;
         const auto in = query();
-        if (in.col == lastCol && in.notes == lastNotes) return;
-        if (lastCol >= 0 && ! lastNotes.isEmpty()) repaint (band (lastNotes, lastSw, lastCol));
-        if (in.col  >= 0 && ! in.notes.isEmpty())  repaint (band (in.notes,  in.sw,  in.col));
-        lastCol = in.col; lastNotes = in.notes; lastSw = in.sw;
+        // repaint the band spanning the old and new column positions (plus a little margin),
+        // so the sliding highlight is erased behind it and redrawn ahead of it each frame
+        const float x0 = on ? lastX : in.x, x1 = in.on ? in.x : lastX;
+        const bool changed = (in.on != on) || (std::abs (in.x - lastX) > 0.25f) || (in.notes != lastNotes);
+        if (changed && (in.on || on))
+        {
+            const int lo = (int) std::floor (juce::jmin (x0, x1)) - 2;
+            const int hi = (int) std::ceil  (juce::jmax (x0, x1) + in.sw) + 2;
+            auto nb = in.notes.isEmpty() ? lastNotes : in.notes;
+            repaint (lo, nb.getY(), hi - lo, nb.getHeight());
+        }
+        on = in.on; lastX = in.x; lastNotes = in.notes;
     }
 
 private:
-    static juce::Rectangle<int> band (juce::Rectangle<int> notes, float sw, int col)
-    {
-        const int x = notes.getX() + (int) ((float) col * sw);
-        return { x - 2, notes.getY(), (int) sw + 5, notes.getHeight() };
-    }
     juce::VBlankAttachment vblank;
     juce::Rectangle<int> lastNotes;
-    float lastSw = 0.0f;
-    int   lastCol = -2;
+    float lastX = 0.0f;
+    bool  on = false;
 };
 
 //==============================================================================

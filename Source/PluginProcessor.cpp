@@ -1367,6 +1367,36 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         drumL[i] = dl; drumR[i] = dr;
     }
 
+    // --- CONTINUOUS playhead phase for a smooth (non-snapping) UI cursor ---
+    // Stored once per block from the host timeline (or the free-run step counter), matching
+    // how seqAbs is derived, but keeping the fractional part so the overlay can interpolate.
+    if (seqRun)
+    {
+        double phaseCont;
+        if (hasHostTransport)
+        {
+            const double ppqEnd = ppqStart + ppqPerSample * (double) juce::jmax (0, numSamples - 1);
+            if (timeMode == 1)                                   // TRIPLET (match the stepIdx mapping)
+            {
+                const double x = ppqEnd * 3.0;
+                const long   b = (long) std::floor (x);
+                const long   c = (long) std::floor ((double) b / 3.0);
+                phaseCont = (double) (c * 4 + (b - c * 3)) + (x - (double) b);
+            }
+            else
+            {
+                const double per = (timeMode == 2) ? 2.0 : 4.0; // half = 8ths, straight = 16ths
+                phaseCont = ppqEnd * per;
+            }
+        }
+        else   // free-run: current step + fraction remaining until the next step
+        {
+            const double frac = juce::jlimit (0.0, 1.0, 1.0 - stepCounter / juce::jmax (1.0, stepSamples));
+            phaseCont = (double) seqAbs + frac;
+        }
+        uiSeqPhase.store ((float) phaseCont);
+    }
+
     // --- synth voices into their stereo buffers ---
     junoBuf.setSize (2, numSamples, false, false, true);  junoBuf.clear();
     juno.renderBlock (junoBuf, jp, getParam ("chords_chorus") > 0.5f ? 0.5f : 0.0f);

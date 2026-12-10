@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v8.6  2026-12-10"
+#define DL_BUILD "v8.7  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -593,9 +593,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         const int vlen = viewedVoiceLen();
         if (vlen <= 0) return in;
         const int off = rollPageOffset();
-        const int pos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
-        if (pos < off || pos >= off + kSteps) return in;
-        in.col = pos - off;
+        float fpos = std::fmod (proc.uiSeqPhase.load(), (float) vlen);   // CONTINUOUS position (smooth)
+        if (fpos < 0.0f) fpos += (float) vlen;
+        if (fpos < (float) off || fpos >= (float) (off + kSteps)) return in;
+        in.x = (float) full.getX() + (fpos - (float) off) * in.sw;
+        in.on = true;
         return in;
     };
     addAndMakeVisible (rollPlayhead);
