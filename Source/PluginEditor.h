@@ -129,6 +129,8 @@ private:
     std::unique_ptr<juce::ParameterAttachment> tapeSyncAttach;   // refresh TIME text when S/T flips
     std::unique_ptr<juce::ParameterAttachment> drumsSoloLink;    // drum group solo -> mixer drum solos
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
+    juce::TextButton smpMuteBtn { "M" }, smpSoloBtn { "S" };   // SMP-page M/S (mirror the mixer SMP channel)
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> smpMuteAttach, smpSoloAttach;
     juce::Slider rollLenKnob;                        // LENGTH encoder for the selected voice (1..64)
     juce::Label  rollLenCap;                         // "LENGTH" caption
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> rollLenAttach;

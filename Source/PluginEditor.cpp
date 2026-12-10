@@ -295,6 +295,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (shiftL);
     addAndMakeVisible (shiftR);
 
+    // SMP-page MUTE / SOLO: control the mixer's SMP (break) channel, so a change here
+    // shows on the mixer and vice-versa. Shown only on the SMP page (see resized()).
+    for (auto* b : { &smpMuteBtn, &smpSoloBtn })
+    { b->setClickingTogglesState (true); b->setColour (juce::TextButton::buttonOnColourId, dl::orange); addChildComponent (*b); }
+    smpMuteAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_mute", smpMuteBtn);
+    smpSoloAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_solo", smpSoloBtn);
+
     // LENGTH encoder for the currently-selected voice (1..64), like the drum POLYMETER
     rollLenKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     rollLenKnob.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 46, 14);
@@ -1334,10 +1341,14 @@ void DigilordAudioProcessorEditor::resized()
         // selected by the SMP lane button on the right, so no large SAMPLE button.
         auto topStrip = inner.removeFromTop (30);
         {
+            const bool smp = onSmpPage();                 // SMP page -> its own M/S (the mixer SMP channel)
             auto ms = topStrip.removeFromLeft (56);
             auto mcell = ms.removeFromLeft (28);
-            if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.setButtonText ("M"); ctls[i]->button.setBounds (mcell.reduced (3, 5)); }
-            if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.setButtonText ("S"); ctls[i]->button.setBounds (ms.reduced (3, 5)); }
+            // the drum-group M/S hide on the SMP page; the SMP channel M/S take their place
+            if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.setButtonText ("M"); ctls[i]->button.setBounds (mcell.reduced (3, 5)); ctls[i]->button.setVisible (! smp); }
+            if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.setButtonText ("S"); ctls[i]->button.setBounds (ms.reduced (3, 5));    ctls[i]->button.setVisible (! smp); }
+            smpMuteBtn.setBounds (mcell.reduced (3, 5)); smpMuteBtn.setVisible (smp);
+            smpSoloBtn.setBounds (ms.reduced (3, 5));    smpSoloBtn.setVisible (smp);
         }
 
         // grid + selector buttons (left remainder)
@@ -2080,7 +2091,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         rowLbl ("PAN", ky0 + 2 * knobH + knobH / 2);              // PAN knob row
         rowLbl ("VOL", inner.getBottom() - 46);                   // VOL knob near the foot
         // channel names at the top, slightly larger
-        static const char* nm[13] = { "BD","RS","SD","HC","CH","OH","CB","BRK","BASS","CHORDS","MEL","MEL2","SAMP" };
+        static const char* nm[13] = { "BD","RS","SD","HC","CH","OH","CB","SMP","BASS","CHORDS","MEL","MEL2","SAMP" };
         const int cw = cols.getWidth() / 13;
         g.setColour (dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (10.5f)).boldened());

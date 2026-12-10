@@ -1177,7 +1177,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                          ? Strip{ anySolo ? 0.0f : 1.0f, anySolo ? 0.0f : 1.0f }
                          : strip (drumChan[l]);
     const Strip sB = strip ("bass"), sC = strip ("chords"), sM = strip ("melody"),
-                sM2 = strip ("melody_2"), sS = strip ("sample");
+                sM2 = strip ("melody_2"), sS = strip ("sample"), sBrk = strip ("break");
 
     // --- FX send buses (reverb / delay): each channel contributes via its send knob ---
     juce::HeapBlock<float> revSendL (numSamples), revSendR (numSamples), delSendL (numSamples), delSendR (numSamples);
@@ -1260,11 +1260,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 delSendL[i] += ls * drumDel[l]; delSendR[i] += rs * drumDel[l];
             }
         }
-        // SMP / BREAK slice player (polyphonic) -> drum bus
+        // SMP / BREAK slice player (polyphonic) -> its own mixer channel -> drum bus
         const float bs = breakSlicer.process();
-        revSendL[i] += bs * brkRev; revSendR[i] += bs * brkRev;   // SMP/break -> reverb send
-        delSendL[i] += bs * brkDel; delSendR[i] += bs * brkDel;   // SMP/break -> delay send
-        dl += bs; dr += bs;
+        const float bsl = bs * sBrk.gL, bsr = bs * sBrk.gR;        // SMP channel: mute/solo/vol/pan
+        revSendL[i] += bsl * brkRev; revSendR[i] += bsr * brkRev;  // SMP/break -> reverb send
+        delSendL[i] += bsl * brkDel; delSendR[i] += bsr * brkDel;  // SMP/break -> delay send
+        dl += bsl; dr += bsr;
         drumL[i] = dl; drumR[i] = dr;
     }
 
