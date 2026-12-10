@@ -197,13 +197,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         tapeSyncAttach = std::make_unique<juce::ParameterAttachment> (*sp,
             [this] (float) { if (tapeTimeSlider) tapeTimeSlider->updateText(); }, nullptr);
 
-    // SMP/BREAK DIVISIONS: whole slices 1..16, shown without decimals
+    // SMP/BREAK DIVISIONS and RND PITCH: whole numbers, shown without decimals
     for (auto* c : ctls)
-        if (juce::String (dlp::PARAMS[c->def].id) == "break_divisions")
+    {
+        const juce::String cid = dlp::PARAMS[c->def].id;
+        if (cid == "break_divisions" || cid == "break_random_pitch")
         {
             c->slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
             c->slider.updateText();
         }
+    }
 
     // DRUM GROUP SOLO -> lights (and soloes) every drum channel on the mixer
     if (auto* sp = proc.apvts.getParameter ("drums_solo"))
@@ -2320,9 +2323,12 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::smpMainArea() const
 juce::Rectangle<int> DigilordAudioProcessorEditor::smpPadRect (int i) const
 {
     auto a = smpPadsArea().reduced (2);
-    if (a.isEmpty() || i < 0 || i >= 16) return {};
-    const int cw = a.getWidth() / 8, chh = a.getHeight() / 2;
-    return { a.getX() + (i % 8) * cw, a.getY() + (i / 8) * chh, cw, chh };
+    const int div = juce::jlimit (1, 16, (int) std::round (proc.apvts.getRawParameterValue ("break_divisions")->load()));
+    if (a.isEmpty() || i < 0 || i >= div) return {};        // grid resizes with DIV
+    const int cols = juce::jmin (div, 8);
+    const int rows = (div + cols - 1) / cols;
+    const int cw = a.getWidth() / cols, chh = a.getHeight() / rows;
+    return { a.getX() + (i % cols) * cw, a.getY() + (i / cols) * chh, cw, chh };
 }
 int DigilordAudioProcessorEditor::smpPadAt (juce::Point<int> p) const
 {
@@ -2344,16 +2350,14 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
     const int  selSlice = proc.uiSmpSelSlice.load();
     const bool has      = proc.breakPeakCount.load() > 0;
 
-    // --- 16 audition pads (2 x 8); pads past DIV are dimmed ---
+    // --- audition pads: the grid resizes with DIV (one pad per slice) ---
     g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
-    for (int i = 0; i < 16; ++i)
+    for (int i = 0; i < div; ++i)
     {
         auto pr = smpPadRect (i).reduced (2).toFloat();
-        const bool activePad = (i < div);
-        g.setColour (! activePad ? juce::Colour (0xff15171a)
-                      : (i == selSlice ? dl::orange : juce::Colour (0xff2b5fb0)));
+        g.setColour (i == selSlice ? dl::orange : juce::Colour (0xff2b5fb0));
         g.fillRoundedRectangle (pr, 3.0f);
-        g.setColour (activePad ? juce::Colours::white : dl::phos.withAlpha (0.25f));
+        g.setColour (juce::Colours::white);
         g.drawText (juce::String (i + 1), pr, juce::Justification::centred, false);
     }
 
