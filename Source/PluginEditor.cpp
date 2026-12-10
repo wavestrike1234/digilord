@@ -301,6 +301,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     { b->setClickingTogglesState (true); b->setColour (juce::TextButton::buttonOnColourId, dl::orange); addChildComponent (*b); }
     smpMuteAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_mute", smpMuteBtn);
     smpSoloAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_solo", smpSoloBtn);
+    if (auto* vp = proc.apvts.getParameter ("roll_sample_view"))   // flip GRID/EDIT -> repaint the roll
+        rollViewAttach = std::make_unique<juce::ParameterAttachment> (*vp, [this] (float) { repaint(); });
 
     // LENGTH encoder for the currently-selected voice (1..64), like the drum POLYMETER
     rollLenKnob.setSliderStyle (juce::Slider::RotaryVerticalDrag);
@@ -387,6 +389,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         } };
     mkSel ("break_loop_mode", { "LOOP", "SEQ" });     // BREAK page option selectors (button + LEDs)
     mkSel ("break_grid_mode", { "GRID", "EDIT" });
+    mkSel ("roll_sample_view", { "GRID", "EDIT" });   // piano-roll SAMPLE voice: note grid vs waveform
     mkSel ("chords_range",        { "16", "8", "4" });
     mkSel ("chords_pwm_mode",     { "L", "M", "E" });                // LFO / Manual / Envelope PWM source
     mkSel ("chords_env_polarity", { "+", "-" });
@@ -724,6 +727,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
                                            || (activeVoice == 1 && kv.first.startsWith ("bass_"))
                                            || (activeVoice == 2 && kv.first.startsWith ("melody_"))
                                            || (activeVoice == kSampleVoice && kv.first.startsWith ("sample_"))
+                                           || (activeVoice == kSampleVoice && kv.first == "roll_sample_view")
                                            || (activeDrum == 8 && kv.first.startsWith ("break_")));
     for (auto& kv : synthToggle)
         if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
@@ -1418,6 +1422,14 @@ void DigilordAudioProcessorEditor::resized()
         auto selR = inner.removeFromTop (24);
         const int bw = 126, gp = 18;      // narrower voice buttons with clear gaps
         for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + gp), selR.getY(), bw, 22);
+        // SAMPLE voice GRID/EDIT selector, just right of the voice buttons (shown only for SAMPLE)
+        if (auto it = synthSel.find ("roll_sample_view"); it != synthSel.end() && it->second)
+        {
+            const int sx = selR.getX() + kNumVoices * (bw + gp) + 4;
+            const int w  = juce::jmin (it->second->contentWidth(),  selR.getRight() - sx);
+            const int h  = juce::jmin (it->second->contentHeight(), 22);
+            it->second->setBounds (sx, selR.getY(), juce::jmax (0, w), h);
+        }
         inner.removeFromTop (4);
 
         auto rid = [this] (const char* id) -> int {
@@ -2100,9 +2112,40 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     }
 
     // SONG MODE replaces the roll grid with the 16-block arrangement grid
+    const bool sampleEdit = (activeVoice == kSampleVoice)
+                         && proc.apvts.getRawParameterValue ("roll_sample_view")->load() > 0.5f;
     if (! rRollGrid.isEmpty() && songView())
     {
         drawSongGrid (g);
+    }
+    // SAMPLE voice in EDIT view: show the loaded sample's waveform instead of the note grid
+    else if (! rRollGrid.isEmpty() && sampleEdit)
+    {
+        auto wave = rRollGrid;
+        g.setColour (dl::oledBg); g.fillRect (wave);
+        const int n = proc.rollPeakCount.load();
+        if (n > 0)
+        {
+            const float midY = (float) wave.getCentreY();
+            const float half = (float) wave.getHeight() * 0.46f;
+            g.setColour (dl::orange.withAlpha (0.25f));
+            g.drawHorizontalLine ((int) midY, (float) wave.getX(), (float) wave.getRight());
+            g.setColour (dl::orangeLit);
+            for (int x = 0; x < wave.getWidth(); ++x)
+            {
+                const int pi = (int) ((double) x / wave.getWidth() * n);
+                const float pk = proc.rollPeaks[juce::jlimit (0, n - 1, pi)].load();
+                const float h = pk * half;
+                g.drawVerticalLine (wave.getX() + x, midY - h, midY + h);
+            }
+        }
+        else
+        {
+            g.setColour (dl::phos.withAlpha (0.5f));
+            g.setFont (juce::Font (13.0f));
+            g.drawText ("drop a sample on the SAMPLE pad to see its waveform", wave, juce::Justification::centred);
+        }
+        g.setColour (dl::phos.withAlpha (0.55f)); g.drawRect (wave, 1);
     }
     // piano-roll grid — OLED screen with a keyboard strip at the left edge
     else if (! rRollGrid.isEmpty())

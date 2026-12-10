@@ -927,6 +927,19 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             loadedRollSample = rp;
             if (rp.isNotEmpty()) sampler.loadFile (juce::File (rp));
+            const int N = sampler.numSamples();
+            const float* d = sampler.data();
+            if (rp.isNotEmpty() && N > 2 && d != nullptr)
+            {
+                for (int i = 0; i < kBreakPeaks; ++i)
+                {
+                    const int a = (int) ((double) i / kBreakPeaks * N), b = (int) ((double) (i + 1) / kBreakPeaks * N);
+                    float pk = 0.0f; for (int s = a; s < b && s < N; ++s) pk = juce::jmax (pk, std::abs (d[s]));
+                    rollPeaks[i].store (pk);
+                }
+                rollPeakCount.store (kBreakPeaks);
+            }
+            else rollPeakCount.store (0);
         }
     }
     // --- load the SMP/BREAK slicer sample if it changed, then cache a peak envelope ---

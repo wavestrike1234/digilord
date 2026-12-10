@@ -77,6 +77,13 @@ int main()
         return bad ? 2 : 0;
     }
 
+    if (std::getenv ("DL_SMPEDIT"))              // SAMPLE voice EDIT waveform view
+    {
+        if (auto* p = proc.apvts.getParameter ("roll_sample_view")) p->setValueNotifyingHost (1.0f);
+        for (int i = 0; i < DigilordAudioProcessor::kBreakPeaks; ++i)
+            proc.rollPeaks[i].store (0.2f + 0.7f * std::abs (std::sin (i * 0.06f)) * std::exp (-i * 0.004f));
+        proc.rollPeakCount.store (DigilordAudioProcessor::kBreakPeaks);
+    }
     if (std::getenv ("DL_SONG"))                 // show the SONG MODE grid with a couple of blocks set
     {
         proc.uiSongView.store (1);

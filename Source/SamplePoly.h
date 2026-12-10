@@ -50,6 +50,8 @@ namespace dlsample
         }
 
         bool hasSample() const { return sample.getNumSamples() > 1; }
+        int  numSamples() const { return orig.getNumSamples(); }                       // for a waveform display
+        const float* data() const { return orig.getNumSamples() > 0 ? orig.getReadPointer (0) : nullptr; }
 
         // Akai S1000-style time stretch: SOLA (overlap-add of fixed splices with a
         // Hann window and no correlation search) — preserves pitch, changes length,

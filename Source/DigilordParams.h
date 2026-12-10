@@ -418,6 +418,7 @@ namespace dlp
         // ===== SAMPLE voice: sample player treated as a (polyphonic SH-101-style) synth voice =====
         { "sample_mute", "Sample Mute", "Sample", "HEADER", "MUTE", Button, 0.0f, 1.0f, 0.0f },
         { "sample_solo", "Sample Solo", "Sample", "HEADER", "SOLO", Button, 0.0f, 1.0f, 0.0f },
+        { "roll_sample_view", "Roll Sample View", "Sample", "MISC", "VIEW", Choice, 0.0f, 1.0f, 0.0f }, // 0 GRID, 1 EDIT
         { "sample_porta", "Sample Porta", "Sample", "TUNE", "PORTA", Choice, 0.0f, 1.0f, 0.0f },
         { "sample_porta_time", "Sample Porta Time", "Sample", "TUNE", "TIME", Knob, 0.0f, 1.0f, 0.2f },
         { "sample_tune", "Sample Tune", "Sample", "TUNE", "TUNE", Knob, -24.0f, 24.0f, 0.0f },

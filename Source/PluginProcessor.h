@@ -71,6 +71,8 @@ public:
     static constexpr int kBreakPeaks = 256;
     std::atomic<float> breakPeaks[kBreakPeaks];// waveform peak envelope for the EDIT view
     std::atomic<int>   breakPeakCount { 0 };
+    std::atomic<float> rollPeaks[kBreakPeaks]; // roll SAMPLE voice waveform (EDIT view)
+    std::atomic<int>   rollPeakCount { 0 };
     void setBreakSample (const juce::String& path);   // store + request load of the SMP sample
     juce::String getBreakSample() const;
     std::atomic<float> scReduction { 0.0f };   // live sidechain gain-reduction (0..1) for the cassette meter

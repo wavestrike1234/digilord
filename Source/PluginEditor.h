@@ -131,6 +131,7 @@ private:
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
     juce::TextButton smpMuteBtn { "M" }, smpSoloBtn { "S" };   // SMP-page M/S (mirror the mixer SMP channel)
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> smpMuteAttach, smpSoloAttach;
+    std::unique_ptr<juce::ParameterAttachment> rollViewAttach;   // SAMPLE GRID/EDIT flip -> repaint the roll
     juce::Slider rollLenKnob;                        // LENGTH encoder for the selected voice (1..64)
     juce::Label  rollLenCap;                         // "LENGTH" caption
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> rollLenAttach;
