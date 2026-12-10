@@ -185,5 +185,19 @@ private:
     int lastStep = -1;
     int lastTapeKick = 0;   // tracks stutter-loop restarts to hitch the cassette reels
 
+    // ---- SONG MODE: 16-block arrangement grid drawn in place of the roll ----
+    bool songView() const;                           // SONG MODE engaged (proc.uiSongView)
+    void drawSongGrid (juce::Graphics& g);           // paint the 16 blocks + play/loop buttons
+    juce::Rectangle<int> songCellRect (int i) const; // block i (0..15), 8 cols x 2 rows
+    juce::Rectangle<int> songRunBtnRect() const;     // play-to-end button (right strip)
+    juce::Rectangle<int> songLoopBtnRect() const;    // loop button (right strip)
+    static constexpr int kSongCols = 8, kSongRows = 2, kSongStripW = 86;
+    int   songDragCell  = -1;     // block being drag-edited, or -1
+    int   songDragField = 0;      // 0 pattern, 1 bars, 2 times
+    float songDragY0    = 0.0f;
+    int   songDragV0    = 0;
+    int   lastSongPtr   = -2;     // last highlighted playing block (timer repaint)
+    juce::TextButton* songModeBtn = nullptr;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DigilordAudioProcessorEditor)
 };

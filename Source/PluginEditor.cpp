@@ -81,6 +81,22 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     wireAction ("roll_copy",  [this] { proc.copyRollVoice  (activeVoice); });
     wireAction ("roll_paste", [this] { proc.pasteRollVoice (activeVoice); repaint (rRollGrid); });
 
+    // SONG MODE: SAVE snapshots the whole device into the PATTERN slot; the SONG MODE
+    // button swaps the roll grid for the 16-block arrangement grid.
+    wireAction ("song_save", [this] {
+        const int slot = (int) std::round (proc.apvts.getRawParameterValue ("song_pattern")->load());
+        proc.saveSongPattern (slot); repaint (rRoll); });
+    wireAction ("song_mode", [this] {
+        const int v = proc.uiSongView.load() ? 0 : 1;
+        proc.uiSongView.store (v);
+        if (v == 0) proc.uiSongRun.store (0);            // leaving the view stops the arrangement
+        repaint (rRoll); });
+    // keep the SONG MODE button lit while the arrangement view is showing
+    for (auto* c : ctls)
+        if (juce::String (dlp::PARAMS[c->def].id) == "song_mode" && c->isButton)
+        { auto* b = &c->button; b->setColour (juce::TextButton::buttonOnColourId, dl::orange);
+          songModeBtn = b; }
+
     // DRUMS PATTERN dropdown (replaces the knob, upper-right of the drum section)
     for (int i = 1; i <= 16; ++i) drumsPatternBox.addItem ("PATTERN " + juce::String (i), i);
     drumsPatternBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
@@ -2067,8 +2083,13 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.drawText (nm[ch], cols.getX() + ch * cw, nameStrip.getY() + 1, cw, 15, juce::Justification::centred);
     }
 
+    // SONG MODE replaces the roll grid with the 16-block arrangement grid
+    if (! rRollGrid.isEmpty() && songView())
+    {
+        drawSongGrid (g);
+    }
     // piano-roll grid — OLED screen with a keyboard strip at the left edge
-    if (! rRollGrid.isEmpty())
+    else if (! rRollGrid.isEmpty())
     {
         const int   lanes = kRollLanes;                 // 12 semitones (one octave)
         auto full   = rRollGrid;
@@ -2434,6 +2455,93 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::rollNotesRect() const
     return rRollGrid.isEmpty() ? juce::Rectangle<int>() : rRollGrid.withTrimmedLeft (26);
 }
 
+// ---- SONG MODE geometry + paint ----
+bool DigilordAudioProcessorEditor::songView() const { return proc.uiSongView.load() != 0; }
+
+juce::Rectangle<int> DigilordAudioProcessorEditor::songCellRect (int i) const
+{
+    if (rRollGrid.isEmpty() || i < 0 || i >= DigilordAudioProcessor::kSongBlocks) return {};
+    auto area = rRollGrid.withTrimmedRight (kSongStripW).reduced (2);
+    const int cw = area.getWidth() / kSongCols, ch = area.getHeight() / kSongRows;
+    const int c = i % kSongCols, r = i / kSongCols;
+    return { area.getX() + c * cw, area.getY() + r * ch, cw, ch };
+}
+
+juce::Rectangle<int> DigilordAudioProcessorEditor::songRunBtnRect() const
+{
+    if (rRollGrid.isEmpty()) return {};
+    auto grid = rRollGrid; auto strip = grid.removeFromRight (kSongStripW).reduced (8);
+    return strip.removeFromTop (strip.getHeight() / 2).reduced (2);
+}
+juce::Rectangle<int> DigilordAudioProcessorEditor::songLoopBtnRect() const
+{
+    if (rRollGrid.isEmpty()) return {};
+    auto grid = rRollGrid; auto strip = grid.removeFromRight (kSongStripW).reduced (8);
+    return strip.removeFromBottom (strip.getHeight() / 2).reduced (2);
+}
+
+void DigilordAudioProcessorEditor::drawSongGrid (juce::Graphics& g)
+{
+    g.setColour (juce::Colour (0xff141414));
+    g.fillRect (rRollGrid);
+    const int playing = proc.uiSongPtr.load();
+    const int mode    = proc.uiSongRun.load();
+    for (int i = 0; i < DigilordAudioProcessor::kSongBlocks; ++i)
+    {
+        auto cell = songCellRect (i).reduced (3);
+        if (cell.isEmpty()) continue;
+        const int pat   = proc.songPat[i].load();
+        const int bars  = proc.songBars[i].load();
+        const int times = proc.songTimes[i].load();
+        const bool filled = pat >= 1;
+        const bool isPlay = (i == playing);
+        g.setColour (isPlay ? dl::orangeLit : (filled ? dl::cream : dl::creamLo.withAlpha (0.6f)));
+        g.fillRoundedRectangle (cell.toFloat(), 3.0f);
+        g.setColour (isPlay ? dl::orange : dl::border.withAlpha (0.6f));
+        g.drawRoundedRectangle (cell.toFloat(), 3.0f, isPlay ? 2.0f : 1.0f);
+
+        auto ink = isPlay ? juce::Colours::white : dl::ink;
+        // block index, top-left
+        g.setColour (ink.withAlpha (0.7f));
+        g.setFont (juce::Font (11.0f));
+        g.drawText (juce::String (i + 1), cell.getX() + 4, cell.getY() + 2, 24, 13, juce::Justification::left);
+        // big pattern value (or dash) centred in the upper portion
+        g.setColour (ink);
+        g.setFont (juce::Font (30.0f, juce::Font::bold));
+        g.drawText (filled ? juce::String (pat) : juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94")),
+                    cell.withTrimmedBottom (cell.getHeight() * 2 / 5), juce::Justification::centred);
+        // BARS / TIMES stacked along the bottom (number right-aligned), like the Max
+        if (filled)
+        {
+            auto bot = cell.removeFromBottom (30).reduced (6, 2);
+            auto r1 = bot.removeFromTop (bot.getHeight() / 2);
+            g.setFont (juce::Font (10.0f));
+            g.setColour (ink.withAlpha (0.65f));
+            g.drawText ("BARS",  r1, juce::Justification::left);
+            g.drawText ("TIMES", bot, juce::Justification::left);
+            g.setColour (ink);
+            g.drawText (juce::String (bars),  r1,  juce::Justification::right);
+            g.drawText (juce::String (times), bot, juce::Justification::right);
+        }
+    }
+    // play-to-end + loop buttons (right strip)
+    auto drawBtn = [&] (juce::Rectangle<int> r, int myMode, const juce::String& glyph, const juce::String& cap)
+    {
+        const bool on = (mode == myMode);
+        g.setColour (on ? dl::orange : dl::cream);
+        g.fillRoundedRectangle (r.toFloat(), 4.0f);
+        g.setColour (dl::border);
+        g.drawRoundedRectangle (r.toFloat(), 4.0f, 1.0f);
+        g.setColour (on ? juce::Colours::white : dl::ink);
+        g.setFont (juce::Font (24.0f, juce::Font::bold));
+        g.drawText (glyph, r.withTrimmedBottom (14), juce::Justification::centred);
+        g.setFont (juce::Font (9.0f));
+        g.drawText (cap, r.removeFromBottom (13), juce::Justification::centred);
+    };
+    drawBtn (songRunBtnRect(),  1, juce::CharPointer_UTF8 ("\xe2\x96\xb6\xef\xbd\x9c"), "PLAY");  // ▶｜
+    drawBtn (songLoopBtnRect(), 2, juce::CharPointer_UTF8 ("\xe2\x86\xbb"),             "LOOP");  // ↻
+}
+
 int DigilordAudioProcessorEditor::rollPageOffset() const   // 0 or 32 (PAGE 1 / 2)
 {
     if (auto* p = proc.apvts.getRawParameterValue ("roll_page"))
@@ -2556,6 +2664,27 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         }
         return;
     }
+    // SONG MODE grid: click play/loop, or click a block then drag up/down to set
+    // its pattern (top), bars (middle) or times (bottom). Intercepts the roll area.
+    if (songView() && ! rRollGrid.isEmpty() && rRollGrid.contains (p))
+    {
+        auto toggleMode = [this] (int m) {
+            proc.uiSongRun.store (proc.uiSongRun.load() == m ? 0 : m); repaint (rRoll); };
+        if (songRunBtnRect().contains (p))  { toggleMode (1); return; }
+        if (songLoopBtnRect().contains (p)) { toggleMode (2); return; }
+        for (int i = 0; i < DigilordAudioProcessor::kSongBlocks; ++i)
+            if (songCellRect (i).contains (p))
+            {
+                const int pat = proc.songPat[i].load();
+                const float fy = (float) (p.y - songCellRect (i).getY()) / (float) juce::jmax (1, songCellRect (i).getHeight());
+                int field = (fy < 0.44f) ? 0 : (fy < 0.72f ? 1 : 2);
+                if (pat < 1) field = 0;                       // empty block: only the pattern is editable
+                songDragCell = i; songDragField = field; songDragY0 = (float) p.y;
+                songDragV0 = (field == 0) ? pat : (field == 1 ? proc.songBars[i].load() : proc.songTimes[i].load());
+                return;
+            }
+        return;
+    }
     // piano-roll length handle — start a length drag (sets the viewed voice's STEPS)
     if (rollHandleRect().expanded (4).contains (p))
     {
@@ -2609,6 +2738,20 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
 
+    if (songDragCell >= 0)                                  // SONG MODE: drag a block field
+    {
+        const int d = (int) std::round ((songDragY0 - (float) p.y) / 5.0f);   // ~5 px/step, up = raise
+        int w = songDragV0 + d;
+        const int c = songDragCell;
+        if (songDragField == 0)
+        { w = juce::jlimit (0, 16, w); proc.songPat[c].store (w);
+          if (w >= 1 && proc.songTimes[c].load() < 1) proc.songTimes[c].store (1);
+          if (w == 0) proc.songTimes[c].store (0); }
+        else if (songDragField == 1) { proc.songBars [c].store (juce::jlimit (1, 8, w)); }
+        else                         { proc.songTimes[c].store (juce::jlimit (0, 8, w)); }
+        repaint (rRoll);
+        return;
+    }
     if (draggingRollPitch && ! rRollGrid.isEmpty())        // scroll the roll's pitch view
     {
         auto rn = rollNotesRect();
@@ -2668,7 +2811,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 {
     draggingLen = false; paintingGrid = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
-    draggingRollPitch = false;
+    draggingRollPitch = false; songDragCell = -1;
 }
 
 void DigilordAudioProcessorEditor::timerCallback()
@@ -2676,6 +2819,10 @@ void DigilordAudioProcessorEditor::timerCallback()
     const int cur = proc.currentStep.load();
     if (cur != lastStep) { lastStep = cur; repaint (rDrums); repaint (rRollGrid); }
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
+    // SONG MODE: keep the button lit, and repaint the grid when the playing block advances
+    if (songModeBtn) songModeBtn->setToggleState (songView(), juce::dontSendNotification);
+    { const int sp = proc.uiSongPtr.load();
+      if (sp != lastSongPtr) { lastSongPtr = sp; if (songView()) repaint (rRoll); } }
     // piano-roll PAGE auto-follows the playhead while running, so the cursor stays visible
     if (proc.running.load())
     {

@@ -44,6 +44,8 @@ DigilordAudioProcessor::DigilordAudioProcessor()
             voiceLen[v][i].store (1);                          // every note starts one step long
         }
     for (int s = 0; s < kSteps; ++s) smpStepSlice[s].store (-1);   // SMP grid starts empty
+    for (int i = 0; i < kSongBlocks; ++i)                          // SONG grid: all blocks empty (dash)
+    { songPat[i].store (0); songBars[i].store (1); songTimes[i].store (0); }
 
     // default drum pattern: lanes 0=Kick 1=Rim 2=Snare 3=Clap 4=C.Hat 5=O.Hat 6=Cowb 7=Samp
     // default pattern over the first bar; it repeats across the 2-bar (32-step) grid
@@ -455,6 +457,103 @@ void DigilordAudioProcessor::loadDevicePreset (int slot)
         if (auto* p = apvts.getParameter (id))
             p->setValueNotifyingHost (p->convertTo0to1 ((float) s.getProperty (id)));
     }
+}
+
+// ---- SONG MODE: a pattern is a full-device snapshot (every parameter plus the
+//      drum grid, the SMP grid and all five note sequences). 16 slots, 1..16. ----
+bool DigilordAudioProcessor::songPatternStored (int slot) const
+{
+    auto tree = apvts.state.getChildWithName ("songPatterns");
+    if (! tree.isValid()) return false;
+    return tree.getChildWithName ("p" + juce::String (juce::jlimit (1, 16, slot))).isValid();
+}
+
+void DigilordAudioProcessor::saveSongPattern (int slot)
+{
+    auto tree = apvts.state.getOrCreateChildWithName ("songPatterns", nullptr);
+    auto s = tree.getOrCreateChildWithName ("p" + juce::String (juce::jlimit (1, 16, slot)), nullptr);
+    s.removeAllProperties (nullptr);
+    // every parameter except the song-arrangement controls (those stay put across recalls)
+    for (int i = 0; i < dlp::NUM_PARAMS; ++i)
+    {
+        const juce::String id = dlp::PARAMS[i].id;
+        if (id.startsWith ("song_") || id == "xfade_slot") continue;
+        if (auto* v = apvts.getRawParameterValue (id)) s.setProperty (id, v->load(), nullptr);
+    }
+    // drum grid
+    { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
+      s.setProperty ("drumGrid", d, nullptr); }
+    // SMP grid (slice index per step, comma-separated; -1 = empty)
+    { juce::String d; for (int st = 0; st < kSteps; ++st) { if (st) d += ','; d += juce::String (smpStepSlice[st].load()); }
+      s.setProperty ("smpGrid", d, nullptr); }
+    // five note sequences: pitch:len pairs
+    for (int v = 0; v < 5; ++v)
+    {
+        juce::String sq, ln;
+        for (int st = 0; st < kRollSteps; ++st) { if (st) { sq += ','; ln += ','; } sq += juce::String (voiceSeq[v][st].load()); ln += juce::String (voiceLen[v][st].load()); }
+        s.setProperty ("seq" + juce::String (v), sq, nullptr);
+        s.setProperty ("len" + juce::String (v), ln, nullptr);
+    }
+    s.setProperty ("patLen", uiDrumPatLen.load(), nullptr);
+}
+
+void DigilordAudioProcessor::recallSongPattern (int slot)
+{
+    auto tree = apvts.state.getChildWithName ("songPatterns");
+    if (! tree.isValid()) return;
+    auto s = tree.getChildWithName ("p" + juce::String (juce::jlimit (1, 16, slot)));
+    if (! s.isValid()) return;
+    for (int i = 0; i < dlp::NUM_PARAMS; ++i)
+    {
+        const juce::String id = dlp::PARAMS[i].id;
+        if (id.startsWith ("song_") || id == "xfade_slot") continue;
+        if (! s.hasProperty (id)) continue;
+        if (auto* p = apvts.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) s.getProperty (id)));
+    }
+    if (s.hasProperty ("drumGrid"))
+    { const juce::String d = s.getProperty ("drumGrid").toString();
+      if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
+    if (s.hasProperty ("smpGrid"))
+    { auto a = juce::StringArray::fromTokens (s.getProperty ("smpGrid").toString(), ",", "");
+      for (int st = 0; st < kSteps && st < a.size(); ++st) smpStepSlice[st].store (a[st].getIntValue()); }
+    for (int v = 0; v < 5; ++v)
+    {
+        if (s.hasProperty ("seq" + juce::String (v)))
+        { auto a = juce::StringArray::fromTokens (s.getProperty ("seq" + juce::String (v)).toString(), ",", "");
+          for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceSeq[v][st].store (a[st].getIntValue()); }
+        if (s.hasProperty ("len" + juce::String (v)))
+        { auto a = juce::StringArray::fromTokens (s.getProperty ("len" + juce::String (v)).toString(), ",", "");
+          for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceLen[v][st].store (juce::jmax (1, a[st].getIntValue())); }
+    }
+    if (s.hasProperty ("patLen")) uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) s.getProperty ("patLen")));
+}
+
+// Max dl363_song.js bang(): one call per bar. Holds each block BARS x TIMES bars,
+// then advances to the next filled block; at the end it loops (mode 2) or stops (mode 1).
+void DigilordAudioProcessor::songEnter (int i)
+{
+    songPtr = i; songBarCt = 0; uiSongPtr.store (i);
+    const int pat = songPat[i].load();
+    if (pat >= 1) recallSongPattern (pat);
+}
+
+void DigilordAudioProcessor::songTick()
+{
+    const int rm = uiSongRun.load();
+    if (rm == 0) { uiSongPtr.store (-1); return; }
+    int last = -1; for (int i = 0; i < kSongBlocks; ++i) if (songPat[i].load() >= 1) last = i;
+    if (last < 0) { uiSongRun.store (0); uiSongPtr.store (-1); songStarted = false; return; }
+    auto firstFilled = [this] { for (int i = 0; i < kSongBlocks; ++i) if (songPat[i].load() >= 1) return i; return -1; };
+    if (! songStarted) { songStarted = true; songEnter (firstFilled()); return; }
+    ++songBarCt;
+    const int hold = juce::jmax (1, songBars[songPtr].load()) * juce::jmax (1, songTimes[songPtr].load());
+    if (songBarCt < hold) return;                       // still holding this block
+    int nx = songPtr + 1;
+    while (nx <= last && songPat[nx].load() < 1) ++nx;  // skip empty blocks
+    if (nx > last) { if (rm == 2) songEnter (firstFilled());        // loop
+                     else { uiSongRun.store (0); uiSongPtr.store (-1); songStarted = false; } }  // play-to-end -> stop
+    else songEnter (nx);
 }
 
 void DigilordAudioProcessor::generatePattern()
@@ -952,6 +1051,15 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const bool armed = uiRun.load();
     const bool seqRun = hasHostTransport ? (hostPlaying && armed) : armed;
     running.store (seqRun);
+
+    // SONG MODE: restart the arrangement whenever the run mode is (re)engaged, and
+    // disarm the engine when it stops so the next start begins at the first block.
+    {
+        const int rm = uiSongRun.load();
+        if (rm != 0 && songRunPrev == 0) { songStarted = false; songBarPrev = -1; }
+        if (rm == 0 || ! seqRun)          { songStarted = false; }
+        songRunPrev = rm;
+    }
     // TIME grid: straight 16ths (4/beat), triplet (6/beat), or half-time (2/beat)
     const int timeMode = (int) std::round (getParam ("time_mode"));
     const double stepsPerBeat = (timeMode == 1) ? 6.0 : (timeMode == 2) ? 2.0 : 4.0;
@@ -1122,13 +1230,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 const long cur = (long) std::floor (sAbs);
                 if (cur != lastAbsStep) { lastAbsStep = cur; seqAbs = cur; seqAbsUi.store (seqAbs);
                     const int pl = juce::jlimit (1, kSteps, uiDrumPatLen.load());
-                    triggerStep ((int) (((cur % pl) + pl) % pl)); }
+                    triggerStep ((int) (((cur % pl) + pl) % pl));
+                    // one song tick per bar (4 beats)
+                    const long bar = (long) std::floor ((double) cur / (4.0 * stepsPerBeat));
+                    if (bar != songBarPrev) { songBarPrev = bar; if (uiSongRun.load()) songTick(); } }
             }
             else if (stepCounter <= 0.0)
             {
                 advanceStep();
                 const double sw = getParam ("master_swing") * 0.5;      // shuffle the offbeats
                 stepCounter += stepSamples * ((step % 2 == 0) ? (1.0 + sw) : (1.0 - sw));
+                const long bar = (long) std::floor ((double) seqAbs / (4.0 * stepsPerBeat));
+                if (bar != songBarPrev) { songBarPrev = bar; if (uiSongRun.load()) songTick(); }
             }
             if (! hasHostTransport) stepCounter -= 1.0;
         }
@@ -1313,6 +1426,15 @@ juce::AudioProcessorEditor* DigilordAudioProcessor::createEditor()
 
 void DigilordAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
+    // persist the SONG arrangement (per-block pattern / bars / times)
+    {
+        auto t = apvts.state.getOrCreateChildWithName ("songArrange", nullptr);
+        juce::String pa, ba, ti;
+        for (int i = 0; i < kSongBlocks; ++i)
+        { if (i) { pa += ','; ba += ','; ti += ','; }
+          pa += juce::String (songPat[i].load()); ba += juce::String (songBars[i].load()); ti += juce::String (songTimes[i].load()); }
+        t.setProperty ("pat", pa, nullptr); t.setProperty ("bars", ba, nullptr); t.setProperty ("times", ti, nullptr);
+    }
     if (auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -1323,6 +1445,17 @@ void DigilordAudioProcessor::setStateInformation (const void* data, int sizeInBy
     {
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
         reloadCustomKit();                   // re-read dropped custom-kit samples from saved paths
+        // restore the SONG arrangement
+        if (auto t = apvts.state.getChildWithName ("songArrange"); t.isValid())
+        {
+            auto pa = juce::StringArray::fromTokens (t.getProperty ("pat").toString(),   ",", "");
+            auto ba = juce::StringArray::fromTokens (t.getProperty ("bars").toString(),  ",", "");
+            auto ti = juce::StringArray::fromTokens (t.getProperty ("times").toString(), ",", "");
+            for (int i = 0; i < kSongBlocks; ++i)
+            { if (i < pa.size()) songPat[i].store (juce::jlimit (0, 16, pa[i].getIntValue()));
+              if (i < ba.size()) songBars[i].store (juce::jlimit (1, 8, ba[i].getIntValue()));
+              if (i < ti.size()) songTimes[i].store (juce::jlimit (0, 8, ti[i].getIntValue())); }
+        }
         sendChangeMessage();                 // let an open editor refresh custom-kit slots
     }
 }

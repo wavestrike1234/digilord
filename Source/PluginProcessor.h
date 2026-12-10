@@ -115,6 +115,18 @@ public:
     void loadDevicePreset (int slot);           // recall a saved device preset
     void saveDrumPattern (int slot);            // STORE: save the drum grid to a pattern slot
     void loadDrumPattern (int slot);            // PATTERN dropdown: recall a drum grid
+
+    // --- SONG MODE: 16 arrangement blocks sequencing full-device pattern snapshots ---
+    static constexpr int kSongBlocks = 16;
+    std::atomic<int> songPat  [kSongBlocks];    // 0 = empty (dash/end), 1..16 = pattern slot to recall
+    std::atomic<int> songBars [kSongBlocks];    // measures the block plays (1..8)
+    std::atomic<int> songTimes[kSongBlocks];    // repeats (0..8); block holds BARS x TIMES bars
+    std::atomic<int> uiSongView { 0 };          // SONG MODE panel showing in place of the roll
+    std::atomic<int> uiSongRun  { 0 };          // 0 stopped, 1 play-to-end, 2 loop
+    std::atomic<int> uiSongPtr  { -1 };         // block currently playing (panel highlight), -1 none
+    void saveSongPattern   (int slot);          // snapshot ALL params + grids + sequences into slot 1..16
+    void recallSongPattern (int slot);          // recall a full snapshot
+    bool songPatternStored (int slot) const;    // does slot 1..16 hold a saved snapshot?
     void pushDrumUndo();                         // snapshot grid before a change (UI thread)
     void undoDrumGrid();                         // UNDO: restore the last snapshot
     void redoDrumGrid();                         // REDO: re-apply the last undone snapshot
@@ -139,6 +151,14 @@ private:
     long seqAbs = 0;                              // monotonic step counter (for per-lane polymeter)
     dlsample::Params sampleParams() const;
     bool genPrev = false;                        // rising-edge latch for the GENERATE button
+
+    // SONG MODE engine (audio thread): advance one arrangement block per bar
+    long songBarPrev = -1;                        // last bar index the song engine saw
+    int  songRunPrev = 0;                         // rising-edge latch on uiSongRun
+    int  songPtr = 0, songBarCt = 0;              // current block + bars elapsed in it
+    bool songStarted = false;
+    void songTick();                              // one bar: hold / advance / loop / stop
+    void songEnter (int i);                       // jump to block i and recall its pattern
     bool eucPrev = false;                         // EUC mode latch (fill on enable)
     int  eucLenPrev = 0;                          // pattern length when EUC last filled
     float eucDensPrev[8] { -1,-1,-1,-1,-1,-1,-1,-1 };  // per-lane density when EUC last filled
