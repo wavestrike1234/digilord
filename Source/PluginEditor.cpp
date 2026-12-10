@@ -201,6 +201,14 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         tapeSyncAttach = std::make_unique<juce::ParameterAttachment> (*sp,
             [this] (float) { if (tapeTimeSlider) tapeTimeSlider->updateText(); }, nullptr);
 
+    // SMP/BREAK DIVISIONS: whole slices 1..16, shown without decimals
+    for (auto* c : ctls)
+        if (juce::String (dlp::PARAMS[c->def].id) == "break_divisions")
+        {
+            c->slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
+            c->slider.updateText();
+        }
+
     // DRUM GROUP SOLO -> lights (and soloes) every drum channel on the mixer
     if (auto* sp = proc.apvts.getParameter ("drums_solo"))
         drumsSoloLink = std::make_unique<juce::ParameterAttachment> (*sp,

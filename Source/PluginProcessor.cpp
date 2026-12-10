@@ -1072,6 +1072,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float mRev = sendAmt ("melody","reverb"), mDel = sendAmt ("melody","delay");
     const float m2Rev= sendAmt ("melody_2","reverb"),m2Del= sendAmt ("melody_2","delay");
     const float sRev = sendAmt ("sample","reverb"), sDel = sendAmt ("sample","delay");
+    const float brkRev = sendAmt ("break","reverb"), brkDel = sendAmt ("break","delay");
 
     // --- stem output buses: bus 0 = main mix, buses 1..13 = per-instrument stems ---
     // stem idx: 0 kick 1 snare 2 midtom 3 rim 4 clap 5 chat 6 ohat 7 cowbell
@@ -1131,6 +1132,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
         // SMP / BREAK slice player (polyphonic) -> drum bus
         const float bs = breakSlicer.process();
+        revSendL[i] += bs * brkRev; revSendR[i] += bs * brkRev;   // SMP/break -> reverb send
+        delSendL[i] += bs * brkDel; delSendR[i] += bs * brkDel;   // SMP/break -> delay send
         dl += bs; dr += bs;
         drumL[i] = dl; drumR[i] = dr;
     }
