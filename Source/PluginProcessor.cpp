@@ -43,7 +43,7 @@ DigilordAudioProcessor::DigilordAudioProcessor()
             voiceSeq[v][i].store (v == 0 ? n[i % 16] : -1);   // chords gets a default line; others empty
             voiceLen[v][i].store (1);                          // every note starts one step long
         }
-    for (int s = 0; s < kSteps; ++s) smpStepSlice[s].store (-1);   // SMP grid starts empty
+    for (int r = 0; r < kSmpSlices; ++r) for (int s = 0; s < kSteps; ++s) smpCell[r][s].store (0);  // SMP grid starts empty
     for (int i = 0; i < kSongBlocks; ++i)                          // SONG grid: all blocks empty (dash)
     { songPat[i].store (0); songBars[i].store (1); songTimes[i].store (0); }
 
@@ -484,7 +484,7 @@ void DigilordAudioProcessor::saveSongPattern (int slot)
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
     // SMP grid (slice index per step, comma-separated; -1 = empty)
-    { juce::String d; for (int st = 0; st < kSteps; ++st) { if (st) d += ','; d += juce::String (smpStepSlice[st].load()); }
+    { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
       s.setProperty ("smpGrid", d, nullptr); }
     // five note sequences: pitch:len pairs
     for (int v = 0; v < 5; ++v)
@@ -515,8 +515,9 @@ void DigilordAudioProcessor::recallSongPattern (int slot)
     { const juce::String d = s.getProperty ("drumGrid").toString();
       if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
     if (s.hasProperty ("smpGrid"))
-    { auto a = juce::StringArray::fromTokens (s.getProperty ("smpGrid").toString(), ",", "");
-      for (int st = 0; st < kSteps && st < a.size(); ++st) smpStepSlice[st].store (a[st].getIntValue()); }
+    { const juce::String d = s.getProperty ("smpGrid").toString();
+      if (d.length() >= kSmpSlices * kSteps)
+          for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) smpCell[r][st].store (d[r * kSteps + st] == '1' ? 1 : 0); }
     for (int v = 0; v < 5; ++v)
     {
         if (s.hasProperty ("seq" + juce::String (v)))
@@ -729,8 +730,9 @@ void DigilordAudioProcessor::clearRollVoice (int v)
 void DigilordAudioProcessor::generateSmpGrid()
 {
     const int div = juce::jmax (1, (int) std::round (getParam ("break_divisions")));
+    for (int r = 0; r < kSmpSlices; ++r) for (int s = 0; s < kSteps; ++s) smpCell[r][s].store (0);
     for (int s = 0; s < kSteps; ++s)
-        smpStepSlice[s].store (rng.nextFloat() < 0.5f ? rng.nextInt (div) : -1);
+        if (rng.nextFloat() < 0.5f) smpCell[rng.nextInt (div)][s].store (1);   // scatter one slice per hit
 }
 
 // COPY (rollclip): remember the viewed voice exactly as shown.
@@ -935,19 +937,20 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (kickAudible) scEnv = 1.0f;
         }
     }
-    // SMP / BREAK: play the slice placed at this step (polyphonic). In GRID view the
-    // step grid always plays its placed slices; in EDIT view it plays only in SEQ mode.
-    if (breakSlicer.hasSample() && getParam ("break_loop_mode") >= 0.5f)   // SEQ mode: play placed slices
+    // SMP / BREAK: play every slice triggered at this step (polyphonic drum grid).
+    if (breakSlicer.hasSample() && getParam ("break_loop_mode") >= 0.5f)   // SEQ mode
     {
         const int div = juce::jmax (1, (int) std::round (getParam ("break_divisions")));
-        int sl = smpStepSlice[s].load();
-        if (sl >= 0 && getParam ("break_random") > 0.5f) sl = rng.nextInt (div);     // RANDOM: random division per hit
-        if (sl >= 0)
-        {
-            const float rp  = getParam ("break_random_pitch");                        // RND PITCH: per-slice detune
-            const float pit = getParam ("break_pitch") * (rp > 0.001f ? std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp / 12.0f) : 1.0f);
-            breakSlicer.playSlice (sl, div, pit, getParam ("break_reverse") > 0.5f, 1.0f);
-        }
+        const bool  rnd = getParam ("break_random") > 0.5f;
+        const bool  rev = getParam ("break_reverse") > 0.5f;
+        const float rp  = getParam ("break_random_pitch");
+        for (int r = 0; r < div && r < kSmpSlices; ++r)
+            if (smpCell[r][s].load())
+            {
+                const int   sl  = rnd ? rng.nextInt (div) : r;                        // RANDOM: random division per hit
+                const float pit = getParam ("break_pitch") * (rp > 0.001f ? std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp / 12.0f) : 1.0f);
+                breakSlicer.playSlice (sl, div, pit, rev, 1.0f);
+            }
     }
 }
 

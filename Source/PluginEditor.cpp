@@ -118,7 +118,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     breakPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "break_preset", breakPatternBox);
     wireAction ("break_generate",     [this] { proc.generateSmpGrid(); repaint (rDrums); });   // SMP grid only
-    wireAction ("break_clear_grid",   [this] { for (int s = 0; s < kSteps; ++s) proc.smpStepSlice[s].store (-1); repaint (rDrums); });   // SMP grid only
+    wireAction ("break_clear_grid",   [this] { for (int r = 0; r < DigilordAudioProcessor::kSmpSlices; ++r) for (int s = 0; s < kSteps; ++s) proc.smpCell[r][s].store (0); repaint (rDrums); });   // SMP grid only
     wireAction ("break_reset",        [this] { for (int s = 0; s < kSteps; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
     wireAction ("break_clear_sample", [this] { proc.setBreakSample (""); repaint (rDrums); });
     // BREAKDOWN: SLOT picks one of 4 scene slots, SAVE snapshots the whole device into it,
@@ -2511,26 +2511,29 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
         }
     }
     else
-    {   // GRID mode: a step row; each placed step shows its slice number
+    {   // GRID mode: a polyphonic drum grid - one row per slice (1..div), 32 step columns.
+        const int div = juce::jlimit (1, DigilordAudioProcessor::kSmpSlices, (int) std::round (proc.apvts.getRawParameterValue ("break_divisions")->load()));
         const float cw = (float) main.getWidth() / (float) kSteps;
-        if (proc.running.load())
+        const float rh = (float) main.getHeight() / (float) div;
+        if (proc.running.load())                        // step cursor
         {
             const int cur = proc.currentStep.load();
             g.setColour (dl::orange.withAlpha (0.20f));
             g.fillRect (juce::Rectangle<float> (main.getX() + cur * cw, (float) main.getY(), cw, (float) main.getHeight()));
         }
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
-        for (int s = 0; s < kSteps; ++s)
+        g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
+        for (int r = 0; r < div; ++r)
         {
-            auto cell = juce::Rectangle<float> (main.getX() + s * cw, (float) main.getY(), cw, (float) main.getHeight()).reduced (1.5f);
-            g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? 0.28f : 0.12f));
-            g.drawRect (cell, 1.0f);
-            const int sl = proc.smpStepSlice[s].load();
-            if (sl >= 0)
+            const float ry = main.getY() + r * rh;
+            g.setColour (dl::ink.withAlpha (0.5f));       // row label = slice number
+            g.drawText (juce::String (r + 1), main.getX() - 16, (int) ry, 14, (int) rh, juce::Justification::centredRight, false);
+            for (int s = 0; s < kSteps; ++s)
             {
-                g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
-                g.setColour (juce::Colours::black);
-                g.drawText (juce::String (sl + 1), cell, juce::Justification::centred, false);
+                auto cell = juce::Rectangle<float> (main.getX() + s * cw, ry, cw, rh).reduced (1.0f);
+                g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? 0.22f : 0.10f));
+                g.drawRect (cell, 0.8f);
+                if (proc.smpCell[r][s].load())
+                { g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f); }
             }
         }
     }
@@ -2719,11 +2722,16 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                 const int sl = juce::jlimit (0, div - 1, (int) ((float) (p.x - main.getX()) / juce::jmax (1, main.getWidth()) * div));
                 proc.uiSmpSelSlice.store (sl); proc.uiSmpAudition.store (sl); repaint (rDrums);
             }
-            else                                         // GRID: place/clear the selected slice
+            else                                         // GRID: toggle a trigger at (slice row, step col)
             {
-                const int s = smpStepAt (p);
-                if (s >= 0) { const int c = proc.smpStepSlice[s].load();
-                              proc.smpStepSlice[s].store (c >= 0 ? -1 : proc.uiSmpSelSlice.load()); repaint (rDrums); }
+                auto a = smpMainArea();
+                if (a.contains (p) && a.getWidth() > 0 && a.getHeight() > 0)
+                {
+                    const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - a.getX()) / a.getWidth() * kSteps));
+                    const int r = juce::jlimit (0, div - 1, (int) ((float) (p.y - a.getY()) / a.getHeight() * div));
+                    proc.smpCell[r][s].store (proc.smpCell[r][s].load() ? 0 : 1);
+                    repaint (rDrums);
+                }
             }
             return;
         }

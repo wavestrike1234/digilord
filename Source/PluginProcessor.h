@@ -96,7 +96,8 @@ public:
     // all voices play their own line simultaneously; the piano roll views/edits one.
     std::atomic<int> voiceSeq[5][kRollSteps];   // midi note per step, or -1 for rest
     std::atomic<int> voiceLen[5][kRollSteps];   // note length in steps (>=1) for a note starting here
-    std::atomic<int> smpStepSlice[kSteps];      // SMP grid: slice index placed at each step, or -1 empty
+    static constexpr int kSmpSlices = 16;       // SMP grid rows (one per slice)
+    std::atomic<int> smpCell[kSmpSlices][kSteps]; // SMP grid: 1 = slice r triggers at step s (polyphonic)
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
 
     // piano-roll CLEAR / COPY / PASTE (ports Max rollclear / rollclip / rollpaste).
