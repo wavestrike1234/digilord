@@ -1279,14 +1279,27 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             if (hasHostTransport)
             {
-                // follow Ableton's timeline at the selected grid (straight/triplet/half)
-                const double sAbs = (ppqStart + ppqPerSample * i) * stepsPerBeat;
-                const long cur = (long) std::floor (sAbs);
-                if (cur != lastAbsStep) { lastAbsStep = cur; seqAbs = cur; seqAbsUi.store (seqAbs);
+                // follow Ableton's timeline, mapping the grid like the Max tickmain():
+                //  straight = 16ths (4/beat), half = 8ths (2/beat), triplet = 8th-note
+                //  triplets (3/beat) reading steps 0,1,2 / 4,5,6 / ... (every 4th skipped)
+                const double ppqNow = ppqStart + ppqPerSample * i;
+                long tickIdx; int stepIdx;
+                if (timeMode == 1)                                   // TRIPLET
+                {
+                    const long b = (long) std::floor (ppqNow * 3.0);
+                    const long c = (long) std::floor ((double) b / 3.0);
+                    tickIdx = b; stepIdx = (int) (c * 4 + (b - c * 3));
+                }
+                else
+                {
+                    const double per = (timeMode == 2) ? 2.0 : 4.0;  // half = 8ths, straight = 16ths
+                    tickIdx = (long) std::floor (ppqNow * per);
+                    stepIdx = (int) tickIdx;
+                }
+                if (tickIdx != lastAbsStep) { lastAbsStep = tickIdx; seqAbs = stepIdx; seqAbsUi.store (seqAbs);
                     const int pl = juce::jlimit (1, kSteps, uiDrumPatLen.load());
-                    triggerStep ((int) (((cur % pl) + pl) % pl));
-                    // one song tick per bar (4 beats)
-                    const long bar = (long) std::floor ((double) cur / (4.0 * stepsPerBeat));
+                    triggerStep ((int) (((stepIdx % pl) + pl) % pl));
+                    const long bar = (long) std::floor (ppqNow / 4.0);   // 4 beats per bar
                     if (bar != songBarPrev) { songBarPrev = bar; if (uiSongRun.load()) songTick(); } }
             }
             else if (stepCounter <= 0.0)
