@@ -41,10 +41,13 @@ public:
     void setHideFirst (bool b) { hideFirst = b; repaint(); }
 
     // height the LED rows actually occupy (so a caption can hug the control)
+    // global size scale for these LED toggle switches (20% larger)
+    static constexpr float kS = 1.2f;
+
     int contentHeight() const
     {
         const int rows = juce::jmax (1, options.size() - (hideFirst ? 1 : 0));
-        return juce::jmax (16, (int) (12.0f * (float) rows) + 2);
+        return juce::jmax ((int) (16.0f * kS), (int) (12.0f * kS * (float) rows) + 2);
     }
 
     // width the button + LEDs + widest label occupy (so a caption can sit over them)
@@ -53,8 +56,8 @@ public:
         const int first = hideFirst ? 1 : 0;
         int longest = 0;
         for (int i = first; i < options.size(); ++i) longest = juce::jmax (longest, options[i].length());
-        if (longest == 0) return 28;                 // button + LED only
-        return 31 + longest * 7 + 3;                 // button + LED + widest label
+        if (longest == 0) return (int) (28.0f * kS);           // button + LED only
+        return (int) (31.0f * kS) + (int) ((float) longest * 7.0f * kS) + 3;   // button + LED + widest label
     }
 
     void mouseDown (const juce::MouseEvent&) override
@@ -70,7 +73,7 @@ public:
         const int first = hideFirst ? 1 : 0;
         const int n = options.size();
         const int rows = n - first;
-        const float btnSz = 15.0f, rowH = 12.0f;
+        const float btnSz = 15.0f * kS, rowH = 12.0f * kS;
         const float listH = rowH * (float) rows;
         auto b = getLocalBounds().toFloat();
         const float midY = b.getCentreY();
@@ -89,9 +92,9 @@ public:
         g.drawRoundedRectangle (btn, 2.0f, 0.7f);
 
         // tightly-stacked LED rows just right of the button
-        const float lx = btn.getRight() + 5.0f;
+        const float lx = btn.getRight() + 5.0f * kS;
         float ly = midY - listH * 0.5f;
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f)).boldened());
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f * kS)).boldened());
         for (int i = first; i < n; ++i)
         {
             const int vis = reversed ? (rows - 1 - (i - first)) : (i - first);
@@ -100,14 +103,14 @@ public:
             if (on)
             {
                 g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.35f));
-                g.fillEllipse (lx - 1.0f, cyr - 4.0f, 8.0f, 8.0f);
+                g.fillEllipse (lx - 1.0f * kS, cyr - 4.0f * kS, 8.0f * kS, 8.0f * kS);
             }
             g.setColour (on ? juce::Colour (0xffff3326) : juce::Colour (0xff4a1613));
-            g.fillEllipse (lx + 0.0f, cyr - 3.0f, 6.0f, 6.0f);
+            g.fillEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS);
             g.setColour (juce::Colours::black.withAlpha (0.5f));
-            g.drawEllipse (lx + 0.0f, cyr - 3.0f, 6.0f, 6.0f, 0.6f);
+            g.drawEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS, 0.6f);
             g.setColour (on ? juce::Colours::white : dl::inkDim);
-            g.drawText (options[i], juce::Rectangle<float> (lx + 10.0f, cyr - rowH * 0.5f, b.getRight() - (lx + 10.0f), rowH),
+            g.drawText (options[i], juce::Rectangle<float> (lx + 10.0f * kS, cyr - rowH * 0.5f, b.getRight() - (lx + 10.0f * kS), rowH),
                         juce::Justification::centredLeft, false);
         }
     }

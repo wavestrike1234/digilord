@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v9.7  2026-12-10"
+#define DL_BUILD "v9.8  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1419,7 +1419,7 @@ void DigilordAudioProcessorEditor::resized()
             putBrkSel ("break_grid_mode", slot (C[0], 1, 3));
             placeCtl (byId ("break_random_pitch"), slot (C[0], 2, 3), "RND PITCH");
             // col 2: DIV / PITCH / CLEAR SAMPLE
-            placeCtl (byId ("break_divisions"),   slot (C[1], 0, 3), "DIV");
+            placeCtl (byId ("break_divisions"),   slot (C[1], 0, 3).translated (0, 10), "DIV");
             placeCtl (byId ("break_pitch"),       slot (C[1], 1, 3), "PITCH");
             placeCtl (byId ("break_clear_sample"),slot (C[1], 2, 3), "CLR SMP");
             // col 3: RANDOM / REVERSE
@@ -1433,8 +1433,13 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (byId ("break_bounce"),      slot (C[4], 0, 3), "BOUNCE");
             placeCtl (byId ("break_bounce_time"), slot (C[4], 1, 3), "TIME");
             { auto sr = slot (C[4], 2, 3);
-              placeCtl (byId ("break_bounce_sync"), sr.withWidth (sr.getWidth() / 2),       "SYN");
-              placeCtl (byId ("break_bounce_rev"),  sr.withTrimmedLeft (sr.getWidth() / 2), "REV"); }
+              const int bw = juce::jmax (28, (int) (sr.getWidth() * 0.42f));   // each button narrow
+              const int gap = 4;
+              const int x0 = sr.getCentreX() - (bw * 2 + gap) / 2;             // centered under the TIME readout
+              const int bh = juce::jmin (sr.getHeight(), 20);
+              const int by = sr.getY();                                        // top of the slot = just under TIME readout
+              placeCtl (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYN");
+              placeCtl (byId ("break_bounce_rev"),  { x0 + bw + gap, by, bw, bh }, "REV"); }
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
               breakPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }

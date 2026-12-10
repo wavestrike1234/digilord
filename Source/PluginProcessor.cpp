@@ -1315,6 +1315,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float bGateFreq = (float) (tempo / 60.0) * gateCps[bGateIdx];       // Hz
     const float bGateInc  = bGateFreq / (float) juce::jmax (1.0, getSampleRate());
     const float bGateShape = juce::jlimit (0.0f, 0.98f, getParam ("break_gate_length"));   // LEN = LFO "Shape"
+    const float bGateRise  = 1.0f / (0.001f * (float) getSampleRate() + 1.0f);             // ~1ms attack declick
     for (int i = 0; i < numSamples; ++i)
     {
         curTrigOffset = i;                             // sample offset for any MIDI this step emits
@@ -1392,7 +1393,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             const float p = bGatePhase;
             const float target = (p < bGateShape) ? 1.0f
                                                   : 1.0f - (p - bGateShape) / (1.0f - bGateShape);
-            bGateEnv += (target - bGateEnv) * 0.02f;   // light smoothing: declick the reset, round corners
+            // the LFO shape IS the volume: follow it EXACTLY on the way down so the level reaches
+            // 0 when the shape is 0 (true silence); only the upward reset is ramped (~1ms) to declick
+            if (target >= bGateEnv) bGateEnv = juce::jmin (target, bGateEnv + bGateRise);
+            else                    bGateEnv = target;
             bs *= bGateEnv;
         }
         else bGateEnv = 1.0f;
