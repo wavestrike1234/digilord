@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v8.7  2026-12-10"
+#define DL_BUILD "v8.8  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -601,6 +601,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         return in;
     };
     addAndMakeVisible (rollPlayhead);
+
+    // the cassette reels read the DSP's accumulated tape angle, so they mirror the audio
+    tapeDisplay.reelPhaseSource = [this] { return proc.uiReelPhase.load(); };
 
     setOpaque (true);   // editor fills its bounds -> JUCE skips compositing anything beneath it
     setSize ((int) (kDesignW * 0.75), (int) (kDesignH * 0.75));

@@ -223,14 +223,16 @@ namespace dlmaster
             tf1L = tf2L = tf1R = tf2R = thpL = thpR = tgr = tdh1 = tdh2 = 0;
             tact = thg = thn1 = thn2 = 0;
             sga = 0; sgb = 1024; saS = sbS = splay = 2048; strm = 0;
-            lastTspos = 1.0e9; kicks = 0; reel = 1.0f;
+            lastTspos = 1.0e9; kicks = 0; reel = 1.0f; reelAng = 0.0; reelTsPrev = 0.0;
         }
         float reelSpeed()    const { return reel; }    // cassette reel speed (incl. stutter hitch)
+        double reelPhase()   const { return reelAng; } // accumulated reel angle - matches the audio
         int   stutterKicks() const { return kicks; }   // ++ on each stutter-loop restart
 
         void process (float* Lp, float* Rp, int n,
                       float wow, float flut, float hiss, float stretchKnob,
-                      bool hold, bool rev, float spd, int stut, double tempo)
+                      bool hold, bool rev, float spd, int stut, double tempo,
+                      float stopTime, bool stopping)
         {
             const double sr = sampleRate, twopi = 6.283185307179586;
             const double tmaxl = (double) (tapCap - 64);
@@ -248,7 +250,10 @@ namespace dlmaster
                 const double thx = (hold || rev) ? 1.0 : 0.0;
                 const double ttgt = (thx > 0.5) ? (rev ? -1.0 : (double) spd)
                                                 : (1.0 + std::min (1.0, tlag / (sr * 0.08)));
-                trate += (ttgt - trate) * (1.0 - std::exp (-1.0 / (sr * 0.06)));   // 60 ms motor inertia
+                // motor inertia: 60 ms normally, but a long slur (≈ stopTime) when braking to a
+                // STOP, so the pitch - and the reels, which follow trate - coast down gradually
+                const double motorTc = (stopping && ttgt == 0.0) ? juce::jmax (0.05, (double) stopTime * 0.3) : 0.06;
+                trate += (ttgt - trate) * (1.0 - std::exp (-1.0 / (sr * motorTc)));
                 tlag = juce::jlimit (0.0, tmaxl, tlag + (1.0 - trate));
                 tlag = tlag * (((thx > 0.5) || (tlag >= 0.5)) ? 1.0 : 0.0);
 
@@ -346,6 +351,24 @@ namespace dlmaster
                 const double tmp = tmod - tmodp; tmodp = tmod;
                 reel = (float) ((trate - tmp) * (1.0 - tsact) + tsact * (tspos < 2.0 ? 4.0 : 0.0) + tsact);
 
+                // ACCUMULATE the actual reel ANGLE from the real tape motion so the cassette
+                // graphic matches what's heard: it winds at the tape speed (trate - so stop
+                // slurs it to a halt, reverse winds it back, varispeed slows it), and while
+                // stuttering it follows the looped slice - forward through the slice then a
+                // snap back at each loop point (the "forward and back" stutter action).
+                const double kAng = 2.55 / sr;                 // rad/sample at tape speed 1
+                double reelDelta;
+                if (tsact > 0.5)
+                {
+                    double d = tspos - reelTsPrev;             // +~1 across the slice, big -ve at the loop wrap
+                    reelDelta = juce::jlimit (-std::max (tsS, 1.0), 4.0, d);
+                }
+                else reelDelta = trate;                        // normal / stop-slur / reverse / varispeed
+                reelTsPrev = tspos;
+                reelAng += reelDelta * kAng;
+                if (reelAng >  twopi) reelAng -= twopi;         // keep bounded (float-precision safe)
+                if (reelAng < -twopi) reelAng += twopi;
+
                 if (++tapW >= tapCap) tapW = 0;
                 if (++strW >= strCap) strW = 0;
             }
@@ -375,6 +398,8 @@ namespace dlmaster
         double tact = 0, thg = 0, thn1 = 0, thn2 = 0;
         double sga = 0, sgb = 1024, saS = 2048, sbS = 2048, splay = 2048, strm = 0, lastTspos = 1.0e9;
         int kicks = 0; float reel = 1.0f;
+        double reelAng = 0.0;        // accumulated reel angle (rad), follows the real tape motion
+        double reelTsPrev = 0.0;     // previous stutter read position, for the per-sample slice delta
     };
 
     // Dual reverb ported verbatim from the Max device: a 4-line FDN (Hadamard feedback,
@@ -669,7 +694,9 @@ namespace dlmaster
                 const bool  hold = p.tapeStop || p.tapeDragging;   // held = pulled to a speed (stop = speed 0)
                 const bool  rev  = p.tapeRev;
                 const float spd  = p.tapeDragging ? p.tapeDragSpeed : 0.0f;
-                tapeEngine.process (L, R, n, p.wow, p.flutter, p.hiss, p.stretch, hold, rev, spd, p.tapeStutter, p.tempo);
+                const bool  stopping = p.tapeStop && ! p.tapeDragging;   // braking to a halt -> slur
+                tapeEngine.process (L, R, n, p.wow, p.flutter, p.hiss, p.stretch, hold, rev, spd, p.tapeStutter, p.tempo,
+                                    p.tapeStopTime, stopping);
             }
 
             // BREAKDOWN: filter the mix down and dip the level as the crossfader rises
@@ -699,6 +726,7 @@ namespace dlmaster
         TapeEngine  tapeEngine;
     public:
         float tapeSpeed()      const { return tapeEngine.reelSpeed(); }     // cassette reel speed
+        double tapeReelPhase() const { return tapeEngine.reelPhase(); }    // accumulated reel angle (matches audio)
         int   tapeStutterKicks() const { return tapeEngine.stutterKicks(); } // reel hitch counter
     private:
         TapeVari tapeVari;

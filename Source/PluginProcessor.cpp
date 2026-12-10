@@ -1567,6 +1567,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     auto mainBus = getBusBuffer (buffer, false, 0);
     masterFx.process (mainBus, mp, stepSamples, seqRun, revSendL, revSendR, delSendL, delSendR);
     uiTapeSpeed.store (masterFx.tapeSpeed());        // drive the cassette reels
+    uiReelPhase.store ((float) masterFx.tapeReelPhase());   // actual reel angle (matches the audio)
     uiTapeStutterKick.store (masterFx.tapeStutterKicks());   // reel hitch on each stutter loop
     mainBus.applyGain (juce::jlimit (0.0f, 1.0f, master));
     for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)

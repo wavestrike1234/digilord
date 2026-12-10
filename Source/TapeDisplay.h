@@ -22,8 +22,12 @@ public:
     }
 
     void setRunning (bool shouldRun) { running = shouldRun; }
-    void setReelSpeed (float s) { reelSpeed = s; }   // tape speed: slows/stops/reverses the reels
-    void kick() { phase += 0.9f; phaseR += 1.15f; repaint(); }   // visible reel hitch on each stutter loop
+    // the reels now follow the ACTUAL accumulated tape angle from the DSP (set via this
+    // source), so their motion matches the audio exactly: stop-slur, reverse, varispeed and
+    // the forward/back stutter jog all come through for free.
+    std::function<float()> reelPhaseSource;
+    void setReelSpeed (float) {}                    // kept for compatibility (angle drives the reels now)
+    void kick() {}                                  // stutter hitch now comes through reelPhaseSource
 
     // pull down on the cassette to slow the tape (varispeed); release to snap back to live
     std::function<void (float)> onDragSpeed;   // target speed (1 live .. 0 stop .. -1 reverse)
@@ -219,32 +223,21 @@ private:
 
     void onFrame()
     {
-        // real elapsed time since the last frame (seconds), clamped so a long stall
-        // (e.g. the window was hidden) can't fling the reels round
-        const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
-        if (lastFrameT <= 0.0) { lastFrameT = now; return; }
-        float dt = (float) (now - lastFrameT);
-        lastFrameT = now;
-        dt = juce::jlimit (0.0f, 0.05f, dt);
-
-        // angular rates in radians/second (matched to the old 30Hz feel: 0.085*30=2.55,
-        // idle 0.03*30=0.9), now independent of the frame rate
-        const float rate = running ? 2.55f * reelSpeed : 0.9f;
-        phase  += rate * dt;
-        phaseR += rate * 1.3f * dt;            // right reel winds slightly faster
-        // wrap each independently in both directions so neither snaps
-        while (phase  >  juce::MathConstants<float>::twoPi) phase  -= juce::MathConstants<float>::twoPi;
-        while (phase  < 0.0f)                               phase  += juce::MathConstants<float>::twoPi;
-        while (phaseR >  juce::MathConstants<float>::twoPi) phaseR -= juce::MathConstants<float>::twoPi;
-        while (phaseR < 0.0f)                               phaseR += juce::MathConstants<float>::twoPi;
+        // the reels simply display the DSP's accumulated tape angle, sampled at the display
+        // refresh. No integration here - the angle already encodes the real motion, so the
+        // reels can never drift out of step with what's heard.
+        if (reelPhaseSource)
+        {
+            const float a = reelPhaseSource();
+            phase  = a;
+            phaseR = a;        // both reels share the tape angle (move together through stutter/stop)
+        }
         repaint();
     }
 
-    juce::VBlankAttachment vblank;   // display-synced animation clock
-    double lastFrameT { 0.0 };       // last frame time (seconds) for time-based motion
+    juce::VBlankAttachment vblank;   // display-synced repaint clock
     float phase { 0.0f };
-    float phaseR { 0.0f };     // right-reel angle (own accumulator, wraps cleanly)
-    float reelSpeed { 1.0f };  // tape speed (1 live, 0 stopped, -1 reverse)
+    float phaseR { 0.0f };     // right-reel angle
     bool  running { false };
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
     float dragStartY { 0.0f }; // cassette varispeed drag anchor
