@@ -84,6 +84,16 @@ public:
 
     void allOff() { for (auto& v : voices) v = Voice{}; }
 
+    // normalized playback position (0..1) of the loop or the newest one-shot, or -1 if silent,
+    // so the UI can sweep a cursor across the waveform
+    float playPos() const
+    {
+        const double N = (double) buffer.getNumSamples(); if (N < 2) return -1.0f;
+        if (voices[0].active && voices[0].loop) return (float) juce::jlimit (0.0, 1.0, voices[0].pos / N);
+        for (int i = 1; i < kVoices; ++i) if (voices[i].active) return (float) juce::jlimit (0.0, 1.0, voices[i].pos / N);
+        return -1.0f;
+    }
+
 private:
     struct Voice { bool active = false, rev = false, loop = false; double pos = 0, start = 0, end = 0, rate = 1; float level = 1; };
     Voice* alloc()

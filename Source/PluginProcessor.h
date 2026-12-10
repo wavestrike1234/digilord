@@ -68,6 +68,7 @@ public:
     std::atomic<bool> uiCustomKit   { false }; // CUSTOM KIT engaged (play dropped samples, silence if empty)
     std::atomic<int>  uiSmpSelSlice { 0 };     // slice currently selected (from the audition pads)
     std::atomic<int>  uiSmpAudition { -1 };    // one-shot: audition this slice now, then reset to -1
+    std::atomic<float> uiSmpLoopPos { -1.0f }; // SMP playback position 0..1 (-1 silent) for the waveform cursor
     static constexpr int kBreakPeaks = 256;
     std::atomic<float> breakPeaks[kBreakPeaks];// waveform peak envelope for the EDIT view
     std::atomic<int>   breakPeakCount { 0 };

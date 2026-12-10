@@ -189,6 +189,7 @@ private:
     int  rollPitchBase0 = 40; float rollPitchDragY0 = 0.0f;
     int lastStep = -1;
     int lastTapeKick = 0;   // tracks stutter-loop restarts to hitch the cassette reels
+    float lastSmpPos   = -2.0f;   // last SMP waveform cursor position (for smooth repaint)
     int  lastAutoPage  = -1;      // last PAGE the auto-follow set (to detect a manual click)
     long pageHoldUnit  = -2;      // measure during which a manual PAGE pick holds off auto-follow
 

@@ -1013,6 +1013,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (loopMode && running.load()) breakSlicer.startLoop (getParam ("break_pitch"), getParam ("break_reverse") > 0.5f);
         else                            breakSlicer.stopLoop();
     }
+    uiSmpLoopPos.store (breakSlicer.playPos());        // waveform cursor position
     dlsample::Params smp = sampleParams();
 
     // --- live MIDI into the selected voice's engine ---

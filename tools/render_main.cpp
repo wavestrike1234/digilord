@@ -54,6 +54,26 @@ int main()
                 f0, f12, f12 / f0, barVal, spdVal);
         return 0;
     }
+    // SMP audition test: load a sample, trigger a pad audition, confirm it makes sound,
+    // then with a LOOP running confirm the audition still sounds (set DL_SMPAUDITION=1).
+    if (std::getenv ("DL_SMPAUDITION"))
+    {
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        proc.setBreakSample ("/tmp/testsmp.wav");
+        juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+        auto runPeak = [&] (int blocks) { double pk = 0; for (int b = 0; b < blocks; ++b) { buf.clear(); proc.processBlock (buf, midi);
+            for (int i = 0; i < 512; ++i) pk = juce::jmax (pk, (double) std::abs (buf.getSample (0, i))); } return pk; };
+        runPeak (4);                                   // let the sample load
+        setp ("break_divisions", 8.0f); setp ("break_loop_mode", 1.0f);   // SEQ mode (no loop)
+        proc.uiSmpAudition.store (3);                  // click pad 3
+        const double audPk = runPeak (12);
+        setp ("break_loop_mode", 0.0f); proc.uiRun.store (true);           // LOOP mode running
+        const double loopPk = runPeak (12);
+        proc.uiSmpAudition.store (5);                  // audition while looping
+        const double bothPk = runPeak (12);
+        printf ("DL_SMPAUDITION  audition(SEQ)=%.3f  loop=%.3f  audition+loop=%.3f\n", audPk, loopPk, bothPk);
+        return 0;
+    }
 
     // sweep one param low->high on one voice and report RMS (set DL_PARAMSWEEP=<paramId>, DL_VOICE=<0..4>).
     if (auto* ps = std::getenv ("DL_PARAMSWEEP"))

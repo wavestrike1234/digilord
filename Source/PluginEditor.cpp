@@ -645,6 +645,13 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         c.slider.setRange (1.0, (double) kSteps, 1.0);
         c.slider.updateText();
     }
+    // SMP DIV (1-16 sample slices) and RND PITCH read as whole numbers, no decimals
+    if (juce::String (dlp::PARAMS[c.def].id) == "break_divisions"
+        || juce::String (dlp::PARAMS[c.def].id) == "break_random_pitch")
+    {
+        c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
+        c.slider.updateText();
+    }
     // DELAY TIME reads musical divisions when SYNC is on (incl. dotted), else ms
     if (juce::String (dlp::PARAMS[c.def].id) == "fx_tape_time")
     {
@@ -2494,6 +2501,14 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
         for (int d = 1; d < div; ++d)
             g.drawVerticalLine (main.getX() + (int) ((float) d / div * main.getWidth()),
                                 (float) main.getY(), (float) main.getBottom());
+        // playback cursor sweeping across the waveform
+        const float pp = proc.uiSmpLoopPos.load();
+        if (pp >= 0.0f)
+        {
+            const float cx = main.getX() + pp * main.getWidth();
+            g.setColour (juce::Colours::white.withAlpha (0.9f));
+            g.drawVerticalLine ((int) cx, (float) main.getY(), (float) main.getBottom());
+        }
     }
     else
     {   // GRID mode: a step row; each placed step shows its slice number
@@ -2900,6 +2915,8 @@ void DigilordAudioProcessorEditor::timerCallback()
     if (cur != lastStep) { lastStep = cur; repaint (rDrums); repaint (rRollGrid); }
     { const int ti = proc.uiTransposeIdx.load();       // animate the running TRANSPOSE LEDs
       if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaint (rTranspose); } }
+    { const float sp = proc.uiSmpLoopPos.load();        // sweep the SMP waveform cursor smoothly
+      if (std::abs (sp - lastSmpPos) > 0.003f) { lastSmpPos = sp; if (onSmpPage() && ! rGrid.isEmpty()) repaint (rGrid); } }
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
     // SONG MODE: keep the button lit, and repaint the grid when the playing block advances
     if (songModeBtn) songModeBtn->setToggleState (songView(), juce::dontSendNotification);
