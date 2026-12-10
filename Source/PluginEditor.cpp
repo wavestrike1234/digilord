@@ -1263,7 +1263,7 @@ void DigilordAudioProcessorEditor::resized()
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
               drumsPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
-            placeCtl (byId ("drums_preset_store"), slot (C[5], 1, 5), "STORE");
+            placeCtl (byId ("drums_preset_store"), slot (C[5], 1, 5), "SAVE");
             placeCtl (byId ("drums_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
             // UNDO | REDO share one row (half each)
             { auto ur = slot (C[5], 3, 5);
@@ -1303,7 +1303,7 @@ void DigilordAudioProcessorEditor::resized()
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
               breakPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
-            placeCtl (byId ("break_preset_store"), slot (C[5], 1, 5), "STORE");
+            placeCtl (byId ("break_preset_store"), slot (C[5], 1, 5), "SAVE");
             placeCtl (byId ("break_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
             placeCtl (byId ("break_reset"),        slot (C[5], 3, 5), "RESET");
             placeCtl (byId ("break_generate"),     slot (C[5], 4, 5), "GENERATE");
