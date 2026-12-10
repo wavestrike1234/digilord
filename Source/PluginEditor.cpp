@@ -101,8 +101,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addChildComponent (breakPatternBox);
     breakPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "break_preset", breakPatternBox);
-    wireAction ("break_generate",     [this] { proc.generatePattern(); repaint (rDrums); });
-    wireAction ("break_clear_grid",   [this] { for (int s = 0; s < kSteps; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
+    wireAction ("break_generate",     [this] { proc.generateSmpGrid(); repaint (rDrums); });   // SMP grid only
+    wireAction ("break_clear_grid",   [this] { for (int s = 0; s < kSteps; ++s) proc.smpStepSlice[s].store (-1); repaint (rDrums); });   // SMP grid only
     wireAction ("break_reset",        [this] { for (int s = 0; s < kSteps; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
     wireAction ("break_clear_sample", [this] { proc.setBreakSample (""); repaint (rDrums); });
     wireAction ("xfade_save", [this] {         // BREAKDOWN SAVE: store the whole device into the current slot

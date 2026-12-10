@@ -588,6 +588,14 @@ void DigilordAudioProcessor::clearRollVoice (int v)
     for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); }
 }
 
+// GENERATE (SMP): scatter random slice divisions across the SMP grid (SMP grid only)
+void DigilordAudioProcessor::generateSmpGrid()
+{
+    const int div = juce::jmax (1, (int) std::round (getParam ("break_divisions")));
+    for (int s = 0; s < kSteps; ++s)
+        smpStepSlice[s].store (rng.nextFloat() < 0.5f ? rng.nextInt (div) : -1);
+}
+
 // COPY (rollclip): remember the viewed voice exactly as shown.
 void DigilordAudioProcessor::copyRollVoice (int v)
 {

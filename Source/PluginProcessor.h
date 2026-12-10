@@ -98,6 +98,7 @@ public:
 
     // piano-roll CLEAR / COPY / PASTE (ports Max rollclear / rollclip / rollpaste).
     void clearRollVoice (int v);                 // empty the viewed voice's line
+    void generateSmpGrid();                      // scatter random slice divisions on the SMP grid
     void copyRollVoice  (int v);                 // remember the viewed voice to the clipboard
     void pasteRollVoice (int v);                 // paste the clipboard into the viewed voice
     // chord tones for the CHORDS voice: a diatonic triad (+octave) on the master key/scale,
