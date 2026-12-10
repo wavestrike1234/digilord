@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v8.2  2026-12-10"
+#define DL_BUILD "v8.3  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2277,8 +2277,17 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             const int pos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
             if (pos >= off && pos < off + kSteps)
             {
-                g.setColour (dl::orange.withAlpha (0.20f));
-                g.fillRect (juce::Rectangle<float> (rNotes.getX() + (float) (pos - off) * sw, (float) rNotes.getY(), sw, (float) rNotes.getHeight()));
+                const float px = rNotes.getX() + (float) (pos - off) * sw;
+                g.setColour (dl::orange.withAlpha (0.20f));           // soft column wash
+                g.fillRect (juce::Rectangle<float> (px, (float) rNotes.getY(), sw, (float) rNotes.getHeight()));
+                g.setColour (dl::orangeLit.withAlpha (0.85f));        // bright center line down the cursor
+                g.fillRect (juce::Rectangle<float> (px + sw * 0.5f - 1.0f, (float) rNotes.getY(), 2.0f, (float) rNotes.getHeight()));
+                g.setColour (dl::orangeLit);                          // a lit "light" at each lane centre
+                for (int i = 0; i < lanes; ++i)
+                {
+                    const float cy = rNotes.getY() + ((float) i + 0.5f) * lh;
+                    g.fillRect (juce::Rectangle<float> (px + sw * 0.5f - 2.0f, cy - 1.5f, 4.0f, 3.0f));
+                }
             }
         }
         // notes for the viewed voice on the shown page. notes are bars spanning their
