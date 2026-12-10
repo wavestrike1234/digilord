@@ -630,6 +630,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (isVoice (s)) vis = (s == av);
         else if (isDrum (s)) vis = (activeDrum < 8 && s == ad);   // no per-drum controls on the SAMPLE page
         else if (s == "Drums") vis = (activeDrum < 8);            // group drum controls hide on the SMP page
+        else if (s == "Drum")  vis = (activeDrum < 8);            // DRUM DRIVE/ACCENT etc. hide on the SMP page too
         // Break controls: the bounce-effect set shows in every drum's column; the
         // rest only on the BREAK slicer page (SAMPLE row selected).
         if (s == "Break")
@@ -683,6 +684,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
     }
+    if (euclidSel) euclidSel->setVisible (activeDrum < 8);   // NORMAL/EUC belongs to the drum pages, not SMP
     for (auto& kv : synthSel)
         if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
                                            || (activeVoice == 1 && kv.first.startsWith ("bass_"))
