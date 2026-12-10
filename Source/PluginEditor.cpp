@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v9.0  2026-12-10"
+#define DL_BUILD "v9.1  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -257,10 +257,20 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         if (id == "fx_gate_pattern")
         {
             c->slider.textFromValueFunction = [] (double v) -> juce::String
-            {   // division (+ letter where several patterns share a division)
-                static const char* lab[9] = { "1/16 A","1/8","1/16 B","1/16 C","1/16 D",
-                                              "1/8T","1/16T A","1/16T B","1/16T C" };
+            {   // steps/bar from the Max gsub table {4,2,4,4,4,3,6,6,6}; letters = pattern
+                // variants that share a division (skip a step). 4/bar=1/4, 2=1/2, 3=1/2T, 6=1/4T
+                static const char* lab[9] = { "1/4","1/2","1/4 A","1/4 B","1/4 C",
+                                              "1/2T","1/4T","1/4T A","1/4T B" };
                 return lab[juce::jlimit (0, 8, (int) std::round (v))];
+            };
+            c->slider.updateText();
+        }
+        else if (id == "fx_gate_target")
+        {
+            c->slider.textFromValueFunction = [] (double v) -> juce::String
+            {   // 0 = everything, 1 = bass + synths, 2 = synths only (matches Max gtsel)
+                static const char* lab[3] = { "ALL", "BAS+SYN", "SYNTH" };
+                return lab[juce::jlimit (0, 2, (int) std::round (v))];
             };
             c->slider.updateText();
         }

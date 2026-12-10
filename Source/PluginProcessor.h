@@ -181,6 +181,7 @@ private:
     double sampleRate  = 44100.0;
     double stepSamples = 0.0;
     double smpMeasureSamples = 0.0;   // samples in one bar at the host tempo (SMP grid warp target)
+    float  fxGateSm = 1.0f;           // smoothed FX gate gain (per-bus gate, Max-style TARGET routing)
     double stepCounter = 0.0;
     int    step        = 0;
     int    seqNoteV[5] { -1, -1, -1, -1, -1 };   // per-voice held note for note-off

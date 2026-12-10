@@ -1486,6 +1486,17 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int scTarget = juce::jlimit (0, 7, (int) std::round (getParam ("sidechain_target")));
     float scPeak = 0.0f;
 
+    // --- FX rhythmic GATE (verbatim Max port) with per-bus TARGET routing ---
+    // gsub = steps/bar per pattern; gstep = which steps are open; gtg = duty+depth; smoothed.
+    // TARGET gtsel: 0 = everything (drums+bass+synths+break), 1 = bass+synths, 2 = synths only.
+    static const double gsubT[9] = { 4, 2, 4, 4, 4, 3, 6, 6, 6 };
+    const bool   gateOn = getParam ("fx_gate_mute") > 0.5f;
+    const int    gpatI  = juce::jlimit (0, 8, (int) std::round (getParam ("fx_gate_pattern")));
+    const double gsub   = gsubT[gpatI];
+    const float  gLen   = getParam ("fx_gate_length");
+    const float  gDep   = getParam ("fx_gate_depth");
+    const int    gtsel  = juce::jlimit (0, 2, (int) std::round (getParam ("fx_gate_target")));
+
     for (int i = 0; i < numSamples; ++i)
     {
         const float duck = scDepth * scEnv;
@@ -1521,13 +1532,40 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         delSendL[i] += cl*cDel + ml*mDel + bl*bDel + n2l*m2Del + pl*sDel;
         delSendR[i] += cr*cDel + mr*mDel + br*bDel + n2r*m2Del + pr*sDel;
 
+        // FX gate gain for this sample (bar-phase pattern, same math as the Max device)
+        float gSy = 1.0f, gBs = 1.0f, gDr = 1.0f;
+        {
+            const double gBeatPos = ppqStart + (double) i * ppqPerSample;
+            const double gBarPh = gBeatPos * 0.25 - std::floor (gBeatPos * 0.25);   // 0..1 per 4/4 bar
+            const double gpos = gBarPh * gsub;
+            const long   gidx = (long) std::floor (gpos);
+            const float  gfr  = (float) (gpos - gidx);
+            const long   gtri = gidx - (long) std::floor (gidx / 3.0) * 3;
+            float gstep = 1.0f;
+            switch (gpatI)
+            {
+                case 2: gstep = (gidx != 1); break;
+                case 3: gstep = (gidx != 2); break;
+                case 4: gstep = (gidx == 0 || gidx == 3); break;
+                case 7: gstep = (gtri != 1); break;
+                case 8: gstep = (gtri != 2); break;
+                default: gstep = 1.0f; break;
+            }
+            const float gtg = 1.0f - gDep * ((gfr >= gLen || gstep < 0.5f) ? 1.0f : 0.0f);
+            fxGateSm += (gtg - fxGateSm) * 0.0045f;
+            const float gg = gateOn ? fxGateSm : 1.0f;
+            gDr = 1.0f + (gg - 1.0f) * (gtsel == 0 ? 1.0f : 0.0f);   // drums + break
+            gBs = 1.0f + (gg - 1.0f) * (gtsel <= 1 ? 1.0f : 0.0f);   // bass
+            gSy = gg;                                                // synths (always)
+        }
+
         float l = 0.0f, r = 0.0f;
-        l += cl  * gC  * gGrpC;  r += cr  * gC  * gGrpC;   // CHORDS
-        l += ml  * gM  * gGrpM;  r += mr  * gM  * gGrpM;   // MELODY
-        l += bl  * gB  * gGrpB;  r += br  * gB  * gGrpB;   // BASS
-        l += n2l * gM2 * gGrpM2; r += n2r * gM2 * gGrpM2;  // MELODY 2
-        l += pl  * gS  * gGrpS;  r += pr  * gS  * gGrpS;   // SAMPLE
-        l += drumL[i] * gD * gGrpD;  r += drumR[i] * gD * gGrpD;   // DRUMS
+        l += cl  * gC  * gGrpC  * gSy; r += cr  * gC  * gGrpC  * gSy;  // CHORDS (synth)
+        l += ml  * gM  * gGrpM  * gSy; r += mr  * gM  * gGrpM  * gSy;  // MELODY (synth)
+        l += bl  * gB  * gGrpB  * gBs; r += br  * gB  * gGrpB  * gBs;  // BASS
+        l += n2l * gM2 * gGrpM2 * gSy; r += n2r * gM2 * gGrpM2 * gSy;  // MELODY 2 (synth)
+        l += pl  * gS  * gGrpS  * gSy; r += pr  * gS  * gGrpS  * gSy;  // SAMPLE (synth)
+        l += drumL[i] * gD * gGrpD * gDr; r += drumR[i] * gD * gGrpD * gDr;   // DRUMS + break
         l *= gMix; r *= gMix;
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
@@ -1541,10 +1579,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     dlmaster::Params mp;
     mp.djFilter  = getParam ("dj_filter");
     mp.djReso    = getParam ("dj_filter_reso");
-    mp.gateOn    = getParam ("fx_gate_mute") > 0.5f;   // GATE activator
-    mp.gatePattern = (int) std::round (getParam ("fx_gate_pattern"));
-    mp.gateLen   = getParam ("fx_gate_length");
-    mp.gateDepth = getParam ("fx_gate_depth");
+    mp.gateOn    = false;   // FX gate is applied PER-BUS in the mix loop below (Max TARGET routing), not on the master
     mp.delayOn   = getParam ("fx_tape_mute") < 0.5f;   // mute buttons: on when NOT muted
     mp.delayTime = getParam ("fx_tape_time");
     mp.delayFb   = getParam ("fx_tape_feedback");
