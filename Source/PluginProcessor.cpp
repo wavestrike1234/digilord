@@ -949,7 +949,9 @@ void DigilordAudioProcessor::triggerStep (int s)
             {
                 const int   sl  = rnd ? rng.nextInt (div) : r;                        // RANDOM: random division per hit
                 const float pit = getParam ("break_pitch") * (rp > 0.001f ? std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp / 12.0f) : 1.0f);
-                breakSlicer.playSlice (sl, div, pit, rev, 1.0f);
+                // warp the whole sample to ONE MEASURE so slices stay locked to the grid at any
+                // tempo; break_pitch still vari-speeds the pitch on top without moving the grid
+                breakSlicer.playSlice (sl, div, pit, rev, 1.0f, smpMeasureSamples);
             }
     }
 }
@@ -1133,6 +1135,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int timeMode = (int) std::round (getParam ("time_mode"));
     const double stepsPerBeat = (timeMode == 1) ? 6.0 : (timeMode == 2) ? 2.0 : 4.0;
     stepSamples = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, tempo) / stepsPerBeat;
+    smpMeasureSamples = sampleRate * 240.0 / juce::jlimit (40.0, 220.0, tempo);   // 1 bar = 4 beats (SMP grid warp)
     curStepSamples = stepSamples;                     // for bounce sync
     if (! seqRun) lastAbsStep = -1;                  // re-arm host sync on the next play
     const double ppqPerSample = (tempo / 60.0) / sampleRate;   // beats per sample

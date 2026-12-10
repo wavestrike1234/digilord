@@ -35,14 +35,19 @@ public:
     const float* data() const { return buffer.getNumSamples() > 0 ? buffer.getReadPointer (0) : nullptr; }
 
     // Trigger slice `idx` of `div` equal slices.
-    void playSlice (int idx, int div, float pitch, bool reverse, float level)
+    // warpToSamples>0: time-warp so the WHOLE sample would span that many output samples
+    // (i.e. one measure) - each slice then plays at the same warped rate, so the break is
+    // locked to the grid regardless of its native length or the tempo. `pitch` multiplies
+    // the rate on top (vari-speed: changes pitch/speed but the grid timing is unchanged).
+    void playSlice (int idx, int div, float pitch, bool reverse, float level, double warpToSamples = 0.0)
     {
         if (! hasSample() || div < 1) return;
         idx = juce::jlimit (0, div - 1, idx);
         const double N = buffer.getNumSamples();
         auto* v = alloc();
         v->active = true; v->loop = false; v->rev = reverse; v->level = level;
-        v->rate  = (fileRate / sampleRate) * juce::jlimit (0.25f, 4.0f, pitch);
+        v->rate  = (warpToSamples > 1.0 ? (N / warpToSamples)
+                                        : (double) fileRate / sampleRate) * juce::jlimit (0.25f, 4.0f, pitch);
         v->start = N * idx / div; v->end = N * (idx + 1) / div;
         v->pos   = reverse ? v->end - 1.0 : v->start;
     }
