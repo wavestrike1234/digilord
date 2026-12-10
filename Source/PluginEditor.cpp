@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v8.4  2026-12-10"
+#define DL_BUILD "v8.5  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2258,18 +2258,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? (s % 16 == 0 ? 0.45f : 0.30f) : 0.10f));
             g.drawVerticalLine (rNotes.getX() + (int) ((float) s * sw), (float) rNotes.getY(), (float) rNotes.getBottom());
         }
-        // playhead (this voice's position within its length, if on the shown page)
-        float rollCursorX = -1.0f;                 // >=0 once the playhead column is placed
-        if (proc.running.load())
-        {
-            const int pos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
-            if (pos >= off && pos < off + kSteps)
-            {
-                rollCursorX = rNotes.getX() + (float) (pos - off) * sw;   // drawn solid AFTER notes (below)
-                g.setColour (dl::orange.withAlpha (0.28f));           // solid, clearly-visible column body
-                g.fillRect (juce::Rectangle<float> (rollCursorX, (float) rNotes.getY(), sw, (float) rNotes.getHeight()));
-            }
-        }
+        // (the PLAYHEAD cursor is drawn at the very end of this block, on top of everything)
         // notes for the viewed voice on the shown page. notes are bars spanning their
         // length; the CHORDS voice (av==0) also shows its baked triad tones faintly.
         const int vbase = rollViewBase[av];             // scrollable low note of the view
@@ -2299,13 +2288,6 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                                                 rNotes.getY() + (float) lane * lh, w, lh).reduced (2.0f);
             g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
             g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
-        }
-        // bright playhead center stripe, drawn ON TOP of the notes so the cursor stays a
-        // solid continuous line through them (never looks thin or gapped in the middle)
-        if (rollCursorX >= 0.0f)
-        {
-            g.setColour (dl::orangeLit.withAlpha (0.95f));
-            g.fillRect (juce::Rectangle<float> (rollCursorX + sw * 0.5f - 1.5f, (float) rNotes.getY(), 3.0f, (float) rNotes.getHeight()));
         }
         // dim steps beyond this voice's length on the shown page
         const int onPage = juce::jlimit (0, kSteps, vlen - off);
@@ -2337,6 +2319,26 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         }
         g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rNotes, 1);
+
+        // ================= PLAYHEAD CURSOR (rebuilt) =================
+        // Drawn LAST, so it sits on top of the grid lines, notes, dimming and border.
+        // One translucent column body + one solid bright centre line, both spanning the
+        // FULL note-area height in a single fillRect each -> it can never look thin or
+        // have a gap in the middle. Only the note area (right of the keys) is touched.
+        if (proc.running.load() && vlen > 0)
+        {
+            const int cpos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
+            if (cpos >= off && cpos < off + kSteps)
+            {
+                const float cx  = (float) rNotes.getX() + (float) (cpos - off) * sw;
+                const float top = (float) rNotes.getY();
+                const float ht  = (float) rNotes.getHeight();
+                g.setColour (dl::orange.withAlpha (0.30f));                               // column body
+                g.fillRect (juce::Rectangle<float> (cx, top, sw, ht));
+                g.setColour (dl::orangeLit);                                              // bright centre line
+                g.fillRect (juce::Rectangle<float> (cx + sw * 0.5f - 1.5f, top, 3.0f, ht));
+            }
+        }
     }
 
     // SMP / BREAK slicer page replaces the drum grid with the waveform/slice grid + pads
