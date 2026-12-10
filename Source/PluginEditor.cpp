@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v8.3  2026-12-10"
+#define DL_BUILD "v8.4  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -577,6 +577,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     resizer = std::make_unique<juce::ResizableCornerComponent> (this, &sizeConstrainer);
     addAndMakeVisible (*resizer);
 
+    setOpaque (true);   // editor fills its bounds -> JUCE skips compositing anything beneath it
     setSize ((int) (kDesignW * 0.75), (int) (kDesignH * 0.75));
     updateVisibility();
     startTimerHz (30);
@@ -2257,37 +2258,16 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? (s % 16 == 0 ? 0.45f : 0.30f) : 0.10f));
             g.drawVerticalLine (rNotes.getX() + (int) ((float) s * sw), (float) rNotes.getY(), (float) rNotes.getBottom());
         }
-        // steps past this voice's LENGTH are greyed out (so a short voice shows a shorter
-        // track + loop boundary, instead of the playhead appearing to only cross part-way)
-        if (vlen - off < kSteps)
-        {
-            const int endCol = juce::jmax (0, vlen - off);   // first greyed column on this page
-            g.setColour (juce::Colours::black.withAlpha (0.55f));
-            g.fillRect (juce::Rectangle<float> (rNotes.getX() + (float) endCol * sw, (float) rNotes.getY(),
-                                                (float) (kSteps - endCol) * sw, (float) rNotes.getHeight()));
-            if (endCol > 0)
-            {
-                g.setColour (dl::orange.withAlpha (0.8f));
-                g.drawVerticalLine (rNotes.getX() + (int) ((float) endCol * sw), (float) rNotes.getY(), (float) rNotes.getBottom());
-            }
-        }
         // playhead (this voice's position within its length, if on the shown page)
+        float rollCursorX = -1.0f;                 // >=0 once the playhead column is placed
         if (proc.running.load())
         {
             const int pos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
             if (pos >= off && pos < off + kSteps)
             {
-                const float px = rNotes.getX() + (float) (pos - off) * sw;
-                g.setColour (dl::orange.withAlpha (0.20f));           // soft column wash
-                g.fillRect (juce::Rectangle<float> (px, (float) rNotes.getY(), sw, (float) rNotes.getHeight()));
-                g.setColour (dl::orangeLit.withAlpha (0.85f));        // bright center line down the cursor
-                g.fillRect (juce::Rectangle<float> (px + sw * 0.5f - 1.0f, (float) rNotes.getY(), 2.0f, (float) rNotes.getHeight()));
-                g.setColour (dl::orangeLit);                          // a lit "light" at each lane centre
-                for (int i = 0; i < lanes; ++i)
-                {
-                    const float cy = rNotes.getY() + ((float) i + 0.5f) * lh;
-                    g.fillRect (juce::Rectangle<float> (px + sw * 0.5f - 2.0f, cy - 1.5f, 4.0f, 3.0f));
-                }
+                rollCursorX = rNotes.getX() + (float) (pos - off) * sw;   // drawn solid AFTER notes (below)
+                g.setColour (dl::orange.withAlpha (0.28f));           // solid, clearly-visible column body
+                g.fillRect (juce::Rectangle<float> (rollCursorX, (float) rNotes.getY(), sw, (float) rNotes.getHeight()));
             }
         }
         // notes for the viewed voice on the shown page. notes are bars spanning their
@@ -2319,6 +2299,13 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                                                 rNotes.getY() + (float) lane * lh, w, lh).reduced (2.0f);
             g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
             g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
+        }
+        // bright playhead center stripe, drawn ON TOP of the notes so the cursor stays a
+        // solid continuous line through them (never looks thin or gapped in the middle)
+        if (rollCursorX >= 0.0f)
+        {
+            g.setColour (dl::orangeLit.withAlpha (0.95f));
+            g.fillRect (juce::Rectangle<float> (rollCursorX + sw * 0.5f - 1.5f, (float) rNotes.getY(), 3.0f, (float) rNotes.getHeight()));
         }
         // dim steps beyond this voice's length on the shown page
         const int onPage = juce::jlimit (0, kSteps, vlen - off);
@@ -3011,7 +2998,9 @@ void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 void DigilordAudioProcessorEditor::timerCallback()
 {
     const int cur = proc.currentStep.load();
-    if (cur != lastStep) { lastStep = cur; repaint (rDrums); repaint (rRollGrid); }
+    // repaint only the animated grids (not the whole DRUMS panel chrome) so the playhead
+    // stays smooth under audio load — repaint(rDrums) redrew ~1144x316 of static controls every step
+    if (cur != lastStep) { lastStep = cur; repaint (rGrid); repaint (rRollGrid); }
     { const int ti = proc.uiTransposeIdx.load();       // animate the running TRANSPOSE LEDs
       if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaint (rTranspose); } }
     { const float sp = proc.uiSmpLoopPos.load();        // sweep the SMP waveform cursor smoothly
