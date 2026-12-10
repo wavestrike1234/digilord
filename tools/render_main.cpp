@@ -144,6 +144,15 @@ int main()
         proc.songPat[4].store (1); proc.songBars[4].store (4); proc.songTimes[4].store (2);
         proc.uiSongRun.store (2); proc.uiSongPtr.store (1);
     }
+    if (std::getenv ("DL_ROLLRUN"))              // arm the sequencer so the roll draws a live playhead
+    {
+        proc.uiActiveVoice.store (2);
+        for (int s = 0; s < DigilordAudioProcessor::kRollSteps; ++s)
+            proc.voiceSeq[2][s].store ((s % 5 == 0) ? 52 : (s % 3 == 0 ? 47 : -1));   // scattered notes across lanes
+        proc.uiRun.store (true);
+        juce::AudioBuffer<float> buf (2, 256); juce::MidiBuffer midi;
+        for (int blk = 0; blk < 10; ++blk) { buf.clear(); proc.processBlock (buf, midi); }
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
     juce::Image img = ed->createComponentSnapshot (ed->getLocalBounds());

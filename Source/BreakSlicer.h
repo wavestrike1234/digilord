@@ -88,9 +88,11 @@ private:
     struct Voice { bool active = false, rev = false, loop = false; double pos = 0, start = 0, end = 0, rate = 1; float level = 1; };
     Voice* alloc()
     {
-        for (auto& v : voices) if (! v.active) return &v;
-        Voice* oldest = &voices[0]; double best = -1;
-        for (auto& v : voices) { const double a = v.rev ? (v.end - v.pos) : (v.pos - v.start); if (a > best) { best = a; oldest = &v; } }
+        // voices[0] is reserved for LOOP mode (stopLoop() clears it every block), so
+        // one-shots (auditions + sequenced slices) use voices[1..] and never get cut.
+        for (int i = 1; i < kVoices; ++i) if (! voices[i].active) return &voices[i];
+        Voice* oldest = &voices[1]; double best = -1;
+        for (int i = 1; i < kVoices; ++i) { const double a = voices[i].rev ? (voices[i].end - voices[i].pos) : (voices[i].pos - voices[i].start); if (a > best) { best = a; oldest = &voices[i]; } }
         return oldest;
     }
     static constexpr int kVoices = 12;

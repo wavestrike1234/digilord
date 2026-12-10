@@ -817,8 +817,8 @@ void DigilordAudioProcessor::triggerStep (int s)
 {
     step = s;
     currentStep.store (s);
-    if (s == 0 && getParam ("break_loop_mode") < 0.5f && getParam ("break_grid_mode") >= 0.5f && breakSlicer.hasSample())
-        breakSlicer.syncLoopToStart();   // phase-lock the SMP loop to the drum grid's bar (EDIT view only)
+    if (s == 0 && getParam ("break_loop_mode") < 0.5f && breakSlicer.hasSample())
+        breakSlicer.syncLoopToStart();   // LOOP mode: phase-lock the SMP loop to the bar
 
     // TRANSPOSE sequencer: walk BAR 1-4 at the SPEED rate, offsetting played notes
     static const char* tbar[4] = { "transpose_bar_1","transpose_bar_2","transpose_bar_3","transpose_bar_4" };
@@ -937,7 +937,7 @@ void DigilordAudioProcessor::triggerStep (int s)
     }
     // SMP / BREAK: play the slice placed at this step (polyphonic). In GRID view the
     // step grid always plays its placed slices; in EDIT view it plays only in SEQ mode.
-    if (breakSlicer.hasSample() && (getParam ("break_grid_mode") < 0.5f || getParam ("break_loop_mode") >= 0.5f))
+    if (breakSlicer.hasSample() && getParam ("break_loop_mode") >= 0.5f)   // SEQ mode: play placed slices
     {
         const int div = juce::jmax (1, (int) std::round (getParam ("break_divisions")));
         int sl = smpStepSlice[s].load();
@@ -1009,7 +1009,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             breakSlicer.playSlice (au, juce::jmax (1, (int) std::round (getParam ("break_divisions"))),
                                    getParam ("break_pitch"), getParam ("break_reverse") > 0.5f, 1.0f);
         // LOOP mode loops the whole sample while running; SEQ mode uses the grid
-        const bool loopMode = getParam ("break_loop_mode") < 0.5f && getParam ("break_grid_mode") >= 0.5f;   // continuous LOOP only in EDIT view
+        const bool loopMode = getParam ("break_loop_mode") < 0.5f;   // LOOP mode: continuous loop
         if (loopMode && running.load()) breakSlicer.startLoop (getParam ("break_pitch"), getParam ("break_reverse") > 0.5f);
         else                            breakSlicer.stopLoop();
     }
