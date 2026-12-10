@@ -1349,7 +1349,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 else
                 {
                     const double per = (timeMode == 2) ? 2.0 : 4.0;  // half = 8ths, straight = 16ths
-                    tickIdx = (long) std::floor (ppqNow * per);
+                    // SWING: delay each offbeat (odd) step by up to half a step so the shuffle
+                    // works under host transport too (the internal clock already swings below).
+                    const double sw = getParam ("master_swing") * 0.5;   // 0..0.5 of a step
+                    const double x  = ppqNow * per;                      // continuous step position
+                    if (sw > 1.0e-4)
+                    {
+                        const long   pair = (long) std::floor (x / 2.0);
+                        const double frac = x - (double) pair * 2.0;     // 0..2 within an on/off pair
+                        tickIdx = pair * 2 + ((frac < 1.0 + sw) ? 0 : 1); // extend the even step, delay the odd
+                    }
+                    else
+                        tickIdx = (long) std::floor (x);
                     stepIdx = (int) tickIdx;
                 }
                 if (tickIdx != lastAbsStep) { lastAbsStep = tickIdx; seqAbs = stepIdx; seqAbsUi.store (seqAbs);
