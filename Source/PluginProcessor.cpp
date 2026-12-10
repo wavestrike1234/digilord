@@ -1405,7 +1405,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // so the cursor sweeps the one-measure window once, at constant speed, whatever the
         // break_pitch / varispeed is doing to the audio read rate.
         double mp = std::fmod ((double) phaseCont, 16.0); if (mp < 0.0) mp += 16.0;
-        uiSmpLoopPos.store ((float) (mp / 16.0));
+        float smpPos = (float) (mp / 16.0);
+        if (getParam ("break_reverse") > 0.5f) smpPos = 1.0f - smpPos;   // cursor sweeps right->left in REVERSE
+        uiSmpLoopPos.store (smpPos);
     }
     else uiSmpLoopPos.store (-1.0f);     // hide the cursor when stopped
 
