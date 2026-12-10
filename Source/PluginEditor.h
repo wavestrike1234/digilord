@@ -104,7 +104,7 @@ private:
 
     juce::Slider xfader;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> xfadeAttach;
-    std::unique_ptr<juce::ParameterAttachment> xfadeSlotAttach;    // SLOT change -> recall preset
+    std::unique_ptr<juce::ParameterAttachment> xfadeMorphAttach;   // XFADE crossfader -> morph between scenes
 
     juce::OwnedArray<juce::TextButton> voiceSel;   // CHORDS / BASS / MELODY / MEL 2
     juce::OwnedArray<juce::TextButton> drumSel;     // KICK / RIM / ... / COWB

@@ -556,6 +556,42 @@ void DigilordAudioProcessor::songTick()
     else songEnter (nx);
 }
 
+bool DigilordAudioProcessor::devicePresetStored (int slot) const
+{
+    auto tree = apvts.state.getChildWithName ("devicePresets");
+    if (! tree.isValid()) return false;
+    return tree.getChildWithName ("slot" + juce::String (juce::jlimit (0, 3, slot))).isValid();
+}
+
+// BREAKDOWN crossfader: morph every parameter between the 4 saved scenes (Max morphx).
+// Scenes sit at fader positions [0, 1/3, 2/3, 1]; continuous params interpolate, stepped
+// ones (Choice/Button) snap at the half-way point. Only saved scenes take part.
+void DigilordAudioProcessor::morphBreakdown (float t)
+{
+    auto tree = apvts.state.getChildWithName ("devicePresets");
+    if (! tree.isValid()) return;
+    static const double XP[4] = { 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0 };
+    juce::ValueTree slot[4]; bool have[4] = { false, false, false, false };
+    for (int n = 0; n < 4; ++n) { slot[n] = tree.getChildWithName ("slot" + juce::String (n)); have[n] = slot[n].isValid(); }
+    t = juce::jlimit (0.0f, 1.0f, t);
+    int lo = -1, hi = -1;
+    for (int n = 0; n < 4; ++n) { if (! have[n]) continue; if (XP[n] <= t) lo = n; if (XP[n] >= t && hi < 0) hi = n; }
+    if (lo < 0 && hi < 0) return;                        // nothing saved yet
+    if (lo < 0) lo = hi; if (hi < 0) hi = lo;
+    const double frac = (hi == lo) ? 0.0 : (t - XP[lo]) / (XP[hi] - XP[lo]);
+    for (int i = 0; i < dlp::NUM_PARAMS; ++i)
+    {
+        const juce::String id = dlp::PARAMS[i].id;
+        if (id.startsWith ("xfade") || id.startsWith ("song_")) continue;   // don't morph the morpher
+        if (! slot[lo].hasProperty (id) || ! slot[hi].hasProperty (id)) continue;
+        const double a = (double) slot[lo].getProperty (id);
+        const double b = (double) slot[hi].getProperty (id);
+        const bool quant = (dlp::PARAMS[i].kind == dlp::Choice || dlp::PARAMS[i].kind == dlp::Button);
+        const double v = quant ? (frac < 0.5 ? a : b) : (a + (b - a) * frac);
+        if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 ((float) v));
+    }
+}
+
 void DigilordAudioProcessor::generatePattern()
 {
     // ---- drum grid: Euclidean, or the Max beat database (ACID-weighted) ----
@@ -1446,7 +1482,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.tempo        = tempo;
     mp.tapeDragging = uiTapeDragging.load();
     mp.tapeDragSpeed = uiTapeDragSpeed.load();
-    mp.breakdown = getParam ("xfade");
+    mp.breakdown = 0.0f;   // XFADE now morphs parameters (BREAKDOWN scenes), not a filter sweep
     mp.drive     = getParam ("master_drive");
     // master FX + volume + soft-clip apply to the MAIN mix bus only (stems stay dry)
     auto mainBus = getBusBuffer (buffer, false, 0);

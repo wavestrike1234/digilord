@@ -121,11 +121,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     wireAction ("break_clear_grid",   [this] { for (int s = 0; s < kSteps; ++s) proc.smpStepSlice[s].store (-1); repaint (rDrums); });   // SMP grid only
     wireAction ("break_reset",        [this] { for (int s = 0; s < kSteps; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
     wireAction ("break_clear_sample", [this] { proc.setBreakSample (""); repaint (rDrums); });
-    wireAction ("xfade_save", [this] {         // BREAKDOWN SAVE: store the whole device into the current slot
+    // BREAKDOWN: SLOT picks one of 4 scene slots, SAVE snapshots the whole device into it,
+    // and the XFADE crossfader morphs every parameter across the saved scenes.
+    wireAction ("xfade_save", [this] {
         proc.saveDevicePreset ((int) std::round (proc.apvts.getRawParameterValue ("xfade_slot")->load())); });
-    if (auto* sp = proc.apvts.getParameter ("xfade_slot"))       // SLOT change -> recall that preset
-        xfadeSlotAttach = std::make_unique<juce::ParameterAttachment> (*sp,
-            [this] (float v) { proc.loadDevicePreset ((int) std::round (v)); });
+    if (auto* xf = proc.apvts.getParameter ("xfade"))           // crossfader -> morph between scenes
+        xfadeMorphAttach = std::make_unique<juce::ParameterAttachment> (*xf,
+            [this] (float v) { proc.morphBreakdown (v); });
 
     // SIDECHAIN target dropdown (named targets)
     { int id = 1; for (auto* t : { "MIX","DRUMS","BASS","CHORDS","MELODY","MEL 2","SAMPLE","SYNTHS" }) scTargetBox.addItem (t, id++); }
@@ -297,8 +299,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // SMP-page MUTE / SOLO: control the mixer's SMP (break) channel, so a change here
     // shows on the mixer and vice-versa. Shown only on the SMP page (see resized()).
-    for (auto* b : { &smpMuteBtn, &smpSoloBtn })
-    { b->setClickingTogglesState (true); b->setColour (juce::TextButton::buttonOnColourId, dl::orange); addChildComponent (*b); }
+    smpMuteBtn.setClickingTogglesState (true); smpMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange); addChildComponent (smpMuteBtn);
+    smpSoloBtn.setClickingTogglesState (true); smpSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff)); addChildComponent (smpSoloBtn);  // SOLO = blue
     smpMuteAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_mute", smpMuteBtn);
     smpSoloAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_solo", smpSoloBtn);
     if (auto* vp = proc.apvts.getParameter ("roll_sample_view"))   // flip GRID/EDIT -> repaint the roll
@@ -593,7 +595,7 @@ void DigilordAudioProcessorEditor::buildControls()
             c->button.setClickingTogglesState (true);
             c->button.setColour (juce::TextButton::buttonColourId, dl::blue);
             const bool isSolo = juce::String (d.id).contains ("solo");
-            c->button.setColour (juce::TextButton::buttonOnColourId, isSolo ? juce::Colour (0xffb266ff) : dl::orange);
+            c->button.setColour (juce::TextButton::buttonOnColourId, isSolo ? juce::Colour (0xff3f8cff) : dl::orange);  // SOLO = blue
             addAndMakeVisible (c->button);
             c->ba = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
                 proc.apvts, d.id, c->button);
@@ -1698,26 +1700,19 @@ void DigilordAudioProcessorEditor::resized()
             if (mute >= 0) { ctls[mute]->button.setButtonText ("M"); ctls[mute]->button.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1)); }
             if (solo >= 0) { ctls[solo]->button.setButtonText ("S"); ctls[solo]->button.setBounds (ms.reduced (2, 1)); }
             c2.removeFromTop (6);
-            // REV / DLY / PAN / VOL knobs — all the same encoder size down the strip
+            // REV / DLY / PAN / VOL knobs — four equal cells down the strip, all the same
+            // encoder, no value boxes (VOL is a plain knob like the rest, not pushed to the foot)
             const int mixKnob = 34;
-            const int knobCellH = (c2.getHeight() - 62) / 3;
-            for (int k : { rev, dly, pan })
+            const int knobCellH = c2.getHeight() / 4;
+            for (int k : { rev, dly, pan, vol })
                 if (k >= 0)
                 {
                     auto kr = c2.removeFromTop (knobCellH);
                     ctls[k]->showLabel = false;
+                    ctls[k]->slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);   // no number box
                     const int sz = juce::jmin (juce::jmin (kr.getWidth(), kr.getHeight()), mixKnob);
                     ctls[k]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre()));
                 }
-            if (vol >= 0)      // VOL knob at the foot of the strip, with value box (same knob size)
-            {
-                ctls[vol]->showLabel = false;
-                const int boxH = 11;
-                const int sz = mixKnob;
-                styleValueBox (ctls[vol]->slider, juce::jmin (c2.getWidth() - 2, 46), boxH);
-                ctls[vol]->slider.setBounds (juce::Rectangle<int> (0, 0, sz + 6, sz + boxH)
-                                                 .withCentre ({ c2.getCentreX(), c2.getBottom() - (sz + boxH) / 2 - 1 }));
-            }
         }
     }
     // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character

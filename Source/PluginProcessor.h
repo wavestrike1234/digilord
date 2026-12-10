@@ -113,8 +113,10 @@ public:
     void generateNotes();                        // generate the viewed voice's melodic line
     void fillEuclidLane (int lane, float density); // EUC: even pulses across the pattern length
     void fillDensityLane (int lane, float density); // NORMAL: metric-weighted density fill
-    void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot
+    void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot (0..3)
     void loadDevicePreset (int slot);           // recall a saved device preset
+    void morphBreakdown (float t);              // XFADE: morph all params between the 4 saved scenes (Max morphx)
+    bool devicePresetStored (int slot) const;   // is BREAKDOWN slot 0..3 saved?
     void saveDrumPattern (int slot);            // STORE: save the drum grid to a pattern slot
     void loadDrumPattern (int slot);            // PATTERN dropdown: recall a drum grid
 
