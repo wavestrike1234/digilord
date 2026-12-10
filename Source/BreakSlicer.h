@@ -47,15 +47,15 @@ public:
         v->pos   = reverse ? v->end - 1.0 : v->start;
     }
 
-    // LOOP mode: one voice loops the whole sample.
-    void startLoop (float pitch)
+    // LOOP mode: one voice loops the whole sample (optionally reversed).
+    void startLoop (float pitch, bool reverse = false)
     {
         if (! hasSample()) return;
         auto& v = voices[0];
-        if (v.loop) { v.rate = (fileRate / sampleRate) * juce::jlimit (0.25f, 4.0f, pitch); return; }
-        v.active = true; v.loop = true; v.rev = false; v.level = 1.0f;
+        if (v.loop) { v.rate = (fileRate / sampleRate) * juce::jlimit (0.25f, 4.0f, pitch); v.rev = reverse; return; }
+        v.active = true; v.loop = true; v.rev = reverse; v.level = 1.0f;
         v.rate = (fileRate / sampleRate) * juce::jlimit (0.25f, 4.0f, pitch);
-        v.start = 0.0; v.end = buffer.getNumSamples(); v.pos = 0.0;
+        v.start = 0.0; v.end = buffer.getNumSamples(); v.pos = reverse ? (double) buffer.getNumSamples() - 1.0 : 0.0;
     }
     void stopLoop() { voices[0].loop = false; voices[0].active = false; }
 

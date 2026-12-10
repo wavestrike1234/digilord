@@ -1281,18 +1281,19 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (byId ("break_divisions"),   slot (C[1], 0, 3), "DIV");
             placeCtl (byId ("break_pitch"),       slot (C[1], 1, 3), "PITCH");
             placeCtl (byId ("break_clear_sample"),slot (C[1], 2, 3), "CLR SMP");
-            // col 3: RANDOM / BOUNCE / REVERSE
+            // col 3: RANDOM / REVERSE
             placeCtl (byId ("break_random"),  slot (C[2], 0, 3), "RANDOM");
-            placeCtl (byId ("break_bounce"),  slot (C[2], 1, 3), "BOUNCE");
-            placeCtl (byId ("break_reverse"), slot (C[2], 2, 3), "REVERSE");
-            // col 4: GATE / RATE / LEN
+            placeCtl (byId ("break_reverse"), slot (C[2], 1, 3), "REVERSE");
+            // col 4: GATE effect — GATE / RATE / LEN kept together
             placeCtl (byId ("break_gate"),        slot (C[3], 0, 3), "GATE");
             placeCtl (byId ("break_gate_rate"),   slot (C[3], 1, 3), "RATE");
             placeCtl (byId ("break_gate_length"), slot (C[3], 2, 3), "LEN");
-            // col 5: TIME / SYN / REV
-            placeCtl (byId ("break_bounce_time"), slot (C[4], 0, 3), "TIME");
-            placeCtl (byId ("break_bounce_sync"), slot (C[4], 1, 3), "SYN");
-            placeCtl (byId ("break_bounce_rev"),  slot (C[4], 2, 3), "REV");
+            // col 5: BOUNCE effect — BOUNCE / TIME / (SYN | REV) kept together
+            placeCtl (byId ("break_bounce"),      slot (C[4], 0, 3), "BOUNCE");
+            placeCtl (byId ("break_bounce_time"), slot (C[4], 1, 3), "TIME");
+            { auto sr = slot (C[4], 2, 3);
+              placeCtl (byId ("break_bounce_sync"), sr.withWidth (sr.getWidth() / 2),       "SYN");
+              placeCtl (byId ("break_bounce_rev"),  sr.withTrimmedLeft (sr.getWidth() / 2), "REV"); }
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
               breakPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }

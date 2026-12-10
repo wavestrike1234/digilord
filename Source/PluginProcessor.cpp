@@ -788,10 +788,15 @@ void DigilordAudioProcessor::triggerStep (int s)
     // SMP / BREAK: in SEQ mode, play the slice placed at this step (polyphonic)
     if (getParam ("break_loop_mode") >= 0.5f && breakSlicer.hasSample())   // 1 = SEQ
     {
-        const int sl = smpStepSlice[s].load();
+        const int div = juce::jmax (1, (int) std::round (getParam ("break_divisions")));
+        int sl = smpStepSlice[s].load();
+        if (sl >= 0 && getParam ("break_random") > 0.5f) sl = rng.nextInt (div);     // RANDOM: random division per hit
         if (sl >= 0)
-            breakSlicer.playSlice (sl, juce::jmax (1, (int) std::round (getParam ("break_divisions"))),
-                                   getParam ("break_pitch"), getParam ("break_reverse") > 0.5f, 1.0f);
+        {
+            const float rp  = getParam ("break_random_pitch");                        // RND PITCH: per-slice detune
+            const float pit = getParam ("break_pitch") * (rp > 0.001f ? std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp / 12.0f) : 1.0f);
+            breakSlicer.playSlice (sl, div, pit, getParam ("break_reverse") > 0.5f, 1.0f);
+        }
     }
 }
 
@@ -841,7 +846,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                                    getParam ("break_pitch"), getParam ("break_reverse") > 0.5f, 1.0f);
         // LOOP mode loops the whole sample while running; SEQ mode uses the grid
         const bool loopMode = getParam ("break_loop_mode") < 0.5f;   // 0 = LOOP, 1 = SEQ
-        if (loopMode && running.load()) breakSlicer.startLoop (getParam ("break_pitch"));
+        if (loopMode && running.load()) breakSlicer.startLoop (getParam ("break_pitch"), getParam ("break_reverse") > 0.5f);
         else                            breakSlicer.stopLoop();
     }
     dlsample::Params smp = sampleParams();
