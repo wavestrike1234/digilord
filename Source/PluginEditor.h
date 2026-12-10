@@ -184,6 +184,8 @@ private:
     int  rollPitchBase0 = 40; float rollPitchDragY0 = 0.0f;
     int lastStep = -1;
     int lastTapeKick = 0;   // tracks stutter-loop restarts to hitch the cassette reels
+    int  lastAutoPage  = -1;      // last PAGE the auto-follow set (to detect a manual click)
+    long pageHoldUnit  = -2;      // measure during which a manual PAGE pick holds off auto-follow
 
     // ---- SONG MODE: 16-block arrangement grid drawn in place of the roll ----
     bool songView() const;                           // SONG MODE engaged (proc.uiSongView)

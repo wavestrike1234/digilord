@@ -188,6 +188,8 @@ private:
     juce::AudioBuffer<float> sh101Buf;
     dltb303::Engine tb303;                      // BASS voice (TB-303)
     juce::AudioBuffer<float> tb303Buf;
+    // Max bass DJ-filter HP (TPT SVF highpass + resonance + makeup gain + LFO) state
+    float bHpZ1L = 0.0f, bHpZ2L = 0.0f, bHpZ1R = 0.0f, bHpZ2R = 0.0f, bHpLph = 0.0f;
     dljuno::Engine juno2;                       // MELODY 2 voice (second poly synth)
     juce::AudioBuffer<float> juno2Buf;
     dlsample::Engine sampler;                   // SAMPLE voice (poly sample player)

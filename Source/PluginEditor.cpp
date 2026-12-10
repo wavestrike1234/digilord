@@ -77,9 +77,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         }
 
     // piano-roll CLEAR / COPY / PASTE (ports Max rollclear / rollclip / rollpaste)
-    wireAction ("roll_clear", [this] { proc.clearRollVoice (activeVoice); repaint (rRollGrid); });
+    wireAction ("roll_clear", [this] { proc.clearRollVoice (activeVoice); repaint(); });   // full repaint: no stale cells under UI scaling
     wireAction ("roll_copy",  [this] { proc.copyRollVoice  (activeVoice); });
-    wireAction ("roll_paste", [this] { proc.pasteRollVoice (activeVoice); repaint (rRollGrid); });
+    wireAction ("roll_paste", [this] { proc.pasteRollVoice (activeVoice); repaint(); });
 
     // SONG MODE: SAVE snapshots the whole device into the PATTERN slot; the SONG MODE
     // button swaps the roll grid for the 16-block arrangement grid.
@@ -280,10 +280,15 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         const int av = juce::jlimit (0, 4, activeVoice);
         const int L = viewedVoiceLen();
-        std::vector<int> buf ((size_t) L);
-        for (int s = 0; s < L; ++s) buf[(size_t) s] = proc.voiceSeq[av][s].load();
-        for (int s = 0; s < L; ++s) proc.voiceSeq[av][s].store (buf[(size_t) (((s - dir) % L + L) % L)]);
-        repaint (rRollGrid);
+        std::vector<int> seq ((size_t) L), len ((size_t) L);
+        for (int s = 0; s < L; ++s) { seq[(size_t) s] = proc.voiceSeq[av][s].load(); len[(size_t) s] = proc.voiceLen[av][s].load(); }
+        for (int s = 0; s < L; ++s)
+        {
+            const int src = ((s - dir) % L + L) % L;              // rotate pitch AND length together (stay aligned)
+            proc.voiceSeq[av][s].store (seq[(size_t) src]);
+            proc.voiceLen[av][s].store (juce::jmax (1, len[(size_t) src]));
+        }
+        repaint();
     };
     shiftL.onClick = [shiftRoll] { shiftRoll (-1); };
     shiftR.onClick = [shiftRoll] { shiftRoll (1); };
@@ -2823,17 +2828,27 @@ void DigilordAudioProcessorEditor::timerCallback()
     if (songModeBtn) songModeBtn->setToggleState (songView(), juce::dontSendNotification);
     { const int sp = proc.uiSongPtr.load();
       if (sp != lastSongPtr) { lastSongPtr = sp; if (songView()) repaint (rRoll); } }
-    // piano-roll PAGE auto-follows the playhead while running, so the cursor stays visible
-    if (proc.running.load())
+    // piano-roll PAGE auto-follows the playhead while running, so the cursor stays
+    // visible — but a manual PAGE click wins until the next measure, then auto resumes.
+    if (proc.running.load() && ! songView())
     {
         const int vlen = viewedVoiceLen();
         if (vlen > kSteps)
         {
-            const int pos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
-            const int pg  = pos / kSteps;        // 0 or 1
+            const long unit = proc.seqAbsUi.load() / kSteps;    // current page-sized measure
+            const int  pos  = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
+            const int  autoPg = pos / kSteps;                   // page the playhead is on
             if (auto* pp = proc.apvts.getParameter ("roll_page"))
-                if ((int) std::round (pp->convertFrom0to1 (pp->getValue()) ) != pg)
-                    pp->setValueNotifyingHost (pp->convertTo0to1 ((float) pg));
+            {
+                const int curPg = (int) std::round (pp->convertFrom0to1 (pp->getValue()));
+                if (curPg != lastAutoPage && curPg != autoPg)   // user picked a page: hold it this measure
+                    pageHoldUnit = unit;
+                if (unit != pageHoldUnit)                        // not holding -> follow the playhead
+                {
+                    if (curPg != autoPg) pp->setValueNotifyingHost (pp->convertTo0to1 ((float) autoPg));
+                    lastAutoPage = autoPg;
+                }
+            }
         }
     }
     tapeDisplay.setRunning (proc.running.load());

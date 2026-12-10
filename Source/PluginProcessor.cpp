@@ -779,8 +779,8 @@ void DigilordAudioProcessor::triggerStep (int s)
 {
     step = s;
     currentStep.store (s);
-    if (s == 0 && getParam ("break_loop_mode") < 0.5f && breakSlicer.hasSample())
-        breakSlicer.syncLoopToStart();   // phase-lock the SMP loop to the drum grid's bar
+    if (s == 0 && getParam ("break_loop_mode") < 0.5f && getParam ("break_grid_mode") >= 0.5f && breakSlicer.hasSample())
+        breakSlicer.syncLoopToStart();   // phase-lock the SMP loop to the drum grid's bar (EDIT view only)
 
     // TRANSPOSE sequencer: walk BAR 1-4 at the SPEED rate, offsetting played notes
     static const char* tbar[4] = { "transpose_bar_1","transpose_bar_2","transpose_bar_3","transpose_bar_4" };
@@ -895,8 +895,9 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (kickAudible) scEnv = 1.0f;
         }
     }
-    // SMP / BREAK: in SEQ mode, play the slice placed at this step (polyphonic)
-    if (getParam ("break_loop_mode") >= 0.5f && breakSlicer.hasSample())   // 1 = SEQ
+    // SMP / BREAK: play the slice placed at this step (polyphonic). In GRID view the
+    // step grid always plays its placed slices; in EDIT view it plays only in SEQ mode.
+    if (breakSlicer.hasSample() && (getParam ("break_grid_mode") < 0.5f || getParam ("break_loop_mode") >= 0.5f))
     {
         const int div = juce::jmax (1, (int) std::round (getParam ("break_divisions")));
         int sl = smpStepSlice[s].load();
@@ -955,7 +956,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             breakSlicer.playSlice (au, juce::jmax (1, (int) std::round (getParam ("break_divisions"))),
                                    getParam ("break_pitch"), getParam ("break_reverse") > 0.5f, 1.0f);
         // LOOP mode loops the whole sample while running; SEQ mode uses the grid
-        const bool loopMode = getParam ("break_loop_mode") < 0.5f;   // 0 = LOOP, 1 = SEQ
+        const bool loopMode = getParam ("break_loop_mode") < 0.5f && getParam ("break_grid_mode") >= 0.5f;   // continuous LOOP only in EDIT view
         if (loopMode && running.load()) breakSlicer.startLoop (getParam ("break_pitch"), getParam ("break_reverse") > 0.5f);
         else                            breakSlicer.stopLoop();
     }
@@ -1274,6 +1275,39 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     sh101.renderBlock (sh101Buf, sp, 0.0f);
     tb303Buf.setSize (2, numSamples, false, false, true); tb303Buf.clear();
     tb303.renderBlock (tb303Buf, bp);
+
+    // --- Bass DJ-filter HIGHPASS (verbatim Max gen~: TPT SVF HP, resonance, LFO on
+    //     cutoff, and a makeup gain so sweeping the HP up doesn't drop the level) ---
+    {
+        const float hpf   = juce::jlimit (0.0f, 1.0f, getParam ("bass_hpf"));
+        const float hpres = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_res"));
+        const float hplfo = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_lfo"));
+        const float hpdep = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_depth"));
+        const double sr = sampleRate;
+        float* bl = tb303Buf.getWritePointer (0);
+        float* br = tb303Buf.getWritePointer (1);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            bHpLph = std::fmod (bHpLph + (float) ((hplfo * 9.0) / sr), 1.0f);
+            const float hppos = juce::jlimit (0.0f, 1.0f, hpf + std::sin (juce::MathConstants<float>::twoPi * bHpLph) * hpdep * 0.5f * (hplfo > 0.001f ? 1.0f : 0.0f));
+            const float hpamt = juce::jlimit (0.0f, 1.0f, (hppos - 0.02f) * 25.0f);
+            const float hpfc  = 20.0f * std::pow (500.0f, hppos);
+            const float hpg   = std::tan (juce::MathConstants<float>::pi * juce::jlimit (20.0f, (float) (sr * 0.45), hpfc) / (float) sr);
+            const float hpk   = 2.0f - 1.85f * hpres;
+            const float hpa1  = 1.0f / (1.0f + hpg * (hpg + hpk));
+            const float hpa2  = hpg * hpa1, hpa3 = hpg * hpa2;
+            float xl = bl[i];
+            { const float v3 = xl - bHpZ2L; const float v1 = hpa1 * bHpZ1L + hpa2 * v3; const float v2 = bHpZ2L + hpa2 * bHpZ1L + hpa3 * v3;
+              bHpZ1L = 2.0f * v1 - bHpZ1L; bHpZ2L = 2.0f * v2 - bHpZ2L;
+              const float hp = xl - hpk * v1 - v2; xl = xl + (hp - xl) * hpamt; }
+            float xr = br[i];
+            { const float v3 = xr - bHpZ2R; const float v1 = hpa1 * bHpZ1R + hpa2 * v3; const float v2 = bHpZ2R + hpa2 * bHpZ1R + hpa3 * v3;
+              bHpZ1R = 2.0f * v1 - bHpZ1R; bHpZ2R = 2.0f * v2 - bHpZ2R;
+              const float hp = xr - hpk * v1 - v2; xr = xr + (hp - xr) * hpamt; }
+            const float hpmk = 1.0f + hpamt * (hppos * 1.55f);     // makeup gain (volume compensation)
+            bl[i] = xl * hpmk; br[i] = xr * hpmk;
+        }
+    }
     juno2Buf.setSize (2, numSamples, false, false, true); juno2Buf.clear();
     juno2.renderBlock (juno2Buf, jp2, getParam ("melody_2_tb_mode") > 0.5f ? 0.4f : 0.0f);
     samplerBuf.setSize (2, numSamples, false, false, true); samplerBuf.clear();
