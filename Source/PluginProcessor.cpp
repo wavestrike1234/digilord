@@ -1377,12 +1377,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             // PHASE-LOCK the gate to the transport so each cycle restarts exactly on the beat
             // grid (like Ableton's locked LFO) - this is what makes it single out on-grid hits.
-            if (hasHostTransport)
+            // ONLY while the transport is PLAYING: when it's stopped the host ppq is frozen, so
+            // locking would freeze the gate (possibly stuck closed = silent). Free-run otherwise.
+            if (hasHostTransport && hostPlaying)
             {
                 const double gp = (ppqStart + ppqPerSample * (double) i) * gateCps[bGateIdx];
                 bGatePhase = (float) (gp - std::floor (gp));   // 0 at every division boundary
             }
-            else { bGatePhase += bGateInc; if (bGatePhase >= 1.0f) bGatePhase -= 1.0f; }  // free-run fallback
+            else { bGatePhase += bGateInc; if (bGatePhase >= 1.0f) bGatePhase -= 1.0f; }  // free-run
             // Ableton "Down" LFO shape -> volume: each cycle starts FULL and ramps down to 0.
             // LEN is the Shape: 0 = a straight saw ramp over the whole cycle; as LEN rises the
             // fall compresses toward the end (holds high longer), approaching a square with a
