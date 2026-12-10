@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v8.0  2026-12-10"
+#define DL_BUILD "v8.1  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1980,6 +1980,14 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (dl::orange);
     g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
     g.drawText (DL_BUILD, logo.getRight() - 150, logo.getY() + 34, 140, 14, juce::Justification::right);
+    // live tempo readout — shows the host tempo the sequencer is locked to (SYNC when host-linked)
+    {
+        const bool sync = proc.uiHostSync.load() != 0;
+        g.setColour (sync ? dl::green : dl::phos.withAlpha (0.7f));
+        g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
+        g.drawText (juce::String (proc.uiTempo.load(), 1) + (sync ? " BPM SYNC" : " BPM"),
+                    logo.getRight() - 150, logo.getY() + 48, 140, 13, juce::Justification::right);
+    }
 
     g.setColour (juce::Colours::white);
     g.setFont (juce::Font (juce::FontOptions().withHeight (14.0f)).boldened());
@@ -2933,6 +2941,8 @@ void DigilordAudioProcessorEditor::timerCallback()
       if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaint (rTranspose); } }
     { const float sp = proc.uiSmpLoopPos.load();        // sweep the SMP waveform cursor smoothly
       if (std::abs (sp - lastSmpPos) > 0.003f) { lastSmpPos = sp; if (onSmpPage() && ! rGrid.isEmpty()) repaint (rGrid); } }
+    { const float tp = proc.uiTempo.load(); const int hs = proc.uiHostSync.load();   // refresh the tempo/SYNC readout
+      if (std::abs (tp - lastTempo) > 0.05f || hs != lastHostSync) { lastTempo = tp; lastHostSync = hs; repaint (0, 0, getWidth(), 120); } }
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
     // SONG MODE: keep the button lit, and repaint the grid when the playing block advances
     if (songModeBtn) songModeBtn->setToggleState (songView(), juce::dontSendNotification);

@@ -69,6 +69,8 @@ public:
     std::atomic<int>  uiSmpSelSlice { 0 };     // slice currently selected (from the audition pads)
     std::atomic<int>  uiSmpAudition { -1 };    // one-shot: audition this slice now, then reset to -1
     std::atomic<float> uiSmpLoopPos { -1.0f }; // SMP playback position 0..1 (-1 silent) for the waveform cursor
+    std::atomic<float> uiTempo      { 120.0f };// tempo the sequencer is running at (host-linked); shown on the panel
+    std::atomic<int>   uiHostSync   { 0 };     // 1 = following the host transport (Ableton), 0 = standalone clock
     static constexpr int kBreakPeaks = 256;
     std::atomic<float> breakPeaks[kBreakPeaks];// waveform peak envelope for the EDIT view
     std::atomic<int>   breakPeakCount { 0 };

@@ -1071,6 +1071,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             hostPlaying = pos->getIsPlaying();
             if (auto ppq = pos->getPpqPosition()) ppqStart = *ppq;
         }
+    uiTempo.store ((float) tempo);                      // panel readout
+    uiHostSync.store (hasHostTransport ? 1 : 0);
 
     // GENERATE button (rising edge) -> build a fresh drum grid + note sequence
     {
