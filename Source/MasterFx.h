@@ -404,6 +404,7 @@ namespace dlmaster
             for (DL* d : { &rpre,&rap1,&rap2,&rd0,&rd1,&rd2,&rd3,
                            &pid1,&pid2,&pid3,&pid4,&pmA,&pdA,&paA,&pdA2,&pmB,&pdB,&paB,&pdB2 }) d->clear();
             rl0=rl1=rl2=rl3=0; pbw=pdmA=pdmB=pfbA=pfbB=0; plph=0; rvts=rvenv=0;
+            for (auto& z : sdz) z = 0.0f;
         }
         void setParams (float size, float decay, float tone, int type)
         {
@@ -430,7 +431,10 @@ namespace dlmaster
             // ---- FDN / room ("spring") ----
             rpre.write (in);
             const float rpin = rpre.read (preS);
-            const float ra1=rap1.read(ap1S); const float rv1=rpin-0.6f*ra1; rap1.write(rv1); const float rx1=ra1+0.6f*rv1;
+            // SPRING dispersion: a cascade of first-order allpasses gives the Roland Space-Echo "boing" chirp
+            float sdin = rpin;
+            for (int k = 0; k < 10; ++k) { const float y = -0.62f * sdin + sdz[k]; sdz[k] = sdin + 0.62f * y; sdin = y; }
+            const float ra1=rap1.read(ap1S); const float rv1=sdin-0.6f*ra1; rap1.write(rv1); const float rx1=ra1+0.6f*rv1;
             const float ra2=rap2.read(ap2S); const float rv2=rx1 -0.6f*ra2; rap2.write(rv2); const float rx2=ra2+0.6f*rv2;
             const float ro0=rd0.read(rL[0]), ro1=rd1.read(rL[1]), ro2=rd2.read(rL[2]), ro3=rd3.read(rL[3]);
             rl0+=rdc*(ro0-rl0); rl1+=rdc*(ro1-rl1); rl2+=rdc*(ro2-rl2); rl3+=rdc*(ro3-rl3);
@@ -464,11 +468,9 @@ namespace dlmaster
             rvts += (typeTarget - rvts)*0.001f;
             float rl = ((rl0+rl2)*0.7f*(1-rvts) + plL*0.8f*rvts) * level;
             float rr = ((rl1+rl3)*0.7f*(1-rvts) + plR*0.8f*rvts) * level;
-            const float pk = juce::jmax (std::abs(rl), std::abs(rr));
-            if (pk > rvenv) rvenv += (pk-rvenv)*(1 - (float) std::exp(-1.0/(0.005*sr)));
-            else            rvenv *= (float) std::exp(-1.0/(0.3*sr));
-            const float g = juce::jmin (1.0f, 0.5f / juce::jmax (rvenv, 1e-4f));
-            outL = rl*g; outR = rr*g;
+            // gentle soft-clip (the old AGC limiter pumped/ducked the tail, which is what sounded wrong)
+            outL = std::tanh (rl); outR = std::tanh (rr);
+            juce::ignoreUnused (sr);
         }
 
     private:
@@ -491,6 +493,7 @@ namespace dlmaster
         float rdc=0.5f,rg[4]={0,0,0,0},pbwc=0,pg=0,pdmp=0;
         float rl0=0,rl1=0,rl2=0,rl3=0,pbw=0,pdmA=0,pdmB=0,pfbA=0,pfbB=0;
         float rvts=0,rvenv=0,typeTarget=0;
+        float sdz[12] = { 0 };   // spring dispersion allpass states
     };
 
     class Engine
