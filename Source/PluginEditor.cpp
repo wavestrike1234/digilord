@@ -212,8 +212,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             c->slider.updateText();
         }
     if (auto* sp = proc.apvts.getParameter ("fx_tape_sync"))
+    {
         tapeSyncAttach = std::make_unique<juce::ParameterAttachment> (*sp,
             [this] (float) { if (tapeTimeSlider) tapeTimeSlider->updateText(); }, nullptr);
+        // SYNC switch (LED) beside the delay TIME encoder: S = tempo-synced divisions, T = free ms
+        delaySyncSel = std::make_unique<LedSelector> (*sp, juce::StringArray { "T", "S" });
+        addAndMakeVisible (*delaySyncSel);
+    }
 
     // SMP/BREAK DIVISIONS and RND PITCH: whole numbers, shown without decimals
     for (auto* c : ctls)
@@ -638,6 +643,18 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
         c.slider.setRange (1.0, (double) kSteps, 1.0);
+        c.slider.updateText();
+    }
+    // DELAY TIME reads musical divisions when SYNC is on (incl. dotted), else ms
+    if (juce::String (dlp::PARAMS[c.def].id) == "fx_tape_time")
+    {
+        c.slider.textFromValueFunction = [this] (double v) -> juce::String
+        {
+            const bool sync = proc.apvts.getRawParameterValue ("fx_tape_sync")->load() > 0.5f;
+            if (sync) { static const char* div[6] = { "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/2" };
+                        return div[juce::jlimit (0, 5, (int) std::round (v))]; }
+            return juce::String ((int) std::round ((0.05 + v / 5.0 * 0.75) * 1000.0)) + " ms";
+        };
         c.slider.updateText();
     }
     const int bodyH = sz + boxH;
@@ -1593,10 +1610,10 @@ void DigilordAudioProcessorEditor::resized()
           mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() + 1,  26, 20), "PP");
           rDelayHd = sec.removeFromTop (14);
           auto body = sec.reduced (2, 2);
-          const int cw = (body.getWidth() - 24) / 4;                 // 4 encoders + a 24px S/T strip
+          const int cw = (body.getWidth() - 46) / 4;                 // 4 encoders + a 46px S/T switch strip
           encRow (body.removeFromLeft (cw), { {"fx_tape_time","TIME"} });
-          { auto ss = body.removeFromLeft (24);                      // S/T right of the TIME dial
-            if (delaySyncSel) delaySyncSel->setBounds (ss.withSizeKeepingCentre (20, 36)); }
+          { auto ss = body.removeFromLeft (46);                      // T/S switch (button + LEDs) right of the TIME dial
+            if (delaySyncSel) delaySyncSel->setBounds (ss.withSizeKeepingCentre (44, 36)); }
           encRow (body, { {"fx_tape_feedback","F.BACK"}, {"fx_tape_age","AGE"}, {"fx_tape_level","LEVEL"} }); }
 
         // ---- GATE: ON activator + PATTERN / LENGTH / DEPTH / TARGET encoders ----
