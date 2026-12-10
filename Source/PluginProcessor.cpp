@@ -658,6 +658,8 @@ void DigilordAudioProcessor::generateNotes()
     const int   slen = (int) sct.size();
     const int span = (int) std::round (getParam ("generate_notes"));   // 1..12 scale steps
     const int gv = juce::jlimit (0, 4, uiActiveVoice.load());   // generate for the viewed voice
+    // base octave per voice so notes land in that voice's roll window (bass sits lower)
+    static const int gbase[5] = { 48, 36, 48, 48, 48 };
     // ACID leans the line busier and more stepwise (acid wiggle); otherwise more spacious
     const float density = 0.3f + gd * 0.6f + (acid ? 0.18f : 0.0f);
     const float stepwise = acid ? 0.82f : 0.6f;
@@ -671,7 +673,7 @@ void DigilordAudioProcessor::generateNotes()
         deg = juce::jlimit (0, juce::jmax (1, span) - 1, deg);
         lastDeg = deg;
         const int semi = (key + sct[deg % slen]) % 12;
-        voiceSeq[gv][s].store (48 + semi);            // in-key, within the one-octave roll
+        voiceSeq[gv][s].store (gbase[gv] + semi);     // in-key, in this voice's register/window
     }
 }
 
