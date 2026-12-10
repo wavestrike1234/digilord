@@ -109,6 +109,9 @@ public:
     bool draggingLen = false;
     bool paintingGrid = false;    // drag-to-paint drum triggers
     int  paintValue = 0;
+    bool smpBrushing = false;     // drag-to-paint the selected slice on the SMP grid
+    int  smpBrushRow = 0;         // which slice row the brush paints into
+    int  smpBrushVal = 0;         // value being painted across the stroke
     bool genOnceDownPrev = false; // momentary GENERATE "1" edge latch
     bool draggingRollLen = false; // piano-roll length handle drag
     bool paintingRoll = false;    // drag-to-paint piano-roll notes

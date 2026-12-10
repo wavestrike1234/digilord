@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v9.8  2026-12-10"
+#define DL_BUILD "v9.9  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2836,14 +2836,18 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                 const int sl = juce::jlimit (0, div - 1, (int) ((float) (p.x - main.getX()) / juce::jmax (1, main.getWidth()) * div));
                 proc.uiSmpSelSlice.store (sl); proc.uiSmpAudition.store (sl); repaint (rDrums);
             }
-            else                                         // GRID: toggle a trigger at (slice row, step col)
+            else                                         // GRID: paint the SELECTED slice (brush) at the clicked step
             {
                 auto a = smpMainArea();
                 if (a.contains (p) && a.getWidth() > 0 && a.getHeight() > 0)
                 {
-                    const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - a.getX()) / a.getWidth() * kSteps));
-                    const int r = juce::jlimit (0, div - 1, (int) ((float) (p.y - a.getY()) / a.getHeight() * div));
-                    proc.smpCell[r][s].store (proc.smpCell[r][s].load() ? 0 : 1);
+                    // the audition pad selects the active slice; clicking anywhere in a
+                    // column places that slice there (the clicked row is ignored).
+                    const int s  = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - a.getX()) / a.getWidth() * kSteps));
+                    const int br = juce::jlimit (0, div - 1, proc.uiSmpSelSlice.load());
+                    const int nv = proc.smpCell[br][s].load() ? 0 : 1;   // toggle this slice on the step
+                    proc.smpCell[br][s].store (nv);
+                    smpBrushing = true; smpBrushRow = br; smpBrushVal = nv; // continue painting on drag
                     repaint (rDrums);
                 }
             }
@@ -2986,6 +2990,17 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
         repaint (rDrums);
         return;
     }
+    if (smpBrushing)                                        // SMP: drag to paint the selected slice across steps
+    {
+        auto a = smpMainArea();
+        if (a.contains (p) && a.getWidth() > 0)
+        {
+            const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - a.getX()) / a.getWidth() * kSteps));
+            proc.smpCell[smpBrushRow][s].store (smpBrushVal);
+            repaint (rDrums);
+        }
+        return;
+    }
     // paint triggers while dragging across the grid
     if (paintingGrid && ! rGrid.isEmpty() && rGrid.contains (p))
     {
@@ -3027,7 +3042,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 
 void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 {
-    draggingLen = false; paintingGrid = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
+    draggingLen = false; paintingGrid = false; smpBrushing = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
     draggingRollPitch = false; songDragCell = -1;
 }
 
