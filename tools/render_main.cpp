@@ -19,6 +19,41 @@ int main()
         printf ("DL_GENTEST voice=%d notes=%d / %d\n", v, cnt, DigilordAudioProcessor::kRollSteps);
         return 0;
     }
+    // TRANSPOSE test: play melody voice with a constant note, measure output pitch for
+    // transpose offsets 0 and +12, report the fundamental ratio (set DL_TRANSTEST=1).
+    if (std::getenv ("DL_TRANSTEST"))
+    {
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        auto measure = [&] (int off) -> double {
+            for (const char* b : { "transpose_bar_1","transpose_bar_2","transpose_bar_3","transpose_bar_4" }) setp (b, (float) off);
+            setp ("melody_steps", 2.0f);
+            setp ("master_lock", 1.0f);
+            // isolate the melody: mute everything else so the pitch detector hears only it
+            for (const char* m : { "mixer_kick_mute","mixer_rim_mute","mixer_snare_mute","mixer_clap_mute",
+                                   "mixer_chat_mute","mixer_ohat_mute","mixer_cowbell_mute","mixer_break_mute",
+                                   "mixer_bass_mute","mixer_chords_mute","mixer_melody_2_mute","mixer_sample_mute" }) setp (m, 1.0f);
+            for (int s = 0; s < DigilordAudioProcessor::kRollSteps; ++s) proc.voiceSeq[2][s].store (60);  // constant C4
+            proc.uiActiveVoice.store (2); proc.uiRun.store (true);
+            juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+            std::vector<float> cap;
+            for (int blk = 0; blk < 120; ++blk) { buf.clear(); proc.processBlock (buf, midi);
+                if (blk >= 40) for (int i = 0; i < 512; ++i) cap.push_back (buf.getSample (0, i)); }
+            // pitch: normalized autocorrelation peak over ~80..900 Hz
+            const double sr = 48000.0; int lo = (int) (sr / 900), hi = (int) (sr / 80);
+            double e0 = 0; for (float x : cap) e0 += (double) x * x;
+            double best = -1; int bl = lo;
+            for (int lag = lo; lag < hi; ++lag) { double s = 0, e = 0; for (size_t i = lag; i < cap.size(); ++i) { s += cap[i] * cap[i - lag]; e += (double) cap[i] * cap[i]; }
+                const double nc = s / (std::sqrt (e * e0) + 1e-9);
+                if (nc > best) { best = nc; bl = lag; } }
+            return sr / bl;
+        };
+        const double f0 = measure (0), f12 = measure (12);
+        const float barVal = proc.apvts.getRawParameterValue ("transpose_bar_1")->load();
+        const float spdVal = proc.apvts.getRawParameterValue ("transpose_speed")->load();
+        printf ("DL_TRANSTEST  off0=%.1fHz  off+12=%.1fHz  ratio=%.3f  bar1param=%.2f speed=%.2f\n",
+                f0, f12, f12 / f0, barVal, spdVal);
+        return 0;
+    }
 
     // sweep one param low->high on one voice and report RMS (set DL_PARAMSWEEP=<paramId>, DL_VOICE=<0..4>).
     if (auto* ps = std::getenv ("DL_PARAMSWEEP"))

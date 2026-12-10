@@ -1646,6 +1646,7 @@ void DigilordAudioProcessorEditor::resized()
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);
     {   // TRANSPOSE: SPEED top-left, BAR 1-4 on one row below, a red LED beside each (no labels)
         juce::Rectangle<int> rT { 1294, top + 598, 266, 120 };
+        rTranspose = rT;                               // kept so the timer can animate the running LEDs
         gPanels.push_back ({ rT, "TRANSPOSE" });
         auto tid = [this] (const char* id) -> int {
             for (int i = 0; i < ctls.size(); ++i)
@@ -2897,6 +2898,8 @@ void DigilordAudioProcessorEditor::timerCallback()
 {
     const int cur = proc.currentStep.load();
     if (cur != lastStep) { lastStep = cur; repaint (rDrums); repaint (rRollGrid); }
+    { const int ti = proc.uiTransposeIdx.load();       // animate the running TRANSPOSE LEDs
+      if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaint (rTranspose); } }
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
     // SONG MODE: keep the button lit, and repaint the grid when the playing block advances
     if (songModeBtn) songModeBtn->setToggleState (songView(), juce::dontSendNotification);
