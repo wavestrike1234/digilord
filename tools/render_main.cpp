@@ -75,6 +75,28 @@ int main()
         return 0;
     }
 
+    // SONG MODE test: save 2 scenes, arrange blocks, run, report the playing block over time.
+    if (std::getenv ("DL_SONGTEST"))
+    {
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setp ("master_drive", 0.2f); proc.saveSongPattern (1);        // scene 1
+        setp ("master_drive", 0.9f); proc.saveSongPattern (2);        // scene 2
+        proc.songPat[0].store (1); proc.songBars[0].store (1); proc.songTimes[0].store (1);
+        proc.songPat[1].store (2); proc.songBars[1].store (1); proc.songTimes[1].store (1);
+        proc.uiSongRun.store (2);                                     // LOOP
+        proc.uiRun.store (true);
+        juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+        int lastPtr = -99;
+        printf ("DL_SONGTEST  blocks run; playing-block transitions:\n");
+        for (int blk = 0; blk < 400; ++blk)
+        {
+            buf.clear(); proc.processBlock (buf, midi);
+            const int ptr = proc.uiSongPtr.load();
+            if (ptr != lastPtr) { lastPtr = ptr; printf ("  blk %3d t=%5.1fs  block=%d  drive=%.2f\n",
+                blk, blk * 512.0 / 48000.0, ptr, proc.apvts.getRawParameterValue ("master_drive")->load()); }
+        }
+        return 0;
+    }
     // sweep one param low->high on one voice and report RMS (set DL_PARAMSWEEP=<paramId>, DL_VOICE=<0..4>).
     if (auto* ps = std::getenv ("DL_PARAMSWEEP"))
     {

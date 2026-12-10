@@ -90,7 +90,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         const int v = proc.uiSongView.load() ? 0 : 1;
         proc.uiSongView.store (v);
         if (v == 0) proc.uiSongRun.store (0);            // leaving the view stops the arrangement
-        repaint (rRoll); });
+        updateVisibility(); resized(); repaint(); });    // hide/show controls over the song grid
     // keep the SONG MODE button lit while the arrangement view is showing
     for (auto* c : ctls)
         if (juce::String (dlp::PARAMS[c->def].id) == "song_mode" && c->isButton)
@@ -1809,6 +1809,14 @@ void DigilordAudioProcessorEditor::resized()
     // scale the whole (design-coordinate) UI to the current window size
     const float s = (float) getWidth() / (float) kDesignW;
     const auto xform = juce::AffineTransform::scale (s);
+    // SONG MODE: the 16-block grid is painted into rRollGrid and handled in mouseDown,
+    // so hide any child control sitting over the grid - otherwise it eats the clicks
+    // (even a transparent one) and the pattern numbers can't be grabbed.
+    if (proc.uiSongView.load() && ! rRollGrid.isEmpty())
+        for (auto* c : getChildren())
+            if (c != resizer.get() && c->isVisible() && rRollGrid.contains (c->getBounds().getCentre()))
+                c->setVisible (false);
+
     for (auto* c : getChildren())
         if (c != resizer.get())
             c->setTransform (xform);
