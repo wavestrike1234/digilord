@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v8.5  2026-12-10"
+#define DL_BUILD "v8.6  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -576,6 +576,29 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     setConstrainer (&sizeConstrainer);
     resizer = std::make_unique<juce::ResizableCornerComponent> (this, &sizeConstrainer);
     addAndMakeVisible (*resizer);
+
+    // piano-roll playhead overlay: supply the current note area + cursor column, mirroring
+    // the roll grid paint. The overlay draws/animates the cursor itself via its own vblank.
+    rollPlayhead.query = [this]() -> RollPlayhead::Info
+    {
+        RollPlayhead::Info in;
+        if (rRollGrid.isEmpty() || songView()) return in;
+        const bool sampleEdit = (activeVoice == kSampleVoice)
+                             && proc.apvts.getRawParameterValue ("roll_sample_view")->load() > 0.5f;
+        if (sampleEdit) return in;
+        auto full = rRollGrid; full.removeFromLeft (26);                 // keyboard strip (as in paint)
+        in.notes = full;
+        in.sw = (float) full.getWidth() / (float) kSteps;
+        if (! proc.running.load()) return in;
+        const int vlen = viewedVoiceLen();
+        if (vlen <= 0) return in;
+        const int off = rollPageOffset();
+        const int pos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
+        if (pos < off || pos >= off + kSteps) return in;
+        in.col = pos - off;
+        return in;
+    };
+    addAndMakeVisible (rollPlayhead);
 
     setOpaque (true);   // editor fills its bounds -> JUCE skips compositing anything beneath it
     setSize ((int) (kDesignW * 0.75), (int) (kDesignH * 0.75));
@@ -1856,12 +1879,18 @@ void DigilordAudioProcessorEditor::resized()
     // (even a transparent one) and the pattern numbers can't be grabbed.
     if (proc.uiSongView.load() && ! rRollGrid.isEmpty())
         for (auto* c : getChildren())
-            if (c != resizer.get() && c->isVisible() && rRollGrid.contains (c->getBounds().getCentre()))
+            if (c != resizer.get() && c != &rollPlayhead && c->isVisible() && rRollGrid.contains (c->getBounds().getCentre()))
                 c->setVisible (false);
 
     for (auto* c : getChildren())
         if (c != resizer.get())
             c->setTransform (xform);
+
+    // playhead overlay spans the whole (design-space) editor and stays on top; it only ever
+    // draws the cursor inside the roll note area and lets all mouse events fall through.
+    rollPlayhead.setBounds (0, 0, kDesignW, kDesignH);
+    rollPlayhead.setTransform (xform);
+    rollPlayhead.toFront (false);
     if (resizer)
     {
         resizer->setTransform ({});
@@ -2319,26 +2348,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         }
         g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rNotes, 1);
-
-        // ================= PLAYHEAD CURSOR (rebuilt) =================
-        // Drawn LAST, so it sits on top of the grid lines, notes, dimming and border.
-        // One translucent column body + one solid bright centre line, both spanning the
-        // FULL note-area height in a single fillRect each -> it can never look thin or
-        // have a gap in the middle. Only the note area (right of the keys) is touched.
-        if (proc.running.load() && vlen > 0)
-        {
-            const int cpos = (int) (((proc.seqAbsUi.load() % vlen) + vlen) % vlen);
-            if (cpos >= off && cpos < off + kSteps)
-            {
-                const float cx  = (float) rNotes.getX() + (float) (cpos - off) * sw;
-                const float top = (float) rNotes.getY();
-                const float ht  = (float) rNotes.getHeight();
-                g.setColour (dl::orange.withAlpha (0.30f));                               // column body
-                g.fillRect (juce::Rectangle<float> (cx, top, sw, ht));
-                g.setColour (dl::orangeLit);                                              // bright centre line
-                g.fillRect (juce::Rectangle<float> (cx + sw * 0.5f - 1.5f, top, 3.0f, ht));
-            }
-        }
+        // (the PLAYHEAD cursor is drawn by the RollPlayhead overlay, animated on the vblank)
     }
 
     // SMP / BREAK slicer page replaces the drum grid with the waveform/slice grid + pads
@@ -2547,7 +2557,11 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
     }
 
     auto main = smpMainArea();
-    g.setColour (dl::phos.withAlpha (0.5f)); g.drawRect (main, 1);
+    // muted dark-grey chrome. dl::phos is a COOL-WHITE (0xffd6e4ff), so using it for the
+    // grid border/separators drew them as bright white lines (worst at the left edge where
+    // the border + first separator stack). The grid now uses a dark neutral instead.
+    const juce::Colour smpGridLine (0xff3b424c);
+    g.setColour (smpGridLine); g.drawRect (main, 1);
     if (! has)
     {
         g.setColour (dl::phos.withAlpha (0.6f));
@@ -2595,12 +2609,12 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
         // bright lines over the first columns. Draw column + row lines once, then fill triggers.
         for (int s = 0; s <= kSteps; ++s)
         {
-            g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? 0.20f : 0.07f));
+            g.setColour (smpGridLine.withAlpha ((s % 4 == 0) ? 0.95f : 0.45f));   // dark grey, not white
             g.drawVerticalLine (main.getX() + (int) ((float) s * cw), (float) main.getY(), (float) main.getBottom());
         }
         for (int r = 0; r <= div; ++r)
         {
-            g.setColour (dl::phos.withAlpha (0.14f));
+            g.setColour (smpGridLine.withAlpha (0.7f));
             g.drawHorizontalLine (main.getY() + (int) ((float) r * rh), (float) main.getX(), (float) main.getRight());
         }
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
@@ -3000,9 +3014,10 @@ void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 void DigilordAudioProcessorEditor::timerCallback()
 {
     const int cur = proc.currentStep.load();
-    // repaint only the animated grids (not the whole DRUMS panel chrome) so the playhead
-    // stays smooth under audio load — repaint(rDrums) redrew ~1144x316 of static controls every step
-    if (cur != lastStep) { lastStep = cur; repaint (rGrid); repaint (rRollGrid); }
+    // Drum/SMP step cursor: repaint only the grid rectangle (not the whole DRUMS panel).
+    // The piano-roll cursor is NOT repainted here - the RollPlayhead overlay animates it
+    // on the display vblank, so the roll grid only repaints on actual note/layout edits.
+    if (cur != lastStep) { lastStep = cur; repaint (rGrid); }
     { const int ti = proc.uiTransposeIdx.load();       // animate the running TRANSPOSE LEDs
       if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaint (rTranspose); } }
     { const float sp = proc.uiSmpLoopPos.load();        // sweep the SMP waveform cursor smoothly

@@ -819,8 +819,8 @@ void DigilordAudioProcessor::triggerStep (int s)
 {
     step = s;
     currentStep.store (s);
-    if (s == 0 && getParam ("break_loop_mode") < 0.5f && breakSlicer.hasSample())
-        breakSlicer.syncLoopToStart();   // LOOP mode: phase-lock the SMP loop to the bar
+    if ((s % 16) == 0 && getParam ("break_loop_mode") < 0.5f && breakSlicer.hasSample())
+        breakSlicer.syncLoopToStart();   // LOOP mode: re-lock the 1-measure loop at EACH measure boundary
 
     // TRANSPOSE sequencer: walk BAR 1-4 at the SPEED rate, offsetting played notes
     static const char* tbar[4] = { "transpose_bar_1","transpose_bar_2","transpose_bar_3","transpose_bar_4" };
@@ -1074,14 +1074,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     uiTempo.store ((float) tempo);                      // panel readout
     uiHostSync.store (hasHostTransport ? 1 : 0);
 
-    // TEMPO-SYNC the SMP/break LOOP to the drum grid: one full pass of the sample spans
-    // the pattern length at the host tempo, so its playback + waveform cursor move in
-    // lockstep with the drum grid and piano roll instead of at the sample's own rate.
+    // TEMPO-SYNC the SMP/break LOOP: stretch the sample to span exactly ONE MEASURE at the
+    // host tempo, whatever its length (like the Max device). It then loops once per measure,
+    // so over the 2-measure drum pattern the break plays through twice, measure-aligned.
     if (getParam ("break_loop_mode") < 0.5f && running.load() && tempo > 1.0)
     {
-        const int    patLen       = juce::jlimit (1, kSteps, uiDrumPatLen.load());
-        const double samplesPer16 = getSampleRate() * 60.0 / tempo / 4.0;
-        breakSlicer.syncLoopRate ((double) patLen * samplesPer16, getParam ("break_pitch"));
+        const double samplesPerMeasure = getSampleRate() * 60.0 / tempo * 4.0;   // 4 beats = 1 bar
+        breakSlicer.syncLoopRate (samplesPerMeasure, getParam ("break_pitch"));
     }
 
     // GENERATE button (rising edge) -> build a fresh drum grid + note sequence

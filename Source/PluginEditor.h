@@ -16,6 +16,63 @@
 #include <vector>
 #include <memory>
 #include <map>
+#include <functional>
+
+//==============================================================================
+// RollPlayhead: a transparent overlay that draws ONLY the piano-roll playhead,
+// on top of the roll grid, animated by the display vblank (juce::VBlankAttachment)
+// rather than the editor's paint() + Timer. It passes all mouse events through to
+// the grid beneath, and repaints only the moving column, so the playhead stays a
+// solid continuous bar and moves smoothly without redrawing the whole editor.
+//==============================================================================
+class RollPlayhead : public juce::Component
+{
+public:
+    struct Info { juce::Rectangle<int> notes; float sw = 0.0f; int col = -1; };  // col<0 => hidden
+
+    RollPlayhead()
+    {
+        setInterceptsMouseClicks (false, false);   // clicks fall through to the grid
+        vblank = juce::VBlankAttachment (this, [this] { tick(); });
+    }
+
+    std::function<Info()> query;   // the editor supplies the current note area + cursor column
+
+    void paint (juce::Graphics& g) override
+    {
+        if (! query) return;
+        const auto in = query();
+        if (in.col < 0 || in.notes.isEmpty() || in.sw <= 0.0f) return;
+        const float cx  = (float) in.notes.getX() + (float) in.col * in.sw;
+        const float top = (float) in.notes.getY();
+        const float ht  = (float) in.notes.getHeight();
+        g.setColour (dl::orange.withAlpha (0.30f));                               // column body
+        g.fillRect (juce::Rectangle<float> (cx, top, in.sw, ht));
+        g.setColour (dl::orangeLit);                                              // bright centre line
+        g.fillRect (juce::Rectangle<float> (cx + in.sw * 0.5f - 1.5f, top, 3.0f, ht));
+    }
+
+    void tick()
+    {
+        if (! query) return;
+        const auto in = query();
+        if (in.col == lastCol && in.notes == lastNotes) return;
+        if (lastCol >= 0 && ! lastNotes.isEmpty()) repaint (band (lastNotes, lastSw, lastCol));
+        if (in.col  >= 0 && ! in.notes.isEmpty())  repaint (band (in.notes,  in.sw,  in.col));
+        lastCol = in.col; lastNotes = in.notes; lastSw = in.sw;
+    }
+
+private:
+    static juce::Rectangle<int> band (juce::Rectangle<int> notes, float sw, int col)
+    {
+        const int x = notes.getX() + (int) ((float) col * sw);
+        return { x - 2, notes.getY(), (int) sw + 5, notes.getHeight() };
+    }
+    juce::VBlankAttachment vblank;
+    juce::Rectangle<int> lastNotes;
+    float lastSw = 0.0f;
+    int   lastCol = -2;
+};
 
 //==============================================================================
 // Data-driven editor. Every Max-device control (DigilordParams.h) gets a widget.
@@ -73,6 +130,7 @@ private:
 #if DL_USE_OPENGL
     juce::OpenGLContext openGLContext;   // GPU-accelerated 2D rendering (fixes Retina UI lag)
 #endif
+    RollPlayhead rollPlayhead;           // vblank-animated piano-roll cursor overlay
 
     // fixed design size; the whole UI scales to the window via an affine transform
     static constexpr int kDesignW = 1600, kDesignH = 1236;

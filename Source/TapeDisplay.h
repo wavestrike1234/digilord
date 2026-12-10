@@ -9,12 +9,17 @@
 // and the tape threaded through guide rollers and a capstan.  Reels spin on a
 // timer (faster when the transport runs) and a timecode counts up.
 //==============================================================================
-class TapeDisplay : public juce::Component,
-                    private juce::Timer
+class TapeDisplay : public juce::Component
 {
 public:
-    TapeDisplay()            { startTimerHz (30); }
-    ~TapeDisplay() override  { stopTimer(); }
+    TapeDisplay()
+    {
+        // Display-synced animation (JUCE VBlankAttachment) instead of a 30Hz Timer, with
+        // TIME-BASED motion: the reels advance by real elapsed seconds, so a dropped/late
+        // frame under audio load doesn't make the spin jitter - it just takes a slightly
+        // bigger, correctly-sized step. This is the JUCE-recommended way to animate.
+        vblank = juce::VBlankAttachment (this, [this] { onFrame(); });
+    }
 
     void setRunning (bool shouldRun) { running = shouldRun; }
     void setReelSpeed (float s) { reelSpeed = s; }   // tape speed: slows/stops/reverses the reels
@@ -212,26 +217,34 @@ private:
         g.fillEllipse (cx - 1.6f, cy - 1.6f, 3.2f, 3.2f);
     }
 
-    void timerCallback() override
+    void onFrame()
     {
-        // reels follow the tape speed (varispeed/stop/reverse); idle creep when not running
-        const float base = running ? 0.085f : 0.03f;
-        const float step = running ? base * reelSpeed : base;
-        phase  += step;
-        phaseR += step * 1.3f;                 // right reel winds slightly faster
+        // real elapsed time since the last frame (seconds), clamped so a long stall
+        // (e.g. the window was hidden) can't fling the reels round
+        const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+        if (lastFrameT <= 0.0) { lastFrameT = now; return; }
+        float dt = (float) (now - lastFrameT);
+        lastFrameT = now;
+        dt = juce::jlimit (0.0f, 0.05f, dt);
+
+        // angular rates in radians/second (matched to the old 30Hz feel: 0.085*30=2.55,
+        // idle 0.03*30=0.9), now independent of the frame rate
+        const float rate = running ? 2.55f * reelSpeed : 0.9f;
+        phase  += rate * dt;
+        phaseR += rate * 1.3f * dt;            // right reel winds slightly faster
         // wrap each independently in both directions so neither snaps
         while (phase  >  juce::MathConstants<float>::twoPi) phase  -= juce::MathConstants<float>::twoPi;
         while (phase  < 0.0f)                               phase  += juce::MathConstants<float>::twoPi;
         while (phaseR >  juce::MathConstants<float>::twoPi) phaseR -= juce::MathConstants<float>::twoPi;
         while (phaseR < 0.0f)                               phaseR += juce::MathConstants<float>::twoPi;
-        if (running) ++frame;
         repaint();
     }
 
+    juce::VBlankAttachment vblank;   // display-synced animation clock
+    double lastFrameT { 0.0 };       // last frame time (seconds) for time-based motion
     float phase { 0.0f };
     float phaseR { 0.0f };     // right-reel angle (own accumulator, wraps cleanly)
     float reelSpeed { 1.0f };  // tape speed (1 live, 0 stopped, -1 reverse)
-    int   frame { 317 };
     bool  running { false };
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
     float dragStartY { 0.0f }; // cassette varispeed drag anchor
