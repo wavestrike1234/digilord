@@ -175,12 +175,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         addAndMakeVisible (*pageSel);
     }
     // DELAY T(ime) / S(ync) selector (0 = T, 1 = S)
-    if (auto* ds = proc.apvts.getParameter ("fx_tape_sync"))
-    {
-        delaySyncSel = std::make_unique<LedSelector> (*ds, juce::StringArray { "T", "S" });
-        addAndMakeVisible (*delaySyncSel);
-    }
-    // TIME encoder reads out musical divisions in SYNC mode, milliseconds in TIME mode
+    // SYNC button removed — the tape delay TIME always reads musical divisions
+    // TIME encoder reads out musical divisions
     for (auto* c : ctls)
         if (juce::String (dlp::PARAMS[c->def].id) == "fx_tape_time")
         {
@@ -1671,7 +1667,7 @@ void DigilordAudioProcessorEditor::resized()
         rScMeter = {};                             // sidechain meter now drawn inside the cassette OLED
         auto rightCol = body.removeFromRight (176);
         body.removeFromRight (6);
-        rTapeCap = body.removeFromTop (16);        // VARISPEED / TAPE STOP caption (paint)
+        rTapeCap = body.removeFromTop (22);        // VARISPEED / TAPE STOP caption + arrow (paint)
         body.removeFromTop (2);
         // left: OLED reel display with a row of rate buttons beneath
         auto rateRow = body.removeFromBottom (30);
@@ -1917,15 +1913,16 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.drawText ("XFADE", rXfadeCap, juce::Justification::centred, false);
     }
 
-    // TAPE: VARISPEED / TAPE STOP caption with a down-arrow
+    // TAPE: VARISPEED / TAPE STOP caption on top, a centred down-arrow below it
+    // (pointing at the cassette) so the text and arrow no longer collide
     if (! rTapeCap.isEmpty())
     {
         g.setColour (dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
         auto cap = rTapeCap;
-        auto arrow = cap.removeFromLeft (16);
-        g.drawText ("VARISPEED / TAPE STOP", cap, juce::Justification::centred, false);
-        const float ax = (float) arrow.getCentreX(), ay = (float) arrow.getY() + 2.0f, ab = (float) arrow.getBottom() - 2.0f;
+        auto textRow = cap.removeFromTop (12);
+        g.drawText ("VARISPEED / TAPE STOP", textRow, juce::Justification::centred, false);
+        const float ax = (float) cap.getCentreX(), ay = (float) cap.getY(), ab = (float) cap.getBottom() - 1.0f;
         g.drawLine (ax, ay, ax, ab, 1.4f);
         g.drawLine (ax - 3.0f, ab - 4.0f, ax, ab, 1.4f);
         g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
