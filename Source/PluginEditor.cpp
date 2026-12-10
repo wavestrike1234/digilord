@@ -33,6 +33,7 @@ namespace {
         s.setColour (juce::Slider::textBoxTextColourId,       dl::ink);
         s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::black.withAlpha (0.35f));
         s.setColour (juce::Slider::textBoxOutlineColourId,    dl::phos.withAlpha (0.4f));
+        s.setMouseCursor (juce::MouseCursor::NormalCursor);
         s.updateText();
     }
 
@@ -335,9 +336,10 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     }
 
     // CHORDS = Juno-60 switch selectors (shown only when the CHORDS voice is active)
-    auto mkSel = [this] (const char* id, juce::StringArray opts) {
+    auto mkSel = [this] (const char* id, juce::StringArray opts, bool reversed = false) {
         if (auto* p = proc.apvts.getParameter (id)) {
             auto s = std::make_unique<LedSelector> (*p, std::move (opts));
+            if (reversed) s->setReversed (true);
             addChildComponent (*s);
             synthSel[id] = std::move (s);
         } };
@@ -384,7 +386,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         proc.apvts, "bass_preset", bassPresetBox);
 
     // MELODY = Juno-106 switch selectors + PRESET dropdown
-    mkSel ("melody_range",    { "16", "8", "4", "2" });
+    mkSel ("melody_range",    { "16", "8", "4", "2" }, true);   // low (16') at bottom, high (2') at top
     mkSel ("melody_lfo_wave", { "TRI", "SAW", "SQR", "RND" });
     mkSel ("melody_lfo_sync", { "HZ", "SYNC" });
     mkSel ("melody_lfo_clock",{ "FREE", "RET" });   // LFO trigger
@@ -554,6 +556,7 @@ void DigilordAudioProcessorEditor::buildControls()
         {
             c->slider.setSliderStyle (juce::Slider::RotaryVerticalDrag);
             c->slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+            c->slider.setMouseCursor (juce::MouseCursor::NormalCursor);   // keep the pointer an arrow, not an up/down drag cursor
             addAndMakeVisible (c->slider);
             c->label.setText (d.label, juce::dontSendNotification);
             c->label.setJustificationType (juce::Justification::centred);

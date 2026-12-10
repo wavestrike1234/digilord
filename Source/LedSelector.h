@@ -16,6 +16,7 @@ public:
         : options (std::move (opts))
     {
         setInterceptsMouseClicks (true, false);
+        setMouseCursor (juce::MouseCursor::NormalCursor);
         attachment = std::make_unique<juce::ParameterAttachment> (p,
             [this] (float v) { index = juce::jlimit (0, options.size() - 1, (int) std::round (v)); repaint(); });
         attachment->sendInitialUpdate();
@@ -26,9 +27,14 @@ public:
         : options (std::move (opts))
     {
         setInterceptsMouseClicks (true, false);
+        setMouseCursor (juce::MouseCursor::NormalCursor);
     }
 
     std::function<void (int)> onChange;   // UI-only mode
+
+    // draw the LED list bottom-to-top (lowest option at the bottom), e.g. an
+    // octave selector where low notes belong at the bottom and high at the top
+    void setReversed (bool b) { reversed = b; repaint(); }
 
     // when set, the first option is an "off" state with no LED row; the LED list
     // shows options[1..] and lights one only when the current index > 0
@@ -88,7 +94,8 @@ public:
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f)).boldened());
         for (int i = first; i < n; ++i)
         {
-            const float cyr = ly + rowH * ((float) (i - first) + 0.5f);
+            const int vis = reversed ? (rows - 1 - (i - first)) : (i - first);
+            const float cyr = ly + rowH * ((float) vis + 0.5f);
             const bool on = (i == index);
             if (on)
             {
@@ -108,6 +115,7 @@ public:
 private:
     juce::StringArray options;
     int index { 0 };
+    bool reversed { false };
     bool hideFirst { false };
     std::unique_ptr<juce::ParameterAttachment> attachment;
 

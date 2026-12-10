@@ -13,6 +13,7 @@ public:
     explicit LedToggle (juce::RangedAudioParameter& p)
     {
         setInterceptsMouseClicks (true, false);
+        setMouseCursor (juce::MouseCursor::NormalCursor);
         attachment = std::make_unique<juce::ParameterAttachment> (p,
             [this] (float v) { on = v > 0.5f; repaint(); });
         attachment->sendInitialUpdate();
