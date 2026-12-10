@@ -258,6 +258,8 @@ private:
     bool draggingRollPitch = false;                        // dragging the keyboard strip to scroll pitch
     int  rollPitchBase0 = 40; float rollPitchDragY0 = 0.0f;
     int lastStep = -1;
+    bool lastRollRunning = false;   // running->stopped edge, to clear the roll playhead
+    int  genLoopLastStep = 0;       // GENERATE-loop wrap detector (regenerate each loop cycle)
     int lastTapeKick = 0;   // tracks stutter-loop restarts to hitch the cassette reels
     float lastSmpPos   = -2.0f;   // last SMP waveform cursor position (for smooth repaint)
     float lastTempo    = -1.0f;   // last tempo shown in the panel readout

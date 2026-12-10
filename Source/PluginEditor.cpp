@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v9.9  2026-12-10"
+#define DL_BUILD "v10.0  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -358,15 +358,22 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         if (down && ! genOnceDownPrev) { proc.generateNotes(); repaint (rRollGrid); }
         genOnceDownPrev = down;
     };
-    // infinity: loop-generate mode toggle (kept)
+    // infinity: loop-generate mode — a latching toggle. Stays lit after a click and keeps
+    // generating a fresh pattern every loop cycle (handled in timerCallback) until clicked off.
+    genLoopInf.setClickingTogglesState (true);
     if (auto* pl = proc.apvts.getParameter ("generate_loop"))
     {
         genLoopAttach = std::make_unique<juce::ParameterAttachment> (*pl,
             [this] (float v) { genLoopInf.setToggleState (v > 0.5f, juce::dontSendNotification); });
         genLoopAttach->sendInitialUpdate();
-        genLoopInf.onClick = [this] { if (auto* p = proc.apvts.getParameter ("generate_loop"))
-                                          p->setValueNotifyingHost (genLoopInf.getToggleState() ? 1.0f : 0.0f);
-                                      proc.generateNotes(); repaint (rRollGrid); };
+        genLoopInf.onClick = [this]
+        {
+            const bool on = genLoopInf.getToggleState();
+            if (auto* p = proc.apvts.getParameter ("generate_loop"))
+                p->setValueNotifyingHost (on ? 1.0f : 0.0f);
+            if (on) { proc.generateNotes(); repaint (rRollGrid); }   // generate once immediately on turn-on
+            genLoopLastStep = proc.currentStep.load();               // arm the loop-wrap detector
+        };
     }
     addAndMakeVisible (genOnce);
     addAndMakeVisible (genLoopInf);
@@ -589,28 +596,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // piano-roll playhead overlay: supply the current note area + cursor column, mirroring
     // the roll grid paint. The overlay draws/animates the cursor itself via its own vblank.
-    rollPlayhead.query = [this]() -> RollPlayhead::Info
-    {
-        RollPlayhead::Info in;
-        if (rRollGrid.isEmpty() || songView()) return in;
-        const bool sampleEdit = (activeVoice == kSampleVoice)
-                             && proc.apvts.getRawParameterValue ("roll_sample_view")->load() > 0.5f;
-        if (sampleEdit) return in;
-        auto full = rRollGrid; full.removeFromLeft (26);                 // keyboard strip (as in paint)
-        in.notes = full;
-        in.sw = (float) full.getWidth() / (float) kSteps;
-        if (! proc.running.load()) return in;
-        const int vlen = viewedVoiceLen();
-        if (vlen <= 0) return in;
-        const int off = rollPageOffset();
-        float fpos = std::fmod (proc.uiSeqPhase.load(), (float) vlen);   // CONTINUOUS position (smooth)
-        if (fpos < 0.0f) fpos += (float) vlen;
-        if (fpos < (float) off || fpos >= (float) (off + kSteps)) return in;
-        in.x = (float) full.getX() + (fpos - (float) off) * in.sw;
-        in.on = true;
-        return in;
-    };
-    addAndMakeVisible (rollPlayhead);
+    // The piano-roll playhead is now drawn directly in paint() (see drawRoll block),
+    // repainting the whole roll grid each frame - this avoids the partial-band repaint
+    // corruption the overlay caused (notes flickering in/out behind the moving cursor).
+    // The overlay stays as an inert, hidden child so its vblank object has a valid parent.
+    addChildComponent (rollPlayhead);
 
     // the cassette reels read the DSP's accumulated tape angle, so they mirror the audio
     tapeDisplay.reelPhaseSource = [this] { return proc.uiReelPhase.load(); };
@@ -1906,11 +1896,8 @@ void DigilordAudioProcessorEditor::resized()
         if (c != resizer.get())
             c->setTransform (xform);
 
-    // playhead overlay spans the whole (design-space) editor and stays on top; it only ever
-    // draws the cursor inside the roll note area and lets all mouse events fall through.
-    rollPlayhead.setBounds (0, 0, kDesignW, kDesignH);
-    rollPlayhead.setTransform (xform);
-    rollPlayhead.toFront (false);
+    // (roll playhead overlay retired - the cursor is painted in paint(); keep the inert
+    //  child un-positioned and never brought to front so it can't intercept or composite.)
     if (resizer)
     {
         resizer->setTransform ({});
@@ -2368,7 +2355,21 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         }
         g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rNotes, 1);
-        // (the PLAYHEAD cursor is drawn by the RollPlayhead overlay, animated on the vblank)
+        // PLAYHEAD cursor: a translucent column at the continuous play position, exactly like
+        // the drum grid. Drawn here (not via an overlay) so every frame repaints the whole roll
+        // grid - notes stay correct and the cursor can't leave partial-repaint smears behind it.
+        if (proc.running.load() && vlen > 0)
+        {
+            float fpos = std::fmod (proc.uiSeqPhase.load(), (float) vlen);
+            if (fpos < 0.0f) fpos += (float) vlen;
+            if (fpos >= (float) off && fpos < (float) (off + kSteps))
+            {
+                const float cx = (float) rNotes.getX() + (fpos - (float) off) * sw;
+                g.setColour (dl::orange.withAlpha (0.22f));
+                g.fillRect (juce::Rectangle<float> (cx, (float) rNotes.getY(), sw, (float) rNotes.getHeight())
+                                .getIntersection (rNotes.toFloat()));
+            }
+        }
     }
 
     // SMP / BREAK slicer page replaces the drum grid with the waveform/slice grid + pads
@@ -3053,6 +3054,21 @@ void DigilordAudioProcessorEditor::timerCallback()
     // The piano-roll cursor is NOT repainted here - the RollPlayhead overlay animates it
     // on the display vblank, so the roll grid only repaints on actual note/layout edits.
     if (cur != lastStep) { lastStep = cur; repaint (rGrid); }
+    // piano-roll playhead: repaint the whole roll grid each frame while running so the cursor
+    // glides smoothly and the notes are always redrawn in full (no partial-band artifacts). One
+    // extra repaint on the running->stopped edge clears the cursor.
+    { const bool run = proc.running.load();
+      if (! rRollGrid.isEmpty() && ! songView() && (run || run != lastRollRunning)) repaint (rRollGrid);
+      lastRollRunning = run; }
+    // GENERATE loop (infinity): while lit and playing, regenerate a new pattern every time the
+    // sequence wraps back to the start, so it keeps producing fresh patterns until clicked off.
+    if (proc.running.load() && genLoopInf.getToggleState())
+    {
+        const int gcur = proc.currentStep.load();
+        if (gcur < genLoopLastStep) { proc.generateNotes(); repaint (rRollGrid); }   // wrapped -> new pattern
+        genLoopLastStep = gcur;
+    }
+    else genLoopLastStep = proc.currentStep.load();
     { const int ti = proc.uiTransposeIdx.load();       // animate the running TRANSPOSE LEDs
       if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaint (rTranspose); } }
     { const float sp = proc.uiSmpLoopPos.load();        // sweep the SMP waveform cursor smoothly
