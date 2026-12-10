@@ -2104,9 +2104,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         }
         // notes for the viewed voice on the shown page. notes are bars spanning their
         // length; the CHORDS voice (av==0) also shows its baked triad tones faintly.
-        auto noteLane = [] (int n) {                    // fold a midi note into the one-octave window
-            int f = n - kRollBase; while (f < 0) f += 12; while (f > 11) f -= 12;
-            return (kRollLanes - 1) - f; };
+        const int vbase = rollViewBase[av];             // scrollable low note of the view
+        auto noteLane = [vbase] (int n) { return (kRollLanes - 1) - (n - vbase); };   // true pitch, no folding
         for (int s = 0; s < kSteps; ++s)
         {
             const int n = proc.voiceSeq[av][off + s].load();
@@ -2120,12 +2119,14 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 {
                     if (ct == n) continue;
                     const int cl = noteLane (ct);
+                    if (cl < 0 || cl >= lanes) continue;        // off the visible range
                     auto cc = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
                                rNotes.getY() + (float) cl * lh, w, lh).reduced (2.0f);
                     g.setColour (dl::orange.withAlpha (0.28f)); g.fillRoundedRectangle (cc, 2.0f);
                 }
 
             const int lane = noteLane (n);
+            if (lane < 0 || lane >= lanes) continue;            // off the visible range (scroll to see it)
             auto cell = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
                                                 rNotes.getY() + (float) lane * lh, w, lh).reduced (2.0f);
             g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
@@ -2149,7 +2150,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (dl::oledBg); g.fillRect (rKeys);
         for (int i = 0; i < lanes; ++i)
         {
-            const int semi = (kRollBase + (kRollLanes - 1 - i)) % 12;   // note of this lane
+            const int semi = ((vbase + (kRollLanes - 1 - i)) % 12 + 12) % 12;   // note of this lane
             auto kr = juce::Rectangle<float> ((float) rKeys.getX(), rNotes.getY() + (float) i * lh, (float) rKeys.getWidth(), lh);
             g.setColour (blackKey[semi] ? juce::Colour (0xff202228) : juce::Colour (0xffd8dadf));
             g.fillRect (kr.reduced (0.0f, 0.5f));
@@ -2563,7 +2564,15 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         repaint (rRollGrid);
         return;
     }
-    // piano roll: click a cell to place / clear a note (12 semitones, C3 base), drag to paint
+    // piano-roll keyboard strip (left of the notes): click-drag up/down to scroll the pitch view (like the Max)
+    if (! rRollGrid.isEmpty() && rRollGrid.withWidth (26).contains (p))
+    {
+        draggingRollPitch = true;
+        rollPitchBase0  = rollViewBase[juce::jlimit (0, 4, activeVoice)];
+        rollPitchDragY0 = (float) p.y;
+        return;
+    }
+    // piano roll: click a cell to place / clear a note, drag to paint
     auto rn = rollNotesRect();
     if (! rn.isEmpty() && rn.contains (p))
     {
@@ -2575,7 +2584,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         {
             const int av = juce::jlimit (0, 4, activeVoice);
             const int idx = rollPageOffset() + step;
-            const int pitch = kRollBase + (kRollLanes - 1 - lane);
+            const int pitch = rollViewBase[av] + (kRollLanes - 1 - lane);
             // a long note starts on an earlier step; clicking anywhere along it should delete it (like the Max roll)
             int onset = -1;
             for (int k = idx; k >= juce::jmax (0, idx - DigilordAudioProcessor::kRollSteps); --k)
@@ -2600,6 +2609,16 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
 
+    if (draggingRollPitch && ! rRollGrid.isEmpty())        // scroll the roll's pitch view
+    {
+        auto rn = rollNotesRect();
+        const float lh = (float) rn.getHeight() / (float) kRollLanes;
+        const int d = (int) std::round (((float) p.y - rollPitchDragY0) / juce::jmax (1.0f, lh));
+        const int av = juce::jlimit (0, 4, activeVoice);
+        rollViewBase[av] = juce::jlimit (0, 128 - kRollLanes, rollPitchBase0 + d);   // drag down -> higher notes (Max)
+        repaint (rRollGrid);
+        return;
+    }
     if (draggingLen && ! rGrid.isEmpty())
     {
         const float cw = (float) rGrid.getWidth() / (float) kSteps;
@@ -2649,6 +2668,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 {
     draggingLen = false; paintingGrid = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
+    draggingRollPitch = false;
 }
 
 void DigilordAudioProcessorEditor::timerCallback()

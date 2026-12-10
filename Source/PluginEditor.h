@@ -177,8 +177,11 @@ private:
 
     static constexpr int kDrumLanes = 9; // KICK..COWB + SAMPLE selector row (geometry only)
     static constexpr int kDrumRows  = 8; // sequencer rows with cells (the 8 drums; SMP has no row)
-    static constexpr int kRollLanes = 12, kRollBase = 48;  // piano roll: one octave from C3
+    static constexpr int kRollLanes = 20, kRollBase = 40;  // piano roll: ~1.7 octaves, scrollable (true pitch)
     static constexpr int kSteps = 32;                      // 2 measures across the grid
+    int  rollViewBase[5] = { 40, 28, 40, 40, 40 };         // per-voice low note of the roll view (keyboard-drag scroll)
+    bool draggingRollPitch = false;                        // dragging the keyboard strip to scroll pitch
+    int  rollPitchBase0 = 40; float rollPitchDragY0 = 0.0f;
     int lastStep = -1;
     int lastTapeKick = 0;   // tracks stutter-loop restarts to hitch the cassette reels
 
