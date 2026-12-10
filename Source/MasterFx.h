@@ -197,6 +197,186 @@ namespace dlmaster
         std::vector<float> cb[2];
     };
 
+    // ======================================================================
+    // Cassette TAPE — ported verbatim from the Max gen~ tape section: varispeed
+    // / tape-stop / reverse with motor inertia, rhythmic STUTTER with space-echo
+    // wear, WOW + FLUTTER read-head modulation, worn-tape coloration, hiss, and
+    // an S950/S1000 granular time-STRETCH.  Runs last, on the output buffer.
+    // ======================================================================
+    class TapeEngine
+    {
+    public:
+        void prepare (double sr)
+        {
+            sampleRate = sr;
+            tapCap = juce::jmax (4096, (int) (sr * 22.5) + 4);   // Max tmaxl ~ 980000 (22 s)
+            strCap = juce::jmax (4096, (int) (sr * 2.2)  + 4);   // stretch buffer ~2 s
+            for (int c = 0; c < 2; ++c) { tap[c].assign ((size_t) tapCap, 0.0f); str[c].assign ((size_t) strCap, 0.0f); }
+            tapW = strW = 0;
+            reset();
+        }
+        void reset()
+        {
+            trate = 1; tlag = 0; tsact = 0; tst = 0; tsS = 1000; tsb = 0; tsprev = 0; thp = 0; tjx = 0; tjl = 0;
+            twa = tfa = twph = tfn = tfn2 = tmod = tmodp = 0;
+            tdg = tdn = tdn2 = tdf = tdf2 = tdt = tdz = 0; tdgn = 1;
+            tf1L = tf2L = tf1R = tf2R = thpL = thpR = tgr = tdh1 = tdh2 = 0;
+            tact = thg = thn1 = thn2 = 0;
+            sga = 0; sgb = 1024; saS = sbS = splay = 2048; strm = 0;
+            lastTspos = 1.0e9; kicks = 0; reel = 1.0f;
+        }
+        float reelSpeed()    const { return reel; }    // cassette reel speed (incl. stutter hitch)
+        int   stutterKicks() const { return kicks; }   // ++ on each stutter-loop restart
+
+        void process (float* Lp, float* Rp, int n,
+                      float wow, float flut, float hiss, float stretchKnob,
+                      bool hold, bool rev, float spd, int stut, double tempo)
+        {
+            const double sr = sampleRate, twopi = 6.283185307179586;
+            const double tmaxl = (double) (tapCap - 64);
+            auto nz = [this] { return (double) rng.nextFloat() * 2.0 - 1.0; };
+            const double stramt  = juce::jlimit (0.0, 15.0, (double) stretchKnob);  // S1000 amount
+            const double strgTgt = (std::abs (stretchKnob - 2.0f) > 0.12f) ? 1.0 : 0.0;   // knob 2 = dry
+            static const double sub[6] = { 0, 4, 2, 1, 0.5, 0.25 };
+
+            for (int i = 0; i < n; ++i)
+            {
+                const double tpl = Lp[i], tpr = Rp[i];
+                tap[0][(size_t) tapW] = (float) tpl; tap[1][(size_t) tapW] = (float) tpr;
+
+                // ---- transport: varispeed / tape-stop / reverse ----
+                const double thx = (hold || rev) ? 1.0 : 0.0;
+                const double ttgt = (thx > 0.5) ? (rev ? -1.0 : (double) spd)
+                                                : (1.0 + std::min (1.0, tlag / (sr * 0.08)));
+                trate += (ttgt - trate) * (1.0 - std::exp (-1.0 / (sr * 0.06)));   // 60 ms motor inertia
+                tlag = juce::jlimit (0.0, tmaxl, tlag + (1.0 - trate));
+                tlag = tlag * (((thx > 0.5) || (tlag >= 0.5)) ? 1.0 : 0.0);
+
+                // ---- stutter (hold a subdivision key to loop the last slice) ----
+                const double tbeat = 60.0 / std::max (tempo, 40.0) * sr;
+                const double tssz  = std::min (tbeat * sub[juce::jlimit (0, 5, stut)], tmaxl * 0.45);
+                const double tson  = (stut >= 1) ? 1.0 : 0.0;
+                if (tson > 0.5 && (tsact < 0.5 || std::abs (tsS - std::max (tssz, 64.0)) > 1.0))
+                { tsact = 1; tst = 0; tsS = std::max (tssz, 64.0); tsb = tlag; }
+                tsact = tsact * tson;
+                tst  += tsact;
+                const double tspos = tst - std::floor (tst / std::max (tsS, 1.0)) * tsS;
+                const double tslag = tsb + tst + tsS - tspos;
+                if (tsact > 0.5 && tslag > tmaxl - tsS) { tst = 0; tsb = 0; }
+                if (tsact > 0.5 && tspos < 2.0 && lastTspos >= 2.0) ++kicks;   // reel hitch per loop
+                lastTspos = tspos;
+                tlag = tsact * std::min (tslag, tmaxl) + (1.0 - tsact) * tlag;
+                const double tsw = tsact * juce::jlimit (0.0, 1.0, std::min (tspos, tsS - tspos) / 96.0) + (1.0 - tsact);
+                if (tsprev > 0.5 && tsact < 0.5) { tjl = tlag; tjx = 1; tlag = 0; }   // stutter released
+                tsprev = tsact;
+                if (thp > 0.5 && thx < 0.5) { tjl = tlag; tjx = 1; tlag = 0; trate = 1; }   // transport released
+                thp = thx;
+                tjx = std::max (tjx - 1.0 / (sr * 0.01), 0.0);                // 10 ms crossfade back to live
+                trate = (tsact > 0.5) ? 1.0 : trate;
+
+                // ---- wow (slow) + flutter (fast) as read-head modulation ----
+                twa += (wow  * 0.006  * sr - twa) * 0.0005;
+                tfa += (flut * 0.0012 * sr - tfa) * 0.0005;
+                twph = std::fmod (twph + 0.55 / sr, 1.0);
+                tfn  += (nz() - tfn) * 0.003; tfn2 += (tfn - tfn2) * 0.003;
+                tmod = twa * (1.0 + std::sin (twopi * twph)) + tfa * (1.0 + juce::jlimit (-1.0, 1.0, tfn2 * 12.0));
+
+                // ---- space-echo wear (grows the longer a stutter is held) ----
+                tdg = tsact * std::min (tdg + 1.0 / (sr * 7.0), 1.0);
+                tdn += (nz() - tdn) * 0.0006; tdn2 += (tdn - tdn2) * 0.0006;
+                tdf += (nz() - tdf) * 0.01;   tdf2 += (tdf - tdf2) * 0.01;
+                const double tdmod = tdg * (1.0 + juce::jlimit (-1.0, 1.0, tdn2 * 25.0)) * 0.006 * sr
+                                   + tdg * tdg * (1.0 + juce::jlimit (-1.0, 1.0, tdf2 * 6.0)) * 0.0007 * sr;
+
+                // ---- tape read ----
+                const double tdl = tlag + tmod + tdmod;
+                const bool   tdirect = tdl < 0.5;
+                double trl = tdirect ? tpl : (double) tapRead (0, std::max (tdl, 0.0));
+                double trr = tdirect ? tpr : (double) tapRead (1, std::max (tdl, 0.0));
+                if (tjx > 0.0)
+                { trl = trl * (1.0 - tjx) + (double) tapRead (0, std::max (tjl + tmod, 0.0)) * tjx;
+                  trr = trr * (1.0 - tjx) + (double) tapRead (1, std::max (tjl + tmod, 0.0)) * tjx; }
+                const double tgain = (thx > 0.5) ? juce::jlimit (0.0, 1.0, std::abs (trate) * 3.0) : 1.0;
+                double tol = trl * tsw * tgain, tor = trr * tsw * tgain;
+
+                // ---- worn-tape coloration while stuttering ----
+                const double tdw = std::min (tdg * 30.0, 1.0);
+                const double tfc = 16000.0 * std::pow (0.07, tdg);
+                const double tfk = 1.0 - std::exp (-twopi * tfc / sr);
+                tf1L += tfk * (tol - tf1L); tf2L += tfk * (tf1L - tf2L);
+                tf1R += tfk * (tor - tf1R); tf2R += tfk * (tf1R - tf2R);
+                const double thc = 1.0 - std::exp (-twopi * (20.0 + 320.0 * tdg) / sr);
+                thpL += thc * (tf2L - thpL); thpR += thc * (tf2R - thpR);
+                const double tdrv = 1.0 + 5.0 * tdg * tdg;
+                const double twL = std::tanh ((tf2L - thpL) * tdrv) / tdrv * (1.0 + tdg);
+                const double twR = std::tanh ((tf2R - thpR) * tdrv) / tdrv * (1.0 + tdg);
+                tgr += (std::abs (nz()) - tgr) * 0.08;
+                const double tcrk = 1.0 - tdg * tdg * 0.6 * tgr;
+                if (tdt <= 0.0 && std::abs (nz()) < tdg * tdg * 3.0 / sr)
+                { tdt = sr * (0.01 + 0.08 * std::abs (nz())); tdz = 0.25 + 0.7 * tdg * std::abs (nz()); }
+                tdt = std::max (tdt - 1.0, 0.0);
+                tdgn += ((1.0 - tdz * (tdt > 0.0 ? 1.0 : 0.0)) - tdgn) * 0.01;
+                const double tdlv = (1.0 - 0.5 * tdg) * tcrk * tdgn;
+                tol = tol * (1.0 - tdw) + twL * tdlv * tdw;
+                tor = tor * (1.0 - tdw) + twR * tdlv * tdw;
+                tdh1 += (nz() - tdh1) * 0.35; tdh2 += (tdh1 - tdh2) * 0.03;
+                tol += (tdh1 - tdh2) * tdg * 0.012; tor += (tdh2 - tdh1) * tdg * 0.012;
+
+                // ---- hiss (while audio plays; fades 5 s after it stops) ----
+                tact = (std::abs (tpl) + std::abs (tpr) > 0.0005) ? sr * 5.0 : std::max (tact - 1.0, 0.0);
+                thg += ((tact > 0.0 ? 1.0 : 0.0) - thg) * (1.0 - std::exp (-1.0 / (sr * 0.15)));
+                thn1 += (nz() - thn1) * 0.45; thn2 += (thn1 - thn2) * 0.02;
+                const double thz = (thn1 - thn2) * hiss * hiss * 0.05 * thg;
+
+                // ---- S950/S1000 granular STRETCH ----
+                str[0][(size_t) strW] = (float) tol; str[1][(size_t) strW] = (float) tor;
+                sga += 1; if (sga >= 2048) { sga = 0; saS = splay; splay += 1024.0 * (stramt / (stramt + 1.0)); if (splay > 92000.0) splay = 2048.0; }
+                sgb += 1; if (sgb >= 2048) { sgb = 0; sbS = splay; splay += 1024.0 * (stramt / (stramt + 1.0)); if (splay > 92000.0) splay = 2048.0; }
+                const double swa = 0.5 - 0.5 * std::cos (twopi * sga / 2048.0);
+                const double swb = 0.5 - 0.5 * std::cos (twopi * sgb / 2048.0);
+                double sgl = (double) strRead (0, std::max (saS, 1.0)) * swa + (double) strRead (0, std::max (sbS, 1.0)) * swb;
+                double sgr = (double) strRead (1, std::max (saS, 1.0)) * swa + (double) strRead (1, std::max (sbS, 1.0)) * swb;
+                sgl = std::round (sgl * 2048.0) / 2048.0; sgr = std::round (sgr * 2048.0) / 2048.0;   // 12-bit crunch
+                strm += (strgTgt - strm) * 0.0015;
+                const double o1 = (tol + thz) * (1.0 - strm) + sgl * strm;
+                const double o2 = (tor + thz * 0.9 + (nz() * 0.1) * thz) * (1.0 - strm) + sgr * strm;
+                Lp[i] = (float) o1; Rp[i] = (float) o2;
+
+                // reel-speed signal for the cassette graphic (Max out6, catch-up term dropped)
+                const double tmp = tmod - tmodp; tmodp = tmod;
+                reel = (float) ((trate - tmp) * (1.0 - tsact) + tsact * (tspos < 2.0 ? 4.0 : 0.0) + tsact);
+
+                if (++tapW >= tapCap) tapW = 0;
+                if (++strW >= strCap) strW = 0;
+            }
+        }
+
+    private:
+        inline float tapRead (int ch, double d)
+        {
+            double rp = (double) tapW - d; rp -= std::floor (rp / tapCap) * tapCap;
+            int i0 = (int) rp; float fr = (float) (rp - i0); int i1 = i0 + 1; if (i1 >= tapCap) i1 = 0;
+            return tap[(size_t) ch][(size_t) i0] + (tap[(size_t) ch][(size_t) i1] - tap[(size_t) ch][(size_t) i0]) * fr;
+        }
+        inline float strRead (int ch, double d)
+        {
+            double rp = (double) strW - d; rp -= std::floor (rp / strCap) * strCap;
+            int i0 = (int) rp; float fr = (float) (rp - i0); int i1 = i0 + 1; if (i1 >= strCap) i1 = 0;
+            return str[(size_t) ch][(size_t) i0] + (str[(size_t) ch][(size_t) i1] - str[(size_t) ch][(size_t) i0]) * fr;
+        }
+        double sampleRate = 44100.0;
+        int tapCap = 44100, strCap = 44100, tapW = 0, strW = 0;
+        std::vector<float> tap[2], str[2];
+        juce::Random rng;
+        double trate = 1, tlag = 0, tsact = 0, tst = 0, tsS = 1000, tsb = 0, tsprev = 0, thp = 0, tjx = 0, tjl = 0;
+        double twa = 0, tfa = 0, twph = 0, tfn = 0, tfn2 = 0, tmod = 0, tmodp = 0;
+        double tdg = 0, tdn = 0, tdn2 = 0, tdf = 0, tdf2 = 0, tdt = 0, tdz = 0, tdgn = 1;
+        double tf1L = 0, tf2L = 0, tf1R = 0, tf2R = 0, thpL = 0, thpR = 0, tgr = 0, tdh1 = 0, tdh2 = 0;
+        double tact = 0, thg = 0, thn1 = 0, thn2 = 0;
+        double sga = 0, sgb = 1024, saS = 2048, sbS = 2048, splay = 2048, strm = 0, lastTspos = 1.0e9;
+        int kicks = 0; float reel = 1.0f;
+    };
+
     // Dual reverb ported verbatim from the Max device: a 4-line FDN (Hadamard feedback,
     // two input diffusers, pre-delay, per-line damping) for the "SPRING"/room sound,
     // blended with a Dattorro figure-of-eight PLATE tank. Shared SIZE/DECAY/TONE/LEVEL,
@@ -316,11 +496,12 @@ namespace dlmaster
     class Engine
     {
     public:
-        int stretchLatency() const { return tapeStretch.latency(); }
+        int stretchLatency() const { return 0; }   // cassette TapeEngine bypasses cleanly at neutral
         void prepare (double sr, int block)
         {
             tapeStretch.prepare (sr);
             tapeVari.prepare (sr);
+            tapeEngine.prepare (sr);
             reverbTank.prepare (sr);
             sampleRate = sr;
             juce::dsp::ProcessSpec spec { sr, (juce::uint32) juce::jmax (1, block), 2 };
@@ -459,26 +640,7 @@ namespace dlmaster
                     l += dout * dpLs; r += dout * dpRs;
                 }
 
-                // tape wow (slow) + flutter (fast) as a modulated short delay
-                if (p.wow > 0.0001f || p.flutter > 0.0001f)
-                {
-                    wowPhase   += wowInc;   if (wowPhase   >= 1.0) wowPhase   -= 1.0;
-                    flutPhase  += flutInc;  if (flutPhase  >= 1.0) flutPhase  -= 1.0;
-                    flut2Phase += flut2Inc; if (flut2Phase >= 1.0) flut2Phase -= 1.0;
-                    const double TWO_PI = 2.0 * juce::MathConstants<double>::pi;
-                    // WOW: slow LFO on the tape speed (read-head position) -> audible pitch wobble, like the Max
-                    const float wowMod  = std::sin ((float) (wowPhase * TWO_PI)) * p.wow * 0.006f * (float) sampleRate;   // +-6 ms
-                    const float flutMod = (std::sin ((float) (flutPhase * TWO_PI)) * 0.7f
-                                        +  std::sin ((float) (flut2Phase * TWO_PI)) * 0.3f) * p.flutter * 0.0012f * (float) sampleRate;
-                    const float ds = juce::jlimit (1.0f, (float) (sampleRate * 0.045),
-                                                   (float) (sampleRate * 0.015) + wowMod + flutMod);
-                    wowDelay.pushSample (0, l); wowDelay.pushSample (1, r);
-                    wowDelay.setDelay (ds);
-                    l = wowDelay.popSample (0); r = wowDelay.popSample (1);
-                }
-
-                // hiss + saturation
-                if (p.hiss > 0.0001f) { const float nz = (rng.nextFloat() * 2.0f - 1.0f) * p.hiss * 0.03f; l += nz; r += nz; }
+                // WOW / FLUTTER / HISS are applied by the cassette TapeEngine at the very end (Max order)
                 if (driveAmt > 1.001f) { l = std::tanh (l * driveAmt) / std::tanh (driveAmt); r = std::tanh (r * driveAmt) / std::tanh (driveAmt); }
 
                 L[i] = l; R[i] = r;
@@ -498,13 +660,14 @@ namespace dlmaster
                 }
             }
 
-            // Akai S1000 time stretch — always running on the tape/output buffer
-            // (knob 2 = 1.0x neutral). ratio = stretch / 2.
-            tapeStretch.process (L, R, n, p.stretch * 0.5f);
-
-            // tape transport: varispeed / tape stop (pulls pitch + speed down to a halt)
-            tapeVari.process (L, R, n, p.tapeStop, p.tapeRev, p.tapeStopTime, p.tapeStutter, p.tempo,
-                              p.tapeDragging, p.tapeDragSpeed);
+            // Cassette TAPE (verbatim Max port): varispeed / tape-stop / reverse, stutter + space-echo wear,
+            // wow + flutter, worn-tape coloration, hiss and the S950/S1000 granular time-stretch.
+            {
+                const bool  hold = p.tapeStop || p.tapeDragging;   // held = pulled to a speed (stop = speed 0)
+                const bool  rev  = p.tapeRev;
+                const float spd  = p.tapeDragging ? p.tapeDragSpeed : 0.0f;
+                tapeEngine.process (L, R, n, p.wow, p.flutter, p.hiss, p.stretch, hold, rev, spd, p.tapeStutter, p.tempo);
+            }
 
             // BREAKDOWN: filter the mix down and dip the level as the crossfader rises
             if (p.breakdown > 0.01f)
@@ -530,8 +693,10 @@ namespace dlmaster
         ReverbTank reverbTank;
         juce::Random rng;
         TapeStretch tapeStretch;
+        TapeEngine  tapeEngine;
     public:
-        float tapeSpeed() const { return tapeVari.speedNow(); }   // for the cassette reels
+        float tapeSpeed()      const { return tapeEngine.reelSpeed(); }     // cassette reel speed
+        int   tapeStutterKicks() const { return tapeEngine.stutterKicks(); } // reel hitch counter
     private:
         TapeVari tapeVari;
     };

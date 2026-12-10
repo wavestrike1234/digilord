@@ -180,6 +180,7 @@ private:
     static constexpr int kRollLanes = 12, kRollBase = 48;  // piano roll: one octave from C3
     static constexpr int kSteps = 32;                      // 2 measures across the grid
     int lastStep = -1;
+    int lastTapeKick = 0;   // tracks stutter-loop restarts to hitch the cassette reels
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DigilordAudioProcessorEditor)
 };

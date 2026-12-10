@@ -84,6 +84,7 @@ public:
     std::atomic<bool>  uiTapeDragging { false }; // dragging the cassette (varispeed)
     std::atomic<float> uiTapeDragSpeed { 1.0f }; // target speed while dragging (1 = live, 0 = stopped)
     std::atomic<float> uiTapeSpeed { 1.0f };     // actual tape speed (for the reels)
+    std::atomic<int>   uiTapeStutterKick { 0 };  // increments on each stutter-loop restart (reel hitch)
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
     static constexpr int kSteps = 32;      // drum grid: 2 measures (16th notes)

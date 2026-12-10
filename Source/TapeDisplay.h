@@ -18,6 +18,7 @@ public:
 
     void setRunning (bool shouldRun) { running = shouldRun; }
     void setReelSpeed (float s) { reelSpeed = s; }   // tape speed: slows/stops/reverses the reels
+    void kick() { phase += 0.9f; phaseR += 1.15f; repaint(); }   // visible reel hitch on each stutter loop
 
     // pull down on the cassette to slow the tape (varispeed); release to snap back to live
     std::function<void (float)> onDragSpeed;   // target speed (1 live .. 0 stop .. -1 reverse)
