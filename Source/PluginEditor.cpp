@@ -1344,7 +1344,7 @@ void DigilordAudioProcessorEditor::resized()
         gPanels.push_back ({ rMaster, "MASTER" });
         auto inner = rMaster.reduced (8); inner.removeFromTop (18);
         std::vector<int> mp = group ("Master");
-        const int cols = 2, rows = 3;
+        const int cols = 2, rows = 4;   // 7 controls (incl. SWING) — 4 rows so nothing overflows the panel
         const int cw = inner.getWidth() / cols, rh = inner.getHeight() / rows;
         for (int n = 0; n < (int) mp.size(); ++n)
         {
@@ -2091,7 +2091,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             const int n = proc.voiceSeq[av][off + s].load();
             if (n < 0) continue;
             const int len = juce::jmax (1, proc.voiceLen[av][off + s].load());
-            const float w = (float) len * sw;           // bar width = length in steps
+            // clip the bar to the grid's right edge so a long note never shoots off onto the panel
+            const float w = juce::jmin ((float) len * sw, (float) rNotes.getRight() - (rNotes.getX() + (float) s * sw));
 
             if (av == 0)                                 // faint chord tones behind the root
                 for (int ct : proc.chordTones (n))
@@ -2553,13 +2554,16 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             const int av = juce::jlimit (0, 4, activeVoice);
             const int idx = rollPageOffset() + step;
             const int pitch = kRollBase + (kRollLanes - 1 - lane);
-            const int cur = proc.voiceSeq[av][idx].load();
-            if (cur == pitch)                                 // click the same note again -> remove it
+            // a long note starts on an earlier step; clicking anywhere along it should delete it (like the Max roll)
+            int onset = -1;
+            for (int k = idx; k >= juce::jmax (0, idx - DigilordAudioProcessor::kRollSteps); --k)
+                if (proc.voiceSeq[av][k].load() >= 0 && proc.voiceLen[av][k].load() > (idx - k)) { onset = k; break; }
+            if (onset >= 0)                                   // clicked an existing note -> delete it
             {
-                proc.voiceSeq[av][idx].store (-1); proc.voiceLen[av][idx].store (1);
+                proc.voiceSeq[av][onset].store (-1); proc.voiceLen[av][onset].store (1);
                 paintingRoll = false; rollDragOnset = -1;
             }
-            else                                              // place a 1-step note; drag right to lengthen
+            else                                              // empty cell -> place a 1-step note; drag right to lengthen
             {
                 proc.voiceSeq[av][idx].store (pitch); proc.voiceLen[av][idx].store (1);
                 rollPaintPitch = pitch; rollDragOnset = idx; paintingRoll = true;
@@ -2654,11 +2658,9 @@ void DigilordAudioProcessorEditor::timerCallback()
         tapeBtns[6]->setToggleState (live, juce::dontSendNotification);
         tapeBtns[7]->setToggleState (proc.uiTapeStopped.load(), juce::dontSendNotification);
     }
-    {   // cassette turns purple when any tape effect is engaged
-        auto gp = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
-        const bool fx = gp ("tape_wow") > 0.01f || gp ("tape_flutter") > 0.01f || gp ("tape_hiss") > 0.01f
-                     || std::abs (gp ("tape_stretch") - 2.0f) > 0.05f || gp ("master_analog") > 0.01f
-                     || proc.uiTapeStopped.load() || proc.uiTapeRev.load();
+    {   // cassette turns purple ONLY when the tape is not in normal play (stopped / reversed / stuttering / dragged)
+        const bool fx = proc.uiTapeStopped.load() || proc.uiTapeRev.load()
+                     || proc.uiTapeStutter.load() > 0 || proc.uiTapeDragging.load();
         tapeDisplay.setEffectActive (fx);
     }
 }
