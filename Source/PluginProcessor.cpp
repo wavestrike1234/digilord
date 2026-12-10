@@ -845,8 +845,8 @@ void DigilordAudioProcessor::triggerStep (int s)
         const int pat = (int) std::round (getParam ("chords_arp_pattern"));
         if (pat == 1) std::reverse (seq.begin(), seq.end());                 // down
         else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // up-down
-        const int n = seq[arpIndex % (int) seq.size()] + tOff;
-        juno.noteOn (lockToScale (n)); arpLastNote = lockToScale (n); ++arpIndex;
+        const int n = lockToScale (seq[arpIndex % (int) seq.size()]) + tOff;   // scale-lock, then raw transpose
+        juno.noteOn (n); arpLastNote = n; ++arpIndex;
     }
     else
     {
@@ -856,7 +856,7 @@ void DigilordAudioProcessor::triggerStep (int s)
         {
             for (int h : seqChord0) juno.noteOff (h);
             seqChord0.clear();
-            for (int ct : chordTones (root + tOff)) { juno.noteOn (ct); seqChord0.push_back (ct); }
+            for (int ct : chordTones (root)) { const int n = ct + tOff; juno.noteOn (n); seqChord0.push_back (n); }   // whole chord transposed chromatically
             seqHoldV[0] = juce::jmax (1, voiceLen[0][st0].load());
         }
         else if (! seqChord0.empty() && --seqHoldV[0] <= 0)
@@ -874,7 +874,9 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (raw >= 0)
         {
             if (seqNoteV[v] >= 0) offFn (seqNoteV[v]);
-            const int nn = (v == 4) ? (raw + tOff) : lockToScale (raw + tOff);  // melodic voices snap to key
+            // melodic voices snap to key FIRST, then the TRANSPOSE adds a raw chromatic
+            // semitone shift on top (so a +5 transpose really moves up 5, not snapped away)
+            const int nn = (v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff);
             onFn (nn); seqNoteV[v] = nn;
             seqHoldV[v] = juce::jmax (1, voiceLen[v][st].load());
         }
