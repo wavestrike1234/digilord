@@ -954,6 +954,19 @@ void DigilordAudioProcessor::triggerStep (int s)
                 breakSlicer.playSlice (sl, div, pit, rev, 1.0f, smpMeasureSamples);
             }
     }
+
+    // LOOP mode + RANDOM: play the slices in a RANDOM order - trigger a random slice at each
+    // slice boundary (every 16/div steps), warped to the grid like the straight loop.
+    if (breakSlicer.hasSample() && getParam ("break_loop_mode") < 0.5f && getParam ("break_random") > 0.5f)
+    {
+        const int div  = juce::jmax (1, (int) std::round (getParam ("break_divisions")));
+        const int every = juce::jmax (1, 16 / div);
+        if ((s % every) == 0)
+        {
+            const bool rev = getParam ("break_reverse") > 0.5f;
+            breakSlicer.playSlice (rng.nextInt (div), div, 1.0f, rev, 1.0f, smpMeasureSamples);
+        }
+    }
 }
 
 //==============================================================================
@@ -1015,8 +1028,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                                    getParam ("break_pitch"), getParam ("break_reverse") > 0.5f, 1.0f);
         // LOOP mode loops the whole sample while running; SEQ mode uses the grid
         const bool loopMode = getParam ("break_loop_mode") < 0.5f;   // LOOP mode: continuous loop
-        if (loopMode && running.load()) breakSlicer.startLoop (getParam ("break_pitch"), getParam ("break_reverse") > 0.5f);
-        else                            breakSlicer.stopLoop();
+        // RANDOM in LOOP mode plays random slices (triggered per step below) instead of a straight loop
+        const bool loopRandom = loopMode && getParam ("break_random") > 0.5f;
+        if (loopMode && ! loopRandom && running.load()) breakSlicer.startLoop (getParam ("break_pitch"), getParam ("break_reverse") > 0.5f);
+        else                                            breakSlicer.stopLoop();
     }
     // (SMP waveform cursor is set from the bar phase below, not the sample read position, so
     //  it sweeps the window once per measure regardless of pitch - like the Max device)
