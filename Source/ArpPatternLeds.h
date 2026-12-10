@@ -52,7 +52,7 @@ public:
     }
 
 private:
-    float ledRadius() const { return juce::jmin (getWidth() / 16.0f, (getHeight() - 12.0f) * 0.5f, 7.0f); }
+    float ledRadius() const { return juce::jmin (getWidth() / 16.0f, (getHeight() - 12.0f) * 0.5f, 4.0f); }   // smaller, like the rest of the device
     juce::Point<float> ledCentre (int i) const
     {
         const float step = getWidth() / 8.0f;
