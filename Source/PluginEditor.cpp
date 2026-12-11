@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.2  2026-12-10"
+#define DL_BUILD "v10.3  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -615,7 +615,15 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // software (CoreGraphics) renderer bogs down repainting this large UI on
     // Retina/HiDPI, starving the message thread so controls lag seconds behind
     // the audio. A GL context makes repaints cheap and keeps the UI responsive.
-    openGLContext.setContinuousRepainting (false);
+    //
+    // Continuous repainting re-composites the cached component textures every
+    // vblank. With setComponentPaintingEnabled(true) each component's paint() is
+    // still only re-run when it's actually repainted (dirty), so this costs a
+    // cheap GPU composite per frame - NOT a full re-paint. We need it because with
+    // it OFF, partial repaint() of a sub-region (a placed note, the moving roll
+    // cursor, the song PLAY button) is not reliably flushed to the GL surface,
+    // which left notes invisible and the playhead smeared/frozen.
+    openGLContext.setContinuousRepainting (true);
     openGLContext.attachTo (*this);
 #endif
 }
