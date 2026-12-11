@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.41  2026-12-11"
+#define DL_BUILD "v10.42  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1786,12 +1786,23 @@ void DigilordAudioProcessorEditor::resized()
         // right column: NORMAL/ACID, NOTES
         if (genModeSel) genModeSel->setBounds (gR.removeFromTop (44).reduced (6, 4));
         encBox (rid ("generate_notes"), gR.removeFromTop (74), "NOTES");
-        // CHORD MODE knob spanning both columns: FREE (as input) / AUTO (one note->chord) / DB (database)
-        { const int acY = gL.getY();
-          juce::Rectangle<int> acRow (gL.getX(), acY, gR.getRight() - gL.getX(), 40);
+        // CHORD MODE knob (same knob size as DENSITY/NOTES) centred across both columns, with a
+        // larger FREE/AUTO/DB readout drawn in paint() below it
+        { auto acRow = gL.removeFromTop (78); gR.removeFromTop (78);
+          juce::Rectangle<int> full (gL.getX(), acRow.getY(), gR.getRight() - gL.getX(), 78);
           const int cmi = rid ("chords_auto_chord");
-          if (cmi >= 0) placeKnob (*ctls[cmi], acRow, 40, 56, "CHORD MODE");
-          gL.removeFromTop (46); gR.removeFromTop (46); }
+          if (cmi >= 0)
+          {
+              auto& c = *ctls[cmi];
+              c.showLabel = true;
+              c.label.setBounds (full.getX(), full.getY(), full.getWidth(), 11);
+              c.label.setJustificationType (juce::Justification::centred);
+              c.label.setText ("CHORD MODE", juce::dontSendNotification);
+              c.slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+              const int sz = 40;
+              c.slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre ({ full.getCentreX(), full.getY() + 13 + sz / 2 }));
+              rChordMode = { full.getX(), full.getBottom() - 21, full.getWidth(), 20 };   // big readout row
+          } }
         // PLAY (left) / REC (right) moved below the AUTO CHORD button
         runButton.setBounds (squareIn (gL.removeFromTop (54)));             // square PLAY
         putBtn (rid ("record"), squareIn (gR.removeFromTop (54)), "REC");   // square REC
@@ -2364,6 +2375,19 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (det ? dl::blueLit : dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
         g.drawText (juce::String (kN[kk]) + "  " + kS[ks], kb, juce::Justification::centred, false);
+    }
+
+    // CHORD MODE readout (FREE / AUTO / DB), drawn large under the knob
+    if (! rChordMode.isEmpty())
+    {
+        auto mb = rChordMode.toFloat();
+        g.setColour (dl::panel.darker (0.3f)); g.fillRoundedRectangle (mb, 4.0f);
+        g.setColour (dl::border);              g.drawRoundedRectangle (mb, 4.0f, 1.0f);
+        static const char* cm[3] = { "FREE", "AUTO", "DB" };
+        const int mv = juce::jlimit (0, 2, (int) std::round (proc.apvts.getRawParameterValue ("chords_auto_chord")->load()));
+        g.setColour (dl::orangeLit);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (15.0f)).boldened());
+        g.drawText (cm[mv], mb, juce::Justification::centred, false);
     }
 
     // mixer row labels (gutter) + channel names
@@ -3282,6 +3306,9 @@ void DigilordAudioProcessorEditor::timerCallback()
     // keep the KEY/SCALE readout live as notes are entered/detected
     { const int ks = proc.detectedKey.load() * 8 + proc.effectiveKey() * 100 + proc.effectiveScale();
       if (ks != lastKeyScaleShown) { lastKeyScaleShown = ks; repaintDesign (rKeyScale); } }
+    // keep the CHORD MODE readout live
+    { const int cm = (int) std::round (proc.apvts.getRawParameterValue ("chords_auto_chord")->load());
+      if (cm != lastChordMode) { lastChordMode = cm; repaintDesign (rChordMode); } }
     const int cur = proc.currentStep.load();
     // Drum/SMP step cursor: repaint only the grid rectangle (not the whole DRUMS panel).
     // The piano-roll cursor is NOT repainted here - the RollPlayhead overlay animates it

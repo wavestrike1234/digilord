@@ -255,7 +255,9 @@ private:
                          rMixer, rFX, rGlobal, rXfade, rTempo, rTape, rTapeCap, rDJ, rScMeter, rXfadeCap;
     juce::Rectangle<int> rTranspose;   // TRANSPOSE panel, repainted so the running LEDs animate
     juce::Rectangle<int> rKeyScale;    // KEY/SCALE readout box, top-right of the piano roll (Max-style)
+    juce::Rectangle<int> rChordMode;   // CHORD MODE readout (FREE/AUTO/DB), drawn larger than a knob box
     int lastKeyScaleShown = -99999;    // repaint the readout only when the detected key/scale changes
+    int lastChordMode = -1;            // repaint the CHORD MODE readout only on change
     int lastTransposeIdx = -1;
     float scMeterLevel = 0.0f;   // live sidechain gain-reduction for the cassette-top meter
 
