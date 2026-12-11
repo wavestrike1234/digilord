@@ -1452,10 +1452,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     jp2.noise  = getParam ("melody_2_noi");
     jp2.hpf    = 1.0f;   // melody-2 Juno: flat (1 = no HPF / no boost)
     jp2.drive  = getParam ("master_drive");
-    jp2.atk    = 0.001f + getParam ("melody_2_a") * 0.4f;
-    jp2.dec    = 0.010f + getParam ("melody_2_d") * 0.6f;
-    jp2.sus    = getParam ("melody_2_s");
-    jp2.rel    = 0.010f + getParam ("melody_2_r") * 0.8f;
+    // Long envelopes (matching the reference note): attack ~3 s, decay ~20 s, release rings to
+    // ~18 s at full (was capped at 0.4/0.6/0.8 s, so D/S/R and the release were barely audible)
+    { const float ma = getParam ("melody_2_a"), md = getParam ("melody_2_d"), mr = getParam ("melody_2_r");
+      jp2.atk = 0.001f + ma * ma * 3.0f;
+      jp2.dec = 0.005f + md * md * 20.0f;
+      jp2.sus = getParam ("melody_2_s");
+      jp2.rel = 0.005f + mr * mr * 30.0f; }
 
     // ===== mixer channel strips (vol / pan / mute / solo) =====
     // channel order matches the UI: Kick,Rim,Snare,Clap,C.Hat,O.Hat,Cowbell,Break,Bass,Chords,Melody,Melody2,Sample
