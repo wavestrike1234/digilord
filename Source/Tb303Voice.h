@@ -35,6 +35,9 @@ namespace dltb303
         float lfo2Amt  = 0.0f; // 0..1 depth into resonance
         float analogAmt = 0.0f;   // ANALOG: per-note random detune scale (0..1 -> +/-110 cents)
         float analogDrift = 0.0f; // ANALOG: shared slow pitch drift in cents (set per block)
+        bool  osc2on = false;     // OSC2 enable (adds the second oscillator)
+        float pano   = 0.0f;      // PANO 0..100: osc1 left / osc2 right spread (needs osc2 on)
+        bool  rr     = false;     // RR: round-robin random stereo placement per note
     };
 
     class Engine
@@ -52,29 +55,34 @@ namespace dltb303
             held.clear(); gate = false; curAccent = false;
         }
 
-        void noteOn (int midi, bool accented = false, bool slide = false)
+        void noteOn (int midi, bool accented = false, bool slide = false, bool sustain = false)
         {
             held.push_back (midi);
             tbtg = 440.0 * std::pow (2.0, (midi - 69) / 12.0);
             gate = true;
+            sustaining = sustain;
             // ANALOG: pick a fresh per-note detune (xorshift off the S&H state)
             { rngState ^= rngState << 13; rngState ^= rngState >> 17; rngState ^= rngState << 5;
               const float r = (float) (rngState & 0xffffff) / (float) 0x800000 - 1.0f;   // -1..1
               anNoteCents = pendingAnalogAmt * r * 110.0f; }
+            // RR: pick a fresh random stereo position for this note
+            { rngState ^= rngState << 13; rngState ^= rngState >> 17; rngState ^= rngState << 5;
+              brrp = (float) (rngState & 0xffffff) / (float) 0x1000000 * 2.0f - 1.0f; }  // -1..1
             if (! slide)                 // normal note: jump pitch, retrigger envelopes + accent
             {
                 tbf = tbtg;
                 tbst = 1;                // amp attack
-                tbfe = 1.0f;             // filter env peak
-                curAccent = accented;
-                if (accented) tbsw = std::min (tbsw + 0.3f, 0.6f);
+                // SUSTAIN step: open gate until the next note, no filter env, no accent, no amp decay
+                tbfe = sustain ? 0.0f : 1.0f;
+                curAccent = accented && ! sustain;
+                if (curAccent) tbsw = std::min (tbsw + 0.3f, 0.6f);
             }
         }
 
         void noteOff (int midi)
         {
             held.erase (std::remove (held.begin(), held.end(), midi), held.end());
-            if (held.empty()) { gate = false; if (tbst == 2) tbst = 3; }   // -> release
+            if (held.empty()) { if (! sustaining) { gate = false; if (tbst == 2) tbst = 3; } }  // sustain holds until next note
             else { tbtg = 440.0 * std::pow (2.0, (held.back() - 69) / 12.0); }
         }
 
@@ -99,9 +107,10 @@ namespace dltb303
                 tbf += (tbtg - tbf) * ((held.size() > 1) ? slideCoef : 1.0f);
 
                 // amp envelope: snappy attack, long gated decay, short release
+                // (SUSTAIN holds the decay stage flat until the next note)
                 if (tbst == 1) { tbae += (1.1f - tbae) * (1.0f - std::exp (-1.0f / (0.0012f * (float) sr)));
                                  if (tbae >= 1.0f) { tbae = 1.0f; tbst = 2; } }
-                else if (tbst == 2) { tbae *= std::exp (-1.0f / (3.5f * (float) sr)); }
+                else if (tbst == 2) { if (! sustaining) tbae *= std::exp (-1.0f / (3.5f * (float) sr)); }
                 else if (tbst == 3) { tbae *= std::exp (-1.0f / (0.008f * (float) sr));
                                       if (tbae < 1.0e-5f) { tbae = 0.0f; tbst = 0; } }
 
@@ -111,7 +120,7 @@ namespace dltb303
                 tbfe *= std::exp (-4.0f / (tbdt * (float) sr));
                 tbsw *= std::exp (-1.0f / (0.12f * (float) sr));
 
-                // oscillator (BLEP saw / square)
+                // OSC 1 (BLEP saw / square)
                 const double dt = std::min (tbf * anMul / sr, 0.45);
                 tbph = tbph + dt; if (tbph >= 1.0) tbph -= 1.0;
                 const double ph5 = (tbph >= 0.5) ? tbph - 0.5 : tbph + 0.5;
@@ -120,6 +129,26 @@ namespace dltb303
                 const float saw = (float) (2.0 * tbph - 1.0) - pb1;
                 const float sqr = ((tbph < 0.5) ? 1.0f : -1.0f) + pb1 - pb2;
                 const float osc = (p.wave < 0.5f) ? saw : sqr * 0.8f;
+
+                // OSC 2: second oscillator, OSC2 PITCH semitones (+6 cents unison beat), same waveform
+                const float o2on = p.osc2on ? 1.0f : 0.0f;
+                const double dt2 = std::min (tbf * anMul * std::pow (2.0, ((double) p.osc2 + 0.06) / 12.0) / sr, 0.45);
+                tbph2 = tbph2 + dt2; if (tbph2 >= 1.0) tbph2 -= 1.0;
+                const double ph6 = (tbph2 >= 0.5) ? tbph2 - 0.5 : tbph2 + 0.5;
+                const float q1 = blep (tbph2, dt2);
+                const float q2 = blep (ph6, dt2);
+                const float saw2 = (float) (2.0 * tbph2 - 1.0) - q1;
+                const float sqr2 = ((tbph2 < 0.5) ? 1.0f : -1.0f) + q1 - q2;
+                const float osc2v = (p.wave < 0.5f) ? saw2 : sqr2 * 0.8f;
+
+                // PANO: osc 1 to the left, osc 2 to the right (constant power, unity in the centre)
+                const float sp  = p.pano * 0.01f * o2on;
+                const float g1l = std::cos ((1.0f - sp) * 0.7853982f) * 1.4142136f;
+                const float g1r = std::sin ((1.0f - sp) * 0.7853982f) * 1.4142136f;
+                const float g2l = std::cos ((1.0f + sp) * 0.7853982f) * 1.4142136f;
+                const float g2r = std::sin ((1.0f + sp) * 0.7853982f) * 1.4142136f;
+                const float oscL = osc * (1.0f - o2on * 0.38f) * g1l + osc2v * o2on * 0.62f * g2l;
+                const float oscR = osc * (1.0f - o2on * 0.38f) * g1r + osc2v * o2on * 0.62f * g2r;
 
                 // smoothed cutoff / resonance
                 tbcs += (p.cutoff - tbcs) * 0.004f;
@@ -151,30 +180,46 @@ namespace dltb303
                 const float gk = g / (1.0f + g);
                 const float k  = resM * (2.5f + (p.mod < 0.5f ? 0.0f : 1.8f));
 
-                // feedback high-pass keeps the low end at high resonance
-                const float fbh = z4 - fbz;
-                fbz += fbh * hpc;
-                // drive overdrives the filter input
-                const float in = std::tanh ((osc - k * fbh) * 1.4f * (1.0f + p.drive * 3.0f)) / (1.0f + p.drive * 1.2f);
-                // zero-delay 4-pole ladder (tanh-saturated 2nd stage)
-                const float v1 = (in - z1) * gk;        const float y1 = v1 + z1; z1 = y1 + v1;
-                const float v2 = (std::tanh (y1) - z2) * gk; const float y2 = v2 + z2; z2 = y2 + v2;
-                const float v3 = (y2 - z3) * gk;        const float y3 = v3 + z3; z3 = y3 + v3;
-                const float v4 = (y3 - z4) * gk;        const float y4 = v4 + z4; z4 = y4 + v4;
+                // zero-delay 4-pole ladder (DRIVE overdrives the filter input + feedback HP);
+                // run per channel so OSC2/PANO keep their stereo image through the filter
+                auto ladder = [&] (float oscIn, float& z1_, float& z2_, float& z3_, float& z4_, float& fbz_) -> float
+                {
+                    const float fbh = z4_ - fbz_;  fbz_ += fbh * hpc;
+                    const float in  = std::tanh ((oscIn - k * fbh) * 1.4f * (1.0f + p.drive * 3.0f)) / (1.0f + p.drive * 1.2f);
+                    const float v1 = (in - z1_) * gk;             const float y1 = v1 + z1_; z1_ = y1 + v1;
+                    const float v2 = (std::tanh (y1) - z2_) * gk; const float y2 = v2 + z2_; z2_ = y2 + v2;
+                    const float v3 = (y2 - z3_) * gk;             const float y3 = v3 + z3_; z3_ = y3 + v3;
+                    const float v4 = (y3 - z4_) * gk;             const float y4 = v4 + z4_; z4_ = y4 + v4;
+                    return y4;
+                };
+                const float y4L = ladder (oscL, z1, z2, z3, z4, fbz);
+                const float y4R = (o2on > 0.5f) ? ladder (oscR, z1r, z2r, z3r, z4r, fbzr) : y4L;
 
                 const float vca = tbae * (0.62f + 0.38f * accn * acc);
-                float sig = y4 * (1.0f + resM * (0.6f + (p.mod < 0.5f ? 0.0f : 0.3f))) * vca;
-                // sub oscillator (sine, one octave feel via same phase)
+                const float resBoost = 1.0f + resM * (0.6f + (p.mod < 0.5f ? 0.0f : 0.3f));
+                // sub oscillator (sine, centred) added to both channels
                 tbsph = tbsph + dt; if (tbsph >= 1.0) tbsph -= 1.0;
-                sig += (float) std::sin (6.2831853 * tbsph) * tbae * p.sub * 1.3f;
+                const float subS = (float) std::sin (6.2831853 * tbsph) * tbae * p.sub * 1.3f;
+                float sigL = y4L * resBoost * vca + subS;
+                float sigR = y4R * resBoost * vca + subS;
 
-                // output stage: drive, coupling HP (~100 Hz), top roll-off (~7 kHz x2)
+                // output stage per channel: drive, coupling HP (~100 Hz), top roll-off (~7 kHz x2)
                 const float drv = 1.0f + p.drive * 1.5f;
-                float o = std::tanh (sig * drv) / std::tanh (drv) * 0.9f;
-                ohp += (o - ohp) * ohpC; o -= ohp;
-                ol1 += (o - ol1) * olC;
-                ol2 += (ol1 - ol2) * olC;
-                L[i] += ol2; if (R != L) R[i] += ol2;
+                float oL = std::tanh (sigL * drv) / std::tanh (drv) * 0.9f;
+                ohp  += (oL - ohp)  * ohpC; oL -= ohp;  ol1  += (oL - ol1)  * olC; ol2  += (ol1  - ol2)  * olC;
+                float oR = std::tanh (sigR * drv) / std::tanh (drv) * 0.9f;
+                ohpR += (oR - ohpR) * ohpC; oR -= ohpR; ol1R += (oR - ol1R) * olC; ol2R += (ol1R - ol2R) * olC;
+
+                // RR: glide toward this note's random stereo spot (constant power); centre when off
+                const float rrTarget = p.rr ? brrp : 0.0f;
+                brrs += (rrTarget - brrs) * (1.0f - std::exp (-1.0f / (0.002f * (float) sr)));
+                const float rrL = std::cos ((brrs + 1.0f) * 0.7853982f) * 1.4142136f;
+                const float rrR = std::sin ((brrs + 1.0f) * 0.7853982f) * 1.4142136f;
+                const float outL = ol2 * rrL;
+                const float outR = ol2R * rrR;
+
+                if (R != L) { L[i] += outL; R[i] += outR; }
+                else        { L[i] += (outL + outR) * 0.5f; }
             }
         }
 
@@ -188,12 +233,15 @@ namespace dltb303
         }
 
         double sampleRate = 44100.0;
-        double tbph = 0.0, tbsph = 0.0, tbf = 55.0, tbtg = 55.0;
+        double tbph = 0.0, tbsph = 0.0, tbf = 55.0, tbtg = 55.0, tbph2 = 0.0;
         float  tbfe = 0.0f, tbae = 0.0f, tbsw = 0.0f, tbcs = 0.0f, tbrs = 0.0f;
         int    tbst = 0;
-        float  z1 = 0, z2 = 0, z3 = 0, z4 = 0, fbz = 0;
-        float  ohp = 0, ol1 = 0, ol2 = 0;
-        bool   gate = false, curAccent = false;
+        float  z1 = 0, z2 = 0, z3 = 0, z4 = 0, fbz = 0;              // ladder (left)
+        float  z1r = 0, z2r = 0, z3r = 0, z4r = 0, fbzr = 0;         // ladder (right, for stereo OSC2/PANO)
+        float  ohp = 0, ol1 = 0, ol2 = 0;                           // output stage (left)
+        float  ohpR = 0, ol1R = 0, ol2R = 0;                        // output stage (right)
+        bool   gate = false, curAccent = false, sustaining = false;
+        float  brrp = 0.0f, brrs = 0.0f;                            // RR random target + smoothed position
         double lfo1ph = 0.0, lfo2ph = 0.0;    // MOD LFO phases (0..1)
         float  lfo1sh = 0.0f;                 // LFO1 sample & hold value
         uint32_t rngState = 0x1234567u;       // S&H noise

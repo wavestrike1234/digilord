@@ -897,7 +897,21 @@ void DigilordAudioProcessor::triggerStep (int s)
             offFn (seqNoteV[v]); seqNoteV[v] = -1;
         }
     };
-    playVoice (1, [&] (int n) { tb303.noteOn (n, getParam ("bass_accent") > 0.5f); }, [&] (int n) { tb303.noteOff (n); });
+    // BASS: periodic OCT JUMP (+1/+2 oct every N triggers) + SUSTAIN steps (hold until next note)
+    int  bassExtra = 0; bool bassSustain = false;
+    {
+        const int boj      = (int) std::round (getParam ("bass_oct_jump"));                      // 0 off, 1, 2
+        const int bojEvery = juce::jmax (1, (int) std::round (getParam ("bass_oct_jump_every")));
+        const int bsEvery  = juce::jmax (1, (int) std::round (getParam ("bass_sustain_every")));
+        const bool bsOn    = getParam ("bass_sustain") > 0.5f;
+        if (voiceSeq[1][rollStepFor (1)].load() >= 0)                                            // a bass note triggers this step
+        {
+            ++bassOctCount;
+            if (boj > 0 && (bassOctCount % bojEvery) == 0) bassExtra += 12 * boj;
+            if (bsOn        && (bassOctCount % bsEvery)  == 0) bassSustain = true;
+        }
+    }
+    playVoice (1, [&] (int n) { tb303.noteOn (n, getParam ("bass_accent") > 0.5f, false, bassSustain); }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
     // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (+1/+2 oct every N triggers)
     int melExtra = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;
     {
@@ -1269,6 +1283,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     bp.slideMs= getParam ("bass_slide");
     bp.wave   = (int) std::round (getParam ("bass_wave"));
     bp.osc2   = getParam ("bass_osc2_pitch");
+    bp.osc2on = getParam ("bass_osc") > 0.5f;              // OSC2 enable
+    bp.pano   = getParam ("bass_pano");                     // PANO (osc1 L / osc2 R spread)
+    bp.rr     = getParam ("bass_rr") > 0.5f;               // RR round-robin stereo
     bp.overdrive = getParam ("bass_overdrive");
     bp.mod    = (int) std::round (getParam ("bass_mod"));   // 0 calibrated 303, 1 MOD
     bp.lfo1Rate  = getParam ("bass_lfo1_rate");             // MOD LFO1 -> filter cutoff

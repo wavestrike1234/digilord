@@ -65,7 +65,7 @@ namespace dlp
         { "bass_env_mod", "Bass Env Mod", "Bass", "FILTER", "ENV MOD", Knob, 0.0f, 1.0f, 0.5f },
         { "bass_decay", "Bass Decay", "Bass", "ENV", "DECAY", Knob, 0.0f, 1.0f, 0.52f },
         { "bass_accent", "Bass Accent", "Bass", "ENV", "ACCENT", Knob, 0.0f, 1.0f, 1.0f },
-        { "bass_drive", "Bass Drive", "Bass", "ENV", "DRIVE", Knob, 0.0f, 1.0f, 1.0f },
+        { "bass_drive", "Bass Drive", "Bass", "ENV", "DRIVE", Knob, 0.0f, 1.0f, 0.35f },
         { "bass_slide", "Bass Slide", "Bass", "ENV", "SLIDE", Knob, 10.0f, 300.0f, 300.0f },
         { "bass_wave", "Bass Wave", "Bass", "OSC", "WAVE", Choice, 0.0f, 1.0f, 0.0f },
         { "bass_lfo1_rate", "Bass LFO1 Rate", "Bass", "MOD", "LFO1 RATE", Knob, 0.02f, 20.0f, 0.113f },

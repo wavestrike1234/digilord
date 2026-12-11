@@ -186,6 +186,7 @@ private:
     int    step        = 0;
     int    seqNoteV[5] { -1, -1, -1, -1, -1 };   // per-voice held note for note-off
     int    melOctCount = 0;                       // MELODY OCT JUMP: trigger counter
+    int    bassOctCount = 0;                      // BASS OCT JUMP / SUSTAIN: trigger counter
     // ANALOG: slow shared pitch-drift random walk (per-note random lives in each engine)
     juce::Random analogRng;
     float  analogWander = 0.0f, analogWanderTarget = 0.0f;
