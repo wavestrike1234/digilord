@@ -112,6 +112,10 @@ public:
     std::atomic<int> voiceSeq[5][kRollSteps];   // midi note per step, or -1 for rest
     std::atomic<int> voiceLen[5][kRollSteps];   // note length in steps (>=1) for a note starting here
     std::atomic<int> voiceAcc[5][kRollSteps];   // 1 = accented note starting here (per-step accent, e.g. BASS)
+    // CHORDS (voice 0) polyphony for FREE mode: extra notes stacked on the step's primary note
+    // in voiceSeq[0] (so you can mouse/record real chords). -1 = empty.
+    static constexpr int kChordPoly = 7;
+    std::atomic<int> chordPoly[kRollSteps][kChordPoly];
     static constexpr int kSmpSlices = 8;        // SMP grid rows (one per slice)
     std::atomic<int> smpCell[kSmpSlices][kSteps]; // SMP grid: 1 = slice r triggers at step s (polyphonic)
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
@@ -158,6 +162,7 @@ public:
         for (int l = 0; l < 9; ++l) for (int s = 0; s < kSteps; ++s) drumGrid[l][s].store (0);
         const int v = juce::jlimit (0, 4, uiActiveVoice.load());        // clear only the viewed voice's line
         for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); voiceAcc[v][s].store (0); }
+        if (v == 0) for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);
     }
 
 private:

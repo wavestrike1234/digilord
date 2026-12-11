@@ -126,6 +126,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     stepCounter = 0.0;
     step = 0; for (int v = 0; v < 5; ++v) seqNoteV[v] = -1;
     for (int i = 0; i < 128; ++i) { recOnsetStep[i] = -1; recOnsetVoice[i] = 0; recOnsetAbs[i] = 0; }
+    for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);
 
     juno.prepare (sr, samplesPerBlock);
     junoBuf.setSize (2, samplesPerBlock);
@@ -512,6 +513,10 @@ void DigilordAudioProcessor::saveSongPattern (int slot)
         s.setProperty ("len" + juce::String (v), ln, nullptr);
         s.setProperty ("acc" + juce::String (v), ac, nullptr);
     }
+    // CHORDS (voice 0) polyphonic stack (FREE/DB chord notes)
+    { juce::String cp;
+      for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
+      s.setProperty ("cpoly", cp, nullptr); }
     s.setProperty ("patLen", uiDrumPatLen.load(), nullptr);
 }
 
@@ -550,6 +555,11 @@ void DigilordAudioProcessor::recallSongPattern (int slot)
         { auto a = juce::StringArray::fromTokens (s.getProperty ("acc" + juce::String (v)).toString(), ",", "");
           for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceAcc[v][st].store (a[st].getIntValue() > 0 ? 1 : 0); }
     }
+    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) chordPoly[st][k].store (-1);
+    if (s.hasProperty ("cpoly"))
+    { auto a = juce::StringArray::fromTokens (s.getProperty ("cpoly").toString(), ",", "");
+      int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i)
+          if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
     if (s.hasProperty ("patLen")) uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) s.getProperty ("patLen")));
 }
 
@@ -693,14 +703,23 @@ void DigilordAudioProcessor::generateNotes()
     // triad on playback). This is the Max "database algo", not the one-note->chord expansion.
     if (chords && getParam ("chords_auto_chord") > 1.5f && ! dlchorddb::kProgs.empty())
     {
-        for (int s = 0; s < kRollSteps; ++s) { voiceSeq[0][s].store (-1); voiceLen[0][s].store (1); voiceAcc[0][s].store (0); }
+        for (int s = 0; s < kRollSteps; ++s)
+        { voiceSeq[0][s].store (-1); voiceLen[0][s].store (1); voiceAcc[0][s].store (0);
+          for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1); }
         const auto& prog = dlchorddb::kProgs[rng.nextInt ((int) dlchorddb::kProgs.size())];
+        const int base = gbase[0] + key;
         int lastOnset = -1;
         for (const auto& ev : prog)
         {
-            if (ev.pos < 0 || ev.pos >= vlen) continue;
-            voiceSeq[0][ev.pos].store (juce::jlimit (0, 127, lockToScale (gbase[0] + key + ev.root)));
+            if (ev.pos < 0 || ev.pos >= vlen || ev.notes.empty()) continue;
+            // snap each database note to the current key/scale; lowest = primary, rest stacked
+            std::vector<int> notes;
+            for (int off : ev.notes) notes.push_back (juce::jlimit (0, 127, lockToScale (base + off)));
+            std::sort (notes.begin(), notes.end());
+            notes.erase (std::unique (notes.begin(), notes.end()), notes.end());
+            voiceSeq[0][ev.pos].store (notes[0]);
             voiceLen[0][ev.pos].store (1);
+            for (int k = 1; k < (int) notes.size() && k - 1 < kChordPoly; ++k) chordPoly[ev.pos][k - 1].store (notes[k]);
             if (lastOnset >= 0 && ev.pos > lastOnset) voiceLen[0][lastOnset].store (ev.pos - lastOnset);
             lastOnset = ev.pos;
         }
@@ -717,6 +736,7 @@ void DigilordAudioProcessor::generateNotes()
     for (int s = 0; s < kRollSteps; ++s)
     {
         voiceLen[gv][s].store (1); voiceAcc[gv][s].store (0);
+        if (chords) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);   // clear any DB/entered stack
         // chords change on beat boundaries (every 4 steps) so they sustain in musical blocks
         const bool allow = chords ? ((s % 4) == 0) : true;
         if (! allow || rng.nextFloat() > density) { voiceSeq[gv][s].store (-1); continue; }
@@ -787,9 +807,9 @@ int DigilordAudioProcessor::lockToScale (int note) const
 // single programmed root note, so placing one note in the roll sounds a full chord.
 std::vector<int> DigilordAudioProcessor::chordTones (int root) const
 {
-    // CHORD MODE 0 = FREE: play exactly the note that was input (monophonic), no stacked chord.
-    // Modes 1 (AUTO) and 2 (DATABASE) both voice the stored root as a diatonic triad below.
-    if (getParam ("chords_auto_chord") < 0.5f)
+    // Only AUTO (mode 1) stacks a diatonic triad on the single root. FREE (0) and DATABASE (2)
+    // return just this note - their extra chord notes live in chordPoly (entered, or from the DB).
+    if ((int) std::round (getParam ("chords_auto_chord")) != 1)
         return { juce::jlimit (0, 127, lockToScale (root)) };
     const int key = effectiveKey();
     const int sc  = effectiveScale();
@@ -819,6 +839,7 @@ void DigilordAudioProcessor::clearRollVoice (int v)
 {
     v = juce::jlimit (0, 4, v);
     for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); voiceAcc[v][s].store (0); }
+    if (v == 0) for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);
 }
 
 // GENERATE (SMP): scatter random slice divisions across the SMP grid (SMP grid only)
@@ -976,7 +997,12 @@ void DigilordAudioProcessor::triggerStep (int s)
         {
             for (int h : seqChord0) juno.noteOff (h);
             seqChord0.clear();
-            for (int ct : chordTones (root)) { const int n = ct + tOff; juno.noteOn (n); seqChord0.push_back (n); }   // whole chord transposed chromatically
+            // chordTones gives a triad only in AUTO; the stacked notes (entered chords in FREE, or
+            // the database voicing in DB) come from chordPoly
+            for (int ct : chordTones (root)) { const int n = ct + tOff; juno.noteOn (n); seqChord0.push_back (n); }
+            for (int k = 0; k < kChordPoly; ++k)
+            { const int e = chordPoly[st0][k].load();
+              if (e >= 0) { const int n = lockToScale (e) + tOff; juno.noteOn (n); seqChord0.push_back (n); } }
             seqHoldV[0] = juce::jmax (1, voiceLen[0][st0].load());
         }
         else if (! seqChord0.empty() && --seqHoldV[0] <= 0)
@@ -1213,11 +1239,22 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 static const char* stId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
                 const int av = juce::jlimit (0, 4, activeVoice);
                 const int len = juce::jlimit (1, kRollSteps, (int) std::round (getParam (stId[av])));
-                { const int rs = (int) (((seqAbs % len) + len) % len);
-                  voiceSeq[av][rs].store (nn); voiceLen[av][rs].store (1); voiceAcc[av][rs].store (0);
-                  // remember the onset so note-off can write the held length (sustain)
-                  recOnsetStep[nn & 127] = rs; recOnsetVoice[nn & 127] = av; recOnsetAbs[nn & 127] = seqAbs;
-                  uiLastRecNote.store (nn); }                       // let the editor scroll it into view
+                const int rs = (int) (((seqAbs % len) + len) % len);
+                const bool freeChords = (av == 0 && getParam ("chords_auto_chord") < 0.5f);
+                if (freeChords && voiceSeq[0][rs].load() >= 0 && voiceSeq[0][rs].load() != nn)
+                {
+                    // CHORDS FREE: the step already has a note -> stack this one as a chord note
+                    bool have = false;
+                    for (int k = 0; k < kChordPoly; ++k) if (chordPoly[rs][k].load() == nn) { have = true; break; }
+                    if (! have) for (int k = 0; k < kChordPoly; ++k) if (chordPoly[rs][k].load() < 0) { chordPoly[rs][k].store (nn); break; }
+                }
+                else
+                {
+                    voiceSeq[av][rs].store (nn); voiceLen[av][rs].store (1); voiceAcc[av][rs].store (0);
+                    // remember the onset so note-off can write the held length (sustain)
+                    recOnsetStep[nn & 127] = rs; recOnsetVoice[nn & 127] = av; recOnsetAbs[nn & 127] = seqAbs;
+                }
+                uiLastRecNote.store (nn);                           // let the editor scroll it into view
             }
             if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
             const int ln = lockToScale (nn);   // live melodic play snaps to key/scale

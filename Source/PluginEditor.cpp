@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.42  2026-12-11"
+#define DL_BUILD "v10.43  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2514,6 +2514,20 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             const juce::Colour body = accented ? juce::Colour (0xff5a93ff) : dl::orangeLit;
             g.setColour (glow.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
             g.setColour (body); g.fillRoundedRectangle (cell, 2.0f);
+
+            // CHORDS FREE mode: stacked chord notes, drawn solid like the primary
+            if (av == 0)
+                for (int k = 0; k < DigilordAudioProcessor::kChordPoly; ++k)
+                {
+                    const int e = proc.chordPoly[off + s][k].load();
+                    if (e < 0) continue;
+                    const int el = noteLane (e);
+                    if (el < 0 || el >= lanes) continue;
+                    auto ec = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
+                                                      rNotes.getY() + (float) el * lh, w, lh).reduced (2.0f);
+                    g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (ec.expanded (1.5f), 2.0f);
+                    g.setColour (dl::orangeLit);                g.fillRoundedRectangle (ec, 2.0f);
+                }
         }
         // dim steps beyond this voice's length on the shown page
         const int onPage = juce::jlimit (0, kSteps, vlen - off);
@@ -3143,6 +3157,35 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             const int av = juce::jlimit (0, 4, activeVoice);
             const int idx = rollPageOffset() + step;
             const int pitch = rollViewBase[av] + (kRollLanes - 1 - lane);
+
+            // CHORDS in FREE mode: per-pitch toggle so you can stack real chords in one column
+            const bool freeChords = (av == 0 && proc.apvts.getRawParameterValue ("chords_auto_chord")->load() < 0.5f);
+            if (freeChords)
+            {
+                const int kP = DigilordAudioProcessor::kChordPoly;
+                bool removed = false;
+                if (proc.voiceSeq[0][idx].load() == pitch)            // remove the primary; promote a stacked note
+                {
+                    int promote = -1, pk = -1;
+                    for (int k = 0; k < kP; ++k) { const int e = proc.chordPoly[idx][k].load(); if (e >= 0) { promote = e; pk = k; break; } }
+                    if (promote >= 0) { proc.voiceSeq[0][idx].store (promote); proc.chordPoly[idx][pk].store (-1); }
+                    else { proc.voiceSeq[0][idx].store (-1); proc.voiceLen[0][idx].store (1); }
+                    removed = true;
+                }
+                else for (int k = 0; k < kP; ++k) if (proc.chordPoly[idx][k].load() == pitch) { proc.chordPoly[idx][k].store (-1); removed = true; break; }
+
+                if (! removed)
+                {
+                    if (proc.voiceSeq[0][idx].load() < 0)             // first note of the step -> primary (drag to lengthen)
+                    { proc.voiceSeq[0][idx].store (pitch); proc.voiceLen[0][idx].store (1); proc.voiceAcc[0][idx].store (0);
+                      rollPaintPitch = pitch; rollDragOnset = idx; paintingRoll = true; }
+                    else for (int k = 0; k < kP; ++k) if (proc.chordPoly[idx][k].load() < 0) { proc.chordPoly[idx][k].store (pitch); break; }   // stack a chord note
+                }
+                rollAccentCand = -1;
+                repaintDesign (rRollGrid);
+                return;
+            }
+
             // find the note whose span covers this step (its onset may be earlier for a long note)
             int onset = -1;
             for (int k = idx; k >= juce::jmax (0, idx - DigilordAudioProcessor::kRollSteps); --k)
