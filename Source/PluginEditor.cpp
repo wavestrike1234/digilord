@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.7  2026-12-10"
+#define DL_BUILD "v10.8  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -191,6 +191,21 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         pageSel = std::make_unique<LedSelector> (*pp, juce::StringArray { "1", "2" });
         addAndMakeVisible (*pageSel);
+    }
+    // PAGE FOLLOW: small square button + LED. On = the roll view auto-follows the playhead
+    // across pages (as before). Off = the view stays on the selected page while both pages
+    // still play - handy for entering a long sequence a page at a time.
+    if (auto* pf = proc.apvts.getParameter ("roll_page_follow"))
+    {
+        pageFollowBtn.setClickingTogglesState (true);
+        pageFollowBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+        pageFollowBtn.onClick = [this, pf] { pf->setValueNotifyingHost (pageFollowBtn.getToggleState() ? 1.0f : 0.0f); };
+        pageFollowAttach = std::make_unique<juce::ParameterAttachment> (*pf,
+            [this] (float v) { pageFollowBtn.setToggleState (v > 0.5f, juce::dontSendNotification); });
+        pageFollowAttach->sendInitialUpdate();
+        addAndMakeVisible (pageFollowBtn);
+        pageFollowLed = std::make_unique<LedToggle> (*pf);
+        addAndMakeVisible (*pageFollowLed);
     }
     // DELAY T(ime) / S(ync) selector (0 = T, 1 = S)
     // SYNC button removed — the tape delay TIME always reads musical divisions
@@ -1624,11 +1639,20 @@ void DigilordAudioProcessorEditor::resized()
           if (pageSel) pageSel->setBounds (pg.getX() + 2, ay, juce::jmin (pg.getWidth() - 4, 56), 24); }
         leftCol.removeFromTop (6);
 
-        // LENGTH: single encoder bound to the selected voice (1..64), like the drum POLYMETER
+        // Under SHIFT/PAGE: LENGTH encoder on the LEFT (under SHIFT), PAGE FOLLOW on the
+        // RIGHT (under PAGE 1/2). LENGTH = selected voice's STEPS (1..64). PAGE FOLLOW = a
+        // small square button + LED; on = view auto-follows the playhead, off = view holds
+        // the selected page (both pages still play) for easier sequence entry.
         { auto row = leftCol.removeFromTop (64);
-          rollLenCap.setBounds (row.getX(), row.getY(), row.getWidth(), 11);
+          auto le = row.removeFromLeft (80);                 // LENGTH column (under SHIFT)
+          auto pf = row;                                      // PAGE FOLLOW column (under PAGE)
+          rollLenCap.setBounds (le.getX(), le.getY(), le.getWidth(), 11);
           rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, 46, 50)
-                                   .withCentre ({ row.getCentreX(), row.getY() + 12 + 25 })); }
+                                   .withCentre ({ le.getCentreX(), le.getY() + 12 + 25 }));
+          rollCaps.push_back ({ { pf.getX(), pf.getY(), pf.getWidth(), 11 }, "PAGE FOLLOW" });
+          const int by = pf.getY() + 15, bw = 22, bh = 22;
+          pageFollowBtn.setBounds (pf.getX() + 2, by, bw, bh);
+          if (pageFollowLed) pageFollowLed->setBounds (pf.getX() + 2 + bw + 5, by, 16, bh); }
 
         // SAMPLE instrument: drop zone strip at the top of the grid window. Hidden in SONG
         // MODE - otherwise it draws over the song blocks (the "black band" over the grid).
@@ -3111,7 +3135,11 @@ void DigilordAudioProcessorEditor::timerCallback()
       if (sr != lastSongRun) { lastSongRun = sr; if (songView()) repaintDesign (rRoll); } }
     // piano-roll PAGE auto-follows the playhead while running, so the cursor stays
     // visible — but a manual PAGE click wins until the next measure, then auto resumes.
-    if (proc.running.load() && ! songView())
+    // PAGE FOLLOW off: the view stays on the selected page (playback is unaffected - it
+    // always plays both pages; roll_page only controls which page is shown/edited), which
+    // makes it easy to enter a long sequence a page at a time.
+    const bool pageFollow = proc.apvts.getRawParameterValue ("roll_page_follow")->load() > 0.5f;
+    if (pageFollow && proc.running.load() && ! songView())
     {
         const int vlen = viewedVoiceLen();
         if (vlen > kSteps)

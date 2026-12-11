@@ -198,6 +198,9 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpPatternAttach;
     SamplerPad rollSampler;                          // SAMPLE instrument drop zone
     std::unique_ptr<LedSelector> pageSel;            // PAGE 1 / 2 LED selector
+    juce::TextButton pageFollowBtn;                  // PAGE FOLLOW: view auto-follows playhead when on
+    std::unique_ptr<LedToggle> pageFollowLed;        // its LED (lit = following)
+    std::unique_ptr<juce::ParameterAttachment> pageFollowAttach;
     std::unique_ptr<LedSelector> delaySyncSel;       // delay T(ime) / S(ync) selector
     juce::Slider* tapeTimeSlider = nullptr;          // TIME encoder (shows ms or sync division)
     std::unique_ptr<juce::ParameterAttachment> tapeSyncAttach;   // refresh TIME text when S/T flips

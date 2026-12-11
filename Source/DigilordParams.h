@@ -142,6 +142,7 @@ namespace dlp
         { "bass_steps", "Bass Steps", "Bass", "ENV", "STEPS", Number, 1.0f, 64.0f, 64.0f },
         { "melody_steps", "Melody Steps", "Melody", "ENV", "STEPS", Number, 1.0f, 64.0f, 64.0f },
         { "roll_page", "Roll Page", "Roll", "MISC", "PAGE", Choice, 0.0f, 1.0f, 0.0f },
+        { "roll_page_follow", "Roll Page Follow", "Roll", "MISC", "PAGE FOLLOW", Button, 0.0f, 1.0f, 1.0f },  // view auto-follows playhead
         { "generate_dens", "Generate Dens", "Generate", "ENV", "DENS", Knob, 0.0f, 1.0f, 0.21f },
         { "generate_notes", "Generate Notes", "Generate", "MISC", "NOTES", Knob, 1.0f, 12.0f, 12.0f },
         { "mixer_kick_mute", "Mixer Kick Mute", "Mixer", "HEADER", "KICK MUTE", Button, 0.0f, 1.0f, 0.0f },
