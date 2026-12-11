@@ -189,7 +189,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     d.amp = juce::jlimit (0.0f, 1.0f, velocity);     // velocity 0..1 -> amplitude
     d.useSample = false; d.sPos = 0.0; d.sRate = 1.0f; d.sBuf = nullptr;
     // BOUNCE: per-track retrigger (each lane has its own on/time/sync/rev, like the Max)
-    static const char* bchan[8] = { "kick","snare","","rim","clap","chat","ohat","cowbell" };
+    static const char* bchan[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
     const juce::String bc = bchan[juce::jlimit (0, 7, lane)];
     if (bc.isNotEmpty() && getParam ((bc + "_bounce").toRawUTF8()) > 0.5f)
     {

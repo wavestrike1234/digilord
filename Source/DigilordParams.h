@@ -416,6 +416,12 @@ namespace dlp
         { "midtom_tune", "MidTom Tune", "MidTom", "MISC", "TUNE", Knob, 60.0f, 400.0f, 120.0f },
         { "midtom_decay", "MidTom Decay", "MidTom", "ENV", "DECAY", Knob, 20.0f, 1500.0f, 300.0f },
         { "midtom_length", "MidTom Length", "MidTom", "MISC", "LENGTH", Knob, 1.0f, 32.0f, 32.0f },
+        // MidTom was missing its bounce + random-pitch set that every other lane has
+        { "midtom_bounce", "MidTom Bounce", "MidTom", "MISC", "BOUNCE", Button, 0.0f, 1.0f, 0.0f },
+        { "midtom_bounce_time", "MidTom Bounce Time", "MidTom", "MISC", "BOUNCE TIME", Knob, 0.0f, 1.0f, 0.4f },
+        { "midtom_bounce_sync", "MidTom Bounce Sync", "MidTom", "ENV", "BOUNCE SYNC", Button, 0.0f, 1.0f, 0.0f },
+        { "midtom_bounce_rev", "MidTom Bounce Rev", "MidTom", "ENV", "BOUNCE REV", Button, 0.0f, 1.0f, 0.0f },
+        { "midtom_random_pitch", "MidTom Random Pitch", "MidTom", "ENV", "RANDOM PITCH", Knob, 0.0f, 10.0f, 0.0f },
         // ===== SAMPLE voice: sample player treated as a (polyphonic SH-101-style) synth voice =====
         { "sample_mute", "Sample Mute", "Sample", "HEADER", "MUTE", Button, 0.0f, 1.0f, 0.0f },
         { "sample_solo", "Sample Solo", "Sample", "HEADER", "SOLO", Button, 0.0f, 1.0f, 0.0f },
