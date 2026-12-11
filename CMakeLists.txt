@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.5.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -77,7 +77,11 @@ target_compile_definitions(DIGILORD PUBLIC
   JUCE_USE_CURL=0
   JUCE_VST3_CAN_REPLACE_VST2=0
   JUCE_DISPLAY_SPLASH_SCREEN=0
-  DL_USE_OPENGL=1)   # GPU-accelerated editor rendering (fixes UI lag on Retina)
+  DL_USE_OPENGL=0)   # OpenGL path disabled: its tiled texture cache dropped translucent
+                     # playhead columns (drum cursor missing top rows, roll cursor missing
+                     # its middle) and that survived continuous repainting. The software
+                     # (CoreGraphics) renderer draws every cursor/note correctly. Re-enable
+                     # only with a real fix for the GL translucent-overlay corruption.
 
 # Link only what the plugin needs (avoids pulling juce_audio_devices/ALSA into
 # the shared compile, so the VST3 target builds on headless Linux too).
