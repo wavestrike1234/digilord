@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.26  2026-12-11"
+#define DL_BUILD "v10.27  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2653,7 +2653,7 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::smpMainArea() const
 juce::Rectangle<int> DigilordAudioProcessorEditor::smpPadRect (int i) const
 {
     auto a = smpPadsArea().reduced (2);
-    const int div = juce::jlimit (1, 16, (int) std::round (proc.apvts.getRawParameterValue ("break_divisions")->load()));
+    const int div = juce::jlimit (1, DigilordAudioProcessor::kSmpSlices, (int) std::round (proc.apvts.getRawParameterValue ("break_divisions")->load()));
     if (a.isEmpty() || i < 0 || i >= div) return {};        // grid resizes with DIV
     const int cols = juce::jmin (div, 8);
     const int rows = (div + cols - 1) / cols;
@@ -2662,7 +2662,7 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::smpPadRect (int i) const
 }
 int DigilordAudioProcessorEditor::smpPadAt (juce::Point<int> p) const
 {
-    for (int i = 0; i < 16; ++i) if (smpPadRect (i).contains (p)) return i;
+    for (int i = 0; i < DigilordAudioProcessor::kSmpSlices; ++i) if (smpPadRect (i).contains (p)) return i;
     return -1;
 }
 int DigilordAudioProcessorEditor::smpStepAt (juce::Point<int> p) const
@@ -2675,7 +2675,7 @@ int DigilordAudioProcessorEditor::smpStepAt (juce::Point<int> p) const
 void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
 {
     g.setColour (dl::oledBg); g.fillRect (rGrid.expanded (3, 0));
-    const int  div      = juce::jlimit (1, 16, (int) std::round (proc.apvts.getRawParameterValue ("break_divisions")->load()));
+    const int  div      = juce::jlimit (1, DigilordAudioProcessor::kSmpSlices, (int) std::round (proc.apvts.getRawParameterValue ("break_divisions")->load()));
     const bool editMode = proc.apvts.getRawParameterValue ("break_grid_mode")->load() > 0.5f;   // 1 = EDIT
     const int  selSlice = proc.uiSmpSelSlice.load();
     const bool has      = proc.breakPeakCount.load() > 0;
@@ -2929,7 +2929,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     if (onSmpPage() && rDrums.contains (p))
     {
         auto getP = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
-        const int div = juce::jlimit (1, 16, (int) std::round (getP ("break_divisions")));
+        const int div = juce::jlimit (1, DigilordAudioProcessor::kSmpSlices, (int) std::round (getP ("break_divisions")));
         const int pad = smpPadAt (p);
         if (pad >= 0)
         {
