@@ -91,3 +91,40 @@ real artifacts, continuous repainting + correct dirty regions are prerequisites.
 - Window/pixel scale: `s = getWidth() / kDesignW` (0.75 at default size).
 - Design → pixel: multiply by `s`.  Pixel → design: multiply by `1/s`.
 - Layout rects, `cellRect`, `slot()`, `placeCtl` etc. are all design-space.
+
+## Grid interaction model (notes & triggers)
+
+Note/trigger entry worked all along — it was **invisible** until the repaint
+fix (rule #1), because placing a note called `repaint(rRollGrid)` with a design
+rect and the update never reached the right pixels. If editing ever "stops
+working" again, check the repaint first, not the mouse logic.
+
+### Piano roll (melodic voices) — `mouseDown`/`mouseDrag`, PluginEditor.cpp
+- Note area is `rollNotesRect()` = `rRollGrid.withTrimmedLeft(26)` (26px = the
+  keyboard strip). Clicking the keyboard strip instead drags the pitch view
+  (`draggingRollPitch`, scrolls `rollViewBase[voice]`).
+- `sw = width/kSteps`, `lh = height/kRollLanes`. From a click:
+  `step = (x-rn.x)/sw`, `lane = (y-rn.y)/lh`,
+  `idx = rollPageOffset() + step` (page 1 = 0, page 2 = 32),
+  `pitch = rollViewBase[voice] + (kRollLanes-1 - lane)`.
+- Storage: per-voice `proc.voiceSeq[voice][idx]` (MIDI note, -1 = empty) and
+  `proc.voiceLen[voice][idx]` (length in steps). Voices 0..4 =
+  chords/bass/melody/melody2/sample.
+- Click an empty cell → place a 1-step note at `pitch`; then **drag right to
+  lengthen** (`paintingRoll` + `rollDragOnset`). Click anywhere along an
+  existing note → delete it (scan back for the onset whose `len` covers `idx`).
+- The length **handle** (`rollHandleRect`) drag sets the viewed voice's STEPS
+  (`<voice>_steps`, 1..64, integer; LENGTH knob). Page auto-follows the playhead.
+
+### Drum grid — `mouseDown`, PluginEditor.cpp
+- Cells via `cellRect(lane,step)`; `step = (x-rGrid.x)/width*kSteps`,
+  `lane = (y-rGrid.y)/height*kDrumLanes`. 8 drum rows (`kDrumRows`); the 9th
+  lane (`kDrumLanes=9`) is the SMP selector, no cells.
+- Click toggles `proc.rowData(lane)[step]`; drag paints (`paintingGrid`,
+  `paintValue`). The step-length handle (`gridHandleRect`) sets `uiDrumPatLen`.
+
+### SMP slice grid (brush model) — see v9.9
+- The 16 pads select the active slice (`uiSmpSelSlice`) and audition it.
+- In GRID mode, clicking a column places the **selected** slice in that column
+  (the clicked row is ignored); drag paints it across steps. Stored in
+  `proc.smpCell[slice][step]`; playback plays slice = lit row.
