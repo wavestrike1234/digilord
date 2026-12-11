@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.28  2026-12-11"
+#define DL_BUILD "v10.29  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -439,6 +439,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         } };
     mkSel ("break_loop_mode", { "LOOP", "SEQ" });     // BREAK page option selectors (button + LEDs)
     mkSel ("break_grid_mode", { "GRID", "EDIT" });
+    mkSel ("break_pitch_algo", { "AK", "MDRN" });     // SMP pitch engine: Akai-grainy vs modern-clean
     mkSel ("roll_sample_view", { "GRID", "EDIT" });   // piano-roll SAMPLE voice: note grid vs waveform
     mkSel ("chords_range",        { "16", "8", "4" });
     mkSel ("chords_pwm_mode",     { "L", "M", "E" });                // LFO / Manual / Envelope PWM source
@@ -830,7 +831,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
             vis = (activeDrum == 8);
         if (cid == "break_preset") vis = false;                  // -> BREAK PATTERN dropdown
         if (cid == "sidechain_target") vis = false;              // -> TARGET dropdown
-        if (cid == "break_loop_mode" || cid == "break_grid_mode") vis = false;  // -> LED selectors
+        if (cid == "break_loop_mode" || cid == "break_grid_mode" || cid == "break_pitch_algo") vis = false;  // -> LED selectors
         if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
         if (cid == "drum_edit")    vis = false;            // removed — had no function
@@ -1481,10 +1482,13 @@ void DigilordAudioProcessorEditor::resized()
             putBrkSel ("break_loop_mode", slot (C[0], 0, 3));
             putBrkSel ("break_grid_mode", slot (C[0], 1, 3));
             placeCtl (byId ("break_random_pitch"), slot (C[0], 2, 3), "RND PITCH");
-            // col 2: DIV / PITCH / CLEAR SAMPLE
-            placeCtl (byId ("break_divisions"),   slot (C[1], 0, 3).translated (0, 10), "DIV");
-            placeCtl (byId ("break_pitch"),       slot (C[1], 1, 3), "PITCH");
-            placeCtl (byId ("break_clear_sample"),slot (C[1], 2, 3), "CLR SMP");
+            // col 2: DIV / CLEAR SAMPLE / (PITCH + ALGO side by side)
+            placeCtl (byId ("break_divisions"),    slot (C[1], 0, 3).translated (0, 10), "DIV");
+            placeCtl (byId ("break_clear_sample"), slot (C[1], 1, 3), "CLR SMP");
+            { auto pr = slot (C[1], 2, 3);
+              const int pw = pr.getWidth() * 56 / 100;
+              placeCtl (byId ("break_pitch"), pr.withWidth (pw), "PITCH");         // PITCH on the left
+              putBrkSel ("break_pitch_algo", pr.withTrimmedLeft (pw)); }            // ALGO (AK/MDRN) to its right
             // col 3: RANDOM / REVERSE
             placeCtl (byId ("break_random"),  slot (C[2], 0, 3), "RANDOM");
             placeCtl (byId ("break_reverse"), slot (C[2], 1, 3), "REVERSE");

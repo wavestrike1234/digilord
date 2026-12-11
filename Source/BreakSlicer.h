@@ -12,17 +12,16 @@
 struct BreakPitchShift
 {
     void reset() { for (auto& b : buf) b = 0.0f; wp = 0; ph = 0.0f; }
-    float process (float x, float ratio)
+
+    // algo 0 = AK (2-grain triangular, grainy Akai character); 1 = MDRN (4-grain Hann
+    // overlap-add, much cleaner with fewer artifacts on pitch raise/lower)
+    float process (float x, float ratio, int algo = 0)
     {
         buf[wp] = x;
         const int wpc = wp;
         wp = (wp + 1) % SIZE;
         if (ratio > 0.999f && ratio < 1.001f) return x;          // unity: passthrough
-        const float g = (float) GRAIN;
-        ph += (1.0f - ratio);                                     // delay advances; sets the shift
-        if (ph >= g)   ph -= g;
-        if (ph < 0.0f) ph += g;
-        const float ph2 = (ph >= g * 0.5f) ? (ph - g * 0.5f) : (ph + g * 0.5f);
+
         auto rd = [this, wpc] (float d) -> float
         {
             const float rpos = (float) wpc - d;
@@ -32,12 +31,39 @@ struct BreakPitchShift
             const int i1 = (i0 + 1) % SIZE;
             return buf[i0] + (buf[i1] - buf[i0]) * fr;
         };
+
+        if (algo >= 1)
+        {
+            // MDRN: 4 overlapping grains spaced 1/4 grain apart, Hann windowed (COLA)
+            const float g = (float) GRAIN_M;
+            ph += (1.0f - ratio);
+            while (ph >= g)   ph -= g;
+            while (ph < 0.0f) ph += g;
+            float out = 0.0f, wsum = 0.0f;
+            for (int k = 0; k < 4; ++k)
+            {
+                float phk = ph + g * 0.25f * (float) k;
+                if (phk >= g) phk -= g;
+                const float w = 0.5f - 0.5f * std::cos (6.2831853f * phk / g);   // Hann
+                out  += rd (phk) * w;
+                wsum += w;
+            }
+            return wsum > 1.0e-6f ? out / wsum : out;
+        }
+
+        // AK: 2-grain triangular crossfade (original grainy character)
+        const float g = (float) GRAIN;
+        ph += (1.0f - ratio);                                     // delay advances; sets the shift
+        if (ph >= g)   ph -= g;
+        if (ph < 0.0f) ph += g;
+        const float ph2 = (ph >= g * 0.5f) ? (ph - g * 0.5f) : (ph + g * 0.5f);
         const float w1 = 1.0f - std::abs (ph  - g * 0.5f) / (g * 0.5f);   // triangular windows
         const float w2 = 1.0f - std::abs (ph2 - g * 0.5f) / (g * 0.5f);
         return rd (ph) * w1 + rd (ph2) * w2;
     }
-    static constexpr int GRAIN = 2400;   // ~50 ms grain
-    static constexpr int SIZE  = 8192;
+    static constexpr int GRAIN   = 2400;   // ~50 ms grain (AK)
+    static constexpr int GRAIN_M = 1600;   // ~33 ms grain (MDRN, shorter + 4x overlap)
+    static constexpr int SIZE    = 8192;
     float buf[SIZE] = { 0.0f };
     int   wp = 0;
     float ph = 0.0f;
@@ -145,7 +171,7 @@ public:
 
     // time-preserving pitch shift of the (already measure-locked) break output, so the pitch
     // changes while the playback still runs through once per measure, in step with the cursor
-    float pitchShift (float x, float ratio) { return pshift.process (x, juce::jlimit (0.25f, 4.0f, ratio)); }
+    float pitchShift (float x, float ratio, int algo = 0) { return pshift.process (x, juce::jlimit (0.25f, 4.0f, ratio), algo); }
 
     // normalized playback position (0..1) of the loop or the newest one-shot, or -1 if silent,
     // so the UI can sweep a cursor across the waveform

@@ -1408,6 +1408,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float driveNorm = std::tanh (drive);
     // --- SMP/break rhythmic GATE: tempo-synced tremolo gate on the break channel ---
     const float bPitch    = getParam ("break_pitch");   // time-preserving pitch shift (not a speed change)
+    const int   smpPitchAlgo = (int) std::round (getParam ("break_pitch_algo"));   // 0 AK (grainy), 1 MDRN (clean)
     const bool  bGateOn   = getParam ("break_gate") > 0.5f;
     // RATE 0..8 -> cycles per beat (musical divisions, shown as note values in the UI)
     static const float gateCps[9] = { 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f, 12.0f };
@@ -1495,7 +1496,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             }
         // SMP / BREAK slice player (polyphonic) -> its own mixer channel -> drum bus
         float bs = breakSlicer.process();
-        bs = breakSlicer.pitchShift (bs, bPitch);   // PITCH: shift pitch, keep the one-per-measure timing
+        bs = breakSlicer.pitchShift (bs, bPitch, smpPitchAlgo);   // PITCH: shift pitch, keep timing (AK / MDRN algo)
         // rhythmic GATE (tempo-synced): advance phase, open for the first `duty` of each cycle
         if (bGateOn)
         {
