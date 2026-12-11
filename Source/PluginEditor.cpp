@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.11  2026-12-10"
+#define DL_BUILD "v10.12  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1393,14 +1393,22 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (byId ("drum_drive"),  slot (C[2], 0, 3));
             // col 4: BOUNCE / SYNC / REV (per active drum lane) squeezed into the top, TIME below
             { auto c4 = C[3];
-              auto btns = c4.removeFromTop ((c4.getHeight() * 2) / 5);   // top 40% = 3 thin buttons
+              auto btns = c4.removeFromTop ((c4.getHeight() * 11) / 20);  // top 55% = 3 buttons with real height
               const int bh = btns.getHeight() / 3;
               static const char* bch[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
               const juce::String bp = bch[juce::jlimit (0, 7, activeDrum)];
               auto bid = [&] (const char* suf) { return byId ((bp + suf).toRawUTF8()); };
-              placeCtl (bid ("_bounce"),      { btns.getX(), btns.getY(),          btns.getWidth(), bh }, "BOUNCE");
-              placeCtl (bid ("_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC");
-              placeCtl (bid ("_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV");
+              // place directly (not via placeCtl, which caps button height at 22px) so BOUNCE/SYNC/REV
+              // fill their cells and are properly tall
+              auto placeTall = [this] (int idx, juce::Rectangle<int> cell, const char* lbl) {
+                  if (idx < 0) return; auto& c = *ctls[idx];
+                  c.button.setButtonText (lbl);
+                  c.button.setBounds (cell.reduced (4, 2)
+                                          .withSizeKeepingCentre (juce::jmin (cell.getWidth() - 6, 76),
+                                                                  juce::jmax (18, cell.getHeight() - 4))); };
+              placeTall (bid ("_bounce"),      { btns.getX(), btns.getY(),          btns.getWidth(), bh }, "BOUNCE");
+              placeTall (bid ("_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC");
+              placeTall (bid ("_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV");
               placeCtl (bid ("_bounce_time"), c4, "TIME");               // bottom = TIME knob
               // ACCENT in col 2 aligned with the TIME encoder
               placeCtl (byId ("drum_accent"), { C[1].getX(), c4.getY(), C[1].getWidth(), c4.getHeight() }); }
@@ -1444,13 +1452,15 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (byId ("break_bounce"),      slot (C[4], 0, 3), "BOUNCE");
             placeCtl (byId ("break_bounce_time"), slot (C[4], 1, 3), "TIME");
             { auto sr = slot (C[4], 2, 3);
-              const int bw = juce::jmax (28, (int) (sr.getWidth() * 0.42f));   // each button narrow
-              const int gap = 4;
+              const int gap = 5;
+              const int bh = juce::jmin (sr.getHeight() - 2, 24);              // real button height (not placeCtl's ~10px)
+              const int bw = juce::jmax (30, (int) (sr.getWidth() * 0.40f));
               const int x0 = sr.getCentreX() - (bw * 2 + gap) / 2;             // centered under the TIME readout
-              const int bh = juce::jmin (sr.getHeight(), 20);
-              const int by = sr.getY();                                        // top of the slot = just under TIME readout
-              placeCtl (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYN");
-              placeCtl (byId ("break_bounce_rev"),  { x0 + bw + gap, by, bw, bh }, "REV"); }
+              const int by = sr.getY() + 2;                                    // just under the TIME readout
+              auto placeSmpBtn = [this] (int idx, juce::Rectangle<int> b, const char* lbl) {
+                  if (idx < 0) return; auto& c = *ctls[idx]; c.button.setButtonText (lbl); c.button.setBounds (b); };
+              placeSmpBtn (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYN");
+              placeSmpBtn (byId ("break_bounce_rev"),  { x0 + bw + gap, by, bw, bh }, "REV"); }
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
               breakPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
@@ -1552,7 +1562,7 @@ void DigilordAudioProcessorEditor::resized()
         inner.removeFromRight (12);                 // gutter between grid and GENERATE
         rGenerate = genCol;
         auto selR = inner.removeFromTop (24);
-        const int bw = 126, gp = 18;      // narrower voice buttons with clear gaps
+        const int bw = 72, gp = 10;       // just wider than the longest label (CHORDS/MELODY/SAMPLE), equal size
         for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + gp), selR.getY(), bw, 22);
         // SAMPLE voice GRID/EDIT selector, just right of the voice buttons (shown only for SAMPLE)
         if (auto it = synthSel.find ("roll_sample_view"); it != synthSel.end() && it->second)
