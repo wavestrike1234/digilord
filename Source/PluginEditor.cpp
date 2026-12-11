@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.4  2026-12-10"
+#define DL_BUILD "v10.5  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2413,12 +2413,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setColour (dl::phos.withAlpha (0.12f));
             g.drawHorizontalLine ((int) laneR.getY(), (float) rGrid.getX(), (float) rGrid.getRight());
         }
-        // playhead column (master)
-        if (run)
-        {
-            g.setColour (dl::orange.withAlpha (0.22f));
-            g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) cur * cw, (float) rGrid.getY(), cw, (float) rGrid.getHeight()));
-        }
+        // (master playhead column is drawn LAST, on top of the cells, so it reads as a complete
+        //  full-height bar across every row - see below.)
         // ---- active-lane POLYMETER: shrink indicator + independent playhead ----
         if (activeDrum >= 0 && activeDrum < 8)
         {
@@ -2481,6 +2477,14 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         }
         g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rGrid, 1);
+        // master playhead column: a translucent bar ON TOP of the cells so it is a COMPLETE
+        // full-height column across every row (behind the cells it was hidden in rows whose
+        // opaque cells covered it, so it looked like it stopped partway down the grid).
+        if (run)
+        {
+            g.setColour (dl::orange.withAlpha (0.20f));
+            g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) cur * cw, (float) rGrid.getY(), cw, (float) rGrid.getHeight()));
+        }
 
         // steps beyond the global pattern length are dimmed; a handle sets the length
         const int patLen = juce::jlimit (1, kSteps, proc.uiDrumPatLen.load());
