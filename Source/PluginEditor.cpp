@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.13  2026-12-10"
+#define DL_BUILD "v10.14  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1557,11 +1557,12 @@ void DigilordAudioProcessorEditor::resized()
         rGenerate = genCol;
         auto selR = inner.removeFromTop (24);
         const int bw = 72, gp = 10;       // just wider than the longest label (CHORDS/MELODY/SAMPLE), equal size
-        for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selR.getX() + i * (bw + gp), selR.getY(), bw, 22);
+        const int selX0 = selR.getX() + 176;   // start over the grid (past the 168px left column + 8px gutter)
+        for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selX0 + i * (bw + gp), selR.getY(), bw, 22);
         // SAMPLE voice GRID/EDIT selector, just right of the voice buttons (shown only for SAMPLE)
         if (auto it = synthSel.find ("roll_sample_view"); it != synthSel.end() && it->second)
         {
-            const int sx = selR.getX() + kNumVoices * (bw + gp) + 4;
+            const int sx = selX0 + kNumVoices * (bw + gp) + 4;
             const int w  = juce::jmin (it->second->contentWidth(),  selR.getRight() - sx);
             const int h  = juce::jmin (it->second->contentHeight(), 22);
             it->second->setBounds (sx, selR.getY(), juce::jmax (0, w), h);
