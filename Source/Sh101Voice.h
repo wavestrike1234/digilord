@@ -35,10 +35,16 @@ namespace dlsh101
         float atk = 0.003f, dec = 0.25f, sus = 0.4f, rel = 0.3f;
         float glide = 0.0f;        // 0..1 -> portamento time
         float lfoRate = 4.0f;      // Hz
-        int   lfoWave = 0;         // 0 tri, 1 saw, 2 square, 3 random
-        float mod = 0.0f;          // LFO -> pitch depth (mlfovco)
-        float lfoVcf = 0.0f;       // LFO -> cutoff depth (mlfovcf)
-        bool  lfoRetrig = false;
+        int   lfoWave = 0;         // Max order: 0 tri, 1 square, 2 S&H, 3 noise
+        float mod = 0.0f;          // LFO -> pitch depth (mlfovco / VIB)
+        float lfoVcf = 0.0f;       // LFO -> cutoff depth (mlfovcf / VCF MOD)
+        bool  lfoRetrig = false;   // RET: reset LFO phase + new S&H on each note
+        bool  lfoSync = false;     // SYNC: LFO rate locks to tempo
+        float tempo = 120.0f;      // host tempo for LFO sync
+        int   vca = 0;             // 0 = ENV controls amp, 1 = GATE (organ) controls amp
+        int   envTrig = 0;         // 0 GATE+TRIG (retrig every note), 1 GATE (legato holds), 2 LFO (retrig per LFO cycle)
+        bool  tbMode = false;      // TB MODE: 303-style accent/slide env path
+        float vel = 0.78f;         // note velocity 0..1 (TB accent when > ~0.87)
     };
 
     //==========================================================================
@@ -58,6 +64,10 @@ namespace dlsh101
         double mph = 0.0; int msubcnt = 0;
         float  mz1 = 0, mz2 = 0, mz3 = 0, mz4 = 0, mfcs = 1200.0f;
         float  mecap = 0.0f; int mstg = 0;
+        float  gsm = 0.0f;                           // smoothed gate (VCA = GATE mode)
+        float  lfoSh = 0.0f, lfoNz = 0.0f;           // LFO sample&hold value + smoothed noise
+        // TB MODE (303-style) parallel envelope path
+        int    mtbst = 0; float mtbae = 0.0f, mtbfe = 0.0f, mtbsw = 0.0f; bool mtbacn = false, mtbtie = false, mlgPrev = false;
 
         juce::ADSR env;
         juce::dsp::StateVariableTPTFilter<float> f1, f2;
@@ -77,14 +87,24 @@ namespace dlsh101
 
         static double midiToHz (int n) { return 440.0 * std::pow (2.0, (n - 69) / 12.0); }
 
+        bool justTriggered = false;               // consumed by renderBlock for LFO retrigger
+        bool tiePending = false;                  // this note overlapped a held one (legato) -> TB slide
+
         void noteOn (int n)
         {
+            tiePending = gate;                    // gate already open -> overlapping/legato note
             held.erase (std::remove (held.begin(), held.end(), n), held.end());
             held.push_back (n);
             targetFreq = midiToHz (n);
             curNote = n;
             mstg = 1;                             // SH-101 env attack
-            if (! gate) { curFreq = targetFreq; gate = true; lfoPhase = 0.0; }
+            justTriggered = true;
+            // Portamento: like the Max SH-101, curFreq is NEVER snapped to the new note here -
+            // it always GLIDES toward targetFreq in renderBlock, so the slide works between
+            // consecutive sequencer notes (not only overlapping/legato ones). Only seed it on
+            // the very first note so it doesn't swoop up from 0 Hz.
+            if (curFreq <= 0.0) curFreq = targetFreq;
+            gate = true;
         }
 
         void noteOff (int n)
@@ -110,16 +130,28 @@ namespace dlsh101
             f2.setResonance (0.5f);
         }
 
+        bool lfoWrapped = false;                 // set by lfo() when the phase wrapped this sample
+
         float lfo (const Params& p)
         {
-            lfoPhase += p.lfoRate / sr;
-            if (lfoPhase >= 1.0) { lfoPhase -= 1.0; lfoRnd = rng.nextFloat() * 2.0f - 1.0f; }
-            switch (p.lfoWave)
+            float rate = p.lfoRate;
+            if (p.lfoSync && rate > 0.0001f)     // SYNC: quantise the rate to a tempo division
             {
-                case 0:  return (float) (1.0 - 4.0 * std::abs (lfoPhase - 0.5));   // triangle
-                case 1:  return (float) (2.0 * lfoPhase - 1.0);                    // saw
-                case 2:  return lfoPhase < 0.5 ? 1.0f : -1.0f;                     // square
-                default: return lfoRnd;                                           // random S&H
+                const float bt = std::pow (2.0f, juce::jlimit (-3.0f, 5.0f,
+                                   std::floor (std::log2 (p.tempo / 60.0f / rate) + 0.5f)));
+                rate = p.tempo / 60.0f / bt;
+            }
+            lfoPhase += (double) rate / sr;
+            lfoWrapped = (lfoPhase >= 1.0);
+            if (lfoWrapped) { lfoPhase -= 1.0; lfoSh = rng.nextFloat() * 2.0f - 1.0f; }   // S&H: new value each cycle
+            lfoNz += (rng.nextFloat() * 2.0f - 1.0f - lfoNz) * 0.25f;                     // smoothed noise
+            const float tri = std::abs ((float) lfoPhase * 4.0f - 2.0f) - 1.0f;          // Max triangle (peaks at phase 0/1)
+            switch (p.lfoWave)   // Max order: 0 tri, 1 square, 2 S&H, 3 noise
+            {
+                case 1:  return (lfoPhase < 0.5) ? 1.0f : -1.0f;
+                case 2:  return lfoSh;
+                case 3:  return juce::jlimit (-1.0f, 1.0f, lfoNz * 3.0f);
+                default: return tri;
             }
         }
 
@@ -130,8 +162,25 @@ namespace dlsh101
             auto* L = stereo.getWritePointer (0);
             auto* R = stereo.getNumChannels() > 1 ? stereo.getWritePointer (1) : L;
 
-            const float glideCoef = (p.glide <= 0.0001f) ? 1.0f
-                                    : 1.0f - std::exp (-1.0f / std::max (1.0f, p.glide * p.glide * (float) sr * 4.0f + 1.0f));
+            const bool tbon = p.tbMode;
+            // consume a note trigger (set in noteOn): LFO retrigger + TB-mode note event
+            if (justTriggered)
+            {
+                mtbtie = tiePending && tbon;              // overlapping note while TB on -> slide
+                if (tbon && ! mtbtie)                     // new non-overlapping note -> retrig TB env (accent on high vel)
+                {
+                    mtbst = 1; mtbacn = (p.vel > 0.87f); mtbfe = 1.0f;
+                    if (mtbacn) mtbsw = std::min (mtbsw + 0.3f, 0.6f);
+                }
+                if (p.lfoRetrig) { lfoPhase = 0.0; lfoSh = rng.nextFloat() * 2.0f - 1.0f; }
+                justTriggered = false;
+            }
+            if (mlgPrev && ! gate && mtbst != 0) mtbst = 3;   // gate dropped -> TB release
+            mlgPrev = gate;
+            // glide: SH-101 portamento; in TB MODE overlapping notes slide ~22ms, others jump
+            float glideCoef = (p.glide <= 0.0001f) ? 1.0f
+                              : 1.0f - std::exp (-1.0f / std::max (1.0f, p.glide * p.glide * (float) sr * 4.0f + 1.0f));
+            if (tbon) glideCoef = mtbtie ? (1.0f - std::exp (-1.0f / (0.022f * (float) sr))) : 1.0f;
             // SH-101 ADSR times (per the spec)
             const float tA = p.atk * 6.7f + 0.0025f, tD = p.dec * 4.7f + 0.0052f, tR = p.rel * 4.7f + 0.0014f;
 
@@ -144,10 +193,24 @@ namespace dlsh101
                 else if (mstg == 4) { mecap *= std::exp (-1.0f / (tR * (float) sr));
                                       if (std::abs (mecap) < 1.0e-5f) { mecap = 0.0f; mstg = 0; } }
                 const float envv = juce::jlimit (0.0f, 1.1f, mecap);
-                if (mstg == 0 && ! gate) { L[i] = 0.0f; if (R != L) R[i] = 0.0f; continue; }
+                // TB MODE envelopes (303-style): snappy attack, long gated decay, short release;
+                // filter env set by DECAY (accents use a short fixed decay), accent sweep decays too
+                if (tbon)
+                {
+                    if (mtbst == 1) { mtbae += (1.1f - mtbae) * (1.0f - std::exp (-1.0f / (0.0012f * (float) sr)));
+                                      if (mtbae >= 1.0f) { mtbae = 1.0f; mtbst = 2; } }
+                    else if (mtbst == 2) { mtbae *= std::exp (-1.0f / (3.5f * (float) sr)); }
+                    else if (mtbst == 3) { mtbae *= std::exp (-1.0f / (0.008f * (float) sr));
+                                           if (mtbae < 1.0e-5f) { mtbae = 0.0f; mtbst = 0; } }
+                    const float tbdt = mtbacn ? 0.18f : (0.15f + p.dec * p.dec * 2.6f);
+                    mtbfe *= std::exp (-4.0f / (tbdt * (float) sr));
+                    mtbsw *= std::exp (-1.0f / (0.12f * (float) sr));
+                }
+                if (mstg == 0 && mtbst == 0 && ! gate) { L[i] = 0.0f; if (R != L) R[i] = 0.0f; continue; }
 
                 curFreq += (targetFreq - curFreq) * glideCoef;
                 const float lfoV = lfo (p);
+                if (p.envTrig == 2 && gate && lfoWrapped) mstg = 1;   // ENV TRIG = LFO: retrig env each LFO cycle
                 const double f  = curFreq * (double) rangeMul (p.range) * std::pow (2.0, (double) p.mod * lfoV * 0.24);
                 const double dt = juce::jlimit (0.0, 0.45, f / sr);
 
@@ -159,7 +222,7 @@ namespace dlsh101
                 float saw = (float) (2.0 * mph - 1.0) - polyBlep (mph, dt);
                 // pulse with PWM (manual / LFO / env source)
                 const double pw0 = std::min ((double) p.pw, 1.0 - p.pw);
-                const double pwmAmt = p.pwm * 0.46 * (((lfoV + 1.0) * 0.5) * (p.pwmSrc == 0) + juce::jlimit (0.0f, 1.0f, envv) * (p.pwmSrc == 2));
+                const double pwmAmt = p.pwm * 0.46 * (((lfoV + 1.0) * 0.5) * (p.pwmSrc == 1) + juce::jlimit (0.0f, 1.0f, envv) * (p.pwmSrc == 2));
                 const double pwn = juce::jlimit (0.04, 0.5, pw0 - pwmAmt);
                 const double pwid = pwn + (p.pw > 0.5 ? (1.0 - 2.0 * pwn) : 0.0);
                 const double phq = std::fmod (mph + pwid, 1.0), ph2 = std::fmod (phq - pwid + 1.0, 1.0);
@@ -175,7 +238,10 @@ namespace dlsh101
 
                 // VCF: 24 dB ladder, zero-delay feedback, with key tracking + env + LFO
                 const float kf = p.cutoff * std::pow (2.0f, (float) (curNote - 60) / 12.0f * p.keyf);
-                float fc = kf * std::pow (2.0f, p.envAmt * 7.0f * envv + lfoV * p.lfoVcf * 3.0f);
+                const float tbf = tbon ? 1.0f : 0.0f;
+                float fc = kf * std::pow (2.0f, p.envAmt * 7.0f * (envv * (1.0f - tbf) + mtbfe * tbf)
+                                               + tbf * (mtbacn ? 1.0f : 0.0f) * (mtbsw * 0.9f + mtbfe * 0.6f)
+                                               + lfoV * p.lfoVcf * 3.0f);
                 fc = juce::jlimit (20.0f, (float) std::min (sr * 0.45, 20000.0), fc);
                 mfcs += (fc - mfcs) * (1.0f - std::exp (-1.0f / (0.0003f * (float) sr)));
                 const float gg = std::tan (juce::MathConstants<float>::pi * mfcs / (float) sr);
@@ -191,7 +257,11 @@ namespace dlsh101
                 const float v4 = (y3 - mz4) * gk;  const float y4 = v4 + mz4; mz4 = y4 + v4;
                 if (std::isnan (mz1 + mz2 + mz3 + mz4) || std::abs (mz4) > 50.0f) { mz1 = mz2 = mz3 = mz4 = 0.0f; }
 
-                const float out = y4 * (1.0f + p.reso * 0.6f) * envv;
+                // VCA: ENV (0) shapes amp with the envelope; GATE (1) = organ, amp follows the gate
+                gsm += ((gate ? 1.0f : 0.0f) - gsm) * (1.0f - std::exp (-1.0f / (0.003f * (float) sr)));
+                float amp = envv + (gsm - envv) * (p.vca ? 1.0f : 0.0f);
+                amp = amp * (1.0f - tbf) + tbf * mtbae * (0.62f + 0.38f * (mtbacn ? 1.0f : 0.0f)) * 1.2f;   // TB amp
+                const float out = y4 * (1.0f + p.reso * 0.6f) * amp;
                 L[i] = out; if (R != L) R[i] = out;
             }
         }

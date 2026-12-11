@@ -878,7 +878,7 @@ void DigilordAudioProcessor::triggerStep (int s)
     }
     // --- BASS / MELODY / MELODY2 / SAMPLE (voices 1..4): each plays its own line,
     //     holding a note for its length before release (long notes drawn in the roll) ---
-    auto playVoice = [&] (int v, auto onFn, auto offFn)
+    auto playVoice = [&] (int v, auto onFn, auto offFn, int extra = 0)
     {
         const int st  = rollStepFor (v);
         const int raw = voiceSeq[v][st].load();
@@ -886,8 +886,9 @@ void DigilordAudioProcessor::triggerStep (int s)
         {
             if (seqNoteV[v] >= 0) offFn (seqNoteV[v]);
             // melodic voices snap to key FIRST, then the TRANSPOSE adds a raw chromatic
-            // semitone shift on top (so a +5 transpose really moves up 5, not snapped away)
-            const int nn = (v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff);
+            // semitone shift on top (so a +5 transpose really moves up 5, not snapped away);
+            // `extra` is a per-voice chromatic offset (MELODY transpose + octave jump)
+            const int nn = ((v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff)) + extra;
             onFn (nn); seqNoteV[v] = nn;
             seqHoldV[v] = juce::jmax (1, voiceLen[v][st].load());
         }
@@ -897,7 +898,18 @@ void DigilordAudioProcessor::triggerStep (int s)
         }
     };
     playVoice (1, [&] (int n) { tb303.noteOn (n, getParam ("bass_accent") > 0.5f); }, [&] (int n) { tb303.noteOff (n); });
-    playVoice (2, [&] (int n) { sh101.noteOn (n); },                                 [&] (int n) { sh101.noteOff (n); });
+    // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (+1/+2 oct every N triggers)
+    int melExtra = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;
+    {
+        const int moj = (int) std::round (getParam ("melody_oct_jump"));          // 0 off, 1, 2
+        const int every = juce::jmax (1, (int) std::round (getParam ("melody_oct_jump_every")));
+        if (voiceSeq[2][rollStepFor (2)].load() >= 0)                             // a melody note triggers this step
+        {
+            ++melOctCount;
+            if (moj > 0 && (melOctCount % every) == 0) melExtra += 12 * moj;
+        }
+    }
+    playVoice (2, [&] (int n) { sh101.noteOn (n); },                                 [&] (int n) { sh101.noteOff (n); }, melExtra);
     playVoice (3, [&] (int n) { juno2.noteOn (n); },                                 [&] (int n) { juno2.noteOff (n); });
     playVoice (4, [&] (int n) { sampler.noteOn (n, sampleParams()); },               [&] (int n) { sampler.noteOff (n); });
 
@@ -1210,9 +1222,16 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     sp.sus     = getParam ("melody_s");
     sp.rel     = getParam ("melody_r");
     sp.glide   = getParam ("melody_glide");
-    sp.lfoRate = 0.1f + getParam ("melody_rate");
+    sp.lfoRate = getParam ("melody_rate");
     sp.lfoWave = (int) std::round (getParam ("melody_lfo_wave"));
-    sp.mod     = getParam ("melody_vib");
+    sp.mod     = getParam ("melody_vib");           // VIB: LFO -> pitch
+    sp.lfoVcf  = getParam ("melody_vcf_mod");       // VCF MOD: LFO -> cutoff
+    sp.lfoRetrig = getParam ("melody_lfo_clock") > 0.5f;   // FREE/RET
+    sp.lfoSync = getParam ("melody_lfo_sync")  > 0.5f;     // HZ/SYNC
+    sp.tempo   = (float) uiTempo.load();
+    sp.vca     = (int) std::round (getParam ("melody_vca"));        // 0 ENV, 1 GATE
+    sp.envTrig = (int) std::round (getParam ("melody_env_trig"));   // 0 GATE+TRIG, 1 GATE, 2 LFO
+    sp.tbMode  = getParam ("melody_tb_mode") > 0.5f;
 
     // --- BASS voice -> TB-303 engine ---
     dltb303::Params bp;

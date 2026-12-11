@@ -185,6 +185,7 @@ private:
     double stepCounter = 0.0;
     int    step        = 0;
     int    seqNoteV[5] { -1, -1, -1, -1, -1 };   // per-voice held note for note-off
+    int    melOctCount = 0;                       // MELODY OCT JUMP: trigger counter
     int    seqHoldV[5] { 0, 0, 0, 0, 0 };        // steps remaining before the held note is released
     std::vector<int> seqChord0;                  // CHORDS voice: all tones currently sounding (polyphonic)
     // piano-roll clipboard (message thread): one voice's line, copied for PASTE

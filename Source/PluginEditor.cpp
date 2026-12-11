@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.9  2026-12-10"
+#define DL_BUILD "v10.10  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -471,13 +471,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // MELODY = Juno-106 switch selectors + PRESET dropdown
     mkSel ("melody_range",    { "16", "8", "4", "2" }, true);   // low (16') at bottom, high (2') at top
-    mkSel ("melody_lfo_wave", { "TRI", "SAW", "SQR", "RND" });
+    mkSel ("melody_lfo_wave", { "TRI", "SQR", "S&H", "NOI" });   // Max order: tri / square / sample&hold / noise
     mkSel ("melody_lfo_sync", { "HZ", "SYNC" });
     mkSel ("melody_lfo_clock",{ "FREE", "RET" });   // LFO trigger
     mkSel ("melody_tb_mode",  { "OFF", "" });        // TB MODE: single LED on/off
     if (auto& s = synthSel["melody_tb_mode"]) s->setHideFirst (true);
-    mkSel ("melody_pwmsrc",   { "LFO", "MAN", "ENV" });
-    mkSel ("melody_suboct",   { "-1", "-2", " 0" });   // leading space aligns the digit
+    mkSel ("melody_pwmsrc",   { "MAN", "LFO", "ENV" });   // Max: 0 manual, 1 LFO, 2 envelope
+    mkSel ("melody_suboct",   { "-1", "-2", "2P" });   // -1oct sq / -2oct sq / -2oct 25% pulse
     mkSel ("melody_env_trig", { "GATE + TRIG", "GATE", "LFO" });
     mkSel ("melody_vca",      { "ENV", "GATE" });
     mkSel ("melody_transpose",{ "-12", "0", "+12" });
