@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.10  2026-12-10"
+#define DL_BUILD "v10.11  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -778,14 +778,12 @@ void DigilordAudioProcessorEditor::updateVisibility()
         else if (isDrum (s)) vis = (activeDrum < 8 && s == ad);   // no per-drum controls on the SAMPLE page
         else if (s == "Drums") vis = (activeDrum < 8);            // group drum controls hide on the SMP page
         else if (s == "Drum")  vis = (activeDrum < 8);            // DRUM DRIVE/ACCENT etc. hide on the SMP page too
-        // Break controls: the bounce-effect set shows in every drum's column; the
-        // rest only on the BREAK slicer page (SAMPLE row selected).
+        // Break (SMP slicer) controls ONLY exist on the SMP page. They must hide on every drum
+        // lane - otherwise, since they're only repositioned on the SMP page, they linger at their
+        // stale SMP spot on a drum page (e.g. the BOUNCE/SYN/REV buttons showing under TIME).
+        // The per-drum bounce is a separate per-lane param group (Kick/Snare/...), not "Break".
         if (s == "Break")
-        {
-            const bool shared = (cid == "break_bounce" || cid == "break_bounce_time" || cid == "break_random_pitch"
-                                 || cid == "break_bounce_sync" || cid == "break_bounce_rev");
-            vis = shared || (activeDrum == 8);
-        }
+            vis = (activeDrum == 8);
         if (cid == "break_preset") vis = false;                  // -> BREAK PATTERN dropdown
         if (cid == "sidechain_target") vis = false;              // -> TARGET dropdown
         if (cid == "break_loop_mode" || cid == "break_grid_mode") vis = false;  // -> LED selectors
@@ -1480,9 +1478,11 @@ void DigilordAudioProcessorEditor::resized()
         auto selCol = inner.removeFromRight (58);
         // KIT DS / 9 / 8 / 7 buttons directly above the grid display
         auto kitRow = inner.removeFromTop (24);
-        const int kbw = kitRow.getWidth() / juce::jmax (1, kitBtns.size());
+        // fixed width, just wider than the longest label ("CUSTOM" / "KIT DS"), all equal,
+        // grouped at the left - not stretched across the whole row.
+        const int kbw = 66, kgap = 6;
         for (int i = 0; i < kitBtns.size(); ++i)
-            kitBtns[i]->setBounds (juce::Rectangle<int> (kitRow.getX() + i * kbw, kitRow.getY(), kbw, kitRow.getHeight()).reduced (3, 3));
+            kitBtns[i]->setBounds (kitRow.getX() + i * (kbw + kgap), kitRow.getY() + 1, kbw, kitRow.getHeight() - 2);
         rGrid = inner.reduced (2);
         const int laneH = rGrid.getHeight() / kDrumLanes;
         for (int i = 0; i < drumSel.size(); ++i)
