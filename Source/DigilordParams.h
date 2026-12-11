@@ -232,7 +232,7 @@ namespace dlp
         { "transpose_bar_4", "Transpose Bar 4", "Transpose", "MISC", "BAR 4", Number, -12.0f, 12.0f, 0.0f },
         { "time_mode", "Time Mode", "Time", "MOD", "MODE", Choice, 0.0f, 2.0f, 0.0f },
         { "arp_rate", "Arp Rate", "Arp", "MOD", "RATE", Knob, 0.0f, 5.0f, 4.0f },
-        { "chords_arp_pattern", "Chords Arp Pattern", "Chords", "ENV", "ARP PATTERN", Choice, 0.0f, 5.0f, 0.0f },
+        { "chords_arp_pattern", "Chords Arp Pattern", "Chords", "ENV", "ARP PATTERN", Choice, 0.0f, 4.0f, 0.0f },  // UP/DOWN/UP-DN/RANDOM/CHORD
         { "arp_step_1", "Arp Step 1", "Arp", "ENV", "STEP 1", Button, 0.0f, 1.0f, 1.0f },
         { "arp_repeat_1", "Arp Repeat 1", "Arp", "ENV", "REPEAT 1", Slider, 1.0f, 4.0f, 1.0f },
         { "arp_step_2", "Arp Step 2", "Arp", "ENV", "STEP 2", Button, 0.0f, 1.0f, 0.0f },

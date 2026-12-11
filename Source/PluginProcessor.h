@@ -182,7 +182,9 @@ private:
 
     // chord arpeggiator (CHORDS voice)
     std::vector<int> arpHeld;                     // currently held notes
+    std::vector<int> arpSounding;                 // arp notes currently playing (for note-off, incl. CHORD)
     int  arpIndex = 0, arpLastNote = -1;
+    double arpStepAccum = 0.0;                     // step accumulator for the ARP RATE clock division
 
     double sampleRate  = 44100.0;
     double stepSamples = 0.0;

@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.30  2026-12-11"
+#define DL_BUILD "v10.31  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -527,7 +527,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     rollSampler.setPath (proc.getRollSample());
 
     // ARP pattern dropdown
-    arpPatternBox.addItemList ({ "UP", "DOWN", "UP/DN", "RANDOM", "CHORD", "CUSTOM" }, 1);
+    arpPatternBox.addItemList ({ "UP", "DOWN", "UP/DN", "RANDOM", "CHORD" }, 1);
     arpPatternBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
     arpPatternBox.setColour (juce::ComboBox::textColourId,       dl::ink);
     arpPatternBox.setColour (juce::ComboBox::outlineColourId,    dl::phos.withAlpha (0.5f));
@@ -752,6 +752,14 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     if (juce::String (dlp::PARAMS[c.def].id) == "break_gate_length")
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 100.0)) + "%"; };
+        c.slider.updateText();
+    }
+    // ARP RATE reads as a clock division
+    if (juce::String (dlp::PARAMS[c.def].id) == "arp_rate")
+    {
+        c.slider.textFromValueFunction = [] (double v) -> juce::String
+        { static const char* d[6] = { "1/16", "1/8", "1/8.", "1/4", "1/2", "1 bar" };
+          return d[juce::jlimit (0, 5, (int) std::round (v))]; };
         c.slider.updateText();
     }
     // FX GATE TARGET reads DRUMS / SYNTHS / MASTER

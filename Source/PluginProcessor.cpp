@@ -858,13 +858,34 @@ void DigilordAudioProcessor::triggerStep (int s)
     {
         for (int h : seqChord0) juno.noteOff (h);
         seqChord0.clear(); seqNoteV[0] = -1; seqHoldV[0] = 0;
-        if (arpLastNote >= 0) { juno.noteOff (arpLastNote); arpLastNote = -1; }
-        std::vector<int> seq = arpHeld; std::sort (seq.begin(), seq.end());
-        const int pat = (int) std::round (getParam ("chords_arp_pattern"));
-        if (pat == 1) std::reverse (seq.begin(), seq.end());                 // down
-        else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // up-down
-        const int n = lockToScale (seq[arpIndex % (int) seq.size()]) + tOff;   // scale-lock, then raw transpose
-        juno.noteOn (n); arpLastNote = n; ++arpIndex;
+        // ARP RATE: clock division in 16th-steps (sequencer runs at 16ths)
+        static const double rateSteps[6] = { 1.0, 2.0, 3.0, 4.0, 8.0, 16.0 };   // 1/16,1/8,1/8.,1/4,1/2,1 bar
+        const int ri = juce::jlimit (0, 5, (int) std::round (getParam ("arp_rate")));
+        arpStepAccum += 1.0;
+        if (arpStepAccum + 1.0e-6 >= rateSteps[ri])
+        {
+            arpStepAccum -= rateSteps[ri];
+            for (int h : arpSounding) juno.noteOff (h);          // release the previous arp note(s)
+            arpSounding.clear(); arpLastNote = -1;
+
+            std::vector<int> seq = arpHeld; std::sort (seq.begin(), seq.end());
+            const int pat = (int) std::round (getParam ("chords_arp_pattern"));
+            if (pat == 1) std::reverse (seq.begin(), seq.end());                 // DOWN
+            else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // UP/DN
+
+            if (pat == 4)                                                        // CHORD: strike all held notes together
+            {
+                for (int h : seq) { const int n = lockToScale (h) + tOff; juno.noteOn (n); arpSounding.push_back (n); }
+            }
+            else
+            {
+                const int sz = (int) seq.size();
+                const int pick = (pat == 3) ? rng.nextInt (sz)                   // RANDOM
+                                            : (arpIndex % sz);                   // UP / DOWN / UP-DN
+                const int n = lockToScale (seq[pick]) + tOff;
+                juno.noteOn (n); arpSounding.push_back (n); arpLastNote = n; ++arpIndex;
+            }
+        }
     }
     else
     {
@@ -1137,7 +1158,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (activeVoice == 0 && arpOn)
             {
                 arpHeld.erase (std::remove (arpHeld.begin(), arpHeld.end(), nn), arpHeld.end());
-                if (arpHeld.empty() && arpLastNote >= 0) { juno.noteOff (arpLastNote); arpLastNote = -1; }
+                if (arpHeld.empty()) { for (int h : arpSounding) juno.noteOff (h); arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
                 continue;
             }
             const int ln = lockToScale (nn);   // match the locked note used on note-on
