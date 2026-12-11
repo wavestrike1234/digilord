@@ -166,6 +166,10 @@ private:
     std::vector<int> group (const char* section, const char* grp = nullptr) const;
     juce::Rectangle<int> cellRect (int row, int col) const;
     std::atomic<int>* rowData (int row) const;
+    // paint() draws in DESIGN space (scaled by getWidth()/kDesignW), but repaint() takes
+    // LOCAL pixel coords. Repainting a design-space rect marks the wrong region dirty, so
+    // only a sliver of a grid/cursor actually redraws. This converts design -> pixels first.
+    void repaintDesign (juce::Rectangle<int> designRect);
 
     DigilordAudioProcessor& proc;
     DigilordLookAndFeel lnf;

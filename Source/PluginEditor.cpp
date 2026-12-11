@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.6  2026-12-10"
+#define DL_BUILD "v10.7  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -61,11 +61,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 return;
             }
     };
-    wireAction ("drums_generate",   [this] { proc.pushDrumUndo(); proc.generatePattern(); repaint (rDrums); });
-    wireAction ("drums_clear_grid", [this] { proc.pushDrumUndo(); proc.clearGrid();       repaint (rDrums); });
+    wireAction ("drums_generate",   [this] { proc.pushDrumUndo(); proc.generatePattern(); repaintDesign (rDrums); });
+    wireAction ("drums_clear_grid", [this] { proc.pushDrumUndo(); proc.clearGrid();       repaintDesign (rDrums); });
     wireAction ("drums_preset_store", [this] { proc.saveDrumPattern (drumsPatternBox.getSelectedId()); });
-    wireAction ("drums_clear_edits",  [this] { proc.undoDrumGrid(); repaint (rDrums); });   // UNDO
-    wireAction ("drums_redo",         [this] { proc.redoDrumGrid(); repaint (rDrums); });   // REDO
+    wireAction ("drums_clear_edits",  [this] { proc.undoDrumGrid(); repaintDesign (rDrums); });   // UNDO
+    wireAction ("drums_redo",         [this] { proc.redoDrumGrid(); repaintDesign (rDrums); });   // REDO
 
     // STORE lights up while the mouse is held down (momentary feedback)
     for (auto* c : ctls)
@@ -85,7 +85,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // button swaps the roll grid for the 16-block arrangement grid.
     wireAction ("song_save", [this] {
         const int slot = (int) std::round (proc.apvts.getRawParameterValue ("song_pattern")->load());
-        proc.saveSongPattern (slot); repaint (rRoll); });
+        proc.saveSongPattern (slot); repaintDesign (rRoll); });
     wireAction ("song_mode", [this] {
         const int v = proc.uiSongView.load() ? 0 : 1;
         proc.uiSongView.store (v);
@@ -106,7 +106,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (drumsPatternBox);
     drumsPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "drums_preset", drumsPatternBox);
-    drumsPatternBox.onChange = [this] { proc.pushDrumUndo(); proc.loadDrumPattern (drumsPatternBox.getSelectedId()); repaint (rDrums); };
+    drumsPatternBox.onChange = [this] { proc.pushDrumUndo(); proc.loadDrumPattern (drumsPatternBox.getSelectedId()); repaintDesign (rDrums); };
 
     // BREAK page PATTERN dropdown + momentary actions
     for (int i = 1; i <= 16; ++i) breakPatternBox.addItem ("PATTERN " + juce::String (i), i);
@@ -117,10 +117,10 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addChildComponent (breakPatternBox);
     breakPatternAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "break_preset", breakPatternBox);
-    wireAction ("break_generate",     [this] { proc.generateSmpGrid(); repaint (rDrums); });   // SMP grid only
-    wireAction ("break_clear_grid",   [this] { for (int r = 0; r < DigilordAudioProcessor::kSmpSlices; ++r) for (int s = 0; s < kSteps; ++s) proc.smpCell[r][s].store (0); repaint (rDrums); });   // SMP grid only
-    wireAction ("break_reset",        [this] { for (int s = 0; s < kSteps; ++s) proc.drumGrid[8][s].store (0); repaint (rDrums); });
-    wireAction ("break_clear_sample", [this] { proc.setBreakSample (""); repaint (rDrums); });
+    wireAction ("break_generate",     [this] { proc.generateSmpGrid(); repaintDesign (rDrums); });   // SMP grid only
+    wireAction ("break_clear_grid",   [this] { for (int r = 0; r < DigilordAudioProcessor::kSmpSlices; ++r) for (int s = 0; s < kSteps; ++s) proc.smpCell[r][s].store (0); repaintDesign (rDrums); });   // SMP grid only
+    wireAction ("break_reset",        [this] { for (int s = 0; s < kSteps; ++s) proc.drumGrid[8][s].store (0); repaintDesign (rDrums); });
+    wireAction ("break_clear_sample", [this] { proc.setBreakSample (""); repaintDesign (rDrums); });
     // BREAKDOWN: SLOT picks one of 4 scene slots, SAVE snapshots the whole device into it,
     // and the XFADE crossfader morphs every parameter across the saved scenes.
     wireAction ("xfade_save", [this] {
@@ -355,7 +355,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         const bool down = genOnce.isDown();
         genOnce.setToggleState (down, juce::dontSendNotification);     // orange light only while pressed
-        if (down && ! genOnceDownPrev) { proc.generateNotes(); repaint (rRollGrid); }
+        if (down && ! genOnceDownPrev) { proc.generateNotes(); repaintDesign (rRollGrid); }
         genOnceDownPrev = down;
     };
     // infinity: loop-generate mode — a latching toggle. Stays lit after a click and keeps
@@ -371,7 +371,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             const bool on = genLoopInf.getToggleState();
             if (auto* p = proc.apvts.getParameter ("generate_loop"))
                 p->setValueNotifyingHost (on ? 1.0f : 0.0f);
-            if (on) { proc.generateNotes(); repaint (rRollGrid); }   // generate once immediately on turn-on
+            if (on) { proc.generateNotes(); repaintDesign (rRollGrid); }   // generate once immediately on turn-on
             genLoopLastStep = proc.currentStep.load();               // arm the loop-wrap detector
         };
     }
@@ -2517,6 +2517,17 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::cellRect (int lane, int step)
     return juce::Rectangle<int> (tw, th).withCentre ({ x + w / 2, y + h / 2 });
 }
 
+void DigilordAudioProcessorEditor::repaintDesign (juce::Rectangle<int> d)
+{
+    if (d.isEmpty()) return;
+    const float s = (float) getWidth() / (float) kDesignW;   // same scale paint() applies
+    juce::Rectangle<int> px ((int) std::floor ((float) d.getX()      * s),
+                             (int) std::floor ((float) d.getY()      * s),
+                             (int) std::ceil  ((float) d.getWidth()  * s) + 1,
+                             (int) std::ceil  ((float) d.getHeight() * s) + 1);
+    repaint (px.expanded (1));   // +1px margin for anti-aliased edges
+}
+
 std::atomic<int>* DigilordAudioProcessorEditor::rowData (int lane) const
 {
     return proc.drumGrid[juce::jlimit (0, kDrumLanes - 1, lane)];
@@ -2538,7 +2549,7 @@ void DigilordAudioProcessorEditor::filesDropped (const juce::StringArray& fs, in
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (x * inv), (int) (y * inv));
     if (smpPadsArea().contains (p) || smpMainArea().contains (p))
-    { proc.setBreakSample (fs[0]); repaint (rDrums); }
+    { proc.setBreakSample (fs[0]); repaintDesign (rDrums); }
 }
 
 //============================== SMP / BREAK slicer page ========================
@@ -2831,7 +2842,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         const int pad = smpPadAt (p);
         if (pad >= 0)
         {
-            if (pad < div) { proc.uiSmpSelSlice.store (pad); proc.uiSmpAudition.store (pad); repaint (rDrums); }
+            if (pad < div) { proc.uiSmpSelSlice.store (pad); proc.uiSmpAudition.store (pad); repaintDesign (rDrums); }
             return;
         }
         auto main = smpMainArea();
@@ -2843,13 +2854,13 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                                                                   "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
                 smpChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                     [this] (const juce::FileChooser& fc)
-                    { auto f = fc.getResult(); if (f.existsAsFile()) { proc.setBreakSample (f.getFullPathName()); repaint (rDrums); } });
+                    { auto f = fc.getResult(); if (f.existsAsFile()) { proc.setBreakSample (f.getFullPathName()); repaintDesign (rDrums); } });
                 return;
             }
             if (getP ("break_grid_mode") > 0.5f)         // EDIT: audition the slice under the cursor
             {
                 const int sl = juce::jlimit (0, div - 1, (int) ((float) (p.x - main.getX()) / juce::jmax (1, main.getWidth()) * div));
-                proc.uiSmpSelSlice.store (sl); proc.uiSmpAudition.store (sl); repaint (rDrums);
+                proc.uiSmpSelSlice.store (sl); proc.uiSmpAudition.store (sl); repaintDesign (rDrums);
             }
             else                                         // GRID: paint the SELECTED slice (brush) at the clicked step
             {
@@ -2863,7 +2874,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                     const int nv = proc.smpCell[br][s].load() ? 0 : 1;   // toggle this slice on the step
                     proc.smpCell[br][s].store (nv);
                     smpBrushing = true; smpBrushRow = br; smpBrushVal = nv; // continue painting on drag
-                    repaint (rDrums);
+                    repaintDesign (rDrums);
                 }
             }
             return;
@@ -2882,7 +2893,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         draggingLen = true;
         const float cw = (float) rGrid.getWidth() / (float) kSteps;
         proc.uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) std::round ((p.x - rGrid.getX()) / cw)));
-        repaint (rDrums);
+        repaintDesign (rDrums);
         return;
     }
     if (rGrid.contains (p) && rGrid.getWidth() > 0)
@@ -2896,7 +2907,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             paintValue = d[step].load() ? 0 : 1;        // drag paints this value across cells
             paintingGrid = true;
             d[step].store (paintValue);
-            repaint (rDrums);
+            repaintDesign (rDrums);
         }
         return;
     }
@@ -2905,7 +2916,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     if (songView() && ! rRollGrid.isEmpty() && rRollGrid.contains (p))
     {
         auto toggleMode = [this] (int m) {
-            proc.uiSongRun.store (proc.uiSongRun.load() == m ? 0 : m); repaint (rRoll); };
+            proc.uiSongRun.store (proc.uiSongRun.load() == m ? 0 : m); repaintDesign (rRoll); };
         if (songRunBtnRect().contains (p))  { toggleMode (1); return; }
         if (songLoopBtnRect().contains (p)) { toggleMode (2); return; }
         for (int i = 0; i < DigilordAudioProcessor::kSongBlocks; ++i)
@@ -2926,7 +2937,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     {
         draggingRollLen = true;
         setViewedVoiceLen (p);
-        repaint (rRollGrid);
+        repaintDesign (rRollGrid);
         return;
     }
     // piano-roll keyboard strip (left of the notes): click-drag up/down to scroll the pitch view (like the Max)
@@ -2964,7 +2975,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                 proc.voiceSeq[av][idx].store (pitch); proc.voiceLen[av][idx].store (1);
                 rollPaintPitch = pitch; rollDragOnset = idx; paintingRoll = true;
             }
-            repaint (rRollGrid);
+            repaintDesign (rRollGrid);
         }
     }
 }
@@ -2985,7 +2996,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
           if (w == 0) proc.songTimes[c].store (0); }
         else if (songDragField == 1) { proc.songBars [c].store (juce::jlimit (1, 8, w)); }
         else                         { proc.songTimes[c].store (juce::jlimit (0, 8, w)); }
-        repaint (rRoll);
+        repaintDesign (rRoll);
         return;
     }
     if (draggingRollPitch && ! rRollGrid.isEmpty())        // scroll the roll's pitch view
@@ -2995,14 +3006,14 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
         const int d = (int) std::round (((float) p.y - rollPitchDragY0) / juce::jmax (1.0f, lh));
         const int av = juce::jlimit (0, 4, activeVoice);
         rollViewBase[av] = juce::jlimit (0, 128 - kRollLanes, rollPitchBase0 + d);   // drag down -> higher notes (Max)
-        repaint (rRollGrid);
+        repaintDesign (rRollGrid);
         return;
     }
     if (draggingLen && ! rGrid.isEmpty())
     {
         const float cw = (float) rGrid.getWidth() / (float) kSteps;
         proc.uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) std::round ((p.x - rGrid.getX()) / cw)));
-        repaint (rDrums);
+        repaintDesign (rDrums);
         return;
     }
     if (smpBrushing)                                        // SMP: drag to paint the selected slice across steps
@@ -3012,7 +3023,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
         {
             const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - a.getX()) / a.getWidth() * kSteps));
             proc.smpCell[smpBrushRow][s].store (smpBrushVal);
-            repaint (rDrums);
+            repaintDesign (rDrums);
         }
         return;
     }
@@ -3024,12 +3035,12 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
         if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumRows)
         {
             rowData (lane)[step].store (paintValue);
-            repaint (rDrums);
+            repaintDesign (rDrums);
         }
         return;
     }
     // piano-roll length drag
-    if (draggingRollLen) { setViewedVoiceLen (p); repaint (rRollGrid); return; }
+    if (draggingRollLen) { setViewedVoiceLen (p); repaintDesign (rRollGrid); return; }
     // drag right from a placed note to lengthen it (long notes, like the Max roll).
     if (paintingRoll && rollDragOnset >= 0 && rollPaintPitch >= 0)
     {
@@ -3049,7 +3060,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
                 // clear any onsets covered by the sustained note so they don't retrigger
                 for (int k = rollDragOnset + 1; k < rollDragOnset + len; ++k)
                 { proc.voiceSeq[av][k].store (-1); proc.voiceLen[av][k].store (1); }
-                repaint (rRollGrid);
+                repaintDesign (rRollGrid);
             }
         }
     }
@@ -3067,37 +3078,37 @@ void DigilordAudioProcessorEditor::timerCallback()
     // Drum/SMP step cursor: repaint only the grid rectangle (not the whole DRUMS panel).
     // The piano-roll cursor is NOT repainted here - the RollPlayhead overlay animates it
     // on the display vblank, so the roll grid only repaints on actual note/layout edits.
-    if (cur != lastStep) { lastStep = cur; repaint (rGrid); }
+    if (cur != lastStep) { lastStep = cur; repaintDesign (rGrid); }
     // piano-roll playhead: repaint the whole roll grid each frame while running so the cursor
     // glides smoothly and the notes are always redrawn in full (no partial-band artifacts). One
     // extra repaint on the running->stopped edge clears the cursor.
     { const bool run = proc.running.load();
-      if (! rRollGrid.isEmpty() && ! songView() && (run || run != lastRollRunning)) repaint (rRollGrid);
+      if (! rRollGrid.isEmpty() && ! songView() && (run || run != lastRollRunning)) repaintDesign (rRollGrid);
       lastRollRunning = run; }
     // GENERATE loop (infinity): while lit and playing, regenerate a new pattern every time the
     // sequence wraps back to the start, so it keeps producing fresh patterns until clicked off.
     if (proc.running.load() && genLoopInf.getToggleState())
     {
         const int gcur = proc.currentStep.load();
-        if (gcur < genLoopLastStep) { proc.generateNotes(); repaint (rRollGrid); }   // wrapped -> new pattern
+        if (gcur < genLoopLastStep) { proc.generateNotes(); repaintDesign (rRollGrid); }   // wrapped -> new pattern
         genLoopLastStep = gcur;
     }
     else genLoopLastStep = proc.currentStep.load();
     { const int ti = proc.uiTransposeIdx.load();       // animate the running TRANSPOSE LEDs
-      if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaint (rTranspose); } }
+      if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaintDesign (rTranspose); } }
     { const float sp = proc.uiSmpLoopPos.load();        // sweep the SMP waveform cursor smoothly
-      if (std::abs (sp - lastSmpPos) > 0.003f) { lastSmpPos = sp; if (onSmpPage() && ! rGrid.isEmpty()) repaint (rGrid); } }
+      if (std::abs (sp - lastSmpPos) > 0.003f) { lastSmpPos = sp; if (onSmpPage() && ! rGrid.isEmpty()) repaintDesign (rGrid); } }
     { const float tp = proc.uiTempo.load(); const int hs = proc.uiHostSync.load();   // refresh the tempo/SYNC readout
-      if (std::abs (tp - lastTempo) > 0.05f || hs != lastHostSync) { lastTempo = tp; lastHostSync = hs; repaint (0, 0, getWidth(), 120); } }
+      if (std::abs (tp - lastTempo) > 0.05f || hs != lastHostSync) { lastTempo = tp; lastHostSync = hs; repaintDesign ({ 0, 0, kDesignW, 120 }); } }
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
     // SONG MODE: keep the button lit, and repaint the grid when the playing block advances
     if (songModeBtn) songModeBtn->setToggleState (songView(), juce::dontSendNotification);
     { const int sp = proc.uiSongPtr.load();
-      if (sp != lastSongPtr) { lastSongPtr = sp; if (songView()) repaint (rRoll); } }
+      if (sp != lastSongPtr) { lastSongPtr = sp; if (songView()) repaintDesign (rRoll); } }
     // keep the SONG PLAY / LOOP buttons fully redrawn when the run mode toggles (guards against
     // a dropped partial repaint leaving a button half-lit under the GPU renderer)
     { const int sr = proc.uiSongRun.load();
-      if (sr != lastSongRun) { lastSongRun = sr; if (songView()) repaint (rRoll); } }
+      if (sr != lastSongRun) { lastSongRun = sr; if (songView()) repaintDesign (rRoll); } }
     // piano-roll PAGE auto-follows the playhead while running, so the cursor stays
     // visible — but a manual PAGE click wins until the next measure, then auto resumes.
     if (proc.running.load() && ! songView())
