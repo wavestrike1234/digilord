@@ -3,6 +3,7 @@
 #include "DigilordParams.h"
 #include "BinaryData.h"
 #include "BeatDB.h"
+#include "ChordDb.h"
 #include <algorithm>
 #include <vector>
 
@@ -686,6 +687,27 @@ void DigilordAudioProcessor::generateNotes()
     static const int gbase[5] = { 48, 36, 48, 48, 48 };
     static const char* gStId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
     const int vlen = juce::jlimit (1, kRollSteps, (int) std::round (getParam (gStId[gv])));
+
+    // CHORDS + DATABASE mode: lay a real chord progression from the Max CHORDDB (root movement
+    // + rhythm), mapped to the detected key/scale, each chord held until the next (voiced to a
+    // triad on playback). This is the Max "database algo", not the one-note->chord expansion.
+    if (chords && getParam ("chords_auto_chord") > 1.5f && ! dlchorddb::kProgs.empty())
+    {
+        for (int s = 0; s < kRollSteps; ++s) { voiceSeq[0][s].store (-1); voiceLen[0][s].store (1); voiceAcc[0][s].store (0); }
+        const auto& prog = dlchorddb::kProgs[rng.nextInt ((int) dlchorddb::kProgs.size())];
+        int lastOnset = -1;
+        for (const auto& ev : prog)
+        {
+            if (ev.pos < 0 || ev.pos >= vlen) continue;
+            voiceSeq[0][ev.pos].store (juce::jlimit (0, 127, lockToScale (gbase[0] + key + ev.root)));
+            voiceLen[0][ev.pos].store (1);
+            if (lastOnset >= 0 && ev.pos > lastOnset) voiceLen[0][lastOnset].store (ev.pos - lastOnset);
+            lastOnset = ev.pos;
+        }
+        if (lastOnset >= 0) voiceLen[0][lastOnset].store (juce::jmax (1, vlen - lastOnset));
+        return;
+    }
+
     // CHORDS: sparse chord changes that each ring out (sustained pads, like the Max). Other
     // voices stay busier and more stepwise.
     const float density = chords ? (0.16f + gd * 0.28f)
@@ -765,7 +787,8 @@ int DigilordAudioProcessor::lockToScale (int note) const
 // single programmed root note, so placing one note in the roll sounds a full chord.
 std::vector<int> DigilordAudioProcessor::chordTones (int root) const
 {
-    // AUTO CHORD off (default): play exactly the note that was input (monophonic), no stacked chord
+    // CHORD MODE 0 = FREE: play exactly the note that was input (monophonic), no stacked chord.
+    // Modes 1 (AUTO) and 2 (DATABASE) both voice the stored root as a diatonic triad below.
     if (getParam ("chords_auto_chord") < 0.5f)
         return { juce::jlimit (0, 127, lockToScale (root)) };
     const int key = effectiveKey();

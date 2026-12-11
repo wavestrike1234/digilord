@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.38  2026-12-11"
+#define DL_BUILD "v10.39  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -780,6 +780,14 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         c.slider.textFromValueFunction = [] (double v) -> juce::String
         { static const char* d[6] = { "1/16", "1/8", "1/8.", "1/4", "1/2", "1 bar" };
           return d[juce::jlimit (0, 5, (int) std::round (v))]; };
+        c.slider.updateText();
+    }
+    // CHORD MODE reads FREE / AUTO / DB
+    if (juce::String (dlp::PARAMS[c.def].id) == "chords_auto_chord")
+    {
+        c.slider.textFromValueFunction = [] (double v) -> juce::String
+        { static const char* m[3] = { "FREE", "AUTO", "DB" };
+          return m[juce::jlimit (0, 2, (int) std::round (v))]; };
         c.slider.updateText();
     }
     // FX GATE TARGET reads DRUMS / SYNTHS / MASTER
@@ -1778,11 +1786,12 @@ void DigilordAudioProcessorEditor::resized()
         // right column: NORMAL/ACID, NOTES
         if (genModeSel) genModeSel->setBounds (gR.removeFromTop (44).reduced (6, 4));
         encBox (rid ("generate_notes"), gR.removeFromTop (74), "NOTES");
-        // AUTO CHORD toggle spanning both columns (chords play input notes as-is when off)
+        // CHORD MODE knob spanning both columns: FREE (as input) / AUTO (one note->chord) / DB (database)
         { const int acY = gL.getY();
-          juce::Rectangle<int> acRow (gL.getX(), acY, gR.getRight() - gL.getX(), 34);
-          putBtn (rid ("chords_auto_chord"), acRow.reduced (10, 2), "AUTO CHORD");
-          gL.removeFromTop (40); gR.removeFromTop (40); }
+          juce::Rectangle<int> acRow (gL.getX(), acY, gR.getRight() - gL.getX(), 40);
+          const int cmi = rid ("chords_auto_chord");
+          if (cmi >= 0) placeKnob (*ctls[cmi], acRow, 40, 56, "CHORD MODE");
+          gL.removeFromTop (46); gR.removeFromTop (46); }
         // PLAY (left) / REC (right) moved below the AUTO CHORD button
         runButton.setBounds (squareIn (gL.removeFromTop (54)));             // square PLAY
         putBtn (rid ("record"), squareIn (gR.removeFromTop (54)), "REC");   // square REC
