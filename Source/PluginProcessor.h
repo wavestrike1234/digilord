@@ -100,6 +100,7 @@ public:
     // all voices play their own line simultaneously; the piano roll views/edits one.
     std::atomic<int> voiceSeq[5][kRollSteps];   // midi note per step, or -1 for rest
     std::atomic<int> voiceLen[5][kRollSteps];   // note length in steps (>=1) for a note starting here
+    std::atomic<int> voiceAcc[5][kRollSteps];   // 1 = accented note starting here (per-step accent, e.g. BASS)
     static constexpr int kSmpSlices = 16;       // SMP grid rows (one per slice)
     std::atomic<int> smpCell[kSmpSlices][kSteps]; // SMP grid: 1 = slice r triggers at step s (polyphonic)
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
@@ -145,7 +146,7 @@ public:
     {
         for (int l = 0; l < 9; ++l) for (int s = 0; s < kSteps; ++s) drumGrid[l][s].store (0);
         const int v = juce::jlimit (0, 4, uiActiveVoice.load());        // clear only the viewed voice's line
-        for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); }
+        for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); voiceAcc[v][s].store (0); }
     }
 
 private:
@@ -194,6 +195,7 @@ private:
     int    seqHoldV[5] { 0, 0, 0, 0, 0 };        // steps remaining before the held note is released
     std::vector<int> seqChord0;                  // CHORDS voice: all tones currently sounding (polyphonic)
     // piano-roll clipboard (message thread): one voice's line, copied for PASTE
+    int    rollClipAcc[kRollSteps] = { 0 };
     int    rollClipSeq[kRollSteps];
     int    rollClipLen[kRollSteps];
     bool   rollClipValid = false;

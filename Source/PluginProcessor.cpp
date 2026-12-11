@@ -496,10 +496,11 @@ void DigilordAudioProcessor::saveSongPattern (int slot)
     // five note sequences: pitch:len pairs
     for (int v = 0; v < 5; ++v)
     {
-        juce::String sq, ln;
-        for (int st = 0; st < kRollSteps; ++st) { if (st) { sq += ','; ln += ','; } sq += juce::String (voiceSeq[v][st].load()); ln += juce::String (voiceLen[v][st].load()); }
+        juce::String sq, ln, ac;
+        for (int st = 0; st < kRollSteps; ++st) { if (st) { sq += ','; ln += ','; ac += ','; } sq += juce::String (voiceSeq[v][st].load()); ln += juce::String (voiceLen[v][st].load()); ac += juce::String (voiceAcc[v][st].load()); }
         s.setProperty ("seq" + juce::String (v), sq, nullptr);
         s.setProperty ("len" + juce::String (v), ln, nullptr);
+        s.setProperty ("acc" + juce::String (v), ac, nullptr);
     }
     s.setProperty ("patLen", uiDrumPatLen.load(), nullptr);
 }
@@ -533,6 +534,11 @@ void DigilordAudioProcessor::recallSongPattern (int slot)
         if (s.hasProperty ("len" + juce::String (v)))
         { auto a = juce::StringArray::fromTokens (s.getProperty ("len" + juce::String (v)).toString(), ",", "");
           for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceLen[v][st].store (juce::jmax (1, a[st].getIntValue())); }
+        // accents are optional (older patterns have none) -> default to 0 when absent
+        for (int st = 0; st < kRollSteps; ++st) voiceAcc[v][st].store (0);
+        if (s.hasProperty ("acc" + juce::String (v)))
+        { auto a = juce::StringArray::fromTokens (s.getProperty ("acc" + juce::String (v)).toString(), ",", "");
+          for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceAcc[v][st].store (a[st].getIntValue() > 0 ? 1 : 0); }
     }
     if (s.hasProperty ("patLen")) uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) s.getProperty ("patLen")));
 }
@@ -674,7 +680,7 @@ void DigilordAudioProcessor::generateNotes()
     int lastDeg = 0;
     for (int s = 0; s < kRollSteps; ++s)
     {
-        voiceLen[gv][s].store (1);
+        voiceLen[gv][s].store (1); voiceAcc[gv][s].store (0);
         if (rng.nextFloat() > density) { voiceSeq[gv][s].store (-1); continue; }
         int deg = (rng.nextFloat() < stepwise) ? lastDeg + (rng.nextInt (5) - 2)   // -2..+2 scale steps
                                                : rng.nextInt (juce::jmax (1, span));
@@ -730,7 +736,7 @@ std::vector<int> DigilordAudioProcessor::chordTones (int root) const
 void DigilordAudioProcessor::clearRollVoice (int v)
 {
     v = juce::jlimit (0, 4, v);
-    for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); }
+    for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); voiceAcc[v][s].store (0); }
 }
 
 // GENERATE (SMP): scatter random slice divisions across the SMP grid (SMP grid only)
@@ -746,7 +752,7 @@ void DigilordAudioProcessor::generateSmpGrid()
 void DigilordAudioProcessor::copyRollVoice (int v)
 {
     v = juce::jlimit (0, 4, v);
-    for (int s = 0; s < kRollSteps; ++s) { rollClipSeq[s] = voiceSeq[v][s].load(); rollClipLen[s] = voiceLen[v][s].load(); }
+    for (int s = 0; s < kRollSteps; ++s) { rollClipSeq[s] = voiceSeq[v][s].load(); rollClipLen[s] = voiceLen[v][s].load(); rollClipAcc[s] = voiceAcc[v][s].load(); }
     rollClipValid = true;
 }
 
@@ -755,7 +761,7 @@ void DigilordAudioProcessor::pasteRollVoice (int v)
 {
     if (! rollClipValid) return;
     v = juce::jlimit (0, 4, v);
-    for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (rollClipSeq[s]); voiceLen[v][s].store (juce::jmax (1, rollClipLen[s])); }
+    for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (rollClipSeq[s]); voiceLen[v][s].store (juce::jmax (1, rollClipLen[s])); voiceAcc[v][s].store (rollClipAcc[s]); }
 }
 
 // Fill one drum lane with an evenly-distributed Euclidean rhythm.
@@ -894,7 +900,8 @@ void DigilordAudioProcessor::triggerStep (int s)
             // semitone shift on top (so a +5 transpose really moves up 5, not snapped away);
             // `extra` is a per-voice chromatic offset (MELODY transpose + octave jump)
             const int nn = ((v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff)) + extra;
-            onFn (nn, slide); seqNoteV[v] = nn;
+            const bool accent = voiceAcc[v][st].load() > 0;   // per-step accent (second click on the grid)
+            onFn (nn, slide, accent); seqNoteV[v] = nn;
             seqHoldV[v] = juce::jmax (1, voiceLen[v][st].load());
         }
         else if (seqNoteV[v] >= 0 && --seqHoldV[v] <= 0)
@@ -916,7 +923,7 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (bsOn        && (bassOctCount % bsEvery)  == 0) bassSustain = true;
         }
     }
-    playVoice (1, [&] (int n, bool slide) { tb303.noteOn (n, getParam ("bass_accent") > 0.5f, slide, bassSustain); }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
+    playVoice (1, [&] (int n, bool slide, bool accent) { tb303.noteOn (n, accent, slide, bassSustain); }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
     // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (+1/+2 oct every N triggers)
     int melExtra = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;
     {
@@ -928,9 +935,9 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (moj > 0 && (melOctCount % every) == 0) melExtra += 12 * moj;
         }
     }
-    playVoice (2, [&] (int n, bool) { sh101.noteOn (n); },                           [&] (int n) { sh101.noteOff (n); }, melExtra);
-    playVoice (3, [&] (int n, bool) { juno2.noteOn (n); },                           [&] (int n) { juno2.noteOff (n); });
-    playVoice (4, [&] (int n, bool) { sampler.noteOn (n, sampleParams()); },         [&] (int n) { sampler.noteOff (n); });
+    playVoice (2, [&] (int n, bool, bool) { sh101.noteOn (n); },                     [&] (int n) { sh101.noteOff (n); }, melExtra);
+    playVoice (3, [&] (int n, bool, bool) { juno2.noteOn (n); },                     [&] (int n) { juno2.noteOff (n); });
+    playVoice (4, [&] (int n, bool, bool) { sampler.noteOn (n, sampleParams()); },   [&] (int n) { sampler.noteOff (n); });
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
     static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
@@ -1090,7 +1097,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 const int av = juce::jlimit (0, 4, activeVoice);
                 const int len = juce::jlimit (1, kRollSteps, (int) std::round (getParam (stId[av])));
                 { const int rs = (int) (((seqAbs % len) + len) % len);
-                  voiceSeq[av][rs].store (nn); voiceLen[av][rs].store (1); }
+                  voiceSeq[av][rs].store (nn); voiceLen[av][rs].store (1); voiceAcc[av][rs].store (0); }
             }
             if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
             const int ln = lockToScale (nn);   // live melodic play snaps to key/scale

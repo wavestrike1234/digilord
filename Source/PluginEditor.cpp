@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.24  2026-12-10"
+#define DL_BUILD "v10.25  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -322,13 +322,14 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         const int av = juce::jlimit (0, 4, activeVoice);
         const int L = viewedVoiceLen();
-        std::vector<int> seq ((size_t) L), len ((size_t) L);
-        for (int s = 0; s < L; ++s) { seq[(size_t) s] = proc.voiceSeq[av][s].load(); len[(size_t) s] = proc.voiceLen[av][s].load(); }
+        std::vector<int> seq ((size_t) L), len ((size_t) L), acc ((size_t) L);
+        for (int s = 0; s < L; ++s) { seq[(size_t) s] = proc.voiceSeq[av][s].load(); len[(size_t) s] = proc.voiceLen[av][s].load(); acc[(size_t) s] = proc.voiceAcc[av][s].load(); }
         for (int s = 0; s < L; ++s)
         {
-            const int src = ((s - dir) % L + L) % L;              // rotate pitch AND length together (stay aligned)
+            const int src = ((s - dir) % L + L) % L;              // rotate pitch, length AND accent together (stay aligned)
             proc.voiceSeq[av][s].store (seq[(size_t) src]);
             proc.voiceLen[av][s].store (juce::jmax (1, len[(size_t) src]));
+            proc.voiceAcc[av][s].store (acc[(size_t) src]);
         }
         repaint();
     };
@@ -2398,8 +2399,12 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             if (lane < 0 || lane >= lanes) continue;            // off the visible range (scroll to see it)
             auto cell = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
                                                 rNotes.getY() + (float) lane * lh, w, lh).reduced (2.0f);
-            g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
-            g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
+            // BASS accented steps (second click) render blue; everything else orange
+            const bool accented = (av == 1) && proc.voiceAcc[av][off + s].load() > 0;
+            const juce::Colour glow = accented ? juce::Colour (0xff2f6be0) : dl::orange;
+            const juce::Colour body = accented ? juce::Colour (0xff5a93ff) : dl::orangeLit;
+            g.setColour (glow.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
+            g.setColour (body); g.fillRoundedRectangle (cell, 2.0f);
         }
         // dim steps beyond this voice's length on the shown page
         const int onPage = juce::jlimit (0, kSteps, vlen - off);
@@ -3033,14 +3038,19 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             int onset = -1;
             for (int k = idx; k >= juce::jmax (0, idx - DigilordAudioProcessor::kRollSteps); --k)
                 if (proc.voiceSeq[av][k].load() >= 0 && proc.voiceLen[av][k].load() > (idx - k)) { onset = k; break; }
-            if (onset == idx)                                 // clicked a note's own onset cell -> delete it
+            if (onset == idx)                                 // clicked a note's own onset cell
             {
-                proc.voiceSeq[av][onset].store (-1); proc.voiceLen[av][onset].store (1);
+                // BASS: second click accents the note (turns blue); a further click deletes.
+                // Other voices: click toggles the note off.
+                if (av == 1 && proc.voiceAcc[av][onset].load() == 0)
+                    proc.voiceAcc[av][onset].store (1);       // note -> accented
+                else
+                { proc.voiceSeq[av][onset].store (-1); proc.voiceLen[av][onset].store (1); proc.voiceAcc[av][onset].store (0); }
                 paintingRoll = false; rollDragOnset = -1;
             }
             else                                              // empty OR only covered by a previous note's tail:
             {                                                 // place a new note here (overlap -> SLIDE, like the Max roll)
-                proc.voiceSeq[av][idx].store (pitch); proc.voiceLen[av][idx].store (1);
+                proc.voiceSeq[av][idx].store (pitch); proc.voiceLen[av][idx].store (1); proc.voiceAcc[av][idx].store (0);
                 rollPaintPitch = pitch; rollDragOnset = idx; paintingRoll = true;
             }
             repaintDesign (rRollGrid);
@@ -3127,7 +3137,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
                 proc.voiceLen[av][rollDragOnset].store (len);
                 // clear any onsets covered by the sustained note so they don't retrigger
                 for (int k = rollDragOnset + 1; k < rollDragOnset + len; ++k)
-                { proc.voiceSeq[av][k].store (-1); proc.voiceLen[av][k].store (1); }
+                { proc.voiceSeq[av][k].store (-1); proc.voiceLen[av][k].store (1); proc.voiceAcc[av][k].store (0); }
                 repaintDesign (rRollGrid);
             }
         }
