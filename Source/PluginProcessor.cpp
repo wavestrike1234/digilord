@@ -738,6 +738,9 @@ int DigilordAudioProcessor::lockToScale (int note) const
 // single programmed root note, so placing one note in the roll sounds a full chord.
 std::vector<int> DigilordAudioProcessor::chordTones (int root) const
 {
+    // AUTO CHORD off (default): play exactly the note that was input (monophonic), no stacked chord
+    if (getParam ("chords_auto_chord") < 0.5f)
+        return { juce::jlimit (0, 127, lockToScale (root)) };
     const int key = (int) std::round (getParam ("master_key"));
     const int sc  = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
     const auto& sct = kDlScales[sc];

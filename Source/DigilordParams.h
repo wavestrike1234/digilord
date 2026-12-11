@@ -266,6 +266,7 @@ namespace dlp
         { "fx_tape_sync", "FX Delay Sync", "FX", "MISC", "SYNC", Button, 0.0f, 1.0f, 1.0f },   // 1 S(ync) / 0 T(ime)
         { "generate_loop", "Generate Loop", "Generate", "MISC", "LOOP", Button, 0.0f, 1.0f, 0.0f },
         { "chords_arp", "Chords Arp", "Chords", "ENV", "ARP", Button, 0.0f, 1.0f, 0.0f },
+        { "chords_auto_chord", "Chords Auto Chord", "Chords", "ENV", "AUTO CHORD", Button, 0.0f, 1.0f, 0.0f },  // off = play input notes as-is (mono)
         { "melody_transpose", "Melody Transpose", "Melody", "AMP", "TRANSPOSE", Choice, 0.0f, 2.0f, 1.0f },
         { "melody_vcf_mod", "Melody VCF Mod", "Melody", "FILTER", "VCF MOD", Slider, 0.0f, 1.0f, 0.0f },
         { "melody_vca", "Melody VCA", "Melody", "AMP", "VCA", Choice, 0.0f, 1.0f, 0.0f },

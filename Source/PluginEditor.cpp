@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.36  2026-12-11"
+#define DL_BUILD "v10.37  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -865,7 +865,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "drum_edit")    vis = false;            // removed — had no function
         if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
         if (cid.startsWith ("arp_step") || cid.startsWith ("arp_repeat")) vis = false;  // -> ArpPatternLeds
-        if (cid == "chords_arp") vis = true;                       // ARP ON button
+        if (cid == "chords_arp" || cid == "chords_auto_chord") vis = true;   // ARP ON + AUTO CHORD buttons
         if (cid == "chords_arp_pattern") vis = false;              // -> ARP pattern dropdown
         if (cid == "roll_view") vis = false;                       // VIEW hidden in the Max piano roll
         if (cid == "roll_page") vis = false;                       // -> PAGE LED selector
@@ -1580,13 +1580,14 @@ void DigilordAudioProcessorEditor::resized()
         juce::Rectangle<int> rArp (1192, top, 180, 316);
         gPanels.push_back ({ rArp, "ARP" });
         auto inner = rArp.reduced (8); inner.removeFromTop (16);
-        int rate = -1, onb = -1, pat = -1;
+        int rate = -1, onb = -1, pat = -1, ac = -1;
         for (int i = 0; i < ctls.size(); ++i)
         {
             auto id = juce::String (dlp::PARAMS[ctls[i]->def].id);
             if (id == "arp_rate") rate = i;
             else if (id == "chords_arp") onb = i;
             else if (id == "chords_arp_pattern") pat = i;
+            else if (id == "chords_auto_chord") ac = i;
         }
         // ON/OFF button (lights when on) + RATE knob
         auto topR = inner.removeFromTop (60);
@@ -1598,9 +1599,10 @@ void DigilordAudioProcessorEditor::resized()
         auto patR = inner.removeFromTop (44);
         patR.removeFromTop (13);   // "PATTERN" caption (drawn in paint)
         arpPatternBox.setBounds (patR.reduced (18, 2).withHeight (24));
-        inner.removeFromTop (16);   // "CUSTOM PATTERN" caption (drawn in paint)
-        // 8 clickable pattern LEDs (replacing the step buttons + repeat sliders)
-        if (arpLeds) arpLeds->setBounds (inner.removeFromTop (46).reduced (4, 0));
+        if (arpLeds) arpLeds->setVisible (false);   // CUSTOM pattern removed -> no step LEDs
+        inner.removeFromTop (20);
+        // AUTO CHORD toggle: when off, chords play the exact note you input (monophonic)
+        if (ac >= 0) { ctls[ac]->button.setButtonText ("AUTO CHORD"); ctls[ac]->button.setBounds (inner.removeFromTop (40).withSizeKeepingCentre (132, 34)); }
     }
     {   // MASTER: 6 encoders, each with a value number-box indicator
         juce::Rectangle<int> rMaster (1380, top, 180, 316);
@@ -2327,7 +2329,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! arpPatternBox.getBounds().isEmpty())
         g.drawText ("PATTERN", arpPatternBox.getBounds().translated (0, -13).withHeight (12),
                     juce::Justification::centred, false);
-    if (arpLeds != nullptr && ! arpLeds->getBounds().isEmpty())
+    if (arpLeds != nullptr && arpLeds->isVisible() && ! arpLeds->getBounds().isEmpty())
         g.drawText ("CUSTOM PATTERN", arpLeds->getBounds().translated (0, -13).withHeight (12),
                     juce::Justification::centred, false);
 
