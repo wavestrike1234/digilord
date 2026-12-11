@@ -673,22 +673,42 @@ void DigilordAudioProcessor::generateNotes()
     const int   slen = (int) sct.size();
     const int span = (int) std::round (getParam ("generate_notes"));   // 1..12 scale steps
     const int gv = juce::jlimit (0, 4, uiActiveVoice.load());   // generate for the viewed voice
+    const bool chords = (gv == 0);
     // base octave per voice so notes land in that voice's roll window (bass sits lower)
     static const int gbase[5] = { 48, 36, 48, 48, 48 };
-    // ACID leans the line busier and more stepwise (acid wiggle); otherwise more spacious
-    const float density = 0.3f + gd * 0.6f + (acid ? 0.18f : 0.0f);
+    static const char* gStId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
+    const int vlen = juce::jlimit (1, kRollSteps, (int) std::round (getParam (gStId[gv])));
+    // CHORDS: sparse chord changes that each ring out (sustained pads, like the Max). Other
+    // voices stay busier and more stepwise.
+    const float density = chords ? (0.16f + gd * 0.28f)
+                                 : (0.3f + gd * 0.6f + (acid ? 0.18f : 0.0f));
     const float stepwise = acid ? 0.82f : 0.6f;
     int lastDeg = 0;
     for (int s = 0; s < kRollSteps; ++s)
     {
         voiceLen[gv][s].store (1); voiceAcc[gv][s].store (0);
-        if (rng.nextFloat() > density) { voiceSeq[gv][s].store (-1); continue; }
+        // chords change on beat boundaries (every 4 steps) so they sustain in musical blocks
+        const bool allow = chords ? ((s % 4) == 0) : true;
+        if (! allow || rng.nextFloat() > density) { voiceSeq[gv][s].store (-1); continue; }
         int deg = (rng.nextFloat() < stepwise) ? lastDeg + (rng.nextInt (5) - 2)   // -2..+2 scale steps
                                                : rng.nextInt (juce::jmax (1, span));
         deg = juce::jlimit (0, juce::jmax (1, span) - 1, deg);
         lastDeg = deg;
         const int semi = (key + sct[deg % slen]) % 12;
         voiceSeq[gv][s].store (gbase[gv] + semi);     // in-key, in this voice's register/window
+    }
+    // CHORDS: hold each chord until the next change so they sustain (the Max generates
+    // long, ringing chords rather than 1-step stabs)
+    if (chords)
+    {
+        int lastOnset = -1;
+        for (int s = 0; s < vlen; ++s)
+            if (voiceSeq[gv][s].load() >= 0)
+            {
+                if (lastOnset >= 0) voiceLen[gv][lastOnset].store (juce::jmax (1, s - lastOnset));
+                lastOnset = s;
+            }
+        if (lastOnset >= 0) voiceLen[gv][lastOnset].store (juce::jmax (1, vlen - lastOnset));   // last chord rings to the end
     }
 }
 
