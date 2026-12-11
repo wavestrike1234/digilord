@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.17  2026-12-10"
+#define DL_BUILD "v10.18  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2795,7 +2795,7 @@ void DigilordAudioProcessorEditor::drawSongGrid (juce::Graphics& g)
         }
     }
     // play-to-end + loop buttons (right strip)
-    auto drawBtn = [&] (juce::Rectangle<int> r, int myMode, const juce::String& glyph, const juce::String& cap)
+    auto drawBtn = [&] (juce::Rectangle<int> r, int myMode, const juce::String& glyph, const juce::String& cap, float glyphFont = 24.0f)
     {
         const bool on = (mode == myMode);
         g.setColour (on ? dl::orange : dl::cream);
@@ -2803,13 +2803,13 @@ void DigilordAudioProcessorEditor::drawSongGrid (juce::Graphics& g)
         g.setColour (dl::border);
         g.drawRoundedRectangle (r.toFloat(), 4.0f, 1.0f);
         g.setColour (on ? juce::Colours::white : dl::ink);
-        g.setFont (juce::Font (24.0f, juce::Font::bold));
+        g.setFont (juce::Font (glyphFont, juce::Font::bold));
         g.drawText (glyph, r.withTrimmedBottom (14), juce::Justification::centred);
         g.setFont (juce::Font (9.0f));
         g.drawText (cap, r.removeFromBottom (13), juce::Justification::centred);
     };
-    drawBtn (songRunBtnRect(),  1, juce::CharPointer_UTF8 ("\xe2\x96\xb6\xef\xbd\x9c"), "PLAY");  // ▶｜
-    drawBtn (songLoopBtnRect(), 2, juce::CharPointer_UTF8 ("\xe2\x86\xbb"),             "LOOP");  // ↻
+    drawBtn (songRunBtnRect(),  1, juce::CharPointer_UTF8 ("\xe2\x96\xb6\xef\xbd\x9c"), "PLAY");         // ▶｜
+    drawBtn (songLoopBtnRect(), 2, juce::CharPointer_UTF8 ("\xe2\x86\xbb"),             "LOOP", 36.0f);  // ↻ bigger to match ▶|
 }
 
 int DigilordAudioProcessorEditor::rollPageOffset() const   // 0 or 32 (PAGE 1 / 2)
