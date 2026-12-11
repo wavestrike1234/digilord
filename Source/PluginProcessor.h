@@ -83,6 +83,11 @@ public:
     std::atomic<int>   uiTransposeIdx { 0 };    // active TRANSPOSE bar (0..3) for the panel LEDs
     std::atomic<int>   uiDrumPatLen { 32 };     // global drum/sequence length (grid handle), 1..32
     std::atomic<bool>  uiRecord { false };      // RECORD armed: live MIDI writes into the note sequence
+    std::atomic<int>   uiLastRecNote { -1 };    // last live-recorded pitch, for the editor to scroll into view
+    // live-record note tracking (to capture sustained length on note-off)
+    long recOnsetAbs[128]  = { 0 };
+    int  recOnsetStep[128];
+    int  recOnsetVoice[128];
     std::atomic<bool>  uiTapeStopped { false }; // TAPE STOP engaged (varispeed pulldown to a halt)
     std::atomic<bool>  uiTapeRev     { false }; // TAPE REV
     std::atomic<float> uiTapeStopTime { 0.5f }; // stop/spin-up time (seconds)

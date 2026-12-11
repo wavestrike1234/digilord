@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.29  2026-12-11"
+#define DL_BUILD "v10.30  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3188,6 +3188,18 @@ void DigilordAudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, co
 
 void DigilordAudioProcessorEditor::timerCallback()
 {
+    // RECORD: scroll the piano roll so a just-recorded note lands in view (notes played in
+    // another octave were being recorded off-screen)
+    { const int rn = proc.uiLastRecNote.exchange (-1);
+      if (rn >= 0)
+      {
+          const int av = juce::jlimit (0, 4, activeVoice);
+          int base = rollViewBase[av];
+          if (rn < base) base = rn;
+          else if (rn >= base + kRollLanes) base = rn - kRollLanes + 1;
+          base = juce::jlimit (0, 127 - kRollLanes, base);
+          if (base != rollViewBase[av]) { rollViewBase[av] = base; repaintDesign (rRollGrid); }
+      } }
     const int cur = proc.currentStep.load();
     // Drum/SMP step cursor: repaint only the grid rectangle (not the whole DRUMS panel).
     // The piano-roll cursor is NOT repainted here - the RollPlayhead overlay animates it

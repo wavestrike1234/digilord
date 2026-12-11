@@ -116,6 +116,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     stepSamples = sr * 60.0 / 128.0 / 4.0;
     stepCounter = 0.0;
     step = 0; for (int v = 0; v < 5; ++v) seqNoteV[v] = -1;
+    for (int i = 0; i < 128; ++i) { recOnsetStep[i] = -1; recOnsetVoice[i] = 0; recOnsetAbs[i] = 0; }
 
     juno.prepare (sr, samplesPerBlock);
     junoBuf.setSize (2, samplesPerBlock);
@@ -1109,7 +1110,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 const int av = juce::jlimit (0, 4, activeVoice);
                 const int len = juce::jlimit (1, kRollSteps, (int) std::round (getParam (stId[av])));
                 { const int rs = (int) (((seqAbs % len) + len) % len);
-                  voiceSeq[av][rs].store (nn); voiceLen[av][rs].store (1); voiceAcc[av][rs].store (0); }
+                  voiceSeq[av][rs].store (nn); voiceLen[av][rs].store (1); voiceAcc[av][rs].store (0);
+                  // remember the onset so note-off can write the held length (sustain)
+                  recOnsetStep[nn & 127] = rs; recOnsetVoice[nn & 127] = av; recOnsetAbs[nn & 127] = seqAbs;
+                  uiLastRecNote.store (nn); }                       // let the editor scroll it into view
             }
             if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
             const int ln = lockToScale (nn);   // live melodic play snaps to key/scale
@@ -1120,6 +1124,16 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         else if (m.isNoteOff())
         {
             const int nn = m.getNoteNumber();
+            // RECORD: close the held note, writing its length (number of steps held) for sustain
+            if (recOnsetStep[nn & 127] >= 0)
+            {
+                static const char* rStId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
+                const int rv  = juce::jlimit (0, 4, recOnsetVoice[nn & 127]);
+                const int vlen = juce::jlimit (1, kRollSteps, (int) std::round (getParam (rStId[rv])));
+                const int held = juce::jlimit (1, vlen, (int) (seqAbs - recOnsetAbs[nn & 127]) + 1);
+                voiceLen[rv][recOnsetStep[nn & 127]].store (held);
+                recOnsetStep[nn & 127] = -1;
+            }
             if (activeVoice == 0 && arpOn)
             {
                 arpHeld.erase (std::remove (arpHeld.begin(), arpHeld.end(), nn), arpHeld.end());
