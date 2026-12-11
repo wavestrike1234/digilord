@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.14  2026-12-10"
+#define DL_BUILD "v10.15  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1450,7 +1450,7 @@ void DigilordAudioProcessorEditor::resized()
               const int bh = juce::jmin (sr.getHeight() - 2, 24);              // real button height (not placeCtl's ~10px)
               const int bw = juce::jmax (30, (int) (sr.getWidth() * 0.40f));
               const int x0 = sr.getCentreX() - (bw * 2 + gap) / 2;             // centered under the TIME readout
-              const int by = sr.getY() + 2;                                    // just under the TIME readout
+              const int by = sr.getY() - 14;                                   // moved up, closer under the TIME readout
               auto placeSmpBtn = [this] (int idx, juce::Rectangle<int> b, const char* lbl) {
                   if (idx < 0) return; auto& c = *ctls[idx]; c.button.setButtonText (lbl); c.button.setBounds (b); };
               placeSmpBtn (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYN");
