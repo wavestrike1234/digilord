@@ -96,9 +96,17 @@ DigilordAudioProcessor::createParameterLayout()
                 break;
             }
             default: // Knob
+            {
+                R range (d.mn, d.mx);
+                // LFO rate knobs: skew toward the low end so they start slow and give fine
+                // control there (linear made 1% of the throw already fairly fast)
+                const juce::String kid (d.id);
+                if (kid.contains ("lfo") && kid.endsWith ("rate"))
+                    range = R (d.mn, d.mx, 0.0001f, 0.3f);
                 params.push_back (std::make_unique<juce::AudioParameterFloat> (
-                    pid, d.name, R (d.mn, d.mx), d.def));
+                    pid, d.name, range, d.def));
                 break;
+            }
         }
     }
 

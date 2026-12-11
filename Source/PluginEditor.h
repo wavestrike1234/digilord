@@ -118,6 +118,7 @@ public:
     bool paintingRoll = false;    // drag-to-paint piano-roll notes
     int  rollPaintPitch = -1;     // pitch (or -1) being painted across the roll
     int  rollDragOnset = -1;      // step index of the note being length-dragged (-1 = none)
+    int  rollAccentCand = -1;     // BASS onset clicked; accent on click-release unless a drag lengthens it
     // ---- SMP / BREAK slicer page ----
     bool onSmpPage() const { return activeDrum == 8 && ! customKit && ! sampleMode; }
     juce::Rectangle<int> smpPadsArea() const;        // the 16 audition pads strip

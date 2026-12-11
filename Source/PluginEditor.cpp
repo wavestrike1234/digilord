@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.32  2026-12-11"
+#define DL_BUILD "v10.33  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3070,18 +3070,21 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                 if (proc.voiceSeq[av][k].load() >= 0 && proc.voiceLen[av][k].load() > (idx - k)) { onset = k; break; }
             if (onset == idx)                                 // clicked a note's own onset cell
             {
-                // BASS: second click accents the note (turns blue); a further click deletes.
-                // Other voices: click toggles the note off.
-                if (av == 1 && proc.voiceAcc[av][onset].load() == 0)
-                    proc.voiceAcc[av][onset].store (1);       // note -> accented
+                if (av == 1)
+                {
+                    // BASS: arm a drag-to-lengthen from this onset; a plain click (no drag) cycles
+                    // the accent (blue) / delete on mouse-up instead.
+                    rollPaintPitch = proc.voiceSeq[av][onset].load();
+                    rollDragOnset = onset; paintingRoll = true; rollAccentCand = onset;
+                }
                 else
-                { proc.voiceSeq[av][onset].store (-1); proc.voiceLen[av][onset].store (1); proc.voiceAcc[av][onset].store (0); }
-                paintingRoll = false; rollDragOnset = -1;
+                { proc.voiceSeq[av][onset].store (-1); proc.voiceLen[av][onset].store (1); proc.voiceAcc[av][onset].store (0);
+                  paintingRoll = false; rollDragOnset = -1; }
             }
             else                                              // empty OR only covered by a previous note's tail:
             {                                                 // place a new note here (overlap -> SLIDE, like the Max roll)
                 proc.voiceSeq[av][idx].store (pitch); proc.voiceLen[av][idx].store (1); proc.voiceAcc[av][idx].store (0);
-                rollPaintPitch = pitch; rollDragOnset = idx; paintingRoll = true;
+                rollPaintPitch = pitch; rollDragOnset = idx; paintingRoll = true; rollAccentCand = -1;
             }
             repaintDesign (rRollGrid);
         }
@@ -3164,6 +3167,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
             {
                 const int len = juce::jlimit (1, DigilordAudioProcessor::kRollSteps - rollDragOnset,
                                               idx - rollDragOnset + 1);
+                if (len > 1) rollAccentCand = -1;             // a real drag -> lengthen, not an accent click
                 proc.voiceLen[av][rollDragOnset].store (len);
                 // clear any onsets covered by the sustained note so they don't retrigger
                 for (int k = rollDragOnset + 1; k < rollDragOnset + len; ++k)
@@ -3176,6 +3180,18 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 
 void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 {
+    // BASS onset clicked without a lengthen-drag: cycle note -> accent (blue) -> delete
+    if (rollAccentCand >= 0)
+    {
+        const int onset = rollAccentCand;
+        if (proc.voiceLen[1][onset].load() <= 1)
+        {
+            if (proc.voiceAcc[1][onset].load() == 0) proc.voiceAcc[1][onset].store (1);         // -> accented
+            else { proc.voiceSeq[1][onset].store (-1); proc.voiceLen[1][onset].store (1); proc.voiceAcc[1][onset].store (0); }  // -> delete
+            repaintDesign (rRollGrid);
+        }
+        rollAccentCand = -1;
+    }
     draggingLen = false; paintingGrid = false; smpBrushing = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
     draggingRollPitch = false; songDragCell = -1;
 }
