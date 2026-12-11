@@ -368,6 +368,53 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     return out * d.amp;
 }
 
+bool DigilordAudioProcessor::paramBelongsToVoice (int v, const juce::String& id)
+{
+    // exclude sequence/slot plumbing - a preset is the SOUND only
+    if (id.endsWith ("_preset") || id.endsWith ("_preset_store") || id.endsWith ("_steps")) return false;
+    switch (v)
+    {
+        case 0: return id.startsWith ("chords_");
+        case 1: return id.startsWith ("bass_");
+        case 2: return id.startsWith ("melody_") && ! id.startsWith ("melody_2_");
+        case 3: return id.startsWith ("melody_2_");
+        case 4: return id.startsWith ("break_") || id.startsWith ("sample_");
+        default: return false;
+    }
+}
+
+juce::String DigilordAudioProcessor::exportVoicePreset (int v) const
+{
+    juce::XmlElement xml ("DigilordVoicePreset");
+    xml.setAttribute ("voice", v);
+    static const char* vname[5] = { "CHORDS", "BASS", "MELODY", "MELODY2", "SAMPLE" };
+    xml.setAttribute ("voiceName", vname[juce::jlimit (0, 4, v)]);
+    for (const auto& d : dlp::PARAMS)
+    {
+        const juce::String id (d.id);
+        if (! paramBelongsToVoice (v, id)) continue;
+        if (auto* rv = apvts.getRawParameterValue (id)) xml.setAttribute (id, (double) rv->load());
+    }
+    return xml.toString();
+}
+
+bool DigilordAudioProcessor::importVoicePreset (int v, const juce::String& text)
+{
+    auto xml = juce::parseXML (text);
+    if (xml == nullptr || ! xml->hasTagName ("DigilordVoicePreset")) return false;
+    for (int i = 0; i < xml->getNumAttributes(); ++i)
+    {
+        const juce::String id = xml->getAttributeName (i);
+        if (! paramBelongsToVoice (v, id)) continue;
+        if (auto* p = apvts.getParameter (id))
+        {
+            const float val = (float) xml->getDoubleAttribute (id);
+            p->setValueNotifyingHost (p->convertTo0to1 (val));
+        }
+    }
+    return true;
+}
+
 void DigilordAudioProcessor::saveDevicePreset (int slot)
 {
     auto tree = apvts.state.getOrCreateChildWithName ("devicePresets", nullptr);

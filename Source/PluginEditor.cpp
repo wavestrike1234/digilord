@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.43  2026-12-11"
+#define DL_BUILD "v10.44  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -461,6 +461,17 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addChildComponent (chordsPresetBox);
     chordsPresetAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "chords_preset", chordsPresetBox);
+
+    // TAL-style preset NAME buttons (click -> Save/Load/browse menu) for every synth voice
+    for (int v = 0; v < 5; ++v)
+    {
+        auto& b = presetNameBtn[v];
+        b.setButtonText (presetCurName[v]);
+        b.setColour (juce::TextButton::buttonColourId, juce::Colours::black.withAlpha (0.45f));
+        b.setColour (juce::TextButton::textColourOffId, dl::ink);
+        b.onClick = [this, v] { showPresetMenu (v); };
+        addChildComponent (b);
+    }
 
     // BASS = TB-303 switch selectors + PRESET dropdown
     mkSel ("bass_wave",         { "SAW", "SQUARE" });
@@ -921,9 +932,10 @@ void DigilordAudioProcessorEditor::updateVisibility()
     for (auto& kv : synthToggle)
         if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
                                            || (activeVoice == 1 && kv.first.startsWith ("bass_")));
-    chordsPresetBox.setVisible (activeVoice == 0);
-    bassPresetBox.setVisible   (activeVoice == 1);
-    melodyPresetBox.setVisible (activeVoice == 2);
+    chordsPresetBox.setVisible (false);   // replaced by the TAL-style preset NAME button
+    bassPresetBox.setVisible   (false);
+    melodyPresetBox.setVisible (false);
+    for (int v = 0; v < 5; ++v) presetNameBtn[v].setVisible (activeVoice == v);
     for (int i = 0; i < voiceSel.size(); ++i)
         voiceSel[i]->setColour (juce::TextButton::buttonColourId,
                                 i == activeVoice ? dl::orange : dl::blue);
@@ -1073,7 +1085,7 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("chords_solo", rowM.reduced (2, 1), "SOLO");
           bd.removeFromTop (4);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
-          chordsPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
+          { auto pr = bd.removeFromTop (22).reduced (2, 0); chordsPresetBox.setBounds (pr); presetNameBtn[0].setBounds (pr); }
           bd.removeFromTop (4);
           putBtnLocal ("chords_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE");
           bd.removeFromTop (4);
@@ -1173,7 +1185,7 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("bass_solo", rowM.reduced (2, 1), "SOLO");
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
-          bassPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
+          { auto pr = bd.removeFromTop (22).reduced (2, 0); bassPresetBox.setBounds (pr); presetNameBtn[1].setBounds (pr); }
           bd.removeFromTop (6);
           putBtnLocal ("bass_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
         // OSC: WAVE (SAW/SQUARE) + OSC2 PITCH + OCT JUMP/SUSTAIN/RR pattern controls
@@ -1263,7 +1275,7 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("melody_solo", rowM.reduced (2, 1), "SOLO");
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
-          melodyPresetBox.setBounds (bd.removeFromTop (22).reduced (2, 0));
+          { auto pr = bd.removeFromTop (22).reduced (2, 0); melodyPresetBox.setBounds (pr); presetNameBtn[2].setBounds (pr); }
           bd.removeFromTop (6);
           putBtnLocal ("melody_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
         // TUNE: PORTA / TRANSP (top), OCT JUMP / EVERY (centred), TB MODE (bottom, single LED)
@@ -3432,4 +3444,87 @@ void DigilordAudioProcessorEditor::timerCallback()
                      || proc.uiTapeStutter.load() > 0 || proc.uiTapeDragging.load();
         tapeDisplay.setEffectActive (fx);
     }
+}
+
+// ================= TAL-style per-synth file presets =================
+juce::File DigilordAudioProcessorEditor::voicePresetsDir (int v)
+{
+    static const char* vn[5] = { "Chords", "Bass", "Melody", "Melody2", "Sample" };
+    auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                 .getChildFile ("DIGILORD").getChildFile ("Presets").getChildFile (vn[juce::jlimit (0, 4, v)]);
+    dir.createDirectory();
+    return dir;
+}
+
+void DigilordAudioProcessorEditor::applyPresetFile (int v, const juce::File& f)
+{
+    if (! f.existsAsFile()) return;
+    if (proc.importVoicePreset (v, f.loadFileAsString()))
+    {
+        presetCurName[v] = f.getFileNameWithoutExtension();
+        presetNameBtn[v].setButtonText (presetCurName[v]);
+    }
+}
+
+void DigilordAudioProcessorEditor::savePresetDialog (int v)
+{
+    presetChooser = std::make_unique<juce::FileChooser> ("Save Preset", voicePresetsDir (v), "*.digipreset");
+    presetChooser->launchAsync (juce::FileBrowserComponent::saveMode
+                                | juce::FileBrowserComponent::canSelectFiles
+                                | juce::FileBrowserComponent::warnAboutOverwriting,
+        [this, v] (const juce::FileChooser& fc)
+        {
+            auto f = fc.getResult();
+            if (f == juce::File {}) return;
+            if (! f.hasFileExtension ("digipreset")) f = f.withFileExtension ("digipreset");
+            f.replaceWithText (proc.exportVoicePreset (v));
+            presetCurName[v] = f.getFileNameWithoutExtension();
+            presetNameBtn[v].setButtonText (presetCurName[v]);
+        });
+}
+
+void DigilordAudioProcessorEditor::loadPresetDialog (int v)
+{
+    presetChooser = std::make_unique<juce::FileChooser> ("Load Preset", voicePresetsDir (v), "*.digipreset");
+    presetChooser->launchAsync (juce::FileBrowserComponent::openMode
+                                | juce::FileBrowserComponent::canSelectFiles,
+        [this, v] (const juce::FileChooser& fc)
+        { auto f = fc.getResult(); if (f != juce::File {}) applyPresetFile (v, f); });
+}
+
+void DigilordAudioProcessorEditor::showPresetMenu (int v)
+{
+    juce::PopupMenu m;
+    m.addItem (1, "Save Preset...");
+    m.addItem (2, "Save as Default Preset");
+    m.addItem (3, "Load Preset...");
+    m.addSeparator();
+    m.addItem (4, "Show Presets Folder...");
+    m.addSeparator();
+
+    auto dir = voicePresetsDir (v);
+    auto fileMap = std::make_shared<std::map<int, juce::File>> ();
+    int id = 100;
+    // loose presets in the voice folder
+    for (auto& f : dir.findChildFiles (juce::File::findFiles, false, "*.digipreset"))
+    { m.addItem (id, f.getFileNameWithoutExtension(), true, f.getFileNameWithoutExtension() == presetCurName[v]); (*fileMap)[id++] = f; }
+    // sub-folders (banks) as hover submenus
+    for (auto& sub : dir.findChildFiles (juce::File::findDirectories, false))
+    {
+        auto files = sub.findChildFiles (juce::File::findFiles, false, "*.digipreset");
+        if (files.isEmpty()) continue;
+        juce::PopupMenu sm;
+        for (auto& f : files) { sm.addItem (id, f.getFileNameWithoutExtension(), true, f.getFileNameWithoutExtension() == presetCurName[v]); (*fileMap)[id++] = f; }
+        m.addSubMenu (sub.getFileName(), sm);
+    }
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&presetNameBtn[v]),
+        [this, v, fileMap] (int r)
+        {
+            if      (r == 1) savePresetDialog (v);
+            else if (r == 2) voicePresetsDir (v).getChildFile ("Default.digipreset").replaceWithText (proc.exportVoicePreset (v));
+            else if (r == 3) loadPresetDialog (v);
+            else if (r == 4) voicePresetsDir (v).revealToUser();
+            else if (fileMap->count (r)) applyPresetFile (v, fileMap->at (r));
+        });
 }

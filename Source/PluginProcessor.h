@@ -135,6 +135,10 @@ public:
     void generateNotes();                        // generate the viewed voice's melodic line
     void fillEuclidLane (int lane, float density); // EUC: even pulses across the pattern length
     void fillDensityLane (int lane, float density); // NORMAL: metric-weighted density fill
+    // per-synth file presets (TAL-style Save/Load): serialize just one voice's sound params
+    juce::String exportVoicePreset (int v) const;   // v: 0 chords,1 bass,2 melody,3 mel2,4 sample
+    bool         importVoicePreset (int v, const juce::String& xml);
+    static bool  paramBelongsToVoice (int v, const juce::String& id);
     void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot (0..3)
     void loadDevicePreset (int slot);           // recall a saved device preset
     void morphBreakdown (float t);              // XFADE: morph all params between the 4 saved scenes (Max morphx)

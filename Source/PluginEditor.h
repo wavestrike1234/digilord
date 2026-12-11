@@ -229,6 +229,15 @@ private:
     std::vector<std::pair<juce::Rectangle<int>, juce::String>> synthCaps;  // small captions (paint)
     juce::ComboBox chordsPresetBox;                  // CHORDS PRESET dropdown
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> chordsPresetAttach;
+    // TAL-style per-synth file presets: a clickable name that pops the Save/Load/browse menu
+    juce::TextButton presetNameBtn[5];
+    juce::String     presetCurName[5] = { "Init", "Init", "Init", "Init", "Init" };
+    std::unique_ptr<juce::FileChooser> presetChooser;
+    juce::File voicePresetsDir (int v);
+    void showPresetMenu (int v);
+    void applyPresetFile (int v, const juce::File& f);
+    void savePresetDialog (int v);
+    void loadPresetDialog (int v);
     juce::ComboBox bassPresetBox;                    // BASS PRESET dropdown
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> bassPresetAttach;
     juce::ComboBox melodyPresetBox;                  // MELODY PRESET dropdown
