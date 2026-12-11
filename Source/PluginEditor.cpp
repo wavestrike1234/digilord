@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.19  2026-12-10"
+#define DL_BUILD "v10.20  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -280,6 +280,22 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             {   // 0 = everything, 1 = bass + synths, 2 = synths only (matches Max gtsel)
                 static const char* lab[3] = { "ALL", "BAS+SYN", "SYNTH" };
                 return lab[juce::jlimit (0, 2, (int) std::round (v))];
+            };
+            c->slider.updateText();
+        }
+        else if (id == "master_key")
+        {
+            c->slider.textFromValueFunction = [] (double v) -> juce::String {
+                static const char* note[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+                return note[juce::jlimit (0, 11, (int) std::round (v))];
+            };
+            c->slider.updateText();
+        }
+        else if (id == "master_scale")
+        {
+            c->slider.textFromValueFunction = [] (double v) -> juce::String {
+                static const char* sc[5] = { "PENTA","PHRYG","DORIAN","MAJOR","MINOR" };   // matches kDlScales order
+                return sc[juce::jlimit (0, 4, (int) std::round (v))];
             };
             c->slider.updateText();
         }
@@ -706,6 +722,21 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
         c.slider.setRange (1.0, (double) kSteps, 1.0);
+        c.slider.updateText();
+    }
+    // MASTER KEY reads the 12 note names; SCALE reads the 5 scale names
+    if (juce::String (dlp::PARAMS[c.def].id) == "master_key")
+    {
+        c.slider.textFromValueFunction = [] (double v) -> juce::String
+        { static const char* n[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+          return n[juce::jlimit (0, 11, (int) std::round (v))]; };
+        c.slider.updateText();
+    }
+    if (juce::String (dlp::PARAMS[c.def].id) == "master_scale")
+    {
+        c.slider.textFromValueFunction = [] (double v) -> juce::String
+        { static const char* s[5] = { "PENTA","PHRYG","DORIAN","MAJOR","MINOR" };   // matches kDlScales
+          return s[juce::jlimit (0, 4, (int) std::round (v))]; };
         c.slider.updateText();
     }
     // SMP GATE: RATE reads musical note divisions; LEN reads duty as a percentage

@@ -9,11 +9,11 @@
 // Master key/scale table, ported verbatim from the Max device (SCALES, variable length):
 // 0 minor pentatonic, 1 phrygian, 2 dorian, 3 aeolian (natural minor), 4 major.
 static const std::vector<int> kDlScales[5] = {
-    { 0, 3, 5, 7, 10 },
-    { 0, 1, 3, 5, 7, 8, 10 },
-    { 0, 2, 3, 5, 7, 9, 10 },
-    { 0, 2, 3, 5, 7, 8, 10 },
-    { 0, 2, 4, 5, 7, 9, 11 } };
+    { 0, 3, 5, 7, 10 },            // 0 minor pentatonic
+    { 0, 1, 3, 5, 7, 8, 10 },      // 1 phrygian
+    { 0, 2, 3, 5, 7, 9, 10 },      // 2 dorian
+    { 0, 2, 4, 5, 7, 9, 11 },      // 3 major
+    { 0, 2, 3, 5, 7, 8, 10 } };    // 4 natural minor
 
 //==============================================================================
 DigilordAudioProcessor::DigilordAudioProcessor()

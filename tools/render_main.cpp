@@ -8,6 +8,19 @@ int main()
     DigilordAudioProcessor proc;
     proc.prepareToPlay (44100.0, 512);
 
+    if (std::getenv ("DL_ENVTEST"))   // SH-101 envelope: hold then release, print output peak over time
+    {
+        dlsh101::Engine e; e.prepare (48000, 512);
+        dlsh101::Params p; p.sus = 1.0f; p.atk = 0.0f; p.dec = 0.3f; p.rel = 0.2f; p.vca = 0; p.cutoff = 2200.0f; p.saw = 1.0f;
+        juce::AudioBuffer<float> buf (2, 512);
+        auto peak = [&] { float m = 0; for (int i = 0; i < buf.getNumSamples(); ++i) m = std::max (m, std::fabs (buf.getSample (0, i))); return m; };
+        e.noteOn (60);
+        for (int b = 0; b < 12; ++b) { buf.clear(); e.renderBlock (buf, p, 0.0f); }
+        printf ("held peak=%.4f\n", peak());
+        e.noteOff (60);
+        for (int b = 0; b < 500; ++b) { buf.clear(); e.renderBlock (buf, p, 0.0f); if (b % 50 == 0) printf ("rel b=%d (%.2fs) peak=%.5f\n", b, b*512/48000.0, peak()); }
+        return 0;
+    }
     // Optional offline audio smoke-test: run the sequencer on every voice and
     // generate-notes test: fill the viewed voice and count notes (set DL_GENTEST=1, DL_VOICE=<0..4>).
     if (std::getenv ("DL_GENTEST"))
