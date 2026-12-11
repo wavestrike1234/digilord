@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.8  2026-12-10"
+#define DL_BUILD "v10.9  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1637,7 +1637,7 @@ void DigilordAudioProcessorEditor::resized()
           shiftL.setBounds (sh.getX() + 6,          ay, aw, 22);
           shiftR.setBounds (sh.getX() + 6 + aw + 4, ay, aw, 22);
           if (pageSel) pageSel->setBounds (pg.getX() + 2, ay, juce::jmin (pg.getWidth() - 4, 56), 24); }
-        leftCol.removeFromTop (6);
+        leftCol.removeFromTop (2);
 
         // Under SHIFT/PAGE: LENGTH encoder on the LEFT (under SHIFT), PAGE FOLLOW on the
         // RIGHT (under PAGE 1/2). LENGTH = selected voice's STEPS (1..64). PAGE FOLLOW = a
@@ -1647,8 +1647,8 @@ void DigilordAudioProcessorEditor::resized()
           auto le = row.removeFromLeft (80);                 // LENGTH column (under SHIFT)
           auto pf = row;                                      // PAGE FOLLOW column (under PAGE)
           rollLenCap.setBounds (le.getX(), le.getY(), le.getWidth(), 11);
-          rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, 46, 50)
-                                   .withCentre ({ le.getCentreX(), le.getY() + 12 + 25 }));
+          rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, 46, 48)
+                                   .withCentre ({ le.getCentreX(), le.getY() + 11 + 21 }));
           rollCaps.push_back ({ { pf.getX(), pf.getY(), pf.getWidth(), 11 }, "PAGE FOLLOW" });
           const int by = pf.getY() + 15, bw = 22, bh = 22;
           pageFollowBtn.setBounds (pf.getX() + 2, by, bw, bh);
