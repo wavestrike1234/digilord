@@ -100,6 +100,7 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp   (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
     juce::Rectangle<int> gridHandleRect() const;     // draggable step-length handle (grid upper-right)
     juce::Rectangle<int> rollNotesRect() const;      // piano-roll note area (right of the keyboard keys)
     juce::Rectangle<int> rollHandleRect() const;     // piano-roll length handle
@@ -198,9 +199,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> arpPatternAttach;
     SamplerPad rollSampler;                          // SAMPLE instrument drop zone
     std::unique_ptr<LedSelector> pageSel;            // PAGE 1 / 2 LED selector
-    juce::TextButton pageFollowBtn;                  // PAGE FOLLOW: view auto-follows playhead when on
-    std::unique_ptr<LedToggle> pageFollowLed;        // its LED (lit = following)
-    std::unique_ptr<juce::ParameterAttachment> pageFollowAttach;
+    std::unique_ptr<LedSelector> pageFollowSel;      // PAGE FOLLOW: square button + LED (lit = view follows playhead)
     std::unique_ptr<LedSelector> delaySyncSel;       // delay T(ime) / S(ync) selector
     juce::Slider* tapeTimeSlider = nullptr;          // TIME encoder (shows ms or sync division)
     std::unique_ptr<juce::ParameterAttachment> tapeSyncAttach;   // refresh TIME text when S/T flips

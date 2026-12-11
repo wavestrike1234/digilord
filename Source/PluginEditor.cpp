@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.12  2026-12-10"
+#define DL_BUILD "v10.13  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -197,15 +197,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // still play - handy for entering a long sequence a page at a time.
     if (auto* pf = proc.apvts.getParameter ("roll_page_follow"))
     {
-        pageFollowBtn.setClickingTogglesState (true);
-        pageFollowBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
-        pageFollowBtn.onClick = [this, pf] { pf->setValueNotifyingHost (pageFollowBtn.getToggleState() ? 1.0f : 0.0f); };
-        pageFollowAttach = std::make_unique<juce::ParameterAttachment> (*pf,
-            [this] (float v) { pageFollowBtn.setToggleState (v > 0.5f, juce::dontSendNotification); });
-        pageFollowAttach->sendInitialUpdate();
-        addAndMakeVisible (pageFollowBtn);
-        pageFollowLed = std::make_unique<LedToggle> (*pf);
-        addAndMakeVisible (*pageFollowLed);
+        pageFollowSel = std::make_unique<LedSelector> (*pf, juce::StringArray { "OFF", "" });
+        pageFollowSel->setHideFirst (true);          // single square button + one LED (like TB MODE)
+        addAndMakeVisible (*pageFollowSel);
     }
     // DELAY T(ime) / S(ync) selector (0 = T, 1 = S)
     // SYNC button removed — the tape delay TIME always reads musical divisions
@@ -1593,7 +1587,7 @@ void DigilordAudioProcessorEditor::resized()
         // ourselves and let the slider overlay just the value text
         auto styleDrag = [] (juce::Slider& s)
         {
-            s.setSliderStyle (juce::Slider::LinearBar);
+            s.setSliderStyle (juce::Slider::LinearBarVertical);   // drag UP/DOWN to change (not left/right)
             s.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 40, 20);
             s.setColour (juce::Slider::backgroundColourId,        juce::Colours::transparentBlack);
             s.setColour (juce::Slider::thumbColourId,             juce::Colours::transparentBlack);
@@ -1660,9 +1654,12 @@ void DigilordAudioProcessorEditor::resized()
           rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, 46, 48)
                                    .withCentre ({ le.getCentreX(), le.getY() + 11 + 21 }));
           rollCaps.push_back ({ { pf.getX(), pf.getY(), pf.getWidth(), 11 }, "PAGE FOLLOW" });
-          const int by = pf.getY() + 15, bw = 22, bh = 22;
-          pageFollowBtn.setBounds (pf.getX() + 2, by, bw, bh);
-          if (pageFollowLed) pageFollowLed->setBounds (pf.getX() + 2 + bw + 5, by, 16, bh); }
+          if (pageFollowSel)
+          {
+              const int w = juce::jmin (pf.getWidth() - 4, pageFollowSel->contentWidth());
+              const int h = juce::jmin (pf.getHeight() - 16, pageFollowSel->contentHeight());
+              pageFollowSel->setBounds (pf.getX() + 2, pf.getY() + 15, w, h);
+          } }
 
         // SAMPLE instrument: drop zone strip at the top of the grid window. Hidden in SONG
         // MODE - otherwise it draws over the song blocks (the "black band" over the grid).
@@ -2868,8 +2865,10 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
 
-    // SMP / BREAK slicer page: audition pads, slice grid, waveform, click-to-load
-    if (onSmpPage())
+    // SMP / BREAK slicer page: audition pads, slice grid, waveform, click-to-load.
+    // Guard with rDrums so a click OUTSIDE the drums panel (piano roll, song grid) is NOT
+    // swallowed here - otherwise, with the SMP row active, the roll and song mode get no clicks.
+    if (onSmpPage() && rDrums.contains (p))
     {
         auto getP = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
         const int div = juce::jlimit (1, 16, (int) std::round (getP ("break_divisions")));
@@ -3104,6 +3103,20 @@ void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 {
     draggingLen = false; paintingGrid = false; smpBrushing = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
     draggingRollPitch = false; songDragCell = -1;
+}
+
+void DigilordAudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
+    const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
+    // scroll the piano-roll pitch view with the mouse wheel (as well as dragging the keyboard)
+    if (! rRollGrid.isEmpty() && ! songView() && rRollGrid.contains (p))
+    {
+        const int av = juce::jlimit (0, 4, activeVoice);
+        const int d  = (w.deltaY >= 0.0f ? 1 : -1) * juce::jmax (1, juce::roundToInt (std::abs (w.deltaY) * 3.0f));
+        rollViewBase[av] = juce::jlimit (0, 128 - kRollLanes, rollViewBase[av] + d);   // wheel up -> higher notes
+        repaintDesign (rRollGrid);
+    }
 }
 
 void DigilordAudioProcessorEditor::timerCallback()
