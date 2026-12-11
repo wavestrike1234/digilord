@@ -1334,7 +1334,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // --- MELODY voice -> SH-101 engine ---
     dlsh101::Params sp;
     sp.analogAmt = analogAmt; sp.analogDrift = analogDriftCents;
-    sp.cutoff  = juce::jlimit (30.0f, 16000.0f, getParam ("melody_cutoff"));
+    // CUTOFF: 0..1 encoder -> 30 Hz..16 kHz exponentially (SH-101-style sweep, not linear/too fast)
+    sp.cutoff  = juce::jlimit (30.0f, 16000.0f, 30.0f * std::pow (16000.0f / 30.0f, getParam ("melody_cutoff")));
     sp.reso    = getParam ("melody_reso");
     sp.envAmt  = getParam ("melody_env");
     sp.keyf    = getParam ("melody_keyf");
@@ -1389,7 +1390,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // --- MELODY 2 voice -> second (poly) Juno engine ---
     dljuno::Params jp2;
     jp2.analogAmt = analogAmt; jp2.analogDrift = analogDriftCents;
-    jp2.cutoff = juce::jlimit (30.0f, 16000.0f, getParam ("melody_2_cutoff"));
+    jp2.cutoff = juce::jlimit (30.0f, 16000.0f, 30.0f * std::pow (16000.0f / 30.0f, getParam ("melody_2_cutoff")));   // exponential sweep
     jp2.reso   = getParam ("melody_2_reso");
     jp2.sub    = getParam ("melody_2_sub");
     jp2.pulse  = getParam ("melody_2_pls");

@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.35  2026-12-11"
+#define DL_BUILD "v10.36  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -753,6 +753,26 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 100.0)) + "%"; };
         c.slider.updateText();
+    }
+    // MELODY / MELODY 2 (SH-101) amount encoders read on a 1-10 integer scale (no decimals)
+    {
+        const juce::String pid (dlp::PARAMS[c.def].id);
+        if (pid.startsWith ("melody_"))
+        {
+            juce::String suf = pid.fromFirstOccurrenceOf ("melody_", false, false);
+            if (suf.startsWith ("2_")) suf = suf.substring (2);
+            static const char* oneTen[] = { "pw","pwm","pls","saw","sub","noi","cutoff","reso",
+                                            "env","keyf","a","d","s","r","glide","vib","vcf_mod" };
+            bool match = false;
+            for (auto* s : oneTen) if (suf == s) { match = true; break; }
+            if (match)
+            {
+                const float lo = dlp::PARAMS[c.def].mn, hi = dlp::PARAMS[c.def].mx;
+                c.slider.textFromValueFunction = [lo, hi] (double v)
+                { return juce::String (juce::jlimit (0, 10, (int) std::round (10.0 * (v - lo) / (hi - lo)))); };
+                c.slider.updateText();
+            }
+        }
     }
     // ARP RATE reads as a clock division
     if (juce::String (dlp::PARAMS[c.def].id) == "arp_rate")

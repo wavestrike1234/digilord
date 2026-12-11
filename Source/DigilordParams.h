@@ -127,9 +127,9 @@ namespace dlp
         { "melody_sub", "Melody Sub", "Melody", "OSC", "SUB", Slider, 0.0f, 1.0f, 0.6f },
         { "melody_noi", "Melody Noi", "Melody", "OSC", "NOI", Slider, 0.0f, 1.0f, 0.0f },
         { "melody_suboct", "Melody SubOct", "Melody", "OSC", "SUBOCT", Choice, 0.0f, 2.0f, 0.0f },
-        { "melody_cutoff", "Melody Cutoff", "Melody", "FILTER", "CUTOFF", Slider, 30.0f, 16000.0f, 2200.0f },
+        { "melody_cutoff", "Melody Cutoff", "Melody", "FILTER", "CUTOFF", Slider, 0.0f, 1.0f, 0.68f },  // 0..1 -> 30 Hz..16 kHz exponential (reads 1-10)
         { "melody_reso", "Melody Reso", "Melody", "FILTER", "RESO", Slider, 0.0f, 1.0f, 0.3f },
-        { "melody_env", "Melody Env", "Melody", "FILTER", "ENV", Slider, -1.0f, 1.0f, 0.6f },
+        { "melody_env", "Melody Env", "Melody", "FILTER", "ENV", Slider, 0.0f, 1.0f, 0.6f },  // positive-only VCF env (reads 1-10)
         { "melody_keyf", "Melody KeyF", "Melody", "FILTER", "KEYF", Slider, 0.0f, 1.0f, 0.3f },
         { "melody_a", "Melody A", "Melody", "ENV", "A", Slider, 0.0f, 1.0f, 0.05f },
         { "melody_d", "Melody D", "Melody", "ENV", "D", Slider, 0.0f, 1.0f, 0.35f },
@@ -288,7 +288,7 @@ namespace dlp
         { "melody_2_sub", "Melody 2 Sub", "Melody 2", "OSC", "SUB", Slider, 0.0f, 1.0f, 0.75f },
         { "melody_2_noi", "Melody 2 Noi", "Melody 2", "OSC", "NOI", Slider, 0.0f, 1.0f, 0.0f },
         { "melody_2_suboct", "Melody 2 SubOct", "Melody 2", "OSC", "SUBOCT", Choice, 0.0f, 2.0f, 1.0f },
-        { "melody_2_cutoff", "Melody 2 Cutoff", "Melody 2", "FILTER", "CUTOFF", Slider, 30.0f, 16000.0f, 30.0f },
+        { "melody_2_cutoff", "Melody 2 Cutoff", "Melody 2", "FILTER", "CUTOFF", Slider, 0.0f, 1.0f, 0.68f },  // 0..1 -> 30 Hz..16 kHz exponential (reads 1-10)
         { "melody_2_reso", "Melody 2 Reso", "Melody 2", "FILTER", "RESO", Slider, 0.0f, 1.0f, 0.45f },
         { "melody_2_env", "Melody 2 Env", "Melody 2", "FILTER", "ENV", Slider, 0.0f, 1.0f, 0.8f },
         { "melody_2_keyf", "Melody 2 KeyF", "Melody 2", "FILTER", "KEYF", Slider, 0.0f, 1.0f, 0.5f },
