@@ -974,15 +974,16 @@ void DigilordAudioProcessor::triggerStep (int s)
         }
     }
     playVoice (1, [&] (int n, bool slide, bool accent) { tb303.noteOn (n, accent, slide, bassSustain); }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
-    // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (+1/+2 oct every N triggers)
+    // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (randomly +/-1 or +/-2 oct every N)
     int melExtra = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;
     {
-        const int moj = (int) std::round (getParam ("melody_oct_jump"));          // 0 off, 1, 2
+        const int moj = (int) std::round (getParam ("melody_oct_jump"));          // 0 off, 1 (+/-1), 2 (+/-2)
         const int every = juce::jmax (1, (int) std::round (getParam ("melody_oct_jump_every")));
         if (voiceSeq[2][rollStepFor (2)].load() >= 0)                             // a melody note triggers this step
         {
             ++melOctCount;
-            if (moj > 0 && (melOctCount % every) == 0) melExtra += 12 * moj;
+            if (moj > 0 && (melOctCount % every) == 0)
+                melExtra += 12 * moj * (rng.nextBool() ? 1 : -1);                 // random jump up OR down
         }
     }
     playVoice (2, [&] (int n, bool, bool) { sh101.noteOn (n); },                     [&] (int n) { sh101.noteOff (n); }, melExtra);

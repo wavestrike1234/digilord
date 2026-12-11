@@ -393,7 +393,7 @@ namespace dlp
         { "bass_oct_jump", "Bass Oct Jump", "Bass", "AMP", "OCT JUMP", Choice, 0.0f, 2.0f, 0.0f },
         { "bass_oct_jump_every", "Bass Oct Jump Every", "Bass", "AMP", "OCT JUMP EVERY", Knob, 1.0f, 8.0f, 4.0f },
         { "melody_oct_jump", "Melody Oct Jump", "Melody", "AMP", "OCT JUMP", Choice, 0.0f, 2.0f, 0.0f },
-        { "melody_oct_jump_every", "Melody Oct Jump Every", "Melody", "AMP", "OCT JUMP EVERY", Knob, 1.0f, 8.0f, 4.0f },
+        { "melody_oct_jump_every", "Melody Oct Jump Every", "Melody", "AMP", "OCT JUMP EVERY", Number, 1.0f, 10.0f, 4.0f },
         { "melody_2_oct_jump", "Melody 2 Oct Jump", "Melody 2", "AMP", "OCT JUMP", Choice, 0.0f, 2.0f, 0.0f },
         { "melody_2_oct_jump_every", "Melody 2 Oct Jump Every", "Melody 2", "AMP", "OCT JUMP EVERY", Knob, 1.0f, 8.0f, 4.0f },
         { "bass_rr", "Bass RR", "Bass", "ENV", "RR", Choice, 0.0f, 1.0f, 0.0f },
