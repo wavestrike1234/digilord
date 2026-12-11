@@ -33,6 +33,8 @@ namespace dltb303
         int   lfo1Shape= 0;    // 0 sine, 1 sample & hold
         float lfo2Rate = 1.0f; // Hz
         float lfo2Amt  = 0.0f; // 0..1 depth into resonance
+        float analogAmt = 0.0f;   // ANALOG: per-note random detune scale (0..1 -> +/-110 cents)
+        float analogDrift = 0.0f; // ANALOG: shared slow pitch drift in cents (set per block)
     };
 
     class Engine
@@ -55,6 +57,10 @@ namespace dltb303
             held.push_back (midi);
             tbtg = 440.0 * std::pow (2.0, (midi - 69) / 12.0);
             gate = true;
+            // ANALOG: pick a fresh per-note detune (xorshift off the S&H state)
+            { rngState ^= rngState << 13; rngState ^= rngState >> 17; rngState ^= rngState << 5;
+              const float r = (float) (rngState & 0xffffff) / (float) 0x800000 - 1.0f;   // -1..1
+              anNoteCents = pendingAnalogAmt * r * 110.0f; }
             if (! slide)                 // normal note: jump pitch, retrigger envelopes + accent
             {
                 tbf = tbtg;
@@ -80,6 +86,8 @@ namespace dltb303
             auto* L = stereo.getWritePointer (0);
             auto* R = stereo.getNumChannels() > 1 ? stereo.getWritePointer (1) : L;
             const double sr = sampleRate;
+            pendingAnalogAmt = p.analogAmt;   // ANALOG: remember amount so the next noteOn can scale its detune
+            const double anMul = std::pow (2.0, (double) (anNoteCents + p.analogDrift) / 1200.0);  // ANALOG pitch offset
             const float  hpc = 1.0f - std::exp (-6.2831853f * 140.0f / (float) sr);   // feedback HP
             const float  ohpC = 1.0f - std::exp (-6.2831853f * 100.0f / (float) sr);  // output coupling HP
             const float  olC  = 1.0f - std::exp (-6.2831853f * 7000.0f / (float) sr); // top roll-off
@@ -104,7 +112,7 @@ namespace dltb303
                 tbsw *= std::exp (-1.0f / (0.12f * (float) sr));
 
                 // oscillator (BLEP saw / square)
-                const double dt = std::min (tbf / sr, 0.45);
+                const double dt = std::min (tbf * anMul / sr, 0.45);
                 tbph = tbph + dt; if (tbph >= 1.0) tbph -= 1.0;
                 const double ph5 = (tbph >= 0.5) ? tbph - 0.5 : tbph + 0.5;
                 const float pb1 = blep (tbph, dt);
@@ -189,6 +197,8 @@ namespace dltb303
         double lfo1ph = 0.0, lfo2ph = 0.0;    // MOD LFO phases (0..1)
         float  lfo1sh = 0.0f;                 // LFO1 sample & hold value
         uint32_t rngState = 0x1234567u;       // S&H noise
+        float    anNoteCents = 0.0f;          // ANALOG per-note detune, picked at trigger
+        float    pendingAnalogAmt = 0.0f;     // latest p.analogAmt, so noteOn can scale the detune
         std::vector<int> held;
 
         float noise()                         // -1..1 white noise for S&H

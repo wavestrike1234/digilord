@@ -45,6 +45,8 @@ namespace dlsh101
         int   envTrig = 0;         // 0 GATE+TRIG (retrig every note), 1 GATE (legato holds), 2 LFO (retrig per LFO cycle)
         bool  tbMode = false;      // TB MODE: 303-style accent/slide env path
         float vel = 0.78f;         // note velocity 0..1 (TB accent when > ~0.87)
+        float analogAmt = 0.0f;    // ANALOG: per-note random detune scale (0..1 -> +/-110 cents)
+        float analogDrift = 0.0f;  // ANALOG: shared slow pitch drift in cents (set per block)
     };
 
     //==========================================================================
@@ -66,6 +68,7 @@ namespace dlsh101
         float  mecap = 0.0f; int mstg = 0;
         float  gsm = 0.0f;                           // smoothed gate (VCA = GATE mode)
         float  lfoSh = 0.0f, lfoNz = 0.0f;           // LFO sample&hold value + smoothed noise
+        float  anNoteCents = 0.0f;                    // ANALOG per-note detune, picked at trigger
         // TB MODE (303-style) parallel envelope path
         int    mtbst = 0; float mtbae = 0.0f, mtbfe = 0.0f, mtbsw = 0.0f; bool mtbacn = false, mtbtie = false, mlgPrev = false;
 
@@ -173,6 +176,7 @@ namespace dlsh101
                     if (mtbacn) mtbsw = std::min (mtbsw + 0.3f, 0.6f);
                 }
                 if (p.lfoRetrig) { lfoPhase = 0.0; lfoSh = rng.nextFloat() * 2.0f - 1.0f; }
+                anNoteCents = p.analogAmt * (rng.nextFloat() * 2.0f - 1.0f) * 110.0f;   // ANALOG: new per-note detune
                 justTriggered = false;
             }
             if (mlgPrev && ! gate && mtbst != 0) mtbst = 3;   // gate dropped -> TB release
@@ -211,7 +215,9 @@ namespace dlsh101
                 curFreq += (targetFreq - curFreq) * glideCoef;
                 const float lfoV = lfo (p);
                 if (p.envTrig == 2 && gate && lfoWrapped) mstg = 1;   // ENV TRIG = LFO: retrig env each LFO cycle
-                const double f  = curFreq * (double) rangeMul (p.range) * std::pow (2.0, (double) p.mod * lfoV * 0.24);
+                const double f  = curFreq * (double) rangeMul (p.range)
+                                    * std::pow (2.0, (double) p.mod * lfoV * 0.24
+                                                     + (double) (anNoteCents + p.analogDrift) / 1200.0);
                 const double dt = juce::jlimit (0.0, 0.45, f / sr);
 
                 // single phase core

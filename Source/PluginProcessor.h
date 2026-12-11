@@ -186,6 +186,10 @@ private:
     int    step        = 0;
     int    seqNoteV[5] { -1, -1, -1, -1, -1 };   // per-voice held note for note-off
     int    melOctCount = 0;                       // MELODY OCT JUMP: trigger counter
+    // ANALOG: slow shared pitch-drift random walk (per-note random lives in each engine)
+    juce::Random analogRng;
+    float  analogWander = 0.0f, analogWanderTarget = 0.0f;
+    int    analogWanderCount = 0;
     int    seqHoldV[5] { 0, 0, 0, 0, 0 };        // steps remaining before the held note is released
     std::vector<int> seqChord0;                  // CHORDS voice: all tones currently sounding (polyphonic)
     // piano-roll clipboard (message thread): one voice's line, copied for PASTE

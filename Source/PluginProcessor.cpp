@@ -1187,16 +1187,39 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         for (int v = 0; v < 5; ++v) { seqNoteV[v] = -1; seqHoldV[v] = 0; }
     }
 
+    // --- ANALOG: amount dial + a slow shared pitch drift (random walk) applied to all synths.
+    // Max: ancents = analog * wander * 45 (shared drift); per-note random is done in each engine.
+    const float analogAmt = getParam ("master_analog");
+    if (--analogWanderCount <= 0) { analogWanderTarget = analogRng.nextFloat() * 2.0f - 1.0f; analogWanderCount = (int) (getSampleRate() * 0.11); }
+    analogWander += (analogWanderTarget - analogWander) * 0.0009f;
+    const float analogDriftCents = analogAmt * analogWander * 45.0f;
+
     // --- CHORDS voice -> Juno engine ---
     dljuno::Params jp;
+    jp.analogAmt = analogAmt; jp.analogDrift = analogDriftCents;
+    jp.range  = (int) std::round (getParam ("chords_range"));          // DCO RANGE 16'/8'/4'
+    jp.glide  = getParam ("chords_portamento");                        // PORTAMENTO time
+    jp.porta  = getParam ("chords_porta_on") > 0.5f;                   // PORTA ON
     jp.cutoff = 30.0f + getParam ("chords_vcf_freq") * 12000.0f;
     jp.reso   = getParam ("chords_vcf_res");
     jp.sub    = getParam ("chords_sub");
+    jp.saw    = getParam ("chords_saw");                                // DCO SAW level (was ignored)
     jp.pulse  = getParam ("chords_pulse");
     jp.pwm    = getParam ("chords_pwm");
+    jp.pwmMode= (int) std::round (getParam ("chords_pwm_mode"));        // 0 LFO, 1 MAN, 2 ENV
     jp.noise  = getParam ("chords_noise");
     jp.hpf    = getParam ("chords_hpf");
+    jp.hpfRes = getParam ("chords_hpf_res");                            // smooth HPF resonance
     jp.drive  = getParam ("master_drive");
+    // MOD LFO -> DCO pitch / VCF
+    jp.lfoRate= getParam ("chords_lfo_rate");
+    jp.lfoWave= (int) std::round (getParam ("chords_lfo_wave"));
+    jp.dcoLfo = getParam ("chords_dco_lfo");                            // DCO LFO -> vibrato
+    jp.vcfLfo = getParam ("chords_vcf_lfo");                            // LFO -> cutoff
+    jp.vcfEnv = getParam ("chords_vcf_env");                            // ENV -> cutoff
+    jp.vcfKybd= getParam ("chords_vcf_kybd");                           // keyboard tracking
+    jp.envPol = getParam ("chords_env_polarity") > 0.5f;               // ENV polarity
+    jp.vcaMode= (int) std::round (getParam ("chords_vca_mode"));       // 0 ENV, 1 GATE (organ)
     jp.atk    = 0.001f + getParam ("chords_attack")  * 0.4f;
     jp.dec    = 0.010f + getParam ("chords_decay")   * 0.6f;
     jp.sus    = getParam ("chords_sustain");
@@ -1204,6 +1227,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- MELODY voice -> SH-101 engine ---
     dlsh101::Params sp;
+    sp.analogAmt = analogAmt; sp.analogDrift = analogDriftCents;
     sp.cutoff  = juce::jlimit (30.0f, 16000.0f, getParam ("melody_cutoff"));
     sp.reso    = getParam ("melody_reso");
     sp.envAmt  = getParam ("melody_env");
@@ -1235,6 +1259,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- BASS voice -> TB-303 engine ---
     dltb303::Params bp;
+    bp.analogAmt = analogAmt; bp.analogDrift = analogDriftCents;
     bp.cutoff = getParam ("bass_cutoff");
     bp.reso   = getParam ("bass_reso");
     bp.envMod = getParam ("bass_env_mod");
@@ -1254,6 +1279,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- MELODY 2 voice -> second (poly) Juno engine ---
     dljuno::Params jp2;
+    jp2.analogAmt = analogAmt; jp2.analogDrift = analogDriftCents;
     jp2.cutoff = juce::jlimit (30.0f, 16000.0f, getParam ("melody_2_cutoff"));
     jp2.reso   = getParam ("melody_2_reso");
     jp2.sub    = getParam ("melody_2_sub");

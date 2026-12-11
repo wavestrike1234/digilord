@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.20  2026-12-10"
+#define DL_BUILD "v10.22  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1572,7 +1572,10 @@ void DigilordAudioProcessorEditor::resized()
         if (lockIdx >= 0 && ctls[lockIdx]->isButton)
         {
             ctls[lockIdx]->button.setButtonText ("KEY LOCK");
-            ctls[lockIdx]->button.setBounds (lockStrip.reduced (10, 3));
+            // width = just wider than the label (not the whole panel strip), centred
+            juce::Font lf (juce::FontOptions (14.0f).withStyle ("Bold"));
+            const int lw = lf.getStringWidth ("KEY LOCK") + 30;
+            ctls[lockIdx]->button.setBounds (lockStrip.withSizeKeepingCentre (lw, lockStrip.getHeight()).reduced (0, 3));
         }
     }
 

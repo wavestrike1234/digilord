@@ -593,7 +593,14 @@ namespace dlmaster
             const float flutInc = (float) (17.0 / sampleRate);   // flutter: fast
             const float flut2Inc= (float) (34.0 / sampleRate);   // + a faster shimmer component
             juce::ignoreUnused (wowDepth);
-            const float driveAmt = 1.0f + p.drive * 8.0f + p.analog * 2.0f;
+            // Neve-style console saturation: asymmetric (even + odd harmonics) and gain-
+            // compensated so turning DRIVE up adds warmth/harmonics WITHOUT getting louder.
+            const float satD  = 1.0f + p.drive * 3.5f;             // drive gain
+            const float satB  = 0.10f * p.drive;                   // asymmetry bias -> even harmonics
+            const float satDC = std::tanh (satB * satD);           // DC offset to recentre
+            // makeup calibrated so a -12 dBFS reference level stays constant as DRIVE rises
+            // (quiet signals unchanged, peaks compress) - the "volume-compensated" console feel
+            const float satMk = 1.0f + p.drive * 3.46f - p.drive * p.drive * 1.14f;
 
             for (int i = 0; i < n; ++i)
             {
@@ -669,7 +676,11 @@ namespace dlmaster
                 }
 
                 // WOW / FLUTTER / HISS are applied by the cassette TapeEngine at the very end (Max order)
-                if (driveAmt > 1.001f) { l = std::tanh (l * driveAmt) / std::tanh (driveAmt); r = std::tanh (r * driveAmt) / std::tanh (driveAmt); }
+                if (p.drive > 0.001f)
+                {
+                    l = (std::tanh ((l + satB) * satD) - satDC) / satMk;
+                    r = (std::tanh ((r + satB) * satD) - satDC) / satMk;
+                }
 
                 L[i] = l; R[i] = r;
             }
