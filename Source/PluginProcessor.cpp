@@ -1378,12 +1378,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     jp.vcfKybd= getParam ("chords_vcf_kybd");                           // keyboard tracking
     jp.envPol = getParam ("chords_env_polarity") > 0.5f;               // ENV polarity
     jp.vcaMode= (int) std::round (getParam ("chords_vca_mode"));       // 0 ENV, 1 GATE (organ)
-    // Juno-style long envelopes: attack to ~3 s, decay to ~20 s, release rings out to ~30 s
+    // Exponential ADSR time CONSTANTS (seconds), calibrated to the reference notes:
+    // decay D=50% -> ~0.34s tau (1% ~1.5s); release R=78% -> ~3.9s tau (1% ~18s)
     { const float ca = getParam ("chords_attack"), cd = getParam ("chords_decay"), cr = getParam ("chords_release");
-      jp.atk = 0.001f + ca * ca * 3.0f;
-      jp.dec = 0.005f + cd * cd * 20.0f;
+      jp.atk = 0.0006f + ca * ca * 0.4f;
+      jp.dec = 0.004f  + cd * cd * 1.35f;
       jp.sus = getParam ("chords_sustain");
-      jp.rel = 0.005f + cr * cr * 30.0f; }
+      jp.rel = 0.004f  + cr * cr * 6.4f; }
 
     // --- MELODY voice -> SH-101 engine ---
     dlsh101::Params sp;
@@ -1452,13 +1453,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     jp2.noise  = getParam ("melody_2_noi");
     jp2.hpf    = 1.0f;   // melody-2 Juno: flat (1 = no HPF / no boost)
     jp2.drive  = getParam ("master_drive");
-    // Long envelopes (matching the reference note): attack ~3 s, decay ~20 s, release rings to
-    // ~18 s at full (was capped at 0.4/0.6/0.8 s, so D/S/R and the release were barely audible)
+    // MEL 2 shares the (now exponential) Juno engine: pass ADSR as time constants, same curve
     { const float ma = getParam ("melody_2_a"), md = getParam ("melody_2_d"), mr = getParam ("melody_2_r");
-      jp2.atk = 0.001f + ma * ma * 3.0f;
-      jp2.dec = 0.005f + md * md * 20.0f;
+      jp2.atk = 0.0006f + ma * ma * 0.4f;
+      jp2.dec = 0.004f  + md * md * 1.35f;
       jp2.sus = getParam ("melody_2_s");
-      jp2.rel = 0.005f + mr * mr * 30.0f; }
+      jp2.rel = 0.004f  + mr * mr * 6.4f; }
 
     // ===== mixer channel strips (vol / pan / mute / solo) =====
     // channel order matches the UI: Kick,Rim,Snare,Clap,C.Hat,O.Hat,Cowbell,Break,Bass,Chords,Melody,Melody2,Sample

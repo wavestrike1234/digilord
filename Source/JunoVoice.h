@@ -65,14 +65,16 @@ namespace dljuno
         bool   held = false;              // key held (for GATE/organ VCA mode)
         float  gateSm = 0.0f;             // smoothed gate for VCA = GATE
 
-        juce::ADSR env;
+        // exponential ADSR (analog-style): eStage 0 idle, 1 attack, 2 decay/sustain, 4 release;
+        // a/d/rCoef are per-block smoothing coefficients from the time constants in Params
+        float eVal = 0.0f; int eStage = 0;
+        float aCoef = 0.01f, dCoef = 0.01f, rCoef = 0.01f, susLvl = 0.6f;
         juce::dsp::StateVariableTPTFilter<float> f1, f2;
         juce::Random rng;
 
         void prepare (double sampleRate)
         {
             sr = sampleRate;
-            env.setSampleRate (sampleRate);
             juce::dsp::ProcessSpec spec { sampleRate, 512, 1 };
             f1.prepare (spec); f2.prepare (spec);
             f1.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
@@ -87,16 +89,19 @@ namespace dljuno
             glFreq = (glideSeed > 0.0) ? glideSeed : freq;   // PORTAMENTO: glide from the last-played pitch
             anNoteCents = pendingAnalogAmt * (rng.nextFloat() * 2.0f - 1.0f) * 110.0f;  // ANALOG per-note detune
             held = true;
-            env.noteOn();
+            eStage = 1;                       // -> exponential attack
         }
 
-        void stop() { env.noteOff(); held = false; }
+        void stop() { eStage = 4; held = false; }   // -> exponential release
 
         void setBlockParams (const Params& p)
         {
             pendingAnalogAmt = p.analogAmt;   // ANALOG: remember amount for the next note trigger
-            juce::ADSR::Parameters ep { p.atk, p.dec, p.sus, p.rel };
-            env.setParameters (ep);
+            // Params a/d/r are time CONSTANTS (seconds); build per-sample exponential coefficients
+            aCoef = 1.0f - std::exp (-1.0f / (juce::jmax (1.0e-5f, p.atk) * (float) sr));
+            dCoef = 1.0f - std::exp (-1.0f / (juce::jmax (1.0e-5f, p.dec) * (float) sr));
+            rCoef = 1.0f - std::exp (-1.0f / (juce::jmax (1.0e-5f, p.rel) * (float) sr));
+            susLvl = juce::jlimit (0.0f, 1.0f, p.sus);
             f1.setCutoffFrequency (juce::jlimit (30.0f, 16000.0f, p.cutoff));
             f2.setCutoffFrequency (juce::jlimit (30.0f, 16000.0f, p.cutoff));
             // modest, smooth resonance (Juno is not a screaming filter)
@@ -106,7 +111,7 @@ namespace dljuno
 
         float render (const Params& p, float lfoVal, float cutBaseHz)
         {
-            if (! env.isActive()) { active = false; return 0.0f; }
+            if (eStage == 0) { active = false; return 0.0f; }
 
             // slow analog drift
             if (--driftCount <= 0) { driftTarget = (rng.nextFloat() * 2.0f - 1.0f); driftCount = (int) (sr * 0.09); }
@@ -122,7 +127,11 @@ namespace dljuno
                                                       + (double) (p.range - 1));
             const double dt = f / sr;
 
-            const float envv = env.getNextSample();     // pull env once (amp + PWM-ENV)
+            // exponential ADSR: attack to 1, decay toward sustain, release toward 0 (analog shape)
+            if      (eStage == 1) { eVal += (1.04f - eVal) * aCoef; if (eVal >= 1.0f) { eVal = 1.0f; eStage = 2; } }
+            else if (eStage == 2) { eVal += (susLvl - eVal) * dCoef; }
+            else if (eStage == 4) { eVal += (0.0f  - eVal) * rCoef; if (eVal < 1.0e-5f) { eVal = 0.0f; eStage = 0; } }
+            const float envv = eVal;                     // pull env once (amp + PWM-ENV)
 
             // band-limited saw
             float saw = (float) (2.0 * phase - 1.0) - polyBlep (phase, dt);
