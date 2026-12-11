@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.15  2026-12-10"
+#define DL_BUILD "v10.16  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1387,7 +1387,7 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (byId ("drum_drive"),  slot (C[2], 0, 3));
             // col 4: BOUNCE / SYNC / REV (per active drum lane) squeezed into the top, TIME below
             { auto c4 = C[3];
-              auto btns = c4.removeFromTop ((c4.getHeight() * 11) / 20);  // top 55% = 3 buttons with real height
+              auto btns = c4.removeFromTop ((c4.getHeight() * 9) / 20);   // top 45% = 3 normal-height buttons
               const int bh = btns.getHeight() / 3;
               static const char* bch[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
               const juce::String bp = bch[juce::jlimit (0, 7, activeDrum)];
@@ -1399,7 +1399,7 @@ void DigilordAudioProcessorEditor::resized()
                   c.button.setButtonText (lbl);
                   c.button.setBounds (cell.reduced (4, 2)
                                           .withSizeKeepingCentre (juce::jmin (cell.getWidth() - 6, 76),
-                                                                  juce::jmax (18, cell.getHeight() - 4))); };
+                                                                  juce::jlimit (18, 22, cell.getHeight() - 4))); };   // cap height
               placeTall (bid ("_bounce"),      { btns.getX(), btns.getY(),          btns.getWidth(), bh }, "BOUNCE");
               placeTall (bid ("_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC");
               placeTall (bid ("_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV");
