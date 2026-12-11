@@ -1166,8 +1166,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             }
             if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
             const int ln = lockToScale (nn);   // live melodic play snaps to key/scale
+            const int mTrans = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;   // MELODY TRANSPOSE (+/-1 oct), live too
             switch (activeVoice) { case 0: juno.noteOn (ln); break; case 1: tb303.noteOn (ln); break;
-                                   case 2: sh101.noteOn (ln); break; case 3: juno2.noteOn (ln); break;
+                                   case 2: sh101.noteOn (ln + mTrans); break; case 3: juno2.noteOn (ln); break;
                                    case 4: sampler.noteOn (nn, smp); break; }
         }
         else if (m.isNoteOff())
@@ -1190,8 +1191,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 continue;
             }
             const int ln = lockToScale (nn);   // match the locked note used on note-on
+            const int mTrans = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;   // match the transposed note-on
             switch (activeVoice) { case 0: juno.noteOff (ln); break; case 1: tb303.noteOff (ln); break;
-                                   case 2: sh101.noteOff (ln); break; case 3: juno2.noteOff (ln); break;
+                                   case 2: sh101.noteOff (ln + mTrans); break; case 3: juno2.noteOff (ln); break;
                                    case 4: sampler.noteOff (nn); break; }
         }
     }
