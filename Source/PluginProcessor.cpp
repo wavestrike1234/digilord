@@ -997,6 +997,18 @@ void DigilordAudioProcessor::triggerStep (int s)
                 // a time-preserving shift applied to the summed output, so slices stay measure-locked
                 const float pit = (rp > 0.001f ? std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp / 12.0f) : 1.0f);
                 breakSlicer.playSlice (sl, div, pit, rev, 1.0f, smpMeasureSamples);
+                // BOUNCE: schedule a decelerating retrigger series for this slice (like the drum lanes)
+                auto& b = smpBounce[r];
+                if (getParam ("break_bounce") > 0.5f)
+                {
+                    const double q = curStepSamples * 4.0;                     // samples per beat
+                    b.count = computeBounceGaps (q, getParam ("break_bounce_time"),
+                                                 getParam ("break_bounce_sync") > 0.5f,
+                                                 getParam ("break_bounce_rev")  > 0.5f, b.gaps);
+                    b.idx = 0; b.timer = b.count > 0 ? b.gaps[0] : 0.0;
+                    b.slice = sl; b.div = div; b.pit = pit; b.rev = rev; b.gain = 0.82f;
+                }
+                else b.count = 0;
             }
     }
 
@@ -1469,6 +1481,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 delSendL[i] += ls * drumDel[l]; delSendR[i] += rs * drumDel[l];
             }
         }
+        // SMP BOUNCE: fire each scheduled retrigger as its gap elapses (decaying level)
+        for (auto& b : smpBounce)
+            if (b.idx < b.count)
+            {
+                b.timer -= 1.0;
+                if (b.timer <= 0.0)
+                {
+                    breakSlicer.playSlice (b.slice, b.div, b.pit, b.rev, b.gain, smpMeasureSamples);
+                    b.gain *= 0.82f;
+                    if (++b.idx < b.count) b.timer = b.gaps[b.idx];
+                }
+            }
         // SMP / BREAK slice player (polyphonic) -> its own mixer channel -> drum bus
         float bs = breakSlicer.process();
         bs = breakSlicer.pitchShift (bs, bPitch);   // PITCH: shift pitch, keep the one-per-measure timing

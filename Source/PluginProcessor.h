@@ -216,6 +216,9 @@ private:
     juce::AudioBuffer<float> juno2Buf;
     dlsample::Engine sampler;                   // SAMPLE voice (poly sample player)
     BreakSlicer       breakSlicer;              // SMP page slice player (own sample, independent)
+    // SMP BOUNCE: per-slice retrigger series (Max bgaps()), mirrors the drum-lane BOUNCE
+    struct SmpBounce { double gaps[16] { 0 }; double timer = 0.0; int count = 0, idx = 0, slice = 0, div = 1; float pit = 1.0f, gain = 1.0f; bool rev = false; };
+    SmpBounce         smpBounce[kSmpSlices];
     juce::AudioBuffer<float> samplerBuf;
     juce::String loadedRollSample;              // path currently loaded into the sampler
     juce::String loadedBreakSample;             // path currently loaded into the break slicer
