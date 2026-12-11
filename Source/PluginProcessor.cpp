@@ -1409,13 +1409,16 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 bGatePhase = (float) (gp - std::floor (gp));   // 0 at every division boundary
             }
             else { bGatePhase += bGateInc; if (bGatePhase >= 1.0f) bGatePhase -= 1.0f; }  // free-run
-            // Ableton "Down" LFO shape -> volume: each cycle starts FULL and ramps down to 0.
-            // LEN is the Shape: 0 = a straight saw ramp over the whole cycle; as LEN rises the
-            // fall compresses toward the end (holds high longer), approaching a square with a
-            // narrow dip at ~100%. This shape modulating the level IS the gate effect.
-            const float p = bGatePhase;
-            const float target = (p < bGateShape) ? 1.0f
-                                                  : 1.0f - (p - bGateShape) / (1.0f - bGateShape);
+            // Ableton "Down" LFO shape -> volume: each cycle starts at FULL and falls to ZERO,
+            // so the level is fully shut at the bottom of every cycle (a real gate, not a dip).
+            // LEN morphs the fall curve via an exponent on (1 - phase):
+            //   low LEN  -> big exponent  -> drops almost instantly = a NEEDLE (brief click of sound)
+            //   LEN ~0.5 -> exponent 1    -> a straight saw RAMP down
+            //   high LEN -> small exponent-> holds near full then drops = a SQUARE-ish gate
+            // (1-p)^g always hits 0 at p=1, guaranteeing 100% silence in the down stage.
+            const float p   = bGatePhase;
+            const float gExp = std::pow (2.0f, (0.5f - bGateShape) * 6.0f);   // ~6.5 (needle) .. 1 (ramp) .. 0.12 (square)
+            const float target = std::pow (juce::jmax (0.0f, 1.0f - p), gExp);
             // the LFO shape IS the volume: follow it EXACTLY on the way down so the level reaches
             // 0 when the shape is 0 (true silence); only the upward reset is ramped (~1ms) to declick
             if (target >= bGateEnv) bGateEnv = juce::jmin (target, bGateEnv + bGateRise);
