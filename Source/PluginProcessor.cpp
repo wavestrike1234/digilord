@@ -675,8 +675,8 @@ void DigilordAudioProcessor::generateNotes()
 {
     const float gd   = getParam ("generate_dens");
     const bool  acid = getParam ("generate_acid") > 0.5f;
-    const int key = (int) std::round (getParam ("master_key"));
-    const int sc  = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
+    const int key = effectiveKey();                 // use the detected key/scale (from entered notes) when available
+    const int sc  = effectiveScale();
     const auto& sct = kDlScales[sc];
     const int   slen = (int) sct.size();
     const int span = (int) std::round (getParam ("generate_notes"));   // 1..12 scale steps
@@ -721,11 +721,38 @@ void DigilordAudioProcessor::generateNotes()
 }
 
 // Max lk(): snap a note to the nearest tone of the master key + scale, when LOCK is on.
+// Detect the most likely key + scale from the notes entered across the melodic voices,
+// so the readout shows it and GENERATE / lock follow what the user played (Max-style).
+void DigilordAudioProcessor::updateKeyDetection()
+{
+    int pc[12] = { 0 }; int distinct = 0;
+    for (int v = 0; v < 4; ++v)                 // chords/bass/melody/mel2 (sample is not pitched here)
+        for (int s = 0; s < kRollSteps; ++s)
+        { const int n = voiceSeq[v][s].load(); if (n >= 0) pc[(((n % 12) + 12) % 12)]++; }
+    for (int i = 0; i < 12; ++i) if (pc[i] > 0) ++distinct;
+    if (distinct < 3) { detectedKey = -1; detectedScale = -1; return; }   // too few notes to tell
+
+    int bestKey = 0, bestScale = 1, bestScore = -1000000;
+    for (int sc = 0; sc < 5; ++sc)
+    {
+        bool tmpl[12];
+        for (int key = 0; key < 12; ++key)
+        {
+            for (int i = 0; i < 12; ++i) tmpl[i] = false;
+            for (int d : kDlScales[sc]) tmpl[(key + d) % 12] = true;
+            int score = pc[key] * 2;                                      // tonic emphasis
+            for (int i = 0; i < 12; ++i) if (pc[i] > 0) score += tmpl[i] ? pc[i] : -pc[i] * 2;
+            if (score > bestScore) { bestScore = score; bestKey = key; bestScale = sc; }
+        }
+    }
+    detectedKey = bestKey; detectedScale = bestScale;
+}
+
 int DigilordAudioProcessor::lockToScale (int note) const
 {
     if (getParam ("master_lock") < 0.5f || note < 0) return note;
-    const int key = (int) std::round (getParam ("master_key"));
-    const int scl = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
+    const int key = effectiveKey();
+    const int scl = effectiveScale();
     const auto& c = kDlScales[scl];
     const int f = (((note - key) % 12) + 12) % 12;      // pitch class relative to the key
     int g = 0, h = 99;
@@ -741,8 +768,8 @@ std::vector<int> DigilordAudioProcessor::chordTones (int root) const
     // AUTO CHORD off (default): play exactly the note that was input (monophonic), no stacked chord
     if (getParam ("chords_auto_chord") < 0.5f)
         return { juce::jlimit (0, 127, lockToScale (root)) };
-    const int key = (int) std::round (getParam ("master_key"));
-    const int sc  = juce::jlimit (0, 4, (int) std::round (getParam ("master_scale")));
+    const int key = effectiveKey();
+    const int sc  = effectiveScale();
     const auto& sct = kDlScales[sc];
     const int   len = (int) sct.size();
 
@@ -1088,6 +1115,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
     drumMidiBuf.clear();                               // collects this block's drum MIDI
+    updateKeyDetection();                              // refresh detected key/scale from the entered notes
 
     // --- load the SAMPLE voice's sample if the UI changed it ---
     {

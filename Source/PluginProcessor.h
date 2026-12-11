@@ -84,6 +84,12 @@ public:
     std::atomic<int>   uiDrumPatLen { 32 };     // global drum/sequence length (grid handle), 1..32
     std::atomic<bool>  uiRecord { false };      // RECORD armed: live MIDI writes into the note sequence
     std::atomic<int>   uiLastRecNote { -1 };    // last live-recorded pitch, for the editor to scroll into view
+    // KEY/SCALE auto-detection from the entered notes (Max-style readout; drives generate + lock)
+    std::atomic<int>   detectedKey   { -1 };    // -1 = not enough notes, fall back to the master knobs
+    std::atomic<int>   detectedScale { -1 };
+    void updateKeyDetection();
+    int  effectiveKey()   const { int d = detectedKey.load();   return d >= 0 ? d : (int) std::round (apvts.getRawParameterValue ("master_key")->load()); }
+    int  effectiveScale() const { int d = detectedScale.load(); return d >= 0 ? d : juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load())); }
     // live-record note tracking (to capture sustained length on note-off)
     long recOnsetAbs[128]  = { 0 };
     int  recOnsetStep[128];

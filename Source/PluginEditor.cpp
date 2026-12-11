@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.37  2026-12-11"
+#define DL_BUILD "v10.38  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -790,13 +790,13 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
           return t[juce::jlimit (0, 2, (int) std::round (v))]; };
         c.slider.updateText();
     }
-    // Juno ENV encoders (ATTACK/DECAY/SUSTAIN/RELEASE) + VCF ENV read on a 1-10 scale
+    // Juno ENV encoders (ATTACK/DECAY/SUSTAIN/RELEASE) + VCF ENV read on a 0-10 scale
     {
         const juce::String pid (dlp::PARAMS[c.def].id);
         if (pid == "chords_attack" || pid == "chords_decay" || pid == "chords_sustain"
             || pid == "chords_release" || pid == "chords_vcf_env")
         {
-            c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (1.0 + v * 9.0)); };
+            c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 10.0)); };
             c.slider.updateText();
         }
     }
@@ -1580,14 +1580,13 @@ void DigilordAudioProcessorEditor::resized()
         juce::Rectangle<int> rArp (1192, top, 180, 316);
         gPanels.push_back ({ rArp, "ARP" });
         auto inner = rArp.reduced (8); inner.removeFromTop (16);
-        int rate = -1, onb = -1, pat = -1, ac = -1;
+        int rate = -1, onb = -1, pat = -1;
         for (int i = 0; i < ctls.size(); ++i)
         {
             auto id = juce::String (dlp::PARAMS[ctls[i]->def].id);
             if (id == "arp_rate") rate = i;
             else if (id == "chords_arp") onb = i;
             else if (id == "chords_arp_pattern") pat = i;
-            else if (id == "chords_auto_chord") ac = i;
         }
         // ON/OFF button (lights when on) + RATE knob
         auto topR = inner.removeFromTop (60);
@@ -1600,9 +1599,6 @@ void DigilordAudioProcessorEditor::resized()
         patR.removeFromTop (13);   // "PATTERN" caption (drawn in paint)
         arpPatternBox.setBounds (patR.reduced (18, 2).withHeight (24));
         if (arpLeds) arpLeds->setVisible (false);   // CUSTOM pattern removed -> no step LEDs
-        inner.removeFromTop (20);
-        // AUTO CHORD toggle: when off, chords play the exact note you input (monophonic)
-        if (ac >= 0) { ctls[ac]->button.setButtonText ("AUTO CHORD"); ctls[ac]->button.setBounds (inner.removeFromTop (40).withSizeKeepingCentre (132, 34)); }
     }
     {   // MASTER: 6 encoders, each with a value number-box indicator
         juce::Rectangle<int> rMaster (1380, top, 180, 316);
@@ -1646,11 +1642,13 @@ void DigilordAudioProcessorEditor::resized()
         const int bw = 72, gp = 10;       // just wider than the longest label (CHORDS/MELODY/SAMPLE), equal size
         const int selX0 = selR.getX() + 176;   // start over the grid (past the 168px left column + 8px gutter)
         for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selX0 + i * (bw + gp), selR.getY(), bw, 22);
+        // KEY / SCALE readout box, top-right of the grid (drawn in paint; shows the detected key+scale)
+        rKeyScale = { selR.getRight() - 116, selR.getY(), 116, 22 };
         // SAMPLE voice GRID/EDIT selector, just right of the voice buttons (shown only for SAMPLE)
         if (auto it = synthSel.find ("roll_sample_view"); it != synthSel.end() && it->second)
         {
             const int sx = selX0 + kNumVoices * (bw + gp) + 4;
-            const int w  = juce::jmin (it->second->contentWidth(),  selR.getRight() - sx);
+            const int w  = juce::jmin (it->second->contentWidth(),  rKeyScale.getX() - 8 - sx);
             const int h  = juce::jmin (it->second->contentHeight(), 22);
             it->second->setBounds (sx, selR.getY(), juce::jmax (0, w), h);
         }
@@ -1772,15 +1770,21 @@ void DigilordAudioProcessorEditor::resized()
         auto squareIn = [] (juce::Rectangle<int> r) {        // fixed-size square, centred
             const int sq = juce::jmin (46, juce::jmin (r.getWidth() - 6, r.getHeight() - 6));
             return juce::Rectangle<int> (0, 0, sq, sq).withCentre (r.getCentre()); };
-        // left column: 1 / infinity, DENSITY, PLAY
+        // left column: 1 / infinity, DENSITY
         { auto ir = gL.removeFromTop (44).reduced (8, 10); const int bw2 = (ir.getWidth() - 6) / 2;
           genOnce.setBounds    (ir.getX(),             ir.getY(), bw2, ir.getHeight());
           genLoopInf.setBounds (ir.getX() + bw2 + 6,   ir.getY(), bw2, ir.getHeight()); }
         encBox (rid ("generate_dens"), gL.removeFromTop (74), "DENSITY");
-        runButton.setBounds (squareIn (gL.removeFromTop (54)));         // square PLAY
-        // right column: NORMAL/ACID, NOTES, REC
+        // right column: NORMAL/ACID, NOTES
         if (genModeSel) genModeSel->setBounds (gR.removeFromTop (44).reduced (6, 4));
         encBox (rid ("generate_notes"), gR.removeFromTop (74), "NOTES");
+        // AUTO CHORD toggle spanning both columns (chords play input notes as-is when off)
+        { const int acY = gL.getY();
+          juce::Rectangle<int> acRow (gL.getX(), acY, gR.getRight() - gL.getX(), 34);
+          putBtn (rid ("chords_auto_chord"), acRow.reduced (10, 2), "AUTO CHORD");
+          gL.removeFromTop (40); gR.removeFromTop (40); }
+        // PLAY (left) / REC (right) moved below the AUTO CHORD button
+        runButton.setBounds (squareIn (gL.removeFromTop (54)));             // square PLAY
         putBtn (rid ("record"), squareIn (gR.removeFromTop (54)), "REC");   // square REC
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
@@ -2332,6 +2336,26 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (arpLeds != nullptr && arpLeds->isVisible() && ! arpLeds->getBounds().isEmpty())
         g.drawText ("CUSTOM PATTERN", arpLeds->getBounds().translated (0, -13).withHeight (12),
                     juce::Justification::centred, false);
+
+    // KEY / SCALE readout box (top-right of the piano roll) — shows the key+scale detected
+    // from the notes entered, which GENERATE and key-lock follow
+    if (! rKeyScale.isEmpty())
+    {
+        auto kb = rKeyScale.toFloat();
+        g.setColour (dl::panel.darker (0.3f)); g.fillRoundedRectangle (kb, 4.0f);
+        g.setColour (dl::border);              g.drawRoundedRectangle (kb, 4.0f, 1.0f);
+        static const char* kN[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+        static const char* kS[5]  = { "PENTA","PHRYG","DORIAN","MAJOR","MINOR" };
+        const int kk = juce::jlimit (0, 11, proc.effectiveKey());
+        const int ks = juce::jlimit (0, 4,  proc.effectiveScale());
+        const bool det = proc.detectedKey.load() >= 0;
+        g.setColour (dl::border);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
+        g.drawText (det ? "KEY / SCALE (DET)" : "KEY / SCALE", kb.removeFromTop (9.0f), juce::Justification::centred, false);
+        g.setColour (det ? dl::blueLit : dl::ink);
+        g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
+        g.drawText (juce::String (kN[kk]) + "  " + kS[ks], kb, juce::Justification::centred, false);
+    }
 
     // mixer row labels (gutter) + channel names
     if (! rMixer.isEmpty())
@@ -3246,6 +3270,9 @@ void DigilordAudioProcessorEditor::timerCallback()
           base = juce::jlimit (0, 127 - kRollLanes, base);
           if (base != rollViewBase[av]) { rollViewBase[av] = base; repaintDesign (rRollGrid); }
       } }
+    // keep the KEY/SCALE readout live as notes are entered/detected
+    { const int ks = proc.detectedKey.load() * 8 + proc.effectiveKey() * 100 + proc.effectiveScale();
+      if (ks != lastKeyScaleShown) { lastKeyScaleShown = ks; repaintDesign (rKeyScale); } }
     const int cur = proc.currentStep.load();
     // Drum/SMP step cursor: repaint only the grid rectangle (not the whole DRUMS panel).
     // The piano-roll cursor is NOT repainted here - the RollPlayhead overlay animates it
