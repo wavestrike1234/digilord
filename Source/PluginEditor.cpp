@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.25  2026-12-10"
+#define DL_BUILD "v10.26  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -752,6 +752,24 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 100.0)) + "%"; };
         c.slider.updateText();
+    }
+    // FX GATE TARGET reads DRUMS / SYNTHS / MASTER
+    if (juce::String (dlp::PARAMS[c.def].id) == "fx_gate_target")
+    {
+        c.slider.textFromValueFunction = [] (double v) -> juce::String
+        { static const char* t[3] = { "DRUMS", "SYNTHS", "MASTER" };
+          return t[juce::jlimit (0, 2, (int) std::round (v))]; };
+        c.slider.updateText();
+    }
+    // Juno ENV encoders (ATTACK/DECAY/SUSTAIN/RELEASE) + VCF ENV read on a 1-10 scale
+    {
+        const juce::String pid (dlp::PARAMS[c.def].id);
+        if (pid == "chords_attack" || pid == "chords_decay" || pid == "chords_sustain"
+            || pid == "chords_release" || pid == "chords_vcf_env")
+        {
+            c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (1.0 + v * 9.0)); };
+            c.slider.updateText();
+        }
     }
     // SMP DIV (1-16 sample slices) and RND PITCH read as whole numbers, no decimals
     if (juce::String (dlp::PARAMS[c.def].id) == "break_divisions"

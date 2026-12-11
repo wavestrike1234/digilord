@@ -1225,7 +1225,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     jp.analogAmt = analogAmt; jp.analogDrift = analogDriftCents;
     jp.range  = (int) std::round (getParam ("chords_range"));          // DCO RANGE 16'/8'/4'
     jp.glide  = getParam ("chords_portamento");                        // PORTAMENTO time
-    jp.porta  = getParam ("chords_porta_on") > 0.5f;                   // PORTA ON
+    jp.porta  = getParam ("chords_porta_on") > 0.5f || getParam ("chords_portamento") > 0.001f;  // PORTA ON, or just turn the knob up
     jp.cutoff = 30.0f + getParam ("chords_vcf_freq") * 12000.0f;
     jp.reso   = getParam ("chords_vcf_res");
     jp.sub    = getParam ("chords_sub");
@@ -1246,10 +1246,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     jp.vcfKybd= getParam ("chords_vcf_kybd");                           // keyboard tracking
     jp.envPol = getParam ("chords_env_polarity") > 0.5f;               // ENV polarity
     jp.vcaMode= (int) std::round (getParam ("chords_vca_mode"));       // 0 ENV, 1 GATE (organ)
-    jp.atk    = 0.001f + getParam ("chords_attack")  * 0.4f;
-    jp.dec    = 0.010f + getParam ("chords_decay")   * 0.6f;
-    jp.sus    = getParam ("chords_sustain");
-    jp.rel    = 0.010f + getParam ("chords_release") * 0.8f;
+    // Juno-style long envelopes: attack to ~3 s, decay to ~20 s, release rings out to ~30 s
+    { const float ca = getParam ("chords_attack"), cd = getParam ("chords_decay"), cr = getParam ("chords_release");
+      jp.atk = 0.001f + ca * ca * 3.0f;
+      jp.dec = 0.005f + cd * cd * 20.0f;
+      jp.sus = getParam ("chords_sustain");
+      jp.rel = 0.005f + cr * cr * 30.0f; }
 
     // --- MELODY voice -> SH-101 engine ---
     dlsh101::Params sp;
@@ -1671,7 +1673,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         delSendR[i] += cr*cDel + mr*mDel + br*bDel + n2r*m2Del + pr*sDel;
 
         // FX gate gain for this sample (bar-phase pattern, same math as the Max device)
-        float gSy = 1.0f, gBs = 1.0f, gDr = 1.0f;
+        float gSy = 1.0f, gBs = 1.0f, gDr = 1.0f, gMaster = 1.0f;
         {
             const double gBeatPos = ppqStart + (double) i * ppqPerSample;
             const double gBarPh = gBeatPos * 0.25 - std::floor (gBeatPos * 0.25);   // 0..1 per 4/4 bar
@@ -1692,9 +1694,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             const float gtg = 1.0f - gDep * ((gfr >= gLen || gstep < 0.5f) ? 1.0f : 0.0f);
             fxGateSm += (gtg - fxGateSm) * 0.0045f;
             const float gg = gateOn ? fxGateSm : 1.0f;
-            gDr = 1.0f + (gg - 1.0f) * (gtsel == 0 ? 1.0f : 0.0f);   // drums + break
-            gBs = 1.0f + (gg - 1.0f) * (gtsel <= 1 ? 1.0f : 0.0f);   // bass
-            gSy = gg;                                                // synths (always)
+            // TARGET: 0 = DRUMS, 1 = all SYNTHS at once, 2 = MASTER (whole mix)
+            gDr = (gtsel == 0) ? gg : 1.0f;                          // drums + break
+            gBs = (gtsel == 1) ? gg : 1.0f;                          // bass (a synth)
+            gSy = (gtsel == 1) ? gg : 1.0f;                          // chords / melody / mel2 / sample
+            gMaster = (gtsel == 2) ? gg : 1.0f;                      // whole mix
         }
 
         float l = 0.0f, r = 0.0f;
@@ -1704,7 +1708,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         l += n2l * gM2 * gGrpM2 * gSy; r += n2r * gM2 * gGrpM2 * gSy;  // MELODY 2 (synth)
         l += pl  * gS  * gGrpS  * gSy; r += pr  * gS  * gGrpS  * gSy;  // SAMPLE (synth)
         l += drumL[i] * gD * gGrpD * gDr; r += drumR[i] * gD * gGrpD * gDr;   // DRUMS + break
-        l *= gMix; r *= gMix;
+        l *= gMix * gMaster; r *= gMix * gMaster;   // gMaster = FX gate on the whole mix (TARGET = MASTER)
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;

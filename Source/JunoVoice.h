@@ -80,11 +80,11 @@ namespace dljuno
             f1.reset(); f2.reset();
         }
 
-        void start (int n, double detuneCents)
+        void start (int n, double detuneCents, double glideSeed = 0.0)
         {
             note = n; active = true; age = 0.0; detune = detuneCents;
             freq = 440.0 * std::pow (2.0, (n - 69) / 12.0);
-            if (glFreq <= 0.0) glFreq = freq;    // seed glide on first use (render glides toward freq)
+            glFreq = (glideSeed > 0.0) ? glideSeed : freq;   // PORTAMENTO: glide from the last-played pitch
             anNoteCents = pendingAnalogAmt * (rng.nextFloat() * 2.0f - 1.0f) * 110.0f;  // ANALOG per-note detune
             held = true;
             env.noteOn();
@@ -127,11 +127,12 @@ namespace dljuno
             // band-limited saw
             float saw = (float) (2.0 * phase - 1.0) - polyBlep (phase, dt);
 
-            // PWM: 0 = LFO-swept, 1 = MANUAL, 2 = ENV-swept (pulse width around 50%)
-            double pwc = (p.pwmMode == 0) ? 0.5 + 0.40 * p.pwm * lfoVal
-                       : (p.pwmMode == 2) ? 0.5 + 0.45 * p.pwm * envv
-                                          : 0.5 + 0.45 * p.pwm;
-            const double pw = juce::jlimit (0.05, 0.95, pwc);
+            // PWM: 0 = LFO-swept, 1 = MANUAL, 2 = ENV-swept. Juno sweeps the pulse width from
+            // 50% right down to ~2% (very thin pulse) at full depth.
+            double pwc = (p.pwmMode == 0) ? 0.5 + 0.48 * p.pwm * lfoVal
+                       : (p.pwmMode == 2) ? 0.5 + 0.48 * p.pwm * envv
+                                          : 0.5 + 0.48 * p.pwm;
+            const double pw = juce::jlimit (0.02, 0.98, pwc);
             float pulse = (phase < pw ? 1.0f : -1.0f);
             pulse += polyBlep (phase, dt);
             double t2 = phase - pw; if (t2 < 0.0) t2 += 1.0;
@@ -196,13 +197,14 @@ namespace dljuno
         double lfoPhase = 0.0; float lfoSh = 0.0f;
         float  cutSm = 1000.0f, hpfSm = 30.0f;
         juce::Random lfoRng;                            // S&H LFO source
+        double engLastFreq = 0.0;                       // last-played pitch, for PORTAMENTO glide seeding
         juce::dsp::StateVariableTPTFilter<float> hpf;   // smooth resonant output HPF
 
         void prepare (double sampleRate, int blockSize)
         {
             sr = sampleRate;
             voices.clear();
-            voices.resize (8);
+            voices.resize (6);   // Juno-60 is 6-voice polyphonic
             for (auto& v : voices) v.prepare (sampleRate);
 
             juce::dsp::ProcessSpec spec { sampleRate, (juce::uint32) juce::jmax (1, blockSize), 2 };
@@ -227,7 +229,8 @@ namespace dljuno
                 for (auto& v : voices) if (v.age > maxAge) { maxAge = v.age; best = &v; }
             }
             const int idx = (int) (best - voices.data());
-            best->start (n, idx * 0.7 - 2.0); // small per-voice detune spread
+            best->start (n, idx * 0.7 - 2.0, engLastFreq); // detune spread + PORTAMENTO seed (last pitch)
+            engLastFreq = best->freq;                       // remember for the next note's glide
         }
 
         void noteOff (int n)
