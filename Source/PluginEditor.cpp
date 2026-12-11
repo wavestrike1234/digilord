@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.23  2026-12-10"
+#define DL_BUILD "v10.24  2026-12-10"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3029,17 +3029,17 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             const int av = juce::jlimit (0, 4, activeVoice);
             const int idx = rollPageOffset() + step;
             const int pitch = rollViewBase[av] + (kRollLanes - 1 - lane);
-            // a long note starts on an earlier step; clicking anywhere along it should delete it (like the Max roll)
+            // find the note whose span covers this step (its onset may be earlier for a long note)
             int onset = -1;
             for (int k = idx; k >= juce::jmax (0, idx - DigilordAudioProcessor::kRollSteps); --k)
                 if (proc.voiceSeq[av][k].load() >= 0 && proc.voiceLen[av][k].load() > (idx - k)) { onset = k; break; }
-            if (onset >= 0)                                   // clicked an existing note -> delete it
+            if (onset == idx)                                 // clicked a note's own onset cell -> delete it
             {
                 proc.voiceSeq[av][onset].store (-1); proc.voiceLen[av][onset].store (1);
                 paintingRoll = false; rollDragOnset = -1;
             }
-            else                                              // empty cell -> place a 1-step note; drag right to lengthen
-            {
+            else                                              // empty OR only covered by a previous note's tail:
+            {                                                 // place a new note here (overlap -> SLIDE, like the Max roll)
                 proc.voiceSeq[av][idx].store (pitch); proc.voiceLen[av][idx].store (1);
                 rollPaintPitch = pitch; rollDragOnset = idx; paintingRoll = true;
             }

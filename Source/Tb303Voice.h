@@ -100,6 +100,8 @@ namespace dltb303
             const float  ohpC = 1.0f - std::exp (-6.2831853f * 100.0f / (float) sr);  // output coupling HP
             const float  olC  = 1.0f - std::exp (-6.2831853f * 7000.0f / (float) sr); // top roll-off
             const float  slideCoef = 1.0f - std::exp (-1.0f / std::max (1.0f, p.slideMs * 0.001f * 0.35f * (float) sr));
+            const float  ratPreC  = 1.0f - std::exp (-6.2831853f * 500.0f  / (float) sr);   // RAT pre-emphasis split (~500 Hz)
+            const float  ratPostC = 1.0f - std::exp (-6.2831853f * 3500.0f / (float) sr);   // RAT FILTER tone (~3.5 kHz)
 
             for (int i = 0; i < n; ++i)
             {
@@ -210,13 +212,29 @@ namespace dltb303
                 float oR = std::tanh (sigR * drv) / std::tanh (drv) * 0.9f;
                 ohpR += (oR - ohpR) * ohpC; oR -= ohpR; ol1R += (oR - ol1R) * olC; ol2R += (ol1R - ol2R) * olC;
 
+                // OVERDRIVE = Pro Co RAT distortion: bright pre-emphasis -> huge gain -> hard diode
+                // clip -> FILTER low-pass, auto level-compensated so it stays in the mix
+                float sL = ol2, sR = ol2R;
+                if (p.overdrive > 0.001f)
+                {
+                    const float od = p.overdrive;
+                    const float gain = 1.0f + od * od * 80.0f;
+                    const float comp = 1.0f / (1.0f + od * 1.5f);
+                    ratPreL  += (sL - ratPreL)  * ratPreC;   const float hiL = sL - ratPreL;   // high content
+                    float dL = ratClip ((sL + hiL * 2.5f) * gain);
+                    ratPostL += (dL - ratPostL) * ratPostC;  sL = ratPostL * comp;
+                    ratPreR  += (sR - ratPreR)  * ratPreC;   const float hiR = sR - ratPreR;
+                    float dR = ratClip ((sR + hiR * 2.5f) * gain);
+                    ratPostR += (dR - ratPostR) * ratPostC;  sR = ratPostR * comp;
+                }
+
                 // RR: glide toward this note's random stereo spot (constant power); centre when off
                 const float rrTarget = p.rr ? brrp : 0.0f;
                 brrs += (rrTarget - brrs) * (1.0f - std::exp (-1.0f / (0.002f * (float) sr)));
                 const float rrL = std::cos ((brrs + 1.0f) * 0.7853982f) * 1.4142136f;
                 const float rrR = std::sin ((brrs + 1.0f) * 0.7853982f) * 1.4142136f;
-                const float outL = ol2 * rrL;
-                const float outR = ol2R * rrR;
+                const float outL = sL * rrL;
+                const float outR = sR * rrR;
 
                 if (R != L) { L[i] += outL; R[i] += outR; }
                 else        { L[i] += (outL + outR) * 0.5f; }
@@ -224,6 +242,14 @@ namespace dltb303
         }
 
     private:
+        // Pro Co RAT-style hard silicon-diode clip (hard knee with a touch of rounding)
+        static float ratClip (float x)
+        {
+            const float t = 0.80f;
+            if (x >  t) return  t + (1.0f - t) * std::tanh ((x - t) / (1.0f - t));
+            if (x < -t) return -t + (1.0f - t) * std::tanh ((x + t) / (1.0f - t));
+            return x;
+        }
         static float blep (double t, double dt)
         {
             if (dt <= 0.0) return 0.0f;
@@ -240,6 +266,7 @@ namespace dltb303
         float  z1r = 0, z2r = 0, z3r = 0, z4r = 0, fbzr = 0;         // ladder (right, for stereo OSC2/PANO)
         float  ohp = 0, ol1 = 0, ol2 = 0;                           // output stage (left)
         float  ohpR = 0, ol1R = 0, ol2R = 0;                        // output stage (right)
+        float  ratPreL = 0, ratPreR = 0, ratPostL = 0, ratPostR = 0;  // RAT distortion pre/post filter state
         bool   gate = false, curAccent = false, sustaining = false;
         float  brrp = 0.0f, brrs = 0.0f;                            // RR random target + smoothed position
         double lfo1ph = 0.0, lfo2ph = 0.0;    // MOD LFO phases (0..1)

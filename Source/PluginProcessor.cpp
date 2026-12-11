@@ -884,12 +884,17 @@ void DigilordAudioProcessor::triggerStep (int s)
         const int raw = voiceSeq[v][st].load();
         if (raw >= 0)
         {
-            if (seqNoteV[v] >= 0) offFn (seqNoteV[v]);
+            // SLIDE: an earlier note whose length reaches over this step overlaps it -> legato glide.
+            // Hold the previous note open (no noteOff) so the slide is heard (like the Max roll).
+            bool slide = false;
+            for (int k = st - 1; k >= juce::jmax (0, st - kRollSteps); --k)
+                if (voiceSeq[v][k].load() >= 0) { slide = (voiceLen[v][k].load() > (st - k)); break; }
+            if (! slide && seqNoteV[v] >= 0) offFn (seqNoteV[v]);
             // melodic voices snap to key FIRST, then the TRANSPOSE adds a raw chromatic
             // semitone shift on top (so a +5 transpose really moves up 5, not snapped away);
             // `extra` is a per-voice chromatic offset (MELODY transpose + octave jump)
             const int nn = ((v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff)) + extra;
-            onFn (nn); seqNoteV[v] = nn;
+            onFn (nn, slide); seqNoteV[v] = nn;
             seqHoldV[v] = juce::jmax (1, voiceLen[v][st].load());
         }
         else if (seqNoteV[v] >= 0 && --seqHoldV[v] <= 0)
@@ -911,7 +916,7 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (bsOn        && (bassOctCount % bsEvery)  == 0) bassSustain = true;
         }
     }
-    playVoice (1, [&] (int n) { tb303.noteOn (n, getParam ("bass_accent") > 0.5f, false, bassSustain); }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
+    playVoice (1, [&] (int n, bool slide) { tb303.noteOn (n, getParam ("bass_accent") > 0.5f, slide, bassSustain); }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
     // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (+1/+2 oct every N triggers)
     int melExtra = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;
     {
@@ -923,9 +928,9 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (moj > 0 && (melOctCount % every) == 0) melExtra += 12 * moj;
         }
     }
-    playVoice (2, [&] (int n) { sh101.noteOn (n); },                                 [&] (int n) { sh101.noteOff (n); }, melExtra);
-    playVoice (3, [&] (int n) { juno2.noteOn (n); },                                 [&] (int n) { juno2.noteOff (n); });
-    playVoice (4, [&] (int n) { sampler.noteOn (n, sampleParams()); },               [&] (int n) { sampler.noteOff (n); });
+    playVoice (2, [&] (int n, bool) { sh101.noteOn (n); },                           [&] (int n) { sh101.noteOff (n); }, melExtra);
+    playVoice (3, [&] (int n, bool) { juno2.noteOn (n); },                           [&] (int n) { juno2.noteOff (n); });
+    playVoice (4, [&] (int n, bool) { sampler.noteOn (n, sampleParams()); },         [&] (int n) { sampler.noteOff (n); });
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
     static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
