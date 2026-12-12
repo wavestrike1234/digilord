@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.55  2026-12-11"
+#define DL_BUILD "v10.56  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -142,9 +142,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto* e = std::getenv ("DL_DRUM"))  activeDrum  = juce::jlimit (0, 8, atoi (e));  // render harness helper
     proc.uiActiveVoice.store (activeVoice);
 
-    // crossfader (now a knob — all-knob 909 layout)
+    // crossfader (now a knob — all-knob 909 layout); reads 1-4 (the four scene memories)
     xfader.setSliderStyle (juce::Slider::RotaryVerticalDrag);
-    xfader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    xfader.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 46, 13);
+    xfader.textFromValueFunction = [] (double v) { return juce::String (1 + juce::jlimit (0, 3, (int) std::round (v * 3.0))); };
+    xfader.updateText();
     addAndMakeVisible (xfader);
     xfadeAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         proc.apvts, "xfade", xfader);
@@ -811,6 +813,11 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
             c.slider.updateText();
         }
     }
+    // BREAKDOWN: SAVE SELECT (xfade_slot) and XFADE (xfade) read 1-4 (the 4 scene memories)
+    if (juce::String (dlp::PARAMS[c.def].id) == "xfade_slot")
+    { c.slider.textFromValueFunction = [] (double v) { return juce::String (juce::jlimit (1, 4, (int) std::round (v) + 1)); }; c.slider.updateText(); }
+    if (juce::String (dlp::PARAMS[c.def].id) == "xfade")
+    { c.slider.textFromValueFunction = [] (double v) { return juce::String (1 + juce::jlimit (0, 3, (int) std::round (v * 3.0))); }; c.slider.updateText(); }
     // ARP RATE reads as a clock division
     if (juce::String (dlp::PARAMS[c.def].id) == "arp_rate")
     {
@@ -2098,6 +2105,8 @@ void DigilordAudioProcessorEditor::resized()
         // left encoder: the crossfader (caption painted), right encoder: SLOT — same size, aligned
         rXfadeCap = { leftCell.getX(), leftCell.getY(), leftCell.getWidth(), labH };
         styleValueBox (xfader, juce::jmin (leftCell.getWidth() - 4, 46), boxH);
+        xfader.textFromValueFunction = [] (double v) { return juce::String (1 + juce::jlimit (0, 3, (int) std::round (v * 3.0))); };
+        xfader.updateText();   // XFADE reads 1-4 (the four scene memories), not 0.00-1.00
         const int bodyH = sz + boxH;
         xfader.setBounds (juce::Rectangle<int> (0, 0, sz + 10, bodyH)
                               .withCentre ({ leftCell.getCentreX(), leftCell.getY() + labH + 1 + bodyH / 2 }));

@@ -419,9 +419,59 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
 {
     auto tree = apvts.state.getOrCreateChildWithName ("devicePresets", nullptr);
     auto s = tree.getOrCreateChildWithName ("slot" + juce::String (juce::jlimit (0, 3, slot)), nullptr);
+    s.removeAllProperties (nullptr);
+    // every parameter (the whole panel) except the breakdown controls themselves
     for (int i = 0; i < dlp::NUM_PARAMS; ++i)
-        if (auto* v = apvts.getRawParameterValue (dlp::PARAMS[i].id))
-            s.setProperty (dlp::PARAMS[i].id, v->load(), nullptr);
+    {
+        const juce::String id = dlp::PARAMS[i].id;
+        if (id.startsWith ("xfade") || id.startsWith ("song_")) continue;
+        if (auto* v = apvts.getRawParameterValue (id)) s.setProperty (id, v->load(), nullptr);
+    }
+    // the programmed pattern too: drum grid, SMP grid, roll sequences, chord poly
+    { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
+      s.setProperty ("drumGrid", d, nullptr); }
+    { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
+      s.setProperty ("smpGrid", d, nullptr); }
+    for (int v = 0; v < 5; ++v)
+    {
+        juce::String sq, ln, ac;
+        for (int st = 0; st < kRollSteps; ++st) { if (st) { sq += ','; ln += ','; ac += ','; } sq += juce::String (voiceSeq[v][st].load()); ln += juce::String (voiceLen[v][st].load()); ac += juce::String (voiceAcc[v][st].load()); }
+        s.setProperty ("seq" + juce::String (v), sq, nullptr);
+        s.setProperty ("len" + juce::String (v), ln, nullptr);
+        s.setProperty ("acc" + juce::String (v), ac, nullptr);
+    }
+    { juce::String cp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
+      s.setProperty ("cpoly", cp, nullptr); }
+    lastMorphScene = -1;   // force the grids to re-apply on the next XFADE move
+}
+
+// apply just the GRID/ROLL (non-morphable pattern) of one breakdown slot
+void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
+{
+    if (! s.isValid()) return;
+    if (s.hasProperty ("drumGrid"))
+    { const juce::String d = s.getProperty ("drumGrid").toString();
+      if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
+    if (s.hasProperty ("smpGrid"))
+    { const juce::String d = s.getProperty ("smpGrid").toString();
+      if (d.length() >= kSmpSlices * kSteps) for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) smpCell[r][st].store (d[r * kSteps + st] == '1' ? 1 : 0); }
+    for (int v = 0; v < 5; ++v)
+    {
+        if (s.hasProperty ("seq" + juce::String (v)))
+        { auto a = juce::StringArray::fromTokens (s.getProperty ("seq" + juce::String (v)).toString(), ",", "");
+          for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceSeq[v][st].store (a[st].getIntValue()); }
+        if (s.hasProperty ("len" + juce::String (v)))
+        { auto a = juce::StringArray::fromTokens (s.getProperty ("len" + juce::String (v)).toString(), ",", "");
+          for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceLen[v][st].store (juce::jmax (1, a[st].getIntValue())); }
+        for (int st = 0; st < kRollSteps; ++st) voiceAcc[v][st].store (0);
+        if (s.hasProperty ("acc" + juce::String (v)))
+        { auto a = juce::StringArray::fromTokens (s.getProperty ("acc" + juce::String (v)).toString(), ",", "");
+          for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceAcc[v][st].store (a[st].getIntValue() > 0 ? 1 : 0); }
+    }
+    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) chordPoly[st][k].store (-1);
+    if (s.hasProperty ("cpoly"))
+    { auto a = juce::StringArray::fromTokens (s.getProperty ("cpoly").toString(), ",", "");
+      int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i) if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
 }
 
 static std::array<int, 9 * 32> dlSnapGrid (std::atomic<int> (&grid)[9][32])
@@ -829,6 +879,10 @@ void DigilordAudioProcessor::morphBreakdown (float t)
         const double v = quant ? (frac < 0.5 ? a : b) : (a + (b - a) * frac);
         if (auto* p = apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 ((float) v));
     }
+    // the beat/notes can't be morphed -> switch them to the dominant scene (only when it changes,
+    // so we don't re-parse the pattern on every fader tick). The sample itself never switches.
+    const int scene = (frac < 0.5 ? lo : hi);
+    if (scene != lastMorphScene) { applyBreakdownGrids (slot[scene]); lastMorphScene = scene; }
 }
 
 void DigilordAudioProcessor::generatePattern()
