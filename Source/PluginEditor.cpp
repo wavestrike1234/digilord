@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.74  2026-12-12"
+#define DL_BUILD "v10.75  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -177,12 +177,72 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     runButton.setColour (juce::TextButton::buttonOnColourId, dl::green);
     runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
     addAndMakeVisible (runButton);
-    addAndMakeVisible (tapeDisplay);
+    // clipping slot that holds both the tape and scratch content (so sliding never spills onto neighbours)
+    tapeSlot.setInterceptsMouseClicks (false, true);
+    addAndMakeVisible (tapeSlot);
+    // the slot paints the tape & scratch decor in slot-local coords, behind its children, so it all
+    // clips and slides with the panel
+    tapeSlot.onPaint = [this] (juce::Graphics& g)
+    {
+        // TAPE: VARISPEED / TAPE STOP caption + down-arrow
+        if (scratchSlide < 0.999f && ! rTapeCap.isEmpty())
+        {
+            g.setColour (dl::ink);
+            g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
+            auto cap = rTapeCap;
+            auto textRow = cap.removeFromTop (12);
+            g.drawText ("VARISPEED / TAPE STOP", textRow, juce::Justification::centred, false);
+            const float ax = (float) cap.getCentreX(), ay = (float) cap.getY(), ab = (float) cap.getBottom() - 1.0f;
+            g.drawLine (ax, ay, ax, ab, 1.4f);
+            g.drawLine (ax - 3.0f, ab - 4.0f, ax, ab, 1.4f);
+            g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
+        }
+        // SCRATCH: caption, MANUAL / AUTO LEDs, A..B crossfader markings
+        if (scratchSlide > 0.001f && ! rScrManLed.isEmpty())
+        {
+            const bool autoOn = proc.uiScratchAuto.load();
+            auto mb = scratchModeBtn.getBounds();
+            g.setColour (dl::ink);
+            g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
+            g.drawText ("SCRATCH", mb.getX(), mb.getY() - 24, 140, 16, juce::Justification::centredLeft, false);
+            auto led = [&] (juce::Rectangle<int> r, bool on, const char* label)
+            {
+                auto f = r.toFloat();
+                g.setColour (on ? juce::Colour (0xffb266ff) : dl::ink.withAlpha (0.25f));
+                g.fillEllipse (f);
+                if (on) { g.setColour (juce::Colour (0xffb266ff).withAlpha (0.35f)); g.drawEllipse (f.expanded (2.0f), 1.5f); }
+                g.setColour (on ? dl::ink : dl::inkDim);
+                g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
+                g.drawText (label, r.getRight() + 6, r.getY() - 3, 96, 16, juce::Justification::centredLeft, false);
+            };
+            led (rScrManLed,  ! autoOn, "MANUAL");
+            led (rScrAutoLed,   autoOn, "AUTO");
+            if (! rScrXfRow.isEmpty())
+            {
+                auto track = scratchXfader.getBounds();
+                g.setColour (dl::ink);
+                g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)).boldened());
+                g.drawText ("A", rScrXfRow.getX(), rScrXfRow.getY(), 24, rScrXfRow.getHeight(), juce::Justification::centred, false);
+                g.drawText ("B", rScrXfRow.getRight() - 24, rScrXfRow.getY(), 24, rScrXfRow.getHeight(), juce::Justification::centred, false);
+                // ticks poking above/below the fader + a taller centre detent
+                const int cy = track.getCentreY();
+                for (int i = 0; i <= 8; ++i)
+                {
+                    const int tx = track.getX() + (int) std::round (i / 8.0 * track.getWidth());
+                    const bool mid = (i == 4);
+                    g.setColour (dl::ink.withAlpha (mid ? 0.6f : 0.3f));
+                    const int hh = mid ? 13 : 11;
+                    g.drawVerticalLine (tx, (float) (cy - hh), (float) (cy + hh));
+                }
+            }
+        }
+    };
+    tapeSlot.addAndMakeVisible (tapeDisplay);
     tapeDisplay.onDragSpeed   = [this] (float s) { proc.uiTapeDragging.store (true); proc.uiTapeDragSpeed.store (s); };
     tapeDisplay.onDragRelease = [this] { proc.uiTapeDragging.store (false); };
 
     // ---- DJ SCRATCH deck (slides in over the TAPE slot) ----
-    addChildComponent (scratchDisplay);
+    tapeSlot.addChildComponent (scratchDisplay);
     scratchDisplay.anglePhaseSource = [this] { return proc.uiScratchAngle.load(); };
     scratchDisplay.onScratch    = [this] (float s) { proc.uiScratchGrabbed.store (true);  proc.uiScratchSpeed.store (s); };
     scratchDisplay.onScratchEnd = [this] { proc.uiScratchGrabbed.store (false); proc.uiScratchSpeed.store (1.0f); };
@@ -197,7 +257,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         proc.uiScratchAuto.store (a);
         scratchModeBtn.setButtonText (a ? "AUTO" : "MANUAL");
     };
-    addChildComponent (scratchModeBtn);
+    tapeSlot.addChildComponent (scratchModeBtn);
     scratchToggle.setClickingTogglesState (true);
     scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
     scratchToggle.setTooltip ("Slide between the TAPE delay and the DJ SCRATCH deck");
@@ -209,7 +269,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchXfader.setRange (0.0, 1.0, 0.0);
     scratchXfader.setValue (1.0, juce::dontSendNotification);
     scratchXfader.onValueChange = [this] { proc.uiScratchXfade.store ((float) scratchXfader.getValue()); };
-    addChildComponent (scratchXfader);
+    tapeSlot.addChildComponent (scratchXfader);
 
     // SAMPLE button (where ON used to be): toggles the sample-managing view
     sampleBtn.setClickingTogglesState (true);
@@ -639,7 +699,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                           i == 5 ? dl::green                       // PLAY lit = green
                         : i == 6 ? juce::Colour (0xffb5301f)       // STOP lit = red
                                  : dl::orange);                    // everything else lit = orange
-            addAndMakeVisible (b);
+            tapeSlot.addAndMakeVisible (b);
             tapeBtns.add (b);
         }
         // 1 BAR / 1/2 / 1/4 / 1/8 / 1/16 = stutter subdivisions — hold to stutter, lights while held
@@ -2138,13 +2198,16 @@ void DigilordAudioProcessorEditor::resized()
     rTape = { 896, top + 856, 500, 290 };
     gPanels.push_back ({ rTape, scratchSlide > 0.5f ? "DJ SCRATCH" : "TAPE" });
     {
-        // TAPE content and SCRATCH content both live in the rTape slot and slide horizontally:
-        // TAPE out to the left, SCRATCH in from the right.
+        // TAPE and SCRATCH content both live inside the tapeSlot clip container (bounds = rTape) and
+        // slide horizontally in SLOT-LOCAL coords - so anything past the panel edge is clipped, never
+        // spilling onto the MIXER (left) or SIDECHAIN/BREAKDOWN (right).
+        tapeSlot.setBounds (rTape);
+        const juce::Rectangle<int> slotR { 0, 0, rTape.getWidth(), rTape.getHeight() };
         const int slideW = rTape.getWidth() + 24;
         const int tapeDX  = -(int) (scratchSlide * slideW);                 // tape slides left
         const int scrDX   =  (int) ((1.0f - scratchSlide) * slideW);        // scratch slides in from right
 
-        auto body = rTape.reduced (8).translated (tapeDX, 0); body.removeFromTop (18);
+        auto body = slotR.reduced (8).translated (tapeDX, 0); body.removeFromTop (18);
         rScMeter = {};                             // sidechain meter now drawn inside the cassette OLED
         auto rightCol = body.removeFromRight (176);
         body.removeFromRight (6);
@@ -2157,38 +2220,56 @@ void DigilordAudioProcessorEditor::resized()
         for (int i = 0; i < 5; ++i)
             tapeBtns[i]->setBounds (juce::Rectangle<int> (rateRow.getX() + i * rbw, rateRow.getY(),
                                                           rbw, rateRow.getHeight()).reduced (2, 1));
-        // right: 2x2 tape knobs over a transport button row
+        // right: 2x2 tape knobs over a transport button row (slot-local cell -> reparented ctls)
         auto xport = rightCol.removeFromBottom (30);
         rightCol.removeFromBottom (6);
+        // reparent the Tape-group knobs into the clip slot (once) so they slide/clip with the panel
+        for (int gi : group ("Tape"))
+        {
+            auto* c = ctls[gi];
+            if (c->slider.getParentComponent() != &tapeSlot)
+            {
+                tapeSlot.addChildComponent (c->slider);
+                tapeSlot.addChildComponent (c->label);
+                if (c->isButton) tapeSlot.addChildComponent (c->button);
+            }
+        }
         layoutGroup (group ("Tape"), rightCol, 2);
         const int xbw = xport.getWidth() / 3;        // PLAY / STOP / REV (SYNC removed)
         for (int i = 0; i < 3; ++i)
             tapeBtns[5 + i]->setBounds (juce::Rectangle<int> (xport.getX() + i * xbw, xport.getY(),
                                                              xbw, xport.getHeight()).reduced (2, 1));
 
-        // ---- SCRATCH content: turntable OLED on the left; mode + crossfader on the right ----
-        auto sbody = rTape.reduced (8).translated (scrDX, 0); sbody.removeFromTop (18);
-        auto sRight = sbody.removeFromRight (176); sbody.removeFromRight (6);
+        // ---- SCRATCH content (per Patrick's sketch): turntable on the left, SCRATCH + MODE on the
+        //      right, and a full-width crossfader (A .. B) across the bottom ----
+        auto sbody = slotR.reduced (8).translated (scrDX, 0); sbody.removeFromTop (18);
+        // full-width crossfader strip across the bottom; gutters at each end for the A / B labels
+        { auto xf = sbody.removeFromBottom (30);
+          rScrXfRow = xf;
+          auto fr = xf; fr.removeFromLeft (26); fr.removeFromRight (26);
+          scratchXfader.setBounds (fr.reduced (4, 8)); }
+        sbody.removeFromBottom (4);
+        auto sRight = sbody.removeFromRight (176); sbody.removeFromRight (8);
         sbody.removeFromTop (22); sbody.removeFromTop (2);
-        sbody.removeFromBottom (30);
         scratchDisplay.setBounds (sbody.reduced (0, 2));
-        // right column: MODE button + two LEDs at the top, crossfader across the bottom
+        // right column: SCRATCH caption (painted), then the MODE button beside the MANUAL / AUTO LEDs
         { auto col = sRight;
-          auto top = col.removeFromTop (72);
-          scratchModeBtn.setBounds (top.removeFromTop (30).reduced (6, 2));
-          top.removeFromTop (4);
-          auto leds = top;                                   // two LED rows (MANUAL / AUTO)
-          auto r1 = leds.removeFromTop (18), r2 = leds.removeFromTop (18);
-          rScrManLed  = juce::Rectangle<int> (r1.getX() + 8, r1.getCentreY() - 5, 10, 10);
-          rScrAutoLed = juce::Rectangle<int> (r2.getX() + 8, r2.getCentreY() - 5, 10, 10);
-          auto fade = col.removeFromBottom (30);
-          scratchXfader.setBounds (fade.reduced (4, 6)); }
+          col.removeFromTop (28);                            // SCRATCH caption painted here
+          auto modeRow = col.removeFromTop (46);
+          scratchModeBtn.setBounds (modeRow.removeFromLeft (56).reduced (2, 8));
+          modeRow.removeFromLeft (10);
+          auto r1 = modeRow.removeFromTop (23), r2 = modeRow.removeFromTop (23);
+          rScrManLed  = juce::Rectangle<int> (r1.getX(), r1.getCentreY() - 5, 10, 10);
+          rScrAutoLed = juce::Rectangle<int> (r2.getX(), r2.getCentreY() - 5, 10, 10); }
 
         // visibility follows the slide; the DJ toggle sits in the panel's top-right corner (always on)
         const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
         tapeDisplay.setVisible (tapeVis);
         for (int i = 0; i < 5; ++i) tapeBtns[i]->setVisible (tapeVis);
         for (int i = 5; i < 8; ++i) tapeBtns[i]->setVisible (tapeVis);
+        for (int gi : group ("Tape"))        // tape knobs follow the tape side
+        { auto* c = ctls[gi]; c->slider.setVisible (tapeVis); c->label.setVisible (tapeVis);
+          if (c->isButton) c->button.setVisible (tapeVis); }
         scratchDisplay.setVisible (scrVis);
         scratchModeBtn.setVisible (scrVis);
         scratchXfader.setVisible (scrVis);
@@ -2462,19 +2543,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 
     // TAPE: VARISPEED / TAPE STOP caption on top, a centred down-arrow below it
     // (pointing at the cassette) so the text and arrow no longer collide
-    if (! rTapeCap.isEmpty())
-    {
-        g.setColour (dl::ink);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
-        auto cap = rTapeCap;
-        auto textRow = cap.removeFromTop (12);
-        g.drawText ("VARISPEED / TAPE STOP", textRow, juce::Justification::centred, false);
-        const float ax = (float) cap.getCentreX(), ay = (float) cap.getY(), ab = (float) cap.getBottom() - 1.0f;
-        g.drawLine (ax, ay, ax, ab, 1.4f);
-        g.drawLine (ax - 3.0f, ab - 4.0f, ax, ab, 1.4f);
-        g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
-    }
-
+    // (TAPE VARISPEED caption now painted by tapeSlot.onPaint, slot-local)
 
     // PIANO ROLL header: draggable number-box bodies + outlines
     for (auto& r : dragBoxRects)
@@ -2560,23 +2629,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (dl::orangeLit); g.strokePath (p, juce::PathStrokeType (2.0f));
     }
 
-    // DJ SCRATCH: MANUAL / AUTOMATIC mode LEDs (visible while the deck is slid in)
-    if (scratchSlide > 0.001f && ! rScrManLed.isEmpty())
-    {
-        const bool autoOn = proc.uiScratchAuto.load();
-        auto led = [&] (juce::Rectangle<int> r, bool on, const char* label)
-        {
-            auto f = r.toFloat();
-            g.setColour (on ? juce::Colour (0xffb266ff) : dl::ink.withAlpha (0.25f));
-            g.fillEllipse (f);
-            if (on) { g.setColour (juce::Colour (0xffb266ff).withAlpha (0.35f)); g.drawEllipse (f.expanded (2.0f), 1.5f); }
-            g.setColour (on ? dl::ink : dl::inkDim);
-            g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
-            g.drawText (label, r.getRight() + 6, r.getY() - 3, 96, 16, juce::Justification::centredLeft, false);
-        };
-        led (rScrManLed,  ! autoOn, "MANUAL");
-        led (rScrAutoLed,   autoOn, "AUTO");
-    }
+    // DJ SCRATCH: SCRATCH caption, MANUAL / AUTOMATIC LEDs, and the A..B crossfader markings
+    // (TAPE caption + SCRATCH decor are painted by tapeSlot.onPaint so they clip & slide with the slot)
 
     // TIME: STRAIGHT / TRIPLET / HALF captions above the square buttons
     if (! timeStraight.getBounds().isEmpty())
@@ -3733,7 +3787,7 @@ void DigilordAudioProcessorEditor::timerCallback()
         // in AUTO the crossfader follows the gate database; in MANUAL it shows the user's hand setting
         scratchXfader.setValue (autoOn ? proc.uiScratchXfadeNow.load() : proc.uiScratchXfade.load(),
                                 juce::dontSendNotification);
-        if (scratchSlide > 0.001f) repaintDesign (rScrManLed.getUnion (rScrAutoLed).expanded (4, 2).withWidth (120));
+        if (scratchSlide > 0.001f) tapeSlot.repaint();   // refresh LEDs / crossfader follow (slot-local)
     }
     // refresh the RATE readouts when their SYNC toggles (Hz <-> clock division)
     { const int cs = proc.getParam ("chords_lfo_sync") > 0.5f ? 1 : 0;

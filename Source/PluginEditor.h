@@ -186,10 +186,16 @@ private:
     juce::OwnedArray<juce::TextButton> voiceSel;   // CHORDS / BASS / MELODY / MEL 2
     juce::OwnedArray<juce::TextButton> drumSel;     // KICK / RIM / ... / COWB
     juce::TextButton runButton { "RUN" };
+    // clipping container for the TAPE / SCRATCH slot: its children are clipped to its bounds, so the
+    // sliding tape & scratch content never spills onto the MIXER (left) or SIDECHAIN/BREAKDOWN (right).
+    struct PaintProxy : juce::Component { std::function<void(juce::Graphics&)> onPaint;
+        void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); } };
+    PaintProxy tapeSlot;
     TapeDisplay tapeDisplay;
     ScratchDisplay scratchDisplay;
     juce::TextButton scratchModeBtn { "MANUAL" };        // toggles MANUAL <-> AUTOMATIC
     juce::Rectangle<int> rScrManLed, rScrAutoLed;        // the two mode LEDs (drawn in paint)
+    juce::Rectangle<int> rScrXfRow;                       // crossfader strip (A..B labels + ticks drawn in paint)
     juce::TextButton scratchToggle { "DJ" };             // slides TAPE out / SCRATCH in
     juce::Slider scratchXfader;                          // horizontal crossfader (cut / open)
     bool  showScratch { false };
