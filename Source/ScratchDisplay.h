@@ -65,37 +65,41 @@ public:
 
         const juce::Colour ph = (fxActive || grabbed) ? juce::Colour (0xffb266ff) : dl::phos;
 
-        // deck shell
-        auto shell = scr.reduced (scr.getWidth() * 0.035f, scr.getHeight() * 0.06f);
+        // deck shell (the Technics top plate)
+        auto shell = scr.reduced (scr.getWidth() * 0.03f, scr.getHeight() * 0.05f);
+        const float sw = shell.getWidth(), sh = shell.getHeight();
+        auto P = [&] (float fx, float fy) { return juce::Point<float> (shell.getX() + fx * sw, shell.getY() + fy * sh); };
         g.setColour (ph.withAlpha (0.55f));
         g.drawRoundedRectangle (shell, 7.0f, 1.3f);
 
-        // platter/record: centred a touch left so the tone-arm has room on the right
-        const float R  = juce::jmin (shell.getHeight() * 0.44f, shell.getWidth() * 0.40f);
-        centre = { shell.getCentreX() - shell.getWidth() * 0.06f, shell.getCentreY() + shell.getHeight() * 0.02f };
+        // --- proportions measured from the Technics reference photo (fractions of the plate) ---
+        // platter centre ~ (0.47, 0.57), the vinyl fills most of the plate; tone-arm pivot top-left
+        // ~ (0.27, 0.17), head-shell resting on the record ~ (0.60, 0.47).
+        centre = P (0.47f, 0.575f);
+        const float R = juce::jmin (sw * 0.40f, sh * 0.42f);
         radius = R;
         const float ang = grabbed ? handAngle : dspAngle;
 
-        // platter rim + outer edge
+        // platter rim + outer vinyl edge
         g.setColour (ph.withAlpha (0.9f));
         g.drawEllipse (centre.x - R, centre.y - R, R * 2.0f, R * 2.0f, 1.6f);
         g.setColour (ph.withAlpha (0.35f));
-        g.drawEllipse (centre.x - R * 0.98f, centre.y - R * 0.98f, R * 1.96f, R * 1.96f, 0.8f);
+        g.drawEllipse (centre.x - R * 0.97f, centre.y - R * 0.97f, R * 1.94f, R * 1.94f, 0.8f);
 
-        // grooves (concentric rings) - a couple drawn as a light spiral feel
-        g.setColour (ph.withAlpha (0.22f));
+        // grooves
+        g.setColour (ph.withAlpha (0.20f));
         for (int k = 1; k <= 7; ++k)
         { const float rr = R * (0.40f + 0.075f * (float) k);
           g.drawEllipse (centre.x - rr, centre.y - rr, rr * 2.0f, rr * 2.0f, 0.7f); }
 
-        // a radial strobe mark so the rotation is visible (rotates with the platter)
+        // strobe mark (rotates with the platter)
         g.setColour (ph.withAlpha (0.9f));
         for (int k = 0; k < 2; ++k)
         { const float a = ang + (float) k * juce::MathConstants<float>::pi;
           g.drawLine (centre.x + std::cos (a) * R * 0.40f, centre.y + std::sin (a) * R * 0.40f,
-                      centre.x + std::cos (a) * R * 0.98f, centre.y + std::sin (a) * R * 0.98f, 1.1f); }
+                      centre.x + std::cos (a) * R * 0.97f, centre.y + std::sin (a) * R * 0.97f, 1.1f); }
 
-        // centre label + spindle (label spins with the record)
+        // centre label + spindle (label spins)
         const float lr = R * 0.34f;
         g.setColour (ph.withAlpha (0.9f));
         g.drawEllipse (centre.x - lr, centre.y - lr, lr * 2.0f, lr * 2.0f, 1.3f);
@@ -107,37 +111,45 @@ public:
             g.drawText ("DJ", juce::Rectangle<float> (centre.x - lr, centre.y - lr * 0.7f, lr * 2.0f, lr * 1.4f),
                         juce::Justification::centred, false);
         }
-        g.fillEllipse (centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);   // spindle
+        g.fillEllipse (centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
 
-        // ---- TONE ARM at the TOP: pivot top-right, head-shell + needle on the record ----
-        const juce::Point<float> pivot { shell.getRight() - shell.getWidth() * 0.10f, shell.getY() + shell.getHeight() * 0.14f };
-        // needle rests on the upper-right groove area of the record
-        const juce::Point<float> needle { centre.x + R * 0.52f, centre.y - R * 0.60f };
+        // ---- TONE ARM: pivot top-left, counterweight up-left, S-curved tube to the head-shell ----
+        const juce::Point<float> pivot  = P (0.27f, 0.17f);
+        const juce::Point<float> weight = P (0.11f, 0.11f);     // counterweight tip (behind pivot)
+        const juce::Point<float> head   = P (0.60f, 0.47f);     // head-shell / cartridge on the record
+        // pivot bearing housing
         g.setColour (ph.withAlpha (0.55f));
-        g.drawEllipse (pivot.x - 9.0f, pivot.y - 9.0f, 18.0f, 18.0f, 1.2f);   // pivot bearing
+        g.drawEllipse (pivot.x - sw * 0.085f, pivot.y - sw * 0.085f, sw * 0.17f, sw * 0.17f, 1.2f);
         g.setColour (ph.withAlpha (0.9f));
-        g.drawEllipse (pivot.x - 4.0f, pivot.y - 4.0f, 8.0f, 8.0f, 1.1f);
-        // arm tube (pivot -> elbow -> head)
-        const juce::Point<float> elbow { pivot.x - (pivot.x - needle.x) * 0.45f, pivot.y + (needle.y - pivot.y) * 0.35f };
+        g.drawEllipse (pivot.x - sw * 0.035f, pivot.y - sw * 0.035f, sw * 0.07f, sw * 0.07f, 1.1f);
+        // counterweight arm + weight behind the pivot
+        g.drawLine (pivot.x, pivot.y, weight.x, weight.y, 2.4f);
+        g.fillEllipse (weight.x - sw * 0.035f, weight.y - sw * 0.03f, sw * 0.07f, sw * 0.06f);
+        // the S-curved arm tube (cubic Bezier, matching the reference curve)
         juce::Path arm;
         arm.startNewSubPath (pivot);
-        arm.lineTo (elbow);
-        arm.lineTo (needle);
-        g.strokePath (arm, juce::PathStrokeType (2.2f));
-        // counterweight stub behind the pivot
-        g.drawLine (pivot.x, pivot.y, pivot.x + 12.0f, pivot.y - 7.0f, 2.2f);
-        g.fillEllipse (pivot.x + 10.0f, pivot.y - 10.0f, 7.0f, 7.0f);
-        // head-shell at the needle end
+        arm.cubicTo (P (0.30f, 0.37f), P (0.54f, 0.31f), head);
+        g.setColour (ph.withAlpha (0.95f));
+        g.strokePath (arm, juce::PathStrokeType (2.3f));
+        // head-shell at the end, cartridge pointing down-left onto the groove
         {
             juce::Graphics::ScopedSaveState ss (g);
-            const float ha = std::atan2 (needle.y - elbow.y, needle.x - elbow.x);
-            g.addTransform (juce::AffineTransform::rotation (ha, needle.x, needle.y));
+            const float ha = std::atan2 (head.y - P (0.54f, 0.31f).y, head.x - P (0.54f, 0.31f).x);
+            g.addTransform (juce::AffineTransform::rotation (ha, head.x, head.y));
             g.setColour (ph.withAlpha (0.95f));
-            g.drawRect (juce::Rectangle<float> (needle.x - 9.0f, needle.y - 5.0f, 12.0f, 10.0f), 1.3f);
-            g.drawLine (needle.x - 9.0f, needle.y + 5.0f, needle.x - 12.0f, needle.y + 9.0f, 1.3f);   // stylus
+            g.drawRect (juce::Rectangle<float> (head.x - sw * 0.02f, head.y - sw * 0.03f, sw * 0.09f, sw * 0.06f), 1.3f);
+            g.drawLine (head.x - sw * 0.02f, head.y + sw * 0.03f, head.x - sw * 0.05f, head.y + sw * 0.06f, 1.3f);  // stylus
         }
         g.setColour (grabbed ? juce::Colours::white : ph.withAlpha (0.9f));
-        g.fillEllipse (needle.x - 2.0f, needle.y - 2.0f, 4.0f, 4.0f);   // stylus tip contact
+        g.fillEllipse (head.x - 2.0f, head.y - 2.0f, 4.0f, 4.0f);
+
+        // --- deck details: pitch fader (top-right) + start/stop (bottom-right) ---
+        { auto fr = juce::Rectangle<float> (P (0.60f, 0.07f), P (0.96f, 0.10f));   // pitch fader slot
+          g.setColour (ph.withAlpha (0.5f)); g.drawRoundedRectangle (fr, 2.0f, 1.0f);
+          const float kx = fr.getX() + fr.getWidth() * 0.6f;
+          g.setColour (ph.withAlpha (0.9f)); g.fillRect (juce::Rectangle<float> (kx - 4.0f, fr.getY() - 2.0f, 8.0f, fr.getHeight() + 4.0f)); }
+        { auto sb = juce::Rectangle<float> (P (0.86f, 0.82f), P (0.97f, 0.93f));   // start/stop button
+          g.setColour (ph.withAlpha (0.8f)); g.drawRoundedRectangle (sb, 2.0f, 1.1f); }
 
         // "SCRATCH" tag
         g.setColour (ph.withAlpha (0.5f));
