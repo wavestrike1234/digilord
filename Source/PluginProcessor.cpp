@@ -592,6 +592,81 @@ bool DigilordAudioProcessor::importRollPattern (const juce::String& text)
     return true;
 }
 
+juce::String DigilordAudioProcessor::exportDeviceState()
+{
+    // fold the live SONG arrangement into the tree (same as getStateInformation)
+    {
+        auto t = apvts.state.getOrCreateChildWithName ("songArrange", nullptr);
+        juce::String pa, ba, ti;
+        for (int i = 0; i < kSongBlocks; ++i)
+        { if (i) { pa += ','; ba += ','; ti += ','; }
+          pa += juce::String (songPat[i].load()); ba += juce::String (songBars[i].load()); ti += juce::String (songTimes[i].load()); }
+        t.setProperty ("pat", pa, nullptr); t.setProperty ("bars", ba, nullptr); t.setProperty ("times", ti, nullptr);
+    }
+    auto root = std::make_unique<juce::XmlElement> ("DigilordDeviceState");
+    if (auto st = apvts.copyState().createXml()) root->addChildElement (st.release());
+    // embed CUSTOM-KIT sample audio (raw float32 mono + rate) so a state recalls even if
+    // the original files have moved; path-based reload still runs as a fallback on import.
+    auto samples = root->createNewChildElement ("embeddedSamples");
+    for (int s = 0; s < 8; ++s)
+    {
+        const auto& buf = customSample[s];
+        if (buf.getNumSamples() < 2) continue;
+        auto e = samples->createNewChildElement ("cust");
+        e->setAttribute ("slot", s);
+        e->setAttribute ("rate", customRate[s]);
+        e->setAttribute ("len",  buf.getNumSamples());
+        juce::MemoryOutputStream mos;
+        juce::Base64::convertToBase64 (mos, buf.getReadPointer (0), sizeof (float) * (size_t) buf.getNumSamples());
+        e->setAttribute ("data", mos.toString());
+    }
+    return root->toString();
+}
+
+bool DigilordAudioProcessor::importDeviceState (const juce::String& text)
+{
+    auto root = juce::parseXML (text);
+    if (root == nullptr || ! root->hasTagName ("DigilordDeviceState")) return false;
+    // 1) restore the full parameter/grid/sequence tree (same path as setStateInformation).
+    //    The APVTS state is the first child that is not the embeddedSamples block.
+    juce::XmlElement* stateXml = nullptr;
+    for (auto* c : root->getChildIterator())
+        if (! c->hasTagName ("embeddedSamples")) { stateXml = c; break; }
+    if (stateXml != nullptr)
+    {
+        apvts.replaceState (juce::ValueTree::fromXml (*stateXml));
+        reloadCustomKit();                   // re-read samples from their saved paths (fallback)
+        if (auto t = apvts.state.getChildWithName ("songArrange"); t.isValid())
+        {
+            auto pa = juce::StringArray::fromTokens (t.getProperty ("pat").toString(),   ",", "");
+            auto ba = juce::StringArray::fromTokens (t.getProperty ("bars").toString(),  ",", "");
+            auto ti = juce::StringArray::fromTokens (t.getProperty ("times").toString(), ",", "");
+            for (int i = 0; i < kSongBlocks; ++i)
+            { if (i < pa.size()) songPat[i].store (juce::jlimit (0, 16, pa[i].getIntValue()));
+              if (i < ba.size()) songBars[i].store (juce::jlimit (1, 8, ba[i].getIntValue()));
+              if (i < ti.size()) songTimes[i].store (juce::jlimit (0, 8, ti[i].getIntValue())); }
+        }
+    }
+    // 2) restore embedded CUSTOM-KIT audio, overriding the path reload where present
+    if (auto* samples = root->getChildByName ("embeddedSamples"))
+        for (auto* e : samples->getChildIterator())
+            if (e->hasTagName ("cust"))
+            {
+                const int slot = juce::jlimit (0, 7, e->getIntAttribute ("slot"));
+                const int len  = e->getIntAttribute ("len");
+                juce::MemoryOutputStream mos;
+                if (len > 1 && juce::Base64::convertFromBase64 (mos, e->getStringAttribute ("data"))
+                    && mos.getDataSize() >= sizeof (float) * (size_t) len)
+                {
+                    customSample[slot].setSize (1, len);
+                    std::memcpy (customSample[slot].getWritePointer (0), mos.getData(), sizeof (float) * (size_t) len);
+                    customRate[slot] = e->getDoubleAttribute ("rate", 48000.0);
+                }
+            }
+    sendChangeMessage();                     // refresh the editor (custom-kit slots, etc.)
+    return true;
+}
+
 void DigilordAudioProcessor::loadDevicePreset (int slot)
 {
     auto tree = apvts.state.getChildWithName ("devicePresets");

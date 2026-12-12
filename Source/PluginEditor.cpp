@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.52  2026-12-11"
+#define DL_BUILD "v10.53  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -462,8 +462,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     chordsPresetAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "chords_preset", chordsPresetBox);
 
-    // TAL-style preset NAME buttons (click -> Save/Load/browse menu): 5 voices + DRUMS + ROLL
-    for (int v = 0; v < 7; ++v)
+    // TAL-style preset NAME buttons: 5 voices + DRUMS + ROLL + whole-device STATE
+    for (int v = 0; v < 8; ++v)
     {
         auto& b = presetNameBtn[v];
         b.setButtonText (presetCurName[v]);
@@ -958,6 +958,9 @@ void DigilordAudioProcessorEditor::updateVisibility()
     melodyPresetBox.setVisible (false);
     for (int v = 0; v < 5; ++v) presetNameBtn[v].setVisible (activeVoice == v);
     presetNameBtn[kRollPreset].setVisible (true);   // ROLL pattern name: always shown in the roll column
+    presetNameBtn[kStatePreset].setVisible (true);  // whole-device STATE name: always in the top bar
+    if (auto* c = [this]() -> Ctl* { for (auto* x : ctls) if (juce::String (dlp::PARAMS[x->def].id) == "song_save") return x; return nullptr; }())
+        c->button.setVisible (false);               // old momentary SAVE superseded by the state button
     // presetNameBtn[kDrumPreset] visibility is handled in resized() (drum page vs SMP page)
     for (int i = 0; i < voiceSel.size(); ++i)
         voiceSel[i]->setColour (juce::TextButton::buttonColourId,
@@ -1050,8 +1053,11 @@ void DigilordAudioProcessorEditor::resized()
           sp->slider.setColour (juce::Slider::textBoxOutlineColourId,    juce::Colours::transparentBlack);
           sp->slider.setBounds (rSongPatTop); }
         sx += 80;
-        if (auto* ss = findCtl ("song_save"))
-        { if (ss->isButton) { ss->button.setButtonText ("SAVE"); ss->button.setBounds (sx, sy, 70, 26); } }
+        // whole-device STATE name button (TAL-style: Save/Load/Show Folder + browse .digistate)
+        rSongStateCap = { sx, sy - 11, 150, 10 };
+        presetNameBtn[kStatePreset].setBounds (sx, sy, 150, 26);
+        // the old momentary SAVE is superseded by the state button; park it off-screen + hidden
+        if (auto* ss = findCtl ("song_save")) { if (ss->isButton) ss->button.setBounds (-100, -100, 10, 10); }
     }
 
     auto layBox = [this] (const juce::String& title, juce::Rectangle<int> r,
@@ -2290,6 +2296,12 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
         g.drawText ("PATTERN", rSongPatTop.getX(), rSongPatTop.getY() - 11, rSongPatTop.getWidth(), 10, juce::Justification::centred);
     }
+    if (! rSongStateCap.isEmpty())
+    {
+        g.setColour (dl::phos.withAlpha (0.8f));
+        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+        g.drawText ("SAVE STATE", rSongStateCap, juce::Justification::centred);
+    }
 
     g.setColour (juce::Colours::white);
     g.setFont (juce::Font (juce::FontOptions().withHeight (14.0f)).boldened());
@@ -3506,27 +3518,30 @@ void DigilordAudioProcessorEditor::timerCallback()
 }
 
 // ================= TAL-style per-synth file presets =================
-// drums (5) save .digidrums, piano roll (6) save .digiroll, voices save .digipreset
-static const char* dlPresetExt (int v) { return v == 5 ? "digidrums" : (v == 6 ? "digiroll" : "digipreset"); }
+// 5 drums (.digidrums), 6 roll (.digiroll), 7 whole-device state (.digistate), else voice (.digipreset)
+static const char* dlPresetExt (int v)
+{ return v == 5 ? "digidrums" : v == 6 ? "digiroll" : v == 7 ? "digistate" : "digipreset"; }
 
 static juce::String dlExportFor (DigilordAudioProcessor& proc, int v)
 {
     if (v == 5) return proc.exportDrumPatternFile();
     if (v == 6) return proc.exportRollPattern();
+    if (v == 7) return proc.exportDeviceState();
     return proc.exportVoicePreset (v);
 }
 static bool dlImportFor (DigilordAudioProcessor& proc, int v, const juce::String& t)
 {
     if (v == 5) return proc.importDrumPatternFile (t);
     if (v == 6) return proc.importRollPattern (t);
+    if (v == 7) return proc.importDeviceState (t);
     return proc.importVoicePreset (v, t);
 }
 
 juce::File DigilordAudioProcessorEditor::voicePresetsDir (int v)
 {
-    static const char* vn[7] = { "Chords", "Bass", "Melody", "Melody2", "Sample", "Drums", "Roll" };
+    static const char* vn[8] = { "Chords", "Bass", "Melody", "Melody2", "Sample", "Drums", "Roll", "States" };
     auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                 .getChildFile ("DIGILORD").getChildFile ("Presets").getChildFile (vn[juce::jlimit (0, 6, v)]);
+                 .getChildFile ("DIGILORD").getChildFile ("Presets").getChildFile (vn[juce::jlimit (0, 7, v)]);
     dir.createDirectory();
     return dir;
 }
@@ -3538,7 +3553,8 @@ void DigilordAudioProcessorEditor::applyPresetFile (int v, const juce::File& f)
     {
         presetCurName[v] = f.getFileNameWithoutExtension();
         presetNameBtn[v].setButtonText (presetCurName[v]);
-        if (v == kDrumPreset || v == kRollPreset) repaint();   // refresh the grid/roll
+        if (v == kDrumPreset || v == kRollPreset || v == kStatePreset)
+        { updateVisibility(); resized(); repaint(); }   // a whole-state load can change everything
     }
 }
 

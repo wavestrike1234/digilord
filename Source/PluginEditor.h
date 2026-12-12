@@ -231,10 +231,11 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> chordsPresetAttach;
     // TAL-style file presets: a clickable name that pops the Save/Load/browse menu.
     // Index 0..4 = synth voices (chords/bass/melody/mel2/sample), 5 = DRUMS, 6 = PIANO ROLL.
-    static constexpr int kDrumPreset = 5;
-    static constexpr int kRollPreset = 6;
-    juce::TextButton presetNameBtn[7];
-    juce::String     presetCurName[7] = { "Init", "Init", "Init", "Init", "Init", "Init", "Init" };
+    static constexpr int kDrumPreset  = 5;
+    static constexpr int kRollPreset  = 6;
+    static constexpr int kStatePreset = 7;   // whole-device save state (.digistate)
+    juce::TextButton presetNameBtn[8];
+    juce::String     presetCurName[8] = { "Init", "Init", "Init", "Init", "Init", "Init", "Init", "Init" };
     std::unique_ptr<juce::FileChooser> presetChooser;
     juce::File voicePresetsDir (int v);
     void showPresetMenu (int v);
@@ -269,6 +270,7 @@ private:
     juce::Rectangle<int> rKeyScale;    // KEY/SCALE readout box, top-right of the piano roll (Max-style)
     juce::Rectangle<int> rChordMode;   // CHORD MODE readout (FREE/AUTO/DB), drawn larger than a knob box
     juce::Rectangle<int> rSongPatTop;  // SONG MODE pattern/state box in the top bar (painted behind the value)
+    juce::Rectangle<int> rSongStateCap; // "STATE" caption above the whole-device state name button
     int lastKeyScaleShown = -99999;    // repaint the readout only when the detected key/scale changes
     int lastChordMode = -1;            // repaint the CHORD MODE readout only on change
     int lastTransposeIdx = -1;

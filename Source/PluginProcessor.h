@@ -152,6 +152,10 @@ public:
     // TAL-style file patterns for the PIANO ROLL: all five voice note sequences + chord poly
     juce::String exportRollPattern() const;
     bool         importRollPattern (const juce::String& xml);
+    // Whole-device save state: EVERYTHING (all params, drum/SMP grids, roll, song
+    // arrangement, sample references) + embedded sample audio, recallable another day.
+    juce::String exportDeviceState();
+    bool         importDeviceState (const juce::String& xml);
 
     // --- SONG MODE: 16 arrangement blocks sequencing full-device pattern snapshots ---
     static constexpr int kSongBlocks = 16;
