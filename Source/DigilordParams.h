@@ -465,5 +465,6 @@ namespace dlp
         { "break_reset", "Break Reset", "Break", "MISC", "RESET", Button, 0.0f, 1.0f, 0.0f },
         { "break_generate", "Break Generate", "Break", "MISC", "GENERATE", Button, 0.0f, 1.0f, 0.0f },
     };
-    static constexpr int NUM_PARAMS = 439;
+    // derived from the array so it can never go stale when params are added
+    static constexpr int NUM_PARAMS = (int) (sizeof (PARAMS) / sizeof (PARAMS[0]));
 }

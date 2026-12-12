@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.53  2026-12-11"
+#define DL_BUILD "v10.54  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -799,6 +799,17 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
             c.slider.updateText();
         }
     }
+    // SAMPLE amount encoders read on a 0-10 integer scale (every 0..1 knob, no decimals)
+    {
+        const juce::String pid (dlp::PARAMS[c.def].id);
+        const float lo = dlp::PARAMS[c.def].mn, hi = dlp::PARAMS[c.def].mx;
+        if (pid.startsWith ("sample_") && lo == 0.0f && hi == 1.0f)
+        {
+            c.slider.textFromValueFunction = [] (double v)
+            { return juce::String (juce::jlimit (0, 10, (int) std::round (v * 10.0))); };
+            c.slider.updateText();
+        }
+    }
     // ARP RATE reads as a clock division
     if (juce::String (dlp::PARAMS[c.def].id) == "arp_rate")
     {
@@ -1416,12 +1427,12 @@ void DigilordAudioProcessorEditor::resized()
         auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
 
         // HEADER
-        { auto bd = panel ("", 112);
+        { auto bd = panel ("", 104);
           auto rowM = bd.removeFromTop (24);
           putBtnLocal ("sample_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
           putBtnLocal ("sample_solo", rowM.reduced (2, 1), "SOLO"); }
         // TUNE: 2-column grid — PORTA/TIME, TUNE/FINE, KEY TRK / POLY-MONO
-        { auto bd = panel ("TUNE", 176);
+        { auto bd = panel ("TUNE", 150);
           const int rh = bd.getHeight() / 3;
           auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
           const int cw = bd.getWidth() / 2;
@@ -1434,7 +1445,7 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("sample_keytrack",   L (bot), "KEY TRK");
           putSel ("sample_poly",       R (bot), ""); }      // POLY/MONO, no caption
         // LFO: WAVE / RATE / AMT  +  SYNC / TRIG
-        { auto bd = panel ("LFO", 180); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        { auto bd = panel ("LFO", 164); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           { const int cw = r1.getWidth() / 3;
             putSel ("sample_lfo_wave", { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "WAVE");
             knob   ("sample_lfo_rate", { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "RATE");
@@ -1443,7 +1454,7 @@ void DigilordAudioProcessorEditor::resized()
             putSel ("sample_lfo_sync", { r2.getX(),      r2.getY(), cw, r2.getHeight() }, "SYNC");
             putSel ("sample_lfo_trig", { r2.getX() + cw, r2.getY(), cw, r2.getHeight() }, "TRIG"); } }
         // SAMPLE source: START / GAIN / LOOP / REV
-        { auto bd = panel ("SAMPLE", 200);
+        { auto bd = panel ("SAMPLE", 178);
           const int cw = bd.getWidth() / 4;
           auto c = [&] (int k) { return juce::Rectangle<int> (bd.getX() + k * cw, bd.getY(), cw, bd.getHeight()); };
           knob   ("sample_start",   c (0), "START");
@@ -1451,7 +1462,7 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("sample_loop",    c (2), "LOOP");
           putSel ("sample_reverse", c (3), "REV"); }
         // VCF: CUTOFF / RESO / ENV  +  KEYF / MOD
-        { auto bd = panel ("VCF", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        { auto bd = panel ("VCF", 146); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
           knob   ("sample_cutoff",  c (r1, 0), "CUTOFF");
@@ -1460,7 +1471,7 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("sample_keyf",    c (r2, 0), "KEYF");
           putSel ("sample_vcf_mod", c (r2, 1), "MOD"); }
         // ENV: A D S R  +  TRIGGER
-        { auto bd = panel ("ENV", 156); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        { auto bd = panel ("ENV", 172); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 4;
           knob ("sample_a", { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "A");
           knob ("sample_d", { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "D");
@@ -1468,7 +1479,7 @@ void DigilordAudioProcessorEditor::resized()
           knob ("sample_r", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "R");
           putSel ("sample_env_trig", r2, "TRIGGER"); }
         // VCA: VOL / OD / PAN
-        { auto bd = panel ("VCA", 134);
+        { auto bd = panel ("VCA", 150);
           const int cw = bd.getWidth() / 3;
           knob ("sample_vol", { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "VOL");
           knob ("sample_overdrive", { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "OD");
