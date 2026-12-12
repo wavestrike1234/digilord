@@ -123,6 +123,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
 {
     sampleRate  = sr;
     djEq.prepare (sr, djEqMeter);
+    scratch.prepare (sr);
     stepSamples = sr * 60.0 / 128.0 / 4.0;
     stepCounter = 0.0;
     step = 0; for (int v = 0; v < 5; ++v) seqNoteV[v] = -1;
@@ -2293,6 +2294,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     else if (mainBus.getNumChannels() == 1)
         djEq.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples());
 
+    // DJ SCRATCH: scrub the master when the hand is on the record or an automatic technique runs
+    {
+        const bool grab = uiScratchGrabbed.load();
+        const int  preset = uiScratchPreset.load();
+        const double beatsPerSample = juce::jlimit (40.0, 220.0, tempo) / 60.0 / juce::jmax (1.0, sampleRate);
+        if (mainBus.getNumChannels() >= 2)
+            scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
+                             grab, uiScratchSpeed.load(), preset, beatsPerSample);
+        else if (mainBus.getNumChannels() == 1)
+            scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
+                             grab, uiScratchSpeed.load(), preset, beatsPerSample);
+    }
     // DJ SCRATCH platter angle for the display: free spin at ~33 1/3 rpm, or follow the hand/scrub.
     {
         const float spd = uiScratchGrabbed.load() ? uiScratchSpeed.load() : 1.0f;

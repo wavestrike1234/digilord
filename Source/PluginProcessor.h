@@ -8,6 +8,7 @@
 #include "Sh101Voice.h"
 #include "Sh101PolyVoice.h"
 #include "DjEq.h"
+#include "ScratchEngine.h"
 #include "Tb303Voice.h"
 #include "SamplePoly.h"
 #include "BreakSlicer.h"
@@ -155,6 +156,7 @@ public:
     // DJ EQ (3-band kill/boost) on the master + 10-band analyzer for the OLED meters
     dldjeq::Engine djEq;
     std::atomic<float> djEqMeter[dldjeq::kBands] { };
+    dlscratch::Engine scratch;
     bool devicePresetStored (int slot) const;   // is BREAKDOWN slot 0..3 saved?
     void saveDrumPattern (int slot);            // STORE: save the drum grid to a pattern slot
     void loadDrumPattern (int slot);            // PATTERN dropdown: recall a drum grid
