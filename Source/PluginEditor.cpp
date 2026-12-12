@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.68  2026-12-12"
+#define DL_BUILD "v10.69  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -180,6 +180,28 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (tapeDisplay);
     tapeDisplay.onDragSpeed   = [this] (float s) { proc.uiTapeDragging.store (true); proc.uiTapeDragSpeed.store (s); };
     tapeDisplay.onDragRelease = [this] { proc.uiTapeDragging.store (false); };
+
+    // ---- DJ SCRATCH deck (slides in over the TAPE slot) ----
+    addChildComponent (scratchDisplay);
+    scratchDisplay.anglePhaseSource = [this] { return proc.uiScratchAngle.load(); };
+    scratchDisplay.onScratch    = [this] (float s) { proc.uiScratchGrabbed.store (true);  proc.uiScratchSpeed.store (s); proc.uiScratchPreset.store (-1); };
+    scratchDisplay.onScratchEnd = [this] { proc.uiScratchGrabbed.store (false); proc.uiScratchSpeed.store (1.0f); };
+    // 8 classic techniques (TTM): baby, forward, military, scribble, stab, drag, chirp, transformer
+    static const char* techN[8] = { "BABY", "FWD", "MIL", "SCRB", "STAB", "DRAG", "CHIRP", "XFRM" };
+    for (int i = 0; i < 8; ++i)
+    {
+        auto* b = new juce::TextButton (techN[i]);
+        b->setClickingTogglesState (false);
+        b->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
+        b->onClick = [this, i] { const int cur = proc.uiScratchPreset.load(); proc.uiScratchPreset.store (cur == i ? -1 : i); };
+        addChildComponent (b);
+        scratchPresets.add (b);
+    }
+    scratchToggle.setClickingTogglesState (true);
+    scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
+    scratchToggle.setTooltip ("Slide between the TAPE delay and the DJ SCRATCH deck");
+    scratchToggle.onClick = [this] { showScratch = scratchToggle.getToggleState(); };
+    addAndMakeVisible (scratchToggle);
 
     // SAMPLE button (where ON used to be): toggles the sample-managing view
     sampleBtn.setClickingTogglesState (true);
@@ -931,7 +953,8 @@ void DigilordAudioProcessorEditor::updateVisibility()
         const juce::String s = dlp::PARAMS[c->def].section;
         const juce::String cid = dlp::PARAMS[c->def].id;
         bool vis = true;
-        if (isVoice (s)) vis = (s == av);
+        if (s == "Tape" && scratchSlide >= 0.999f) vis = false;   // hidden when the SCRATCH deck is in
+        else if (isVoice (s)) vis = (s == av);
         else if (isDrum (s)) vis = (activeDrum < 8 && s == ad);   // no per-drum controls on the SAMPLE page
         else if (s == "Drums") vis = (activeDrum < 8);            // group drum controls hide on the SMP page
         else if (s == "Drum")  vis = (activeDrum < 8);            // DRUM DRIVE/ACCENT etc. hide on the SMP page too
@@ -2105,9 +2128,15 @@ void DigilordAudioProcessorEditor::resized()
     // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character
     // knobs and a transport stack at right, VARISPEED/TAPE STOP caption up top.
     rTape = { 896, top + 856, 500, 290 };
-    gPanels.push_back ({ rTape, "TAPE" });
+    gPanels.push_back ({ rTape, scratchSlide > 0.5f ? "DJ SCRATCH" : "TAPE" });
     {
-        auto body = rTape.reduced (8); body.removeFromTop (18);
+        // TAPE content and SCRATCH content both live in the rTape slot and slide horizontally:
+        // TAPE out to the left, SCRATCH in from the right.
+        const int slideW = rTape.getWidth() + 24;
+        const int tapeDX  = -(int) (scratchSlide * slideW);                 // tape slides left
+        const int scrDX   =  (int) ((1.0f - scratchSlide) * slideW);        // scratch slides in from right
+
+        auto body = rTape.reduced (8).translated (tapeDX, 0); body.removeFromTop (18);
         rScMeter = {};                             // sidechain meter now drawn inside the cassette OLED
         auto rightCol = body.removeFromRight (176);
         body.removeFromRight (6);
@@ -2128,6 +2157,28 @@ void DigilordAudioProcessorEditor::resized()
         for (int i = 0; i < 3; ++i)
             tapeBtns[5 + i]->setBounds (juce::Rectangle<int> (xport.getX() + i * xbw, xport.getY(),
                                                              xbw, xport.getHeight()).reduced (2, 1));
+
+        // ---- SCRATCH content: turntable OLED on the left, 8 technique buttons (2x4) on the right ----
+        auto sbody = rTape.reduced (8).translated (scrDX, 0); sbody.removeFromTop (18);
+        auto sRight = sbody.removeFromRight (176); sbody.removeFromRight (6);
+        sbody.removeFromTop (22); sbody.removeFromTop (2);
+        sbody.removeFromBottom (30);
+        scratchDisplay.setBounds (sbody.reduced (0, 2));
+        // technique buttons: 2 columns x 4 rows (the "stutter buttons" under the deck)
+        { auto grid = sRight; const int cols = 2, rows = 4;
+          const int cwp = grid.getWidth() / cols, rhp = grid.getHeight() / rows;
+          for (int i = 0; i < 8; ++i)
+            scratchPresets[i]->setBounds (juce::Rectangle<int> (grid.getX() + (i % cols) * cwp,
+                                                               grid.getY() + (i / cols) * rhp, cwp, rhp).reduced (2, 2)); }
+
+        // visibility follows the slide; the DJ toggle sits in the panel's top-right corner (always on)
+        const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
+        tapeDisplay.setVisible (tapeVis);
+        for (int i = 0; i < 5; ++i) tapeBtns[i]->setVisible (tapeVis);
+        for (int i = 5; i < 8; ++i) tapeBtns[i]->setVisible (tapeVis);
+        scratchDisplay.setVisible (scrVis);
+        for (auto* b : scratchPresets) b->setVisible (scrVis);
+        scratchToggle.setBounds (rTape.getRight() - 40, rTape.getY() + 4, 32, 18);
     }
     {   // SIDECHAIN: TARGET dropdown on top, RELEASE / DEPTH knobs below
         juce::Rectangle<int> rSC { 1400, top + 856, 160, 140 };
@@ -3632,6 +3683,20 @@ void DigilordAudioProcessorEditor::timerCallback()
     }
     else genLoopLastStep = proc.currentStep.load();
     if (! rDjEqScreen.isEmpty()) repaintDesign (rDjEqScreen);   // live DJ EQ meters
+    // DJ SCRATCH deck: animate the slide and highlight the active technique
+    {
+        const float target = showScratch ? 1.0f : 0.0f;
+        if (std::abs (scratchSlide - target) > 0.001f)
+        {
+            scratchSlide += (target - scratchSlide) * 0.28f;
+            if (std::abs (scratchSlide - target) < 0.004f) scratchSlide = target;
+            resized();
+        }
+        scratchDisplay.setEffectActive (proc.uiScratchPreset.load() >= 0);
+        const int sp = proc.uiScratchPreset.load();
+        for (int i = 0; i < scratchPresets.size(); ++i)
+            scratchPresets[i]->setToggleState (i == sp, juce::dontSendNotification);
+    }
     // refresh the RATE readouts when their SYNC toggles (Hz <-> clock division)
     { const int cs = proc.getParam ("chords_lfo_sync") > 0.5f ? 1 : 0;
       const int ds = proc.getParam ("fx_tape_sync")   > 0.5f ? 1 : 0;

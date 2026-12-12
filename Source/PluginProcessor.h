@@ -104,6 +104,11 @@ public:
     std::atomic<float> uiTapeDragSpeed { 1.0f }; // target speed while dragging (1 = live, 0 = stopped)
     std::atomic<float> uiTapeSpeed { 1.0f };     // actual tape speed (for the reels)
     std::atomic<float> uiReelPhase { 0.0f };     // accumulated reel angle (rad) - reels match the audio exactly
+    // DJ SCRATCH effect
+    std::atomic<bool>  uiScratchGrabbed { false };// hand is on the record
+    std::atomic<float> uiScratchSpeed  { 1.0f };  // scrub speed (1 = normal fwd, 0 = stop, -ve = reverse)
+    std::atomic<int>   uiScratchPreset { -1 };    // -1 none, else classic technique index (auto scratch)
+    std::atomic<float> uiScratchAngle  { 0.0f };  // accumulated platter angle (rad) for the display
     std::atomic<int>   uiTapeStutterKick { 0 };  // increments on each stutter-loop restart (reel hitch)
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)

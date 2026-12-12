@@ -8,6 +8,7 @@
 #include "DigilordLookAndFeel.h"
 #include "DigilordParams.h"
 #include "TapeDisplay.h"
+#include "ScratchDisplay.h"
 #include "LedSelector.h"
 #include "SampleSlots.h"
 #include "SamplerPad.h"
@@ -186,6 +187,11 @@ private:
     juce::OwnedArray<juce::TextButton> drumSel;     // KICK / RIM / ... / COWB
     juce::TextButton runButton { "RUN" };
     TapeDisplay tapeDisplay;
+    ScratchDisplay scratchDisplay;
+    juce::OwnedArray<juce::TextButton> scratchPresets;   // baby/forward/military/scribble/stab/drag/chirp/transformer
+    juce::TextButton scratchToggle { "DJ" };             // slides TAPE out / SCRATCH in
+    bool  showScratch { false };
+    float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport
     std::unique_ptr<LedSelector> euclidSel;        // NORMAL / EUC multi-press switch
     juce::OwnedArray<juce::TextButton> kitBtns;    // KIT DS / 9 / 8 / 7 / CUSTOM above the grid
