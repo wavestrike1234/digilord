@@ -189,10 +189,12 @@ private:
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport
     std::unique_ptr<LedSelector> euclidSel;        // NORMAL / EUC multi-press switch
     juce::OwnedArray<juce::TextButton> kitBtns;    // KIT DS / 9 / 8 / 7 / CUSTOM above the grid
+    std::unique_ptr<juce::TextButton> kitEditBtn;  // CUSTOM-kit EDIT: show the sample drop-in screen vs the grid
     std::unique_ptr<juce::ParameterAttachment> kitAttach;
     SampleSlots sampleSlots { juce::StringArray { "BD", "SD", "MT", "RS",
                                                   "HC", "CH", "OH", "CB" } };
     bool customKit { false };
+    bool customKitEdit { false };   // CUSTOM kit: true = sample drop-in screen, false = drum grid
     juce::TextButton sampleBtn { "SAMPLE" };        // swaps the drum area to the sample manager
     bool sampleMode { false };
     std::unique_ptr<ArpPatternLeds> arpLeds;        // 8 clickable pattern LEDs

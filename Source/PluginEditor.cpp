@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.60  2026-12-11"
+#define DL_BUILD "v10.61  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -185,7 +185,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     sampleBtn.setClickingTogglesState (true);
     sampleBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
     sampleBtn.onClick = [this] { sampleMode = sampleBtn.getToggleState();
-                                 sampleSlots.setVisible (customKit || sampleMode); resized(); repaint(); };
+                                 sampleSlots.setVisible ((customKit && customKitEdit) || sampleMode); resized(); repaint(); };
     addChildComponent (sampleBtn);                   // hidden: SAMPLE row is the SMP lane button now
 
     // PAGE 1 / 2 LED selector
@@ -578,14 +578,20 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         for (int i = 0; i < 5; ++i)
         {
             auto* b = new juce::TextButton (kn[i]);
-            if (i < 4) b->onClick = [this, kp, i] { customKit = false; proc.uiCustomKit.store (false); kp->setValueNotifyingHost ((float) i / 3.0f); sampleSlots.setVisible (false); updateKitButtons(); repaint(); };
-            else       b->onClick = [this]        { customKit = true;  proc.uiCustomKit.store (true);  sampleSlots.setVisible (true);  updateKitButtons(); repaint(); };
+            if (i < 4) b->onClick = [this, kp, i] { customKit = false; customKitEdit = false; proc.uiCustomKit.store (false); kp->setValueNotifyingHost ((float) i / 3.0f); updateKitButtons(); resized(); repaint(); };
+            else       b->onClick = [this]        { customKit = true;  customKitEdit = true;  proc.uiCustomKit.store (true);  updateKitButtons(); resized(); repaint(); };   // open the drop-in editor on select
             addAndMakeVisible (b);
             kitBtns.add (b);
         }
         kitAttach = std::make_unique<juce::ParameterAttachment> (*kp, [this] (float) { updateKitButtons(); });
         kitAttach->sendInitialUpdate();
     }
+    // CUSTOM-kit EDIT toggle (right of CUSTOM): LED on -> sample drop-in screen, off -> grid
+    kitEditBtn = std::make_unique<juce::TextButton> ("EDIT");
+    kitEditBtn->setClickingTogglesState (true);
+    kitEditBtn->setColour (juce::TextButton::buttonOnColourId, dl::orange);   // lit LED when editing
+    kitEditBtn->onClick = [this] { customKitEdit = kitEditBtn->getToggleState(); updateKitButtons(); resized(); repaint(); };
+    addChildComponent (kitEditBtn.get());
 
     // TAPE varispeed/tape-stop buttons (visual parity with the Max; wired later)
     {
@@ -1664,12 +1670,19 @@ void DigilordAudioProcessorEditor::resized()
         const int kbw = 66, kgap = 6;
         for (int i = 0; i < kitBtns.size(); ++i)
             kitBtns[i]->setBounds (kitRow.getX() + i * (kbw + kgap), kitRow.getY() + 1, kbw, kitRow.getHeight() - 2);
+        if (kitEditBtn)   // EDIT sits right after the CUSTOM button, shown only when the custom kit is active
+        {
+            const int ex = kitRow.getX() + kitBtns.size() * (kbw + kgap);
+            kitEditBtn->setBounds (ex, kitRow.getY() + 1, 50, kitRow.getHeight() - 2);
+            kitEditBtn->setVisible (customKit);
+            kitEditBtn->setToggleState (customKitEdit, juce::dontSendNotification);
+        }
         rGrid = inner.reduced (2);
         const int laneH = rGrid.getHeight() / kDrumLanes;
         for (int i = 0; i < drumSel.size(); ++i)
             drumSel[i]->setBounds (selCol.getX() + 2, rGrid.getY() + i * laneH + 1, 54, laneH - 2);
         sampleSlots.setBounds (rGrid);                 // sample slots occupy the grid area
-        sampleSlots.setVisible (customKit || sampleMode);
+        sampleSlots.setVisible ((customKit && customKitEdit) || sampleMode);
     }
     {   // ARP: ON button + pattern + rate knob, step buttons, repeat faders (period-correct)
         juce::Rectangle<int> rArp (1192, top, 180, 316);
@@ -2707,7 +2720,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     // 8-lane drum grid (lanes vertically aligned with the KICK..SAMP buttons)
     const int cur = proc.currentStep.load();
     const bool run = proc.running.load();
-    if (! rGrid.isEmpty() && ! customKit && ! sampleMode && ! onSmpPage())   // sample manager replaces the grid
+    if (! rGrid.isEmpty() && ! (customKit && customKitEdit) && ! sampleMode && ! onSmpPage())   // sample manager replaces the grid
     {
         const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
         const float cw = (float) rGrid.getWidth() / (float) kSteps;
@@ -3233,7 +3246,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         auto h = gridHandleRect();
         return h.isEmpty() ? h : juce::Rectangle<int> (h.getX() - 2, rGrid.getY() - 2,
                                                         h.getWidth() + 4, rGrid.getHeight() + 4); };
-    if (! customKit && ! sampleMode && gridHandleHit().contains (p))
+    if (! (customKit && customKitEdit) && ! sampleMode && gridHandleHit().contains (p))
     {
         draggingLen = true;
         const float cw = (float) rGrid.getWidth() / (float) kSteps;
