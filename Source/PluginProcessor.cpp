@@ -1688,6 +1688,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (seqNoteV[0] >= 0) juno.noteOff  (seqNoteV[0]);
         for (int h : seqChord0) juno.noteOff (h);          // release the sounding chord
         seqChord0.clear();
+        // ARP kill: when the transport stops with the arp sounding the chords synth, the
+        // sequencer stops advancing so the arp never releases its last note(s) -> kill them.
+        for (int h : arpSounding) juno.noteOff (h);
+        arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0;
+        seqChordNotes.clear();
         if (seqNoteV[1] >= 0) tb303.noteOff (seqNoteV[1]);
         if (seqNoteV[2] >= 0) sh101.noteOff (seqNoteV[2]);
         if (seqNoteV[3] >= 0) juno2.noteOff (seqNoteV[3]);
