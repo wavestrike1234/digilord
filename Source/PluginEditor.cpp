@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.49  2026-12-11"
+#define DL_BUILD "v10.50  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -480,6 +480,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         if (auto& s = synthSel[tid]) s->setHideFirst (true); }
     mkSel ("bass_mod", { "OFF", "" });                       // button + light only, no ON label
     if (auto& s = synthSel["bass_mod"]) s->setHideFirst (true);
+    mkSel ("bass_osc", { "OFF", "" });                       // OSC2 enable: button + single LED, off = dark
+    if (auto& s = synthSel["bass_osc"]) s->setHideFirst (true);
     mkSel ("bass_lfo1_sandh", { "SINE", "S&H" });            // FILTER-LFO shape
     mkSel ("bass_oct_jump",     { "OFF", "1", "2" });   // 1 / 2 LEDs; off = no light
     if (auto& s = synthSel["bass_oct_jump"]) s->setHideFirst (true);
@@ -1205,11 +1207,13 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("bass_preset_store", bd.removeFromTop (22).reduced (2, 1), "SAVE"); }
         // OSC: WAVE (SAW/SQUARE) + OSC2 PITCH + OCT JUMP/SUSTAIN/RR pattern controls
         { auto bd = panel ("OSC", 330);
-          // left column: WAVE (upper left), OSC2 (lower left)
-          auto leftCol = bd.removeFromLeft (96);
+          // left column: WAVE (upper left); OSC2 on/off + OSC2 PITCH (lower left)
+          auto leftCol = bd.removeFromLeft (112);
           { int lh = half (leftCol);
-            putSel ("bass_wave",       leftCol.removeFromTop (lh), "WAVE");
-            knob   ("bass_osc2_pitch", leftCol, "OSC2"); }
+            putSel ("bass_wave", leftCol.removeFromTop (lh), "WAVE");
+            auto sw = leftCol.removeFromLeft (46);          // OSC2 on/off button + LED (left)
+            putSel ("bass_osc", sw, "OSC 2");
+            knob   ("bass_osc2_pitch", leftCol, "PITCH"); } // encoder moved right, just enough room
           // right area: OCT JUMP + EVERY + PAN on top; SUSTAIN + EVERY + RR below
           int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
