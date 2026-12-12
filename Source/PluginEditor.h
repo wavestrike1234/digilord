@@ -190,6 +190,7 @@ private:
     ScratchDisplay scratchDisplay;
     juce::OwnedArray<juce::TextButton> scratchPresets;   // baby/forward/military/scribble/stab/drag/chirp/transformer
     juce::TextButton scratchToggle { "DJ" };             // slides TAPE out / SCRATCH in
+    juce::Slider scratchXfader;                          // horizontal crossfader (cut / open) under the buttons
     bool  showScratch { false };
     float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport

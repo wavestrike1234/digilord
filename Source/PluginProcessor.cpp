@@ -2299,12 +2299,19 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const bool grab = uiScratchGrabbed.load();
         const int  preset = uiScratchPreset.load();
         const double beatsPerSample = juce::jlimit (40.0, 220.0, tempo) / 60.0 / juce::jmax (1.0, sampleRate);
+        // scratch clock: lock to the song beat when the transport plays, free-run otherwise, so the
+        // automatic techniques land on the 16th-note grid
+        if (seqRun && hasHostTransport) scratchBeat = ppqStart;
+        const double beatPos0 = scratchBeat;
+        const float  xf = uiScratchXfade.load();
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
-                             grab, uiScratchSpeed.load(), preset, beatsPerSample);
+                             grab, uiScratchSpeed.load(), preset, beatPos0, beatsPerSample, xf);
         else if (mainBus.getNumChannels() == 1)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
-                             grab, uiScratchSpeed.load(), preset, beatsPerSample);
+                             grab, uiScratchSpeed.load(), preset, beatPos0, beatsPerSample, xf);
+        scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
+        uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow techniques
     }
     // DJ SCRATCH platter angle for the display: free spin at ~33 1/3 rpm, or follow the hand/technique.
     {

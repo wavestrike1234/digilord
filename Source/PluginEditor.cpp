@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.72  2026-12-12"
+#define DL_BUILD "v10.73  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -202,6 +202,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchToggle.setTooltip ("Slide between the TAPE delay and the DJ SCRATCH deck");
     scratchToggle.onClick = [this] { showScratch = scratchToggle.getToggleState(); };
     addAndMakeVisible (scratchToggle);
+    // horizontal crossfader: cuts the audio while hand-scratching; follows the technique when one runs
+    scratchXfader.setSliderStyle (juce::Slider::LinearHorizontal);
+    scratchXfader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    scratchXfader.setRange (0.0, 1.0, 0.0);
+    scratchXfader.setValue (1.0, juce::dontSendNotification);
+    scratchXfader.onValueChange = [this] { proc.uiScratchXfade.store ((float) scratchXfader.getValue()); };
+    addChildComponent (scratchXfader);
 
     // SAMPLE button (where ON used to be): toggles the sample-managing view
     sampleBtn.setClickingTogglesState (true);
@@ -2164,12 +2171,14 @@ void DigilordAudioProcessorEditor::resized()
         sbody.removeFromTop (22); sbody.removeFromTop (2);
         sbody.removeFromBottom (30);
         scratchDisplay.setBounds (sbody.reduced (0, 2));
-        // technique buttons: 2 columns x 4 rows (the "stutter buttons" under the deck)
-        { auto grid = sRight; const int cols = 2, rows = 4;
+        // technique buttons: 2 columns x 4 rows (shrunk), with a crossfader strip beneath them
+        { auto grid = sRight; auto fade = grid.removeFromBottom (26);
+          const int cols = 2, rows = 4;
           const int cwp = grid.getWidth() / cols, rhp = grid.getHeight() / rows;
           for (int i = 0; i < 8; ++i)
             scratchPresets[i]->setBounds (juce::Rectangle<int> (grid.getX() + (i % cols) * cwp,
-                                                               grid.getY() + (i / cols) * rhp, cwp, rhp).reduced (2, 2)); }
+                                                               grid.getY() + (i / cols) * rhp, cwp, rhp).reduced (2, 1));
+          scratchXfader.setBounds (fade.reduced (2, 2)); }
 
         // visibility follows the slide; the DJ toggle sits in the panel's top-right corner (always on)
         const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
@@ -2178,6 +2187,7 @@ void DigilordAudioProcessorEditor::resized()
         for (int i = 5; i < 8; ++i) tapeBtns[i]->setVisible (tapeVis);
         scratchDisplay.setVisible (scrVis);
         for (auto* b : scratchPresets) b->setVisible (scrVis);
+        scratchXfader.setVisible (scrVis);
         scratchToggle.setBounds (rTape.getRight() - 40, rTape.getY() + 4, 32, 18);
     }
     {   // SIDECHAIN: TARGET dropdown on top, RELEASE / DEPTH knobs below
@@ -3696,6 +3706,9 @@ void DigilordAudioProcessorEditor::timerCallback()
         const int sp = proc.uiScratchPreset.load();
         for (int i = 0; i < scratchPresets.size(); ++i)
             scratchPresets[i]->setToggleState (i == sp, juce::dontSendNotification);
+        // the crossfader follows the running technique, else shows the user's hand setting
+        scratchXfader.setValue (sp >= 0 ? proc.uiScratchXfadeNow.load() : proc.uiScratchXfade.load(),
+                                juce::dontSendNotification);
     }
     // refresh the RATE readouts when their SYNC toggles (Hz <-> clock division)
     { const int cs = proc.getParam ("chords_lfo_sync") > 0.5f ? 1 : 0;

@@ -17,16 +17,16 @@ namespace dlscratch
         std::vector<float> cb[2];
         int    L = 0, writeIdx = 0;
         double lag = 0.0;            // read head distance behind live (samples); 0 = live
-        double phase = 0.0;          // technique phase, in cycles
         float  gateSm = 1.0f;
         float  curSpeed = 1.0f;      // last read speed (for the platter display)
+        float  curGate  = 1.0f;      // last crossfader/gate value (so the UI fader can follow)
 
         void prepare (double rate)
         {
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
-            writeIdx = 0; lag = 0.0; phase = 0.0; gateSm = 1.0f;
+            writeIdx = 0; lag = 0.0; gateSm = 1.0f;
         }
 
         inline float readBehind (int ch, double lg) const
@@ -60,9 +60,13 @@ namespace dlscratch
             }
         }
 
-        void process (float* L_, float* R_, int n, bool grabbed, float handSpeed, int preset, double beatsPerSample)
+        // beatPos0 = song beat at block start (locks techniques to the clock); xfade = the hand
+        // crossfader (0 cut .. 1 open) used while hand-scratching.
+        void process (float* L_, float* R_, int n, bool grabbed, float handSpeed, int preset,
+                      double beatPos0, double beatsPerSample, float xfade)
         {
-            static const float cyclesPerBeat[8] = { 1.0f, 1.0f, 1.0f, 1.0f, 2.0f, 0.5f, 1.0f, 1.0f };
+            // cycles per beat chosen so the motion lands on the 16th-note grid
+            static const float cyclesPerBeat[8] = { 2.0f, 2.0f, 2.0f, 8.0f, 1.0f, 0.5f, 2.0f, 1.0f };
             const double maxlag = (double) (L - 64);
             for (int s = 0; s < n; ++s)
             {
@@ -75,13 +79,12 @@ namespace dlscratch
                     float spd = 1.0f, gate = 1.0f;
                     if (preset >= 0)
                     {
-                        const double cpb = cyclesPerBeat[juce::jlimit (0, 7, preset)];
-                        phase += beatsPerSample * cpb;
-                        technique (preset, phase - std::floor (phase), spd, gate);
+                        const double cyc = (beatPos0 + beatsPerSample * s) * cyclesPerBeat[juce::jlimit (0, 7, preset)];
+                        technique (preset, cyc - std::floor (cyc), spd, gate);
                     }
-                    else spd = handSpeed;
+                    else { spd = handSpeed; gate = xfade; }   // hand scratch: the crossfader cuts the audio
 
-                    curSpeed = spd;
+                    curSpeed = spd; curGate = gate;
                     // read head moves at `spd`; the write head always advances by 1 -> lag changes by (1-spd)
                     lag = juce::jlimit (0.0, maxlag, lag + (1.0 - (double) spd));
                     gateSm += (gate - gateSm) * 0.02f;
@@ -97,7 +100,7 @@ namespace dlscratch
                         L_[s] = readBehind (0, lag);
                         R_[s] = readBehind (1, lag);
                     }
-                    else { lag = 0.0; gateSm = 1.0f; phase = 0.0; curSpeed = 1.0f; }   // L_/R_ already live
+                    else { lag = 0.0; gateSm = 1.0f; curSpeed = 1.0f; curGate = 1.0f; }   // L_/R_ already live
                 }
                 writeIdx = (writeIdx + 1) % L;
             }
