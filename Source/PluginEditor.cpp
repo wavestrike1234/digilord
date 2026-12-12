@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.56  2026-12-11"
+#define DL_BUILD "v10.57  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2537,9 +2537,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         {
             const float midY = (float) wave.getCentreY();
             const float half = (float) wave.getHeight() * 0.46f;
-            g.setColour (dl::orange.withAlpha (0.25f));
+            g.setColour (dl::phos.withAlpha (0.2f));
             g.drawHorizontalLine ((int) midY, (float) wave.getX(), (float) wave.getRight());
-            g.setColour (dl::orangeLit);
+            g.setColour (dl::phos.withAlpha (0.85f));   // gray, matching the drum/SMP waveform
             for (int x = 0; x < wave.getWidth(); ++x)
             {
                 const int pi = (int) ((double) x / wave.getWidth() * n);
