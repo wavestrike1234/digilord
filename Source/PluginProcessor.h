@@ -6,6 +6,7 @@
 #include <array>
 #include "JunoVoice.h"
 #include "Sh101Voice.h"
+#include "Sh101PolyVoice.h"
 #include "Tb303Voice.h"
 #include "SamplePoly.h"
 #include "BreakSlicer.h"
@@ -234,7 +235,7 @@ private:
     float bHpZ1L = 0.0f, bHpZ2L = 0.0f, bHpZ1R = 0.0f, bHpZ2R = 0.0f, bHpLph = 0.0f;
     // SMP/break rhythmic GATE (tempo-synced tremolo gate) state
     float bGatePhase = 0.0f, bGateEnv = 0.0f;
-    dljuno::Engine juno2;                       // MELODY 2 voice (second poly synth)
+    dlsh101poly::Engine juno2;                  // MELODY 2 voice (polyphonic SH-101)
     juce::AudioBuffer<float> juno2Buf;
     dlsample::Engine sampler;                   // SAMPLE voice (poly sample player)
     BreakSlicer       breakSlicer;              // SMP page slice player (own sample, independent)

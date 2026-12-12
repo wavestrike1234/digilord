@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.45  2026-12-11"
+#define DL_BUILD "v10.46  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -467,8 +467,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         auto& b = presetNameBtn[v];
         b.setButtonText (presetCurName[v]);
-        b.setColour (juce::TextButton::buttonColourId, juce::Colours::black.withAlpha (0.45f));
-        b.setColour (juce::TextButton::textColourOffId, dl::ink);
+        b.setColour (juce::TextButton::buttonColourId, dl::blue.withAlpha (0.30f));
+        b.setColour (juce::TextButton::textColourOffId, dl::ink.brighter (0.4f));
         b.onClick = [this, v] { showPresetMenu (v); };
         addChildComponent (b);
     }
@@ -917,6 +917,9 @@ void DigilordAudioProcessorEditor::updateVisibility()
             || cid == "sample_lfo_sync" || cid == "sample_lfo_trig" || cid == "sample_loop"
             || cid == "sample_reverse" || cid == "sample_vcf_mod" || cid == "sample_env_trig"
             || cid == "sample_poly") vis = false;
+        // MEL2 / SAMPLE slot presets replaced by the TAL-style preset NAME button
+        if (cid == "melody_2_preset" || cid == "melody_2_preset_store"
+            || cid == "sample_preset" || cid == "sample_preset_store") vis = false;
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
@@ -1890,6 +1893,10 @@ void DigilordAudioProcessorEditor::resized()
       else
           layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
                              {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
+    // MEL2 / SAMPLE have no PRESET slot in their panel body -> put the clickable
+    // preset NAME button in the panel title bar (top-right)
+    if (activeVoice == 3 || activeVoice == kSampleVoice)
+        presetNameBtn[activeVoice].setBounds (rVoice.getRight() - 150, rVoice.getY() + 4, 140, 18);
     rDJ = { 1164, top + 598, 124, 250 };
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);
     {   // TRANSPOSE: SPEED top-left, BAR 1-4 on one row below, a red LED beside each (no labels)

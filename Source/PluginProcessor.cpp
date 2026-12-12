@@ -1526,23 +1526,37 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     bp.lfo2Rate  = getParam ("bass_lfo2_rate");             // MOD LFO2 -> resonance
     bp.lfo2Amt   = getParam ("bass_lfo2_amt");
 
-    // --- MELODY 2 voice -> second (poly) Juno engine ---
-    dljuno::Params jp2;
+    // --- MELODY 2 voice -> polyphonic SH-101 engine (same voice as MELODY, poly) ---
+    dlsh101poly::Params jp2;
     jp2.analogAmt = analogAmt; jp2.analogDrift = analogDriftCents;
-    jp2.cutoff = juce::jlimit (30.0f, 16000.0f, 30.0f * std::pow (16000.0f / 30.0f, getParam ("melody_2_cutoff")));   // exponential sweep
-    jp2.reso   = getParam ("melody_2_reso");
-    jp2.sub    = getParam ("melody_2_sub");
-    jp2.pulse  = getParam ("melody_2_pls");
-    jp2.pwm    = getParam ("melody_2_pwm");
-    jp2.noise  = getParam ("melody_2_noi");
-    jp2.hpf    = 1.0f;   // melody-2 Juno: flat (1 = no HPF / no boost)
-    jp2.drive  = getParam ("master_drive");
-    // MEL 2 shares the (now exponential) Juno engine: pass ADSR as time constants, same curve
-    { const float ma = getParam ("melody_2_a"), md = getParam ("melody_2_d"), mr = getParam ("melody_2_r");
-      jp2.atk = 0.0006f + ma * ma * 0.4f;
-      jp2.dec = 0.004f  + md * md * 1.35f;
-      jp2.sus = getParam ("melody_2_s");
-      jp2.rel = 0.004f  + mr * mr * 6.4f; }
+    jp2.cutoff  = juce::jlimit (30.0f, 16000.0f, 30.0f * std::pow (16000.0f / 30.0f, getParam ("melody_2_cutoff")));
+    jp2.reso    = getParam ("melody_2_reso");
+    jp2.envAmt  = getParam ("melody_2_env");
+    jp2.keyf    = getParam ("melody_2_keyf");
+    jp2.saw     = getParam ("melody_2_saw");
+    jp2.pulse   = getParam ("melody_2_pls");
+    jp2.sub     = getParam ("melody_2_sub");
+    jp2.noise   = getParam ("melody_2_noi");
+    jp2.pw      = getParam ("melody_2_pw");
+    jp2.pwm     = getParam ("melody_2_pwm");
+    jp2.pwmSrc  = (int) std::round (getParam ("melody_2_pwmsrc"));
+    jp2.subOct  = (int) std::round (getParam ("melody_2_suboct"));
+    jp2.range   = (int) std::round (getParam ("melody_2_range"));
+    jp2.atk     = getParam ("melody_2_a");     // raw 0..1 (SH-101 env scales internally)
+    jp2.dec     = getParam ("melody_2_d");
+    jp2.sus     = getParam ("melody_2_s");
+    jp2.rel     = getParam ("melody_2_r");
+    jp2.glide   = getParam ("melody_2_glide");
+    jp2.lfoRate = getParam ("melody_2_rate");
+    jp2.lfoWave = (int) std::round (getParam ("melody_2_lfo_wave"));
+    jp2.mod     = getParam ("melody_2_vib");
+    jp2.lfoVcf  = getParam ("melody_2_vcf_mod");
+    jp2.lfoRetrig = getParam ("melody_2_lfo_clock") > 0.5f;
+    jp2.lfoSync = getParam ("melody_2_lfo_sync")  > 0.5f;
+    jp2.tempo   = (float) uiTempo.load();
+    jp2.vca     = (int) std::round (getParam ("melody_2_vca"));
+    jp2.envTrig = (int) std::round (getParam ("melody_2_env_trig"));
+    jp2.tbMode  = getParam ("melody_2_tb_mode") > 0.5f;
 
     // ===== mixer channel strips (vol / pan / mute / solo) =====
     // channel order matches the UI: Kick,Rim,Snare,Clap,C.Hat,O.Hat,Cowbell,Break,Bass,Chords,Melody,Melody2,Sample
