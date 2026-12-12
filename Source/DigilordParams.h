@@ -10,6 +10,10 @@ namespace dlp
     static const Def PARAMS[] = {
         { "dj_filter", "DJ Filter", "DJ", "FILTER", "FILTER", Knob, -1.0f, 1.0f, 0.0f },
         { "dj_filter_reso", "DJ Filter Reso", "DJ", "FILTER", "FILTER RESO", Knob, 0.0f, 1.0f, 0.2f },
+        // DJ EQ: 3-band kill/boost (0 = flat, -1 = full kill, +1 = boost)
+        { "dj_eq_lo",  "DJ EQ Low",  "DJEQ", "EQ", "LO",  Knob, -1.0f, 1.0f, 0.0f },
+        { "dj_eq_mid", "DJ EQ Mid",  "DJEQ", "EQ", "MID", Knob, -1.0f, 1.0f, 0.0f },
+        { "dj_eq_hi",  "DJ EQ High", "DJEQ", "EQ", "HI",  Knob, -1.0f, 1.0f, 0.0f },
         { "drums_mute", "Drums Mute", "Drums", "HEADER", "MUTE", Button, 0.0f, 1.0f, 0.0f },
         { "drums_solo", "Drums Solo", "Drums", "HEADER", "SOLO", Button, 0.0f, 1.0f, 0.0f },
         { "kick_on", "Kick On", "Kick", "MISC", "ON", Button, 0.0f, 1.0f, 1.0f },

@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.63  2026-12-11"
+#define DL_BUILD "v10.64  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1711,6 +1711,27 @@ void DigilordAudioProcessorEditor::resized()
         patR.removeFromTop (13);   // "PATTERN" caption (drawn in paint)
         arpPatternBox.setBounds (patR.reduced (18, 2).withHeight (24));
         if (arpLeds) arpLeds->setVisible (false);   // CUSTOM pattern removed -> no step LEDs
+
+        // TRANSPOSE lives in the lower half of the ARP box: SPEED on top, BAR 1/2 over 3/4
+        inner.removeFromTop (8);
+        auto tid = [this] (const char* id) -> int {
+            for (int i = 0; i < ctls.size(); ++i) if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i; return -1; };
+        rTransposeCap = inner.removeFromTop (12);           // "TRANSPOSE" caption (paint)
+        rTranspose = inner;                                 // timer animates the bar LEDs within this rect
+        auto speedRow = inner.removeFromTop (50);
+        if (int s = tid ("transpose_speed"); s >= 0)
+            placeKnob (*ctls[s], speedRow.withSizeKeepingCentre (72, speedRow.getHeight()), 34, 46, "SPEED");
+        barLedRects.clear();
+        const char* bars[4] = { "transpose_bar_1", "transpose_bar_2", "transpose_bar_3", "transpose_bar_4" };
+        const char* blab[4] = { "1", "2", "3", "4" };
+        const int cw = inner.getWidth() / 2, rh = inner.getHeight() / 2;
+        for (int k = 0; k < 4; ++k)
+        {
+            juce::Rectangle<int> cell (inner.getX() + (k % 2) * cw, inner.getY() + (k / 2) * rh, cw, rh);
+            auto led = cell.removeFromRight (12);
+            barLedRects.push_back ({ led.getCentreX() - 3, led.getY() + 10, 6, 6 });
+            if (int b = tid (bars[k]); b >= 0) placeKnob (*ctls[b], cell, 30, 42, blab[k]);
+        }
     }
     {   // MASTER: 6 encoders, each with a value number-box indicator
         juce::Rectangle<int> rMaster (1380, top, 180, 316);
@@ -1976,34 +1997,21 @@ void DigilordAudioProcessorEditor::resized()
         presetNameBtn[3].setBounds (rVoice.getRight() - 150, rVoice.getY() + 4, 140, 18);
     rDJ = { 1164, top + 598, 124, 250 };
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);
-    {   // TRANSPOSE: SPEED top-left, BAR 1-4 on one row below, a red LED beside each (no labels)
-        juce::Rectangle<int> rT { 1294, top + 598, 266, 120 };
-        rTranspose = rT;                               // kept so the timer can animate the running LEDs
-        gPanels.push_back ({ rT, "TRANSPOSE" });
-        auto tid = [this] (const char* id) -> int {
-            for (int i = 0; i < ctls.size(); ++i)
-                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
-            return -1; };
-        auto bd = rT.reduced (8); bd.removeFromTop (16);
-        const int cw = bd.getWidth() / 4;
-        // SPEED: top, same size as the bar knobs, aligned to the first bar column
-        {   auto speedCell = bd.removeFromTop (56).removeFromLeft (cw); speedCell.removeFromRight (14);
-            if (int s = tid ("transpose_speed"); s >= 0) placeKnob (*ctls[s], speedCell, 32, 44, "SPEED"); }
-        barLedRects.clear();
-        const char* bars[4] = { "transpose_bar_1", "transpose_bar_2", "transpose_bar_3", "transpose_bar_4" };
-        for (int k = 0; k < 4; ++k)
+    {   // DJ EQ (former TRANSPOSE box): OLED curve + 10 live meters on top, LO/MID/HI knobs below
+        rDjEq = { 1294, top + 598, 266, 120 };
+        gPanels.push_back ({ rDjEq, "DJ EQ" });
+        auto bd = rDjEq.reduced (8); bd.removeFromTop (16);
+        rDjEqScreen = bd.removeFromTop (52);           // OLED display (curve + meters) painted in paint()
+        bd.removeFromTop (3);
+        auto eid = [this] (const char* id) -> int {
+            for (int i = 0; i < ctls.size(); ++i) if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i; return -1; };
+        const char* eq[3] = { "dj_eq_lo", "dj_eq_mid", "dj_eq_hi" };
+        const char* el[3] = { "LO", "MID", "HI" };
+        const int cw = bd.getWidth() / 3;
+        for (int k = 0; k < 3; ++k)
         {
             juce::Rectangle<int> cell (bd.getX() + k * cw, bd.getY(), cw, bd.getHeight());
-            auto led = cell.removeFromRight (14);
-            barLedRects.push_back ({ led.getCentreX() - 3, led.getCentreY() - 3, 6, 6 });
-            if (int b = tid (bars[k]); b >= 0)
-            {
-                auto& c = *ctls[b]; c.showLabel = false;
-                const int boxH = 12;
-                const int sz = juce::jmin (juce::jmin (cell.getWidth(), cell.getHeight() - boxH), 32);
-                styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, 40), boxH);
-                c.slider.setBounds (juce::Rectangle<int> (0, 0, sz + 8, sz + boxH).withCentre (cell.getCentre()));
-            }
+            if (int e = eid (eq[k]); e >= 0) placeKnob (*ctls[e], cell, 28, 38, el[k]);
         }
     }
     {   // TIME: three radio buttons (STRAIGHT / TRIPLET / HALF)
@@ -2419,6 +2427,43 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.fillEllipse (r.toFloat());
         g.setColour (juce::Colours::black.withAlpha (0.5f));
         g.drawEllipse (r.toFloat(), 0.6f);
+    }
+    // TRANSPOSE sub-caption inside the ARP box
+    if (! rTransposeCap.isEmpty())
+    {
+        g.setColour (dl::ink.withAlpha (0.7f));
+        g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
+        g.drawText ("TRANSPOSE", rTransposeCap, juce::Justification::centred);
+    }
+    // DJ EQ: OLED display with a horizontal EQ curve over 10 live vertical level meters
+    if (! rDjEqScreen.isEmpty())
+    {
+        auto s = rDjEqScreen.toFloat();
+        g.setColour (juce::Colour (0xff09130f)); g.fillRoundedRectangle (s, 3.0f);
+        g.setColour (dl::phos.withAlpha (0.35f)); g.drawRoundedRectangle (s, 3.0f, 1.0f);
+        auto in = rDjEqScreen.reduced (4);
+        // 10 live vertical meters
+        constexpr int NB = 10;
+        const float bw = in.getWidth() / (float) NB;
+        for (int b = 0; b < NB; ++b)
+        {
+            const float lv = juce::jlimit (0.0f, 1.0f, proc.djEqMeter[b].load());
+            const float h  = lv * in.getHeight();
+            g.setColour (dl::phos.withAlpha (0.5f));
+            g.fillRect (juce::Rectangle<float> (in.getX() + b * bw + 1.0f, in.getBottom() - h, bw - 2.0f, h));
+        }
+        // 0 dB centre line
+        g.setColour (dl::phos.withAlpha (0.18f));
+        g.drawHorizontalLine (in.getCentreY(), (float) in.getX(), (float) in.getRight());
+        // EQ curve: LO (left) -> MID (centre) -> HI (right)
+        auto gy = [&] (float k) { return (float) in.getCentreY() - k * (in.getHeight() * 0.42f); };
+        const float lo = proc.getParam ("dj_eq_lo"), mid = proc.getParam ("dj_eq_mid"), hi = proc.getParam ("dj_eq_hi");
+        const float x0 = (float) in.getX(), x1 = (float) in.getCentreX(), x2 = (float) in.getRight();
+        juce::Path p;
+        p.startNewSubPath (x0, gy (lo));
+        p.quadraticTo (x0 + (x1 - x0) * 0.5f, gy (lo), x1, gy (mid));
+        p.quadraticTo (x1 + (x2 - x1) * 0.5f, gy (hi), x2, gy (hi));
+        g.setColour (dl::orangeLit); g.strokePath (p, juce::PathStrokeType (2.0f));
     }
 
     // TIME: STRAIGHT / TRIPLET / HALF captions above the square buttons
@@ -3557,6 +3602,7 @@ void DigilordAudioProcessorEditor::timerCallback()
         genLoopLastStep = gcur;
     }
     else genLoopLastStep = proc.currentStep.load();
+    if (! rDjEqScreen.isEmpty()) repaintDesign (rDjEqScreen);   // live DJ EQ meters
     { const int ti = proc.uiTransposeIdx.load();       // animate the running TRANSPOSE LEDs
       if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaintDesign (rTranspose); } }
     { const float sp = proc.uiSmpLoopPos.load();        // sweep the SMP waveform cursor smoothly

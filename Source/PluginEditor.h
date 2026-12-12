@@ -273,6 +273,9 @@ private:
     juce::Rectangle<int> rChordMode;   // CHORD MODE readout (FREE/AUTO/DB), drawn larger than a knob box
     juce::Rectangle<int> rSongPatTop;  // SONG MODE pattern/state box in the top bar (painted behind the value)
     juce::Rectangle<int> rSongStateCap; // "STATE" caption above the whole-device state name button
+    juce::Rectangle<int> rTransposeCap; // "TRANSPOSE" sub-caption inside the ARP box
+    juce::Rectangle<int> rDjEq;         // DJ EQ box (former TRANSPOSE box) - OLED curve + meters painted here
+    juce::Rectangle<int> rDjEqScreen;   // the OLED display sub-rect within the DJ EQ box
     int lastKeyScaleShown = -99999;    // repaint the readout only when the detected key/scale changes
     int lastChordMode = -1;            // repaint the CHORD MODE readout only on change
     int lastSampleEdit = -1;           // repaint the SAMPLE EDIT waveform markers only on change

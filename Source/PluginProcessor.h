@@ -7,6 +7,7 @@
 #include "JunoVoice.h"
 #include "Sh101Voice.h"
 #include "Sh101PolyVoice.h"
+#include "DjEq.h"
 #include "Tb303Voice.h"
 #include "SamplePoly.h"
 #include "BreakSlicer.h"
@@ -145,6 +146,10 @@ public:
     void morphBreakdown (float t);              // XFADE: morph all params between the 4 saved scenes (Max morphx)
     void applyBreakdownGrids (const juce::ValueTree& slot);   // switch drum/SMP grids + roll to a scene
     int  lastMorphScene = -1;                   // which breakdown scene's grids are currently loaded
+
+    // DJ EQ (3-band kill/boost) on the master + 10-band analyzer for the OLED meters
+    dldjeq::Engine djEq;
+    std::atomic<float> djEqMeter[dldjeq::kBands] { };
     bool devicePresetStored (int slot) const;   // is BREAKDOWN slot 0..3 saved?
     void saveDrumPattern (int slot);            // STORE: save the drum grid to a pattern slot
     void loadDrumPattern (int slot);            // PATTERN dropdown: recall a drum grid

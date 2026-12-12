@@ -122,6 +122,7 @@ DigilordAudioProcessor::createParameterLayout()
 void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
 {
     sampleRate  = sr;
+    djEq.prepare (sr, djEqMeter);
     stepSamples = sr * 60.0 / 128.0 / 4.0;
     stepCounter = 0.0;
     step = 0; for (int v = 0; v < 5; ++v) seqNoteV[v] = -1;
@@ -2269,6 +2270,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     uiReelPhase.store ((float) masterFx.tapeReelPhase());   // actual reel angle (matches the audio)
     uiTapeStutterKick.store (masterFx.tapeStutterKicks());   // reel hitch on each stutter loop
     mainBus.applyGain (juce::jlimit (0.0f, 1.0f, master));
+    // DJ EQ (3-band kill/boost) + 10-band analyzer for the OLED meters, on the final main bus
+    djEq.setEq (getParam ("dj_eq_lo"), getParam ("dj_eq_mid"), getParam ("dj_eq_hi"));
+    if (mainBus.getNumChannels() >= 2)
+        djEq.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples());
+    else if (mainBus.getNumChannels() == 1)
+        djEq.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples());
     for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)
     {
         auto* w = mainBus.getWritePointer (ch);
