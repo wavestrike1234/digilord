@@ -1254,60 +1254,74 @@ void DigilordAudioProcessor::triggerStep (int s)
     // --- CHORDS (voice 0): arpeggiator when held notes exist, else its sequence line ---
     // The chords voice is polyphonic: each programmed root is baked into a diatonic
     // triad (chordTones), and a note sustains for its length (voiceLen) before release.
-    if (getParam ("chords_arp") > 0.5f && ! arpHeld.empty())
-    {
-        for (int h : seqChord0) juno.noteOff (h);
-        seqChord0.clear(); seqNoteV[0] = -1; seqHoldV[0] = 0;
-        // ARP RATE: clock division in 16th-steps (sequencer runs at 16ths)
-        static const double rateSteps[6] = { 1.0, 2.0, 3.0, 4.0, 8.0, 16.0 };   // 1/16,1/8,1/8.,1/4,1/2,1 bar
-        const int ri = juce::jlimit (0, 5, (int) std::round (getParam ("arp_rate")));
-        arpStepAccum += 1.0;
-        if (arpStepAccum + 1.0e-6 >= rateSteps[ri])
-        {
-            arpStepAccum -= rateSteps[ri];
-            for (int h : arpSounding) juno.noteOff (h);          // release the previous arp note(s)
-            arpSounding.clear(); arpLastNote = -1;
-
-            std::vector<int> seq = arpHeld; std::sort (seq.begin(), seq.end());
-            const int pat = (int) std::round (getParam ("chords_arp_pattern"));
-            if (pat == 1) std::reverse (seq.begin(), seq.end());                 // DOWN
-            else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // UP/DN
-
-            if (pat == 4)                                                        // CHORD: strike all held notes together
-            {
-                for (int h : seq) { const int n = lockToScale (h) + tOff; juno.noteOn (n); arpSounding.push_back (n); }
-            }
-            else
-            {
-                const int sz = (int) seq.size();
-                const int pick = (pat == 3) ? rng.nextInt (sz)                   // RANDOM
-                                            : (arpIndex % sz);                   // UP / DOWN / UP-DN
-                const int n = lockToScale (seq[pick]) + tOff;
-                juno.noteOn (n); arpSounding.push_back (n); arpLastNote = n; ++arpIndex;
-            }
-        }
-    }
-    else
+    const bool arpOn = getParam ("chords_arp") > 0.5f;
+    // Track the chord currently programmed in the sequence (triad + any stacked/DB notes), with its
+    // hold length. This is both what plays directly (ARP off) and what the ARP arpeggiates (ARP on).
+    bool chordJustTriggered = false;
     {
         const int st0  = rollStepFor (0);
         const int root = voiceSeq[0][st0].load();
         if (root >= 0)
         {
-            for (int h : seqChord0) juno.noteOff (h);
-            seqChord0.clear();
-            // chordTones gives a triad only in AUTO; the stacked notes (entered chords in FREE, or
-            // the database voicing in DB) come from chordPoly
-            for (int ct : chordTones (root)) { const int n = ct + tOff; juno.noteOn (n); seqChord0.push_back (n); }
+            seqChordNotes.clear();
+            for (int ct : chordTones (root)) seqChordNotes.push_back (ct);
             for (int k = 0; k < kChordPoly; ++k)
-            { const int e = chordPoly[st0][k].load();
-              if (e >= 0) { const int n = lockToScale (e) + tOff; juno.noteOn (n); seqChord0.push_back (n); } }
+            { const int e = chordPoly[st0][k].load(); if (e >= 0) seqChordNotes.push_back (lockToScale (e)); }
             seqHoldV[0] = juce::jmax (1, voiceLen[0][st0].load());
+            chordJustTriggered = true;
         }
-        else if (! seqChord0.empty() && --seqHoldV[0] <= 0)
+        else if (! seqChordNotes.empty() && --seqHoldV[0] <= 0)
+            seqChordNotes.clear();                       // the chord's hold ended
+    }
+
+    if (arpOn)
+    {
+        // ARP on: don't sustain the chord as a block - arpeggiate it one note at a time.
+        for (int h : seqChord0) juno.noteOff (h); seqChord0.clear();
+        // source notes: live held MIDI takes priority, otherwise the sequenced chord
+        const std::vector<int>& src = ! arpHeld.empty() ? arpHeld : seqChordNotes;
+        if (src.empty())
+        { for (int h : arpSounding) juno.noteOff (h); arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
+        else
         {
-            for (int h : seqChord0) juno.noteOff (h);
-            seqChord0.clear();
+            static const double rateSteps[6] = { 1.0, 2.0, 3.0, 4.0, 8.0, 16.0 };   // 1/16,1/8,1/8.,1/4,1/2,1 bar
+            const int ri = juce::jlimit (0, 5, (int) std::round (getParam ("arp_rate")));
+            arpStepAccum += 1.0;
+            if (arpStepAccum + 1.0e-6 >= rateSteps[ri])
+            {
+                arpStepAccum -= rateSteps[ri];
+                for (int h : arpSounding) juno.noteOff (h);       // release the previous arp note(s)
+                arpSounding.clear();
+
+                std::vector<int> seq = src; std::sort (seq.begin(), seq.end());
+                const int pat = (int) std::round (getParam ("chords_arp_pattern"));
+                if (pat == 1) std::reverse (seq.begin(), seq.end());             // DOWN
+                else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // UP/DN
+
+                if (pat == 4)                                                    // CHORD: strike all notes together
+                    for (int h : seq) { const int n = lockToScale (h) + tOff; juno.noteOn (n); arpSounding.push_back (n); }
+                else
+                {
+                    const int sz = (int) seq.size();
+                    const int pick = (pat == 3) ? rng.nextInt (sz)               // RANDOM
+                                                : (arpIndex % sz);               // UP / DOWN / UP-DN
+                    const int n = lockToScale (seq[pick]) + tOff;
+                    juno.noteOn (n); arpSounding.push_back (n); arpLastNote = n; ++arpIndex;
+                }
+            }
         }
+    }
+    else
+    {
+        // ARP off: play the chord as a sustained block (release any lingering arp notes first)
+        if (! arpSounding.empty()) { for (int h : arpSounding) juno.noteOff (h); arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
+        if (chordJustTriggered)
+        {
+            for (int h : seqChord0) juno.noteOff (h); seqChord0.clear();
+            for (int ctn : seqChordNotes) { const int n = ctn + tOff; juno.noteOn (n); seqChord0.push_back (n); }
+        }
+        else if (seqChordNotes.empty() && ! seqChord0.empty())
+        { for (int h : seqChord0) juno.noteOff (h); seqChord0.clear(); }
     }
     // --- BASS / MELODY / MELODY2 / SAMPLE (voices 1..4): each plays its own line,
     //     holding a note for its length before release (long notes drawn in the roll) ---

@@ -229,6 +229,7 @@ private:
     int    analogWanderCount = 0;
     int    seqHoldV[5] { 0, 0, 0, 0, 0 };        // steps remaining before the held note is released
     std::vector<int> seqChord0;                  // CHORDS voice: all tones currently sounding (polyphonic)
+    std::vector<int> seqChordNotes;              // CHORDS voice: the current chord's notes (arp source when no MIDI held)
     // piano-roll clipboard (message thread): one voice's line, copied for PASTE
     int    rollClipAcc[kRollSteps] = { 0 };
     int    rollClipSeq[kRollSteps];
