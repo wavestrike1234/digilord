@@ -258,7 +258,7 @@ namespace dlp
         { "master_lock", "Master Key Lock", "Master", "MISC", "LOCK", Button, 0.0f, 1.0f, 1.0f },  // snap all notes to key/scale
         { "master_drive", "Master Drive", "Master", "ENV", "DRIVE", Knob, 0.0f, 1.0f, 0.0f },
         { "master_volume", "Master Volume", "Master", "AMP", "VOLUME", Knob, 0.0f, 1.0f, 0.5f },
-        { "master_analog", "Master ANALOG", "Master", "ENV", "ANALOG", Knob, 0.0f, 1.0f, 0.3f },
+        { "master_analog", "Master ANALOG", "Master", "ENV", "ANALOG", Knob, 0.0f, 1.0f, 0.0f },
         { "master_swing", "Master Swing", "Master", "ENV", "SWING", Knob, 0.0f, 1.0f, 0.0f },
         { "tape_wow", "Tape Wow", "Tape", "MISC", "WOW", Knob, 0.0f, 1.0f, 0.0f },
         { "tape_flutter", "Tape Flutter", "Tape", "MISC", "FLUTTER", Knob, 0.0f, 1.0f, 0.0f },
