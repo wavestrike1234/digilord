@@ -188,9 +188,10 @@ private:
     juce::TextButton runButton { "RUN" };
     TapeDisplay tapeDisplay;
     ScratchDisplay scratchDisplay;
-    juce::OwnedArray<juce::TextButton> scratchPresets;   // baby/forward/military/scribble/stab/drag/chirp/transformer
+    juce::TextButton scratchModeBtn { "MANUAL" };        // toggles MANUAL <-> AUTOMATIC
+    juce::Rectangle<int> rScrManLed, rScrAutoLed;        // the two mode LEDs (drawn in paint)
     juce::TextButton scratchToggle { "DJ" };             // slides TAPE out / SCRATCH in
-    juce::Slider scratchXfader;                          // horizontal crossfader (cut / open) under the buttons
+    juce::Slider scratchXfader;                          // horizontal crossfader (cut / open)
     bool  showScratch { false };
     float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport

@@ -124,6 +124,17 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     sampleRate  = sr;
     djEq.prepare (sr, djEqMeter);
     scratch.prepare (sr);
+    // default AUTO scratch: record swings once per beat; crossfader gate = a classic transformer-style
+    // 16th chop (the "timing database" - one bool per 16th across the bar). Easily retuned later.
+    {
+        static const bool defGate[16] = { true,  false, true,  true,
+                                          true,  false, true,  false,
+                                          true,  true,  false, true,
+                                          true,  false, true,  false };
+        for (int i = 0; i < 16; ++i) scratch.gate16[i] = defGate[i];
+        scratch.autoRate  = 1.0f;   // back-and-forth per quarter note
+        scratch.autoScrub = 1.6f;
+    }
     stepSamples = sr * 60.0 / 128.0 / 4.0;
     stepCounter = 0.0;
     step = 0; for (int v = 0; v < 5; ++v) seqNoteV[v] = -1;
@@ -2294,29 +2305,29 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     else if (mainBus.getNumChannels() == 1)
         djEq.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples());
 
-    // DJ SCRATCH: scrub the master when the hand is on the record or an automatic technique runs
+    // DJ SCRATCH: MANUAL (hand on the record) or AUTOMATIC (algorithm locked to the clock)
     {
-        const bool grab = uiScratchGrabbed.load();
-        const int  preset = uiScratchPreset.load();
+        const bool grab   = uiScratchGrabbed.load();
+        const bool autoOn = uiScratchAuto.load();
         const double beatsPerSample = juce::jlimit (40.0, 220.0, tempo) / 60.0 / juce::jmax (1.0, sampleRate);
         // scratch clock: lock to the song beat when the transport plays, free-run otherwise, so the
-        // automatic techniques land on the 16th-note grid
+        // automatic record motion and the crossfader gate land on the 16th-note grid
         if (seqRun && hasHostTransport) scratchBeat = ppqStart;
         const double beatPos0 = scratchBeat;
-        const float  xf = uiScratchXfade.load();
+        const float  handGate = uiScratchXfade.load();
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
-                             grab, uiScratchSpeed.load(), preset, beatPos0, beatsPerSample, xf);
+                             grab, uiScratchSpeed.load(), handGate, autoOn, beatPos0, beatsPerSample);
         else if (mainBus.getNumChannels() == 1)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
-                             grab, uiScratchSpeed.load(), preset, beatPos0, beatsPerSample, xf);
+                             grab, uiScratchSpeed.load(), handGate, autoOn, beatPos0, beatsPerSample);
         scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
-        uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow techniques
+        uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow the gate in AUTO
     }
     // DJ SCRATCH platter angle for the display: free spin at ~33 1/3 rpm, or follow the hand/technique.
     {
         const float spd = uiScratchGrabbed.load() ? uiScratchSpeed.load()
-                        : (uiScratchPreset.load() >= 0 ? scratch.curSpeed : 1.0f);
+                        : (uiScratchAuto.load() ? scratch.curSpeed : 1.0f);
         const float radPerSample = 3.49f / (float) juce::jmax (1.0, sampleRate);   // 33.33 rpm
         float a = uiScratchAngle.load() + spd * radPerSample * (float) mainBus.getNumSamples();
         a = std::fmod (a, juce::MathConstants<float>::twoPi * 1024.0f);

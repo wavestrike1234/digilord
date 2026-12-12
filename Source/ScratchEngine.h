@@ -21,12 +21,18 @@ namespace dlscratch
         float  curSpeed = 1.0f;      // last read speed (for the platter display)
         float  curGate  = 1.0f;      // last crossfader/gate value (so the UI fader can follow)
 
+        // AUTOMATIC-mode config (set from the processor)
+        float autoScrub = 1.6f;      // how hard the record is pushed/pulled
+        float autoRate  = 1.0f;      // record back-and-forth cycles per beat (1 = per quarter note)
+        bool  gate16[16];            // crossfader on/off, one step per 16th across a bar (the "timing database")
+
         void prepare (double rate)
         {
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
             writeIdx = 0; lag = 0.0; gateSm = 1.0f;
+            for (int i = 0; i < 16; ++i) gate16[i] = true;
         }
 
         inline float readBehind (int ch, double lg) const
@@ -60,29 +66,37 @@ namespace dlscratch
             }
         }
 
-        // beatPos0 = song beat at block start (locks techniques to the clock); xfade = the hand
-        // crossfader (0 cut .. 1 open) used while hand-scratching.
-        void process (float* L_, float* R_, int n, bool grabbed, float handSpeed, int preset,
-                      double beatPos0, double beatsPerSample, float xfade)
+        // Two modes:
+        //   MANUAL  - the hand is on the record (manualGrab): read speed = handSpeed, gate = handGate (crossfader).
+        //   AUTO    - an algorithm runs locked to the song clock: the record swings back and forth
+        //             (a square/triangle at autoRate cycles per beat) and the crossfader follows the
+        //             16-step gate database (one step per 16th note across the bar).
+        // beatPos0 = song beat at block start; beatsPerSample advances the clock within the block.
+        void process (float* L_, float* R_, int n, bool manualGrab, float handSpeed, float handGate,
+                      bool autoOn, double beatPos0, double beatsPerSample)
         {
-            // cycles per beat chosen so the motion lands on the 16th-note grid
-            static const float cyclesPerBeat[8] = { 2.0f, 2.0f, 2.0f, 8.0f, 1.0f, 0.5f, 2.0f, 1.0f };
             const double maxlag = (double) (L - 64);
             for (int s = 0; s < n; ++s)
             {
                 cb[0][(size_t) writeIdx] = L_[s];
                 cb[1][(size_t) writeIdx] = R_[s];
-                const bool engaged = grabbed || preset >= 0;
+                const bool engaged = autoOn || manualGrab;
 
                 if (engaged)
                 {
                     float spd = 1.0f, gate = 1.0f;
-                    if (preset >= 0)
+                    if (manualGrab) { spd = handSpeed; gate = handGate; }   // hand on the record always wins
+                    else // AUTO (engaged implies autoOn here)
                     {
-                        const double cyc = (beatPos0 + beatsPerSample * s) * cyclesPerBeat[juce::jlimit (0, 7, preset)];
-                        technique (preset, cyc - std::floor (cyc), spd, gate);
+                        const double beat = beatPos0 + beatsPerSample * s;
+                        // record motion: square wave -> constant forward then constant back (baby scratch)
+                        const double ph = (beat * (double) autoRate);
+                        const double fr = ph - std::floor (ph);
+                        spd = (fr < 0.5 ? autoScrub : -autoScrub);
+                        // crossfader: index the 16th-note gate database
+                        const int step = ((int) std::floor (beat * 4.0)) & 15;
+                        gate = gate16[step] ? 1.0f : 0.0f;
                     }
-                    else { spd = handSpeed; gate = xfade; }   // hand scratch: the crossfader cuts the audio
 
                     curSpeed = spd; curGate = gate;
                     // read head moves at `spd`; the write head always advances by 1 -> lag changes by (1-spd)

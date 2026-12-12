@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.73  2026-12-12"
+#define DL_BUILD "v10.74  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -184,19 +184,20 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // ---- DJ SCRATCH deck (slides in over the TAPE slot) ----
     addChildComponent (scratchDisplay);
     scratchDisplay.anglePhaseSource = [this] { return proc.uiScratchAngle.load(); };
-    scratchDisplay.onScratch    = [this] (float s) { proc.uiScratchGrabbed.store (true);  proc.uiScratchSpeed.store (s); proc.uiScratchPreset.store (-1); };
+    scratchDisplay.onScratch    = [this] (float s) { proc.uiScratchGrabbed.store (true);  proc.uiScratchSpeed.store (s); };
     scratchDisplay.onScratchEnd = [this] { proc.uiScratchGrabbed.store (false); proc.uiScratchSpeed.store (1.0f); };
-    // 8 classic techniques (TTM): baby, forward, military, scribble, stab, drag, chirp, transformer
-    static const char* techN[8] = { "BABY", "FWD", "MIL", "SCRB", "STAB", "DRAG", "CHIRP", "XFRM" };
-    for (int i = 0; i < 8; ++i)
+    // MANUAL / AUTOMATIC mode: one button, two LEDs. MANUAL = hand on the record; AUTOMATIC = the
+    // record swings on the clock and the crossfader follows the gate database.
+    scratchModeBtn.setClickingTogglesState (true);
+    scratchModeBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
+    scratchModeBtn.setTooltip ("MANUAL: grab the record with the mouse.  AUTOMATIC: algorithmic scratch locked to the beat.");
+    scratchModeBtn.onClick = [this]
     {
-        auto* b = new juce::TextButton (techN[i]);
-        b->setClickingTogglesState (false);
-        b->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-        b->onClick = [this, i] { const int cur = proc.uiScratchPreset.load(); proc.uiScratchPreset.store (cur == i ? -1 : i); };
-        addChildComponent (b);
-        scratchPresets.add (b);
-    }
+        const bool a = scratchModeBtn.getToggleState();
+        proc.uiScratchAuto.store (a);
+        scratchModeBtn.setButtonText (a ? "AUTO" : "MANUAL");
+    };
+    addChildComponent (scratchModeBtn);
     scratchToggle.setClickingTogglesState (true);
     scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
     scratchToggle.setTooltip ("Slide between the TAPE delay and the DJ SCRATCH deck");
@@ -2165,20 +2166,23 @@ void DigilordAudioProcessorEditor::resized()
             tapeBtns[5 + i]->setBounds (juce::Rectangle<int> (xport.getX() + i * xbw, xport.getY(),
                                                              xbw, xport.getHeight()).reduced (2, 1));
 
-        // ---- SCRATCH content: turntable OLED on the left, 8 technique buttons (2x4) on the right ----
+        // ---- SCRATCH content: turntable OLED on the left; mode + crossfader on the right ----
         auto sbody = rTape.reduced (8).translated (scrDX, 0); sbody.removeFromTop (18);
         auto sRight = sbody.removeFromRight (176); sbody.removeFromRight (6);
         sbody.removeFromTop (22); sbody.removeFromTop (2);
         sbody.removeFromBottom (30);
         scratchDisplay.setBounds (sbody.reduced (0, 2));
-        // technique buttons: 2 columns x 4 rows (shrunk), with a crossfader strip beneath them
-        { auto grid = sRight; auto fade = grid.removeFromBottom (26);
-          const int cols = 2, rows = 4;
-          const int cwp = grid.getWidth() / cols, rhp = grid.getHeight() / rows;
-          for (int i = 0; i < 8; ++i)
-            scratchPresets[i]->setBounds (juce::Rectangle<int> (grid.getX() + (i % cols) * cwp,
-                                                               grid.getY() + (i / cols) * rhp, cwp, rhp).reduced (2, 1));
-          scratchXfader.setBounds (fade.reduced (2, 2)); }
+        // right column: MODE button + two LEDs at the top, crossfader across the bottom
+        { auto col = sRight;
+          auto top = col.removeFromTop (72);
+          scratchModeBtn.setBounds (top.removeFromTop (30).reduced (6, 2));
+          top.removeFromTop (4);
+          auto leds = top;                                   // two LED rows (MANUAL / AUTO)
+          auto r1 = leds.removeFromTop (18), r2 = leds.removeFromTop (18);
+          rScrManLed  = juce::Rectangle<int> (r1.getX() + 8, r1.getCentreY() - 5, 10, 10);
+          rScrAutoLed = juce::Rectangle<int> (r2.getX() + 8, r2.getCentreY() - 5, 10, 10);
+          auto fade = col.removeFromBottom (30);
+          scratchXfader.setBounds (fade.reduced (4, 6)); }
 
         // visibility follows the slide; the DJ toggle sits in the panel's top-right corner (always on)
         const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
@@ -2186,7 +2190,7 @@ void DigilordAudioProcessorEditor::resized()
         for (int i = 0; i < 5; ++i) tapeBtns[i]->setVisible (tapeVis);
         for (int i = 5; i < 8; ++i) tapeBtns[i]->setVisible (tapeVis);
         scratchDisplay.setVisible (scrVis);
-        for (auto* b : scratchPresets) b->setVisible (scrVis);
+        scratchModeBtn.setVisible (scrVis);
         scratchXfader.setVisible (scrVis);
         scratchToggle.setBounds (rTape.getRight() - 40, rTape.getY() + 4, 32, 18);
     }
@@ -2554,6 +2558,24 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         p.quadraticTo (x0 + (x1 - x0) * 0.5f, gy (lo), x1, gy (mid));
         p.quadraticTo (x1 + (x2 - x1) * 0.5f, gy (hi), x2, gy (hi));
         g.setColour (dl::orangeLit); g.strokePath (p, juce::PathStrokeType (2.0f));
+    }
+
+    // DJ SCRATCH: MANUAL / AUTOMATIC mode LEDs (visible while the deck is slid in)
+    if (scratchSlide > 0.001f && ! rScrManLed.isEmpty())
+    {
+        const bool autoOn = proc.uiScratchAuto.load();
+        auto led = [&] (juce::Rectangle<int> r, bool on, const char* label)
+        {
+            auto f = r.toFloat();
+            g.setColour (on ? juce::Colour (0xffb266ff) : dl::ink.withAlpha (0.25f));
+            g.fillEllipse (f);
+            if (on) { g.setColour (juce::Colour (0xffb266ff).withAlpha (0.35f)); g.drawEllipse (f.expanded (2.0f), 1.5f); }
+            g.setColour (on ? dl::ink : dl::inkDim);
+            g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
+            g.drawText (label, r.getRight() + 6, r.getY() - 3, 96, 16, juce::Justification::centredLeft, false);
+        };
+        led (rScrManLed,  ! autoOn, "MANUAL");
+        led (rScrAutoLed,   autoOn, "AUTO");
     }
 
     // TIME: STRAIGHT / TRIPLET / HALF captions above the square buttons
@@ -3702,13 +3724,16 @@ void DigilordAudioProcessorEditor::timerCallback()
             if (std::abs (scratchSlide - target) < 0.004f) scratchSlide = target;
             resized();
         }
-        scratchDisplay.setEffectActive (proc.uiScratchPreset.load() >= 0);
-        const int sp = proc.uiScratchPreset.load();
-        for (int i = 0; i < scratchPresets.size(); ++i)
-            scratchPresets[i]->setToggleState (i == sp, juce::dontSendNotification);
-        // the crossfader follows the running technique, else shows the user's hand setting
-        scratchXfader.setValue (sp >= 0 ? proc.uiScratchXfadeNow.load() : proc.uiScratchXfade.load(),
+        const bool autoOn = proc.uiScratchAuto.load();
+        scratchDisplay.setEffectActive (autoOn);
+        // keep the mode button in sync (in case state was recalled)
+        if (scratchModeBtn.getToggleState() != autoOn)
+        { scratchModeBtn.setToggleState (autoOn, juce::dontSendNotification);
+          scratchModeBtn.setButtonText (autoOn ? "AUTO" : "MANUAL"); }
+        // in AUTO the crossfader follows the gate database; in MANUAL it shows the user's hand setting
+        scratchXfader.setValue (autoOn ? proc.uiScratchXfadeNow.load() : proc.uiScratchXfade.load(),
                                 juce::dontSendNotification);
+        if (scratchSlide > 0.001f) repaintDesign (rScrManLed.getUnion (rScrAutoLed).expanded (4, 2).withWidth (120));
     }
     // refresh the RATE readouts when their SYNC toggles (Hz <-> clock division)
     { const int cs = proc.getParam ("chords_lfo_sync") > 0.5f ? 1 : 0;

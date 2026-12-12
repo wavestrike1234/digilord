@@ -108,7 +108,7 @@ public:
     // DJ SCRATCH effect
     std::atomic<bool>  uiScratchGrabbed { false };// hand is on the record
     std::atomic<float> uiScratchSpeed  { 1.0f };  // scrub speed (1 = normal fwd, 0 = stop, -ve = reverse)
-    std::atomic<int>   uiScratchPreset { -1 };    // -1 none, else classic technique index (auto scratch)
+    std::atomic<bool>  uiScratchAuto  { false };  // false = MANUAL (hand), true = AUTOMATIC (algorithm)
     std::atomic<float> uiScratchAngle  { 0.0f };  // accumulated platter angle (rad) for the display
     std::atomic<float> uiScratchXfade  { 1.0f };  // crossfader: 1 = audio open, 0 = cut (hand-set)
     std::atomic<float> uiScratchXfadeNow { 1.0f };// crossfader position in use (so the UI fader auto-moves on techniques)
