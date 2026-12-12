@@ -149,6 +149,9 @@ public:
     // TAL-style file patterns for the DRUMS area: grid + drums_* sound params as XML
     juce::String exportDrumPatternFile() const;
     bool         importDrumPatternFile (const juce::String& xml);
+    // TAL-style file patterns for the PIANO ROLL: all five voice note sequences + chord poly
+    juce::String exportRollPattern() const;
+    bool         importRollPattern (const juce::String& xml);
 
     // --- SONG MODE: 16 arrangement blocks sequencing full-device pattern snapshots ---
     static constexpr int kSongBlocks = 16;

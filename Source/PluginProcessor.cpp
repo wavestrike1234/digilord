@@ -546,6 +546,52 @@ bool DigilordAudioProcessor::importDrumPatternFile (const juce::String& text)
     return true;
 }
 
+juce::String DigilordAudioProcessor::exportRollPattern() const
+{
+    juce::XmlElement xml ("DigilordRollPattern");
+    for (int v = 0; v < 5; ++v)
+    {
+        juce::String sq, ln, ac;
+        for (int st = 0; st < kRollSteps; ++st)
+        { if (st) { sq += ','; ln += ','; ac += ','; }
+          sq += juce::String (voiceSeq[v][st].load());
+          ln += juce::String (voiceLen[v][st].load());
+          ac += juce::String (voiceAcc[v][st].load()); }
+        xml.setAttribute ("seq" + juce::String (v), sq);
+        xml.setAttribute ("len" + juce::String (v), ln);
+        xml.setAttribute ("acc" + juce::String (v), ac);
+    }
+    juce::String cp;
+    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
+    xml.setAttribute ("cpoly", cp);
+    return xml.toString();
+}
+
+bool DigilordAudioProcessor::importRollPattern (const juce::String& text)
+{
+    auto xml = juce::parseXML (text);
+    if (xml == nullptr || ! xml->hasTagName ("DigilordRollPattern")) return false;
+    for (int v = 0; v < 5; ++v)
+    {
+        const juce::String sk = "seq" + juce::String (v), lk = "len" + juce::String (v), ak = "acc" + juce::String (v);
+        if (xml->hasAttribute (sk))
+        { auto a = juce::StringArray::fromTokens (xml->getStringAttribute (sk), ",", "");
+          for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceSeq[v][st].store (a[st].getIntValue()); }
+        if (xml->hasAttribute (lk))
+        { auto a = juce::StringArray::fromTokens (xml->getStringAttribute (lk), ",", "");
+          for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceLen[v][st].store (juce::jmax (1, a[st].getIntValue())); }
+        for (int st = 0; st < kRollSteps; ++st) voiceAcc[v][st].store (0);
+        if (xml->hasAttribute (ak))
+        { auto a = juce::StringArray::fromTokens (xml->getStringAttribute (ak), ",", "");
+          for (int st = 0; st < kRollSteps && st < a.size(); ++st) voiceAcc[v][st].store (a[st].getIntValue() > 0 ? 1 : 0); }
+    }
+    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) chordPoly[st][k].store (-1);
+    if (xml->hasAttribute ("cpoly"))
+    { auto a = juce::StringArray::fromTokens (xml->getStringAttribute ("cpoly"), ",", "");
+      int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); ++i; } }
+    return true;
+}
+
 void DigilordAudioProcessor::loadDevicePreset (int slot)
 {
     auto tree = apvts.state.getChildWithName ("devicePresets");
