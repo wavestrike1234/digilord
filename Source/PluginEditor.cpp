@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.57  2026-12-11"
+#define DL_BUILD "v10.58  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1610,13 +1610,11 @@ void DigilordAudioProcessorEditor::resized()
             // col 2: DIV / CLEAR SAMPLE / (PITCH + ALGO side by side)
             placeCtl (byId ("break_divisions"),    slot (C[1], 0, 3).translated (0, 10), "DIV");
             placeCtl (byId ("break_clear_sample"), slot (C[1], 1, 3), "CLR SMP");
-            { auto pr = slot (C[1], 2, 3);
-              const int pw = pr.getWidth() * 56 / 100;
-              placeCtl (byId ("break_pitch"), pr.withWidth (pw), "PITCH");         // PITCH on the left
-              putBrkSel ("break_pitch_algo", pr.withTrimmedLeft (pw)); }            // ALGO (AK/MDRN) to its right
-            // col 3: RANDOM / REVERSE
+            placeCtl (byId ("break_pitch"), slot (C[1], 2, 3), "PITCH");          // PITCH gets its own cell
+            // col 3: RANDOM / REVERSE / ALGO (AK|MDRN) - own cell so the labels fit
             placeCtl (byId ("break_random"),  slot (C[2], 0, 3), "RANDOM");
             placeCtl (byId ("break_reverse"), slot (C[2], 1, 3), "REVERSE");
+            putBrkSel ("break_pitch_algo", slot (C[2], 2, 3));   // ALGO (AK|MDRN) - own cell so labels fit
             // col 4: GATE effect — GATE / RATE / LEN kept together
             placeCtl (byId ("break_gate"),        slot (C[3], 0, 3), "GATE");
             placeCtl (byId ("break_gate_rate"),   slot (C[3], 1, 3), "RATE");

@@ -22,27 +22,38 @@ struct BreakPitchShift
         wp = (wp + 1) % SIZE;
         if (ratio > 0.999f && ratio < 1.001f) return x;          // unity: passthrough
 
+        // 4-point Hermite (cubic) interpolation of the delay line - far smoother than linear,
+        // which is the main source of the grainy "zipper" on pitch shift.
         auto rd = [this, wpc] (float d) -> float
         {
             const float rpos = (float) wpc - d;
-            int i0 = (int) std::floor (rpos);
-            const float fr = rpos - (float) i0;
-            i0 = ((i0 % SIZE) + SIZE) % SIZE;
-            const int i1 = (i0 + 1) % SIZE;
-            return buf[i0] + (buf[i1] - buf[i0]) * fr;
+            int i1 = (int) std::floor (rpos);
+            const float fr = rpos - (float) i1;
+            const int im1 = ((i1 - 1) % SIZE + SIZE) % SIZE;
+            const int i0  = ((i1)     % SIZE + SIZE) % SIZE;
+            const int ip1 = ((i1 + 1) % SIZE + SIZE) % SIZE;
+            const int ip2 = ((i1 + 2) % SIZE + SIZE) % SIZE;
+            const float xm1 = buf[im1], x0 = buf[i0], x1 = buf[ip1], x2 = buf[ip2];
+            const float c0 = x0;
+            const float c1 = 0.5f * (x1 - xm1);
+            const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
+            const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+            return ((c3 * fr + c2) * fr + c1) * fr + c0;
         };
 
         if (algo >= 1)
         {
-            // MDRN: 4 overlapping grains spaced 1/4 grain apart, Hann windowed (COLA)
+            // MDRN: short grains with high overlap (8 grains, Hann windowed, COLA). More,
+            // shorter, cubic-interpolated grains + heavy overlap = no audible graininess.
             const float g = (float) GRAIN_M;
             ph += (1.0f - ratio);
             while (ph >= g)   ph -= g;
             while (ph < 0.0f) ph += g;
+            constexpr int NG = 8;
             float out = 0.0f, wsum = 0.0f;
-            for (int k = 0; k < 4; ++k)
+            for (int k = 0; k < NG; ++k)
             {
-                float phk = ph + g * 0.25f * (float) k;
+                float phk = ph + g * ((float) k / (float) NG);
                 if (phk >= g) phk -= g;
                 const float w = 0.5f - 0.5f * std::cos (6.2831853f * phk / g);   // Hann
                 out  += rd (phk) * w;
@@ -62,7 +73,7 @@ struct BreakPitchShift
         return rd (ph) * w1 + rd (ph2) * w2;
     }
     static constexpr int GRAIN   = 2400;   // ~50 ms grain (AK)
-    static constexpr int GRAIN_M = 1600;   // ~33 ms grain (MDRN, shorter + 4x overlap)
+    static constexpr int GRAIN_M = 1200;   // ~25 ms grain (MDRN, shorter + 8x overlap, cubic)
     static constexpr int SIZE    = 8192;
     float buf[SIZE] = { 0.0f };
     int   wp = 0;
@@ -156,11 +167,18 @@ public:
         for (auto& v : voices)
         {
             if (! v.active) continue;
-            const int i0 = (int) v.pos;
-            if (i0 < 0 || i0 >= N) { v.active = false; continue; }
-            const int i1 = juce::jmin (N - 1, i0 + 1);
-            const float fr = (float) (v.pos - i0);
-            out += (b[i0] + (b[i1] - b[i0]) * fr) * v.level;
+            const int i1 = (int) v.pos;
+            if (i1 < 0 || i1 >= N) { v.active = false; continue; }
+            const float fr = (float) (v.pos - i1);
+            // 4-point Hermite (cubic) interpolation - clean vari-speed pitch (no grainy aliasing)
+            const float xm1 = b[juce::jlimit (0, N - 1, i1 - 1)];
+            const float x0  = b[i1];
+            const float x1  = b[juce::jlimit (0, N - 1, i1 + 1)];
+            const float x2  = b[juce::jlimit (0, N - 1, i1 + 2)];
+            const float c1 = 0.5f * (x1 - xm1);
+            const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
+            const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+            out += (((c3 * fr + c2) * fr + c1) * fr + x0) * v.level;
             if (v.rev) { v.pos -= v.rate; if (v.pos <= v.start) { if (v.loop) v.pos = v.end - 1.0; else v.active = false; } }
             else       { v.pos += v.rate; if (v.pos >= v.end)   { if (v.loop) v.pos = v.start;     else v.active = false; } }
         }
