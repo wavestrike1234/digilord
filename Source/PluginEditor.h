@@ -279,6 +279,7 @@ private:
     int lastKeyScaleShown = -99999;    // repaint the readout only when the detected key/scale changes
     int lastChordMode = -1;            // repaint the CHORD MODE readout only on change
     int lastSampleEdit = -1;           // repaint the SAMPLE EDIT waveform markers only on change
+    int lastChordsLfoSync = -1, lastDelaySync = -1;   // refresh rate readouts when SYNC toggles
     int lastTransposeIdx = -1;
     float scMeterLevel = 0.0f;   // live sidechain gain-reduction for the cassette-top meter
 

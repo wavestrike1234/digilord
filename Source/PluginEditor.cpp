@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.65  2026-12-12"
+#define DL_BUILD "v10.66  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -796,28 +796,54 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
             }
         }
     }
-    // BASS (TB-303) amount encoders read on a 0-10 integer scale (every 0..1 knob).
-    // The EVERY encoders are 1..8 (not 0..1) so they are left reading their real value.
+    // Device-wide: synth/FX amount encoders read on a 0-10 integer scale (no decimals).
+    // Covers bass / sample / chords / reverb / delay / gate 0..1 knobs. EVERY encoders are
+    // 1..8, pan is -1..1 etc. so they fall outside the 0..1 test and keep their own display.
     {
         const juce::String pid (dlp::PARAMS[c.def].id);
         const float lo = dlp::PARAMS[c.def].mn, hi = dlp::PARAMS[c.def].mx;
-        if (pid.startsWith ("bass_") && lo == 0.0f && hi == 1.0f)
+        const bool prefixed = pid.startsWith ("bass_") || pid.startsWith ("sample_")
+                           || pid.startsWith ("chords_") || pid.startsWith ("fx_reverb_")
+                           || pid.startsWith ("fx_tape_") || pid.startsWith ("fx_gate_");
+        // ids with their own readout / meaningful units - never remap these
+        const bool skip = pid == "chords_lfo_rate" || pid == "chords_volume"
+                       || pid == "break_gate_length" || pid == "fx_tape_time"
+                       || pid == "fx_gate_pattern"  || pid == "fx_gate_target";
+        if (prefixed && ! skip && lo == 0.0f && hi == 1.0f)
         {
             c.slider.textFromValueFunction = [] (double v)
             { return juce::String (juce::jlimit (0, 10, (int) std::round (v * 10.0))); };
+            c.slider.updateText();
+        }
+        // odd-range "amount" knobs the user wants on 0-10 too (scaled from their real range)
+        else if (pid == "chords_hpf" || pid == "fx_reverb_decay"
+              || pid == "fx_tape_feedback" || pid == "fx_gate_length")
+        {
+            c.slider.textFromValueFunction = [lo, hi] (double v)
+            { return juce::String (juce::jlimit (0, 10, (int) std::round (10.0 * (v - lo) / (hi - lo)))); };
             c.slider.updateText();
         }
     }
-    // SAMPLE amount encoders read on a 0-10 integer scale (every 0..1 knob, no decimals)
+    // FX GATE PATTERN reads as a clock division
+    if (juce::String (dlp::PARAMS[c.def].id) == "fx_gate_pattern")
     {
-        const juce::String pid (dlp::PARAMS[c.def].id);
-        const float lo = dlp::PARAMS[c.def].mn, hi = dlp::PARAMS[c.def].mx;
-        if (pid.startsWith ("sample_") && lo == 0.0f && hi == 1.0f)
+        c.slider.textFromValueFunction = [] (double v) -> juce::String
+        { static const char* d[9] = { "1 bar","1/2","1/4","1/4.","1/8","1/8.","1/16","1/16.","1/32" };
+          return d[juce::jlimit (0, 8, (int) std::round (v))]; };
+        c.slider.updateText();
+    }
+    // CHORDS LFO RATE: clock division when SYNC is on, otherwise integer Hz
+    if (juce::String (dlp::PARAMS[c.def].id) == "chords_lfo_rate")
+    {
+        c.slider.textFromValueFunction = [this] (double v) -> juce::String
         {
-            c.slider.textFromValueFunction = [] (double v)
-            { return juce::String (juce::jlimit (0, 10, (int) std::round (v * 10.0))); };
-            c.slider.updateText();
-        }
+            if (proc.getParam ("chords_lfo_sync") > 0.5f)
+            { static const char* d[6] = { "1/16","1/8","1/8.","1/4","1/2","1 bar" };
+              return d[juce::jlimit (0, 5, (int) std::round (v * 5.0))]; }
+            const int hz = juce::jlimit (0, 30, (int) std::round (0.1 * std::pow (300.0, v)));   // ~0..30 Hz
+            return juce::String (hz) + " Hz";
+        };
+        c.slider.updateText();
     }
     // BREAKDOWN: SAVE SELECT (xfade_slot) and XFADE (xfade) read 1-4 (the 4 scene memories)
     if (juce::String (dlp::PARAMS[c.def].id) == "xfade_slot")
@@ -1966,11 +1992,14 @@ void DigilordAudioProcessorEditor::resized()
           encRow (body, { {"fx_tape_feedback","F.BACK"}, {"fx_tape_age","AGE"}, {"fx_tape_level","LEVEL"} }); }
 
         // ---- GATE: ON activator + PATTERN / LENGTH / DEPTH / TARGET encoders ----
+        // Uses the SAME 34px left column as REVERB/DELAY so the ON button lines up under the
+        // M buttons and the encoder columns align with the rows above. Heading nudged down.
         { auto sec = inner;
+          sec.removeFromTop (3);                       // move the GATE label/row down a little
           rGateHd = sec.removeFromTop (14);
-          auto left = sec.removeFromLeft (46);
+          auto left = sec.removeFromLeft (34);         // match REVERB/DELAY -> ON aligns with M column
           mBtn (fid ("fx_gate_mute"),
-                juce::Rectangle<int> (0, 0, 34, 30).withCentre ({ left.getCentreX(), left.getCentreY() }), "ON");
+                juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 12, 30, 24), "ON");
           encRow (sec.reduced (2, 2), { {"fx_gate_pattern","PATT"}, {"fx_gate_length","LEN"},
                                         {"fx_gate_depth","DEPTH"}, {"fx_gate_target","TARGET"} }); }
     }
@@ -3603,6 +3632,13 @@ void DigilordAudioProcessorEditor::timerCallback()
     }
     else genLoopLastStep = proc.currentStep.load();
     if (! rDjEqScreen.isEmpty()) repaintDesign (rDjEqScreen);   // live DJ EQ meters
+    // refresh the RATE readouts when their SYNC toggles (Hz <-> clock division)
+    { const int cs = proc.getParam ("chords_lfo_sync") > 0.5f ? 1 : 0;
+      const int ds = proc.getParam ("fx_tape_sync")   > 0.5f ? 1 : 0;
+      if (cs != lastChordsLfoSync || ds != lastDelaySync)
+      { lastChordsLfoSync = cs; lastDelaySync = ds;
+        for (auto* c : ctls) { auto id = juce::String (dlp::PARAMS[c->def].id);
+          if (id == "chords_lfo_rate" || id == "fx_tape_time") c->slider.updateText(); } } }
     { const int ti = proc.uiTransposeIdx.load();       // animate the running TRANSPOSE LEDs
       if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaintDesign (rTranspose); } }
     { const float sp = proc.uiSmpLoopPos.load();        // sweep the SMP waveform cursor smoothly
