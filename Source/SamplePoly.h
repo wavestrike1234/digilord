@@ -201,17 +201,20 @@ namespace dlsample
 
                     // advance
                     v.pos += p.reverse ? -rate : rate;
-                    const double maxP = (double) (len - 1);
-                    const double endP = juce::jlimit (1.0, maxP, (double) p.end * maxP);
+                    const double maxP   = (double) (len - 1);
+                    const double startP = juce::jlimit (0.0, maxP, (double) p.start * maxP);
+                    const double endP   = juce::jlimit (startP + 1.0, maxP, (double) p.end * maxP);
                     if (p.loop)
                     {
-                        // loop a region [loopStart, loopEnd] of the sample
+                        // loop a region [loopStart, loopEnd] of the sample (either direction)
                         double ls = juce::jlimit (0.0, maxP, (double) juce::jmin (p.loopStart, p.loopEnd) * maxP);
                         double le = juce::jlimit (ls + 1.0, maxP, (double) juce::jmax (p.loopStart, p.loopEnd) * maxP);
-                        if (v.pos >= le) v.pos = ls + (v.pos - le);   // wrap back into the loop
-                        if (v.pos < ls)  v.pos = le - (ls - v.pos);
+                        if (v.pos >= le) v.pos = ls + (v.pos - le);   // forward wrap
+                        if (v.pos < ls)  v.pos = le - (ls - v.pos);   // reverse wrap
                     }
-                    else if (v.pos >= endP || v.pos < 0) v.active = false;   // stop at the END point
+                    // one-shot stop: forward hits END, reverse hits START (direction-aware so
+                    // reverse - which begins at END - isn't killed instantly by the END check)
+                    else if (p.reverse ? (v.pos <= startP) : (v.pos >= endP)) v.active = false;
                 }
 
                 const float dr = 1.0f + p.overdrive * 12.0f;
@@ -234,7 +237,11 @@ namespace dlsample
             return std::pow (2.0f, semis / 12.0f);
         }
         double startPos (const Params& p) const
-        { return p.reverse ? (sample.getNumSamples() - 1) : (double) p.start * (sample.getNumSamples() - 1); }
+        {
+            const double maxP = (double) (sample.getNumSamples() - 1);
+            return p.reverse ? juce::jlimit (0.0, maxP, (double) p.end   * maxP)    // reverse begins at END
+                             : juce::jlimit (0.0, maxP, (double) p.start * maxP);   // forward begins at START
+        }
         float envCoef (double sec) const { return (float) (1.0 - std::exp (-1.0 / (juce::jmax (0.0005, sec) * sampleRate))); }
 
         double sampleRate = 44100.0, fileRate = 44100.0, lfoPhase = 0.0;
