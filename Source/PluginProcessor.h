@@ -146,6 +146,9 @@ public:
     bool devicePresetStored (int slot) const;   // is BREAKDOWN slot 0..3 saved?
     void saveDrumPattern (int slot);            // STORE: save the drum grid to a pattern slot
     void loadDrumPattern (int slot);            // PATTERN dropdown: recall a drum grid
+    // TAL-style file patterns for the DRUMS area: grid + drums_* sound params as XML
+    juce::String exportDrumPatternFile() const;
+    bool         importDrumPatternFile (const juce::String& xml);
 
     // --- SONG MODE: 16 arrangement blocks sequencing full-device pattern snapshots ---
     static constexpr int kSongBlocks = 16;

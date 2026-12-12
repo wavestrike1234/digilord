@@ -509,6 +509,43 @@ void DigilordAudioProcessor::loadDrumPattern (int slot)
             drumGrid[l][s].store (enc[l * kSteps + s] == '1' ? 1 : 0);
 }
 
+juce::String DigilordAudioProcessor::exportDrumPatternFile() const
+{
+    juce::XmlElement xml ("DigilordDrumPattern");
+    juce::String grid;
+    for (int l = 0; l < 9; ++l)
+        for (int s = 0; s < kSteps; ++s)
+            grid += drumGrid[l][s].load() ? '1' : '0';
+    xml.setAttribute ("grid", grid);
+    for (const auto& d : dlp::PARAMS)
+    {
+        const juce::String id (d.id);
+        if (! id.startsWith ("drums_")) continue;
+        if (id == "drums_preset" || id == "drums_preset_store") continue;
+        if (auto* rv = apvts.getRawParameterValue (id)) xml.setAttribute (id, (double) rv->load());
+    }
+    return xml.toString();
+}
+
+bool DigilordAudioProcessor::importDrumPatternFile (const juce::String& text)
+{
+    auto xml = juce::parseXML (text);
+    if (xml == nullptr || ! xml->hasTagName ("DigilordDrumPattern")) return false;
+    const juce::String grid = xml->getStringAttribute ("grid");
+    if (grid.length() >= 9 * kSteps)
+        for (int l = 0; l < 9; ++l)
+            for (int s = 0; s < kSteps; ++s)
+                drumGrid[l][s].store (grid[l * kSteps + s] == '1' ? 1 : 0);
+    for (int i = 0; i < xml->getNumAttributes(); ++i)
+    {
+        const juce::String id = xml->getAttributeName (i);
+        if (! id.startsWith ("drums_")) continue;
+        if (auto* p = apvts.getParameter (id))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) xml->getDoubleAttribute (id)));
+    }
+    return true;
+}
+
 void DigilordAudioProcessor::loadDevicePreset (int slot)
 {
     auto tree = apvts.state.getChildWithName ("devicePresets");
