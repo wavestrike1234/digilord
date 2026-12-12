@@ -17,7 +17,9 @@ namespace dlsample
         bool  porta = false; float portaTime = 0.2f;
         float tune = 0.0f, fine = 0.0f;   // semitones, cents
         bool  keytrack = true;
-        float start = 0.0f;               // 0..1
+        float start = 0.0f;               // 0..1 play start
+        float end   = 1.0f;               // 0..1 play end
+        float loopStart = 0.0f, loopEnd = 1.0f;   // 0..1 loop region (when loop on)
         bool  loop = false, reverse = false;
         float gain = 0.8f;
         float cutoff = 1.0f, reso = 0.2f, envMod = 0.5f, keyf = 0.5f;
@@ -91,14 +93,18 @@ namespace dlsample
 
         void noteOn (int midi, const Params& p)
         {
+            const int  prev = lastNote;
             lastNote = midi;
+            const float tgt  = rateFor (midi, p);
+            // PORTA: glide from the previous note's rate; otherwise start on pitch
+            const float seed = (p.porta ? rateFor (prev, p) : tgt);
             if (! p.poly)
             {
                 auto& v = voices[0];
                 const bool was = v.active;
                 v.active = true; v.note = midi; v.env = Attack; v.envVal = was ? v.envVal : 0.0f;
-                v.targetRate = rateFor (midi, p);
-                if (! (p.porta && was)) v.rate = v.targetRate;
+                v.targetRate = tgt;
+                if (! (p.porta && was)) v.rate = tgt;   // held + porta -> keep current rate and glide
                 if (! was) v.pos = startPos (p);
                 return;
             }
@@ -111,7 +117,8 @@ namespace dlsample
             }
             auto& v = voices[idx];
             v = {}; v.active = true; v.note = midi; v.env = Attack;
-            v.rate = v.targetRate = rateFor (midi, p);
+            v.targetRate = tgt;
+            v.rate = seed;                               // porta: glide in from prev note (poly too)
             v.pos = startPos (p);
         }
 
@@ -164,8 +171,12 @@ namespace dlsample
                     }
                     if (! v.active) continue;
 
-                    // glide (mono)
-                    if (! p.poly) v.rate += (v.targetRate - v.rate) * (float) glideCoef;
+                    // live pitch: recompute the target each sample so TUNE/FINE/keytrack
+                    // changes take effect immediately; PORTA glides toward it (poly + mono),
+                    // otherwise snap so tune is heard at once.
+                    v.targetRate = rateFor (v.note, p);
+                    if (p.porta) v.rate += (v.targetRate - v.rate) * (float) glideCoef;
+                    else         v.rate = v.targetRate;
                     const float rate = v.rate * srRatio * pitchMod;
 
                     // read with linear interpolation
@@ -190,13 +201,17 @@ namespace dlsample
 
                     // advance
                     v.pos += p.reverse ? -rate : rate;
+                    const double maxP = (double) (len - 1);
+                    const double endP = juce::jlimit (1.0, maxP, (double) p.end * maxP);
                     if (p.loop)
                     {
-                        const double s0p = (double) startPos (p);
-                        if (v.pos >= len) v.pos = s0p;
-                        if (v.pos < 0)    v.pos = len - 1;
+                        // loop a region [loopStart, loopEnd] of the sample
+                        double ls = juce::jlimit (0.0, maxP, (double) juce::jmin (p.loopStart, p.loopEnd) * maxP);
+                        double le = juce::jlimit (ls + 1.0, maxP, (double) juce::jmax (p.loopStart, p.loopEnd) * maxP);
+                        if (v.pos >= le) v.pos = ls + (v.pos - le);   // wrap back into the loop
+                        if (v.pos < ls)  v.pos = le - (ls - v.pos);
                     }
-                    else if (v.pos >= len || v.pos < 0) v.active = false;
+                    else if (v.pos >= endP || v.pos < 0) v.active = false;   // stop at the END point
                 }
 
                 const float dr = 1.0f + p.overdrive * 12.0f;

@@ -180,13 +180,13 @@ public:
         if (v == 0) for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);
     }
 
-private:
     float getParam (const char* id) const
     {
         if (auto* p = apvts.getRawParameterValue (id)) return p->load();
         return 0.0f;
     }
 
+private:
     void advanceStep();
     void triggerStep (int s);
     long lastAbsStep = -1;                        // host-synced 16th-note index last fired

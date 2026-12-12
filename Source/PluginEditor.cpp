@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.54  2026-12-11"
+#define DL_BUILD "v10.55  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -441,6 +441,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("break_grid_mode", { "GRID", "EDIT" });
     mkSel ("break_pitch_algo", { "AK", "MDRN" });     // SMP pitch engine: Akai-grainy vs modern-clean
     mkSel ("roll_sample_view", { "GRID", "EDIT" });   // piano-roll SAMPLE voice: note grid vs waveform
+    if (auto& s = synthSel["roll_sample_view"]) s->setHideFirst (true);   // EDIT lights when on
     mkSel ("chords_range",        { "16", "8", "4" });
     mkSel ("chords_pwm_mode",     { "L", "M", "E" });                // LFO / Manual / Envelope PWM source
     mkSel ("chords_env_polarity", { "+", "-" });
@@ -1432,7 +1433,7 @@ void DigilordAudioProcessorEditor::resized()
           putBtnLocal ("sample_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
           putBtnLocal ("sample_solo", rowM.reduced (2, 1), "SOLO"); }
         // TUNE: 2-column grid — PORTA/TIME, TUNE/FINE, KEY TRK / POLY-MONO
-        { auto bd = panel ("TUNE", 150);
+        { auto bd = panel ("TUNE", 140);
           const int rh = bd.getHeight() / 3;
           auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
           const int cw = bd.getWidth() / 2;
@@ -1445,7 +1446,7 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("sample_keytrack",   L (bot), "KEY TRK");
           putSel ("sample_poly",       R (bot), ""); }      // POLY/MONO, no caption
         // LFO: WAVE / RATE / AMT  +  SYNC / TRIG
-        { auto bd = panel ("LFO", 164); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+        { auto bd = panel ("LFO", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           { const int cw = r1.getWidth() / 3;
             putSel ("sample_lfo_wave", { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "WAVE");
             knob   ("sample_lfo_rate", { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "RATE");
@@ -1453,14 +1454,18 @@ void DigilordAudioProcessorEditor::resized()
           { const int cw = r2.getWidth() / 2;
             putSel ("sample_lfo_sync", { r2.getX(),      r2.getY(), cw, r2.getHeight() }, "SYNC");
             putSel ("sample_lfo_trig", { r2.getX() + cw, r2.getY(), cw, r2.getHeight() }, "TRIG"); } }
-        // SAMPLE source: START / GAIN / LOOP / REV
-        { auto bd = panel ("SAMPLE", 178);
-          const int cw = bd.getWidth() / 4;
-          auto c = [&] (int k) { return juce::Rectangle<int> (bd.getX() + k * cw, bd.getY(), cw, bd.getHeight()); };
-          knob   ("sample_start",   c (0), "START");
-          knob   ("sample_gain",    c (1), "GAIN");
-          putSel ("sample_loop",    c (2), "LOOP");
-          putSel ("sample_reverse", c (3), "REV"); }
+        // SAMPLE source: START/END/GAIN/EDIT (top) + LOOP/LOOP ST/LOOP END/REV (bottom)
+        { auto bd = panel ("SAMPLE", 236); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 4;
+          auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
+          knob   ("sample_start",     c (r1, 0), "START");
+          knob   ("sample_end",       c (r1, 1), "END");
+          knob   ("sample_gain",      c (r1, 2), "GAIN");
+          putSel ("roll_sample_view", c (r1, 3), "EDIT");   // GRID/EDIT -> waveform view in the roll
+          putSel ("sample_loop",      c (r2, 0), "LOOP");
+          knob   ("sample_loop_start",c (r2, 1), "LP ST");
+          knob   ("sample_loop_end",  c (r2, 2), "LP END");
+          putSel ("sample_reverse",   c (r2, 3), "REV"); }
         // VCF: CUTOFF / RESO / ENV  +  KEYF / MOD
         { auto bd = panel ("VCF", 146); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
@@ -1729,14 +1734,7 @@ void DigilordAudioProcessorEditor::resized()
         for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selX0 + i * (bw + gp), selR.getY(), bw, 22);
         // KEY / SCALE readout box, top-right of the grid (drawn in paint; shows the detected key+scale)
         rKeyScale = { selR.getRight() - 116, selR.getY(), 116, 22 };
-        // SAMPLE voice GRID/EDIT selector, just right of the voice buttons (shown only for SAMPLE)
-        if (auto it = synthSel.find ("roll_sample_view"); it != synthSel.end() && it->second)
-        {
-            const int sx = selX0 + kNumVoices * (bw + gp) + 4;
-            const int w  = juce::jmin (it->second->contentWidth(),  rKeyScale.getX() - 8 - sx);
-            const int h  = juce::jmin (it->second->contentHeight(), 22);
-            it->second->setBounds (sx, selR.getY(), juce::jmax (0, w), h);
-        }
+        // (SAMPLE GRID/EDIT selector now lives in the SAMPLE synth band's EDIT control)
         inner.removeFromTop (4);
 
         auto rid = [this] (const char* id) -> int {
@@ -2547,6 +2545,32 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setFont (juce::Font (13.0f));
             g.drawText ("drop a sample on the SAMPLE pad to see its waveform", wave, juce::Justification::centred);
         }
+        if (n > 0)
+        {
+            auto px = [&] (const char* id) {
+                return wave.getX() + (int) (juce::jlimit (0.0f, 1.0f, proc.getParam (id)) * wave.getWidth()); };
+            const bool loopOn = proc.getParam ("sample_loop") > 0.5f;
+            // LOOP region shading + handles (blue), only when LOOP is on
+            if (loopOn)
+            {
+                int ls = px ("sample_loop_start"), le = px ("sample_loop_end");
+                if (le < ls) std::swap (ls, le);
+                g.setColour (dl::blue.withAlpha (0.18f)); g.fillRect (ls, wave.getY(), le - ls, wave.getHeight());
+                g.setColour (dl::blueLit);
+                g.fillRect (ls - 1, wave.getY(), 3, wave.getHeight());
+                g.fillRect (le - 1, wave.getY(), 3, wave.getHeight());
+                g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+                g.drawText ("LP",  ls + 2, wave.getY() + 2, 20, 11, juce::Justification::left);
+                g.drawText ("LP",  le - 22, wave.getY() + 2, 20, 11, juce::Justification::right);
+            }
+            // START (green) + END (red) handles
+            const int sx = px ("sample_start"), ex = px ("sample_end");
+            g.setColour (dl::green);  g.fillRect (sx - 1, wave.getY(), 3, wave.getHeight());
+            g.setColour (dl::orange); g.fillRect (ex - 1, wave.getY(), 3, wave.getHeight());
+            g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+            g.setColour (dl::green);  g.drawText ("S", sx + 2, wave.getBottom() - 13, 14, 11, juce::Justification::left);
+            g.setColour (dl::orange); g.drawText ("E", ex - 14, wave.getBottom() - 13, 12, 11, juce::Justification::right);
+        }
         g.setColour (dl::phos.withAlpha (0.55f)); g.drawRect (wave, 1);
     }
     // piano-roll grid — OLED screen with a keyboard strip at the left edge
@@ -3122,6 +3146,30 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
 
+    // SAMPLE voice EDIT view: grab the nearest waveform handle (START/END/LOOP) to drag it
+    {
+        const bool sampleEdit = (activeVoice == kSampleVoice)
+                             && proc.getParam ("roll_sample_view") > 0.5f && ! songView();
+        if (sampleEdit && ! rRollGrid.isEmpty() && rRollGrid.contains (p))
+        {
+            const bool loopOn = proc.getParam ("sample_loop") > 0.5f;
+            auto hx = [this] (const char* id) {
+                return rRollGrid.getX() + (int) (proc.getParam (id) * rRollGrid.getWidth()); };
+            struct H { const char* id; int x; };
+            std::vector<H> hs = { { "sample_start", hx ("sample_start") }, { "sample_end", hx ("sample_end") } };
+            if (loopOn) { hs.push_back ({ "sample_loop_start", hx ("sample_loop_start") });
+                          hs.push_back ({ "sample_loop_end",   hx ("sample_loop_end") }); }
+            int best = 0, bestD = 1 << 30;
+            for (int i = 0; i < (int) hs.size(); ++i) { int d = std::abs (hs[i].x - p.x); if (d < bestD) { bestD = d; best = i; } }
+            static const std::map<juce::String,int> hid = { {"sample_start",0},{"sample_end",1},{"sample_loop_start",2},{"sample_loop_end",3} };
+            sampleDragHandle = hid.at (hs[best].id);
+            const float v = juce::jlimit (0.0f, 1.0f, (float) (p.x - rRollGrid.getX()) / (float) rRollGrid.getWidth());
+            if (auto* pr = proc.apvts.getParameter (hs[best].id)) pr->setValueNotifyingHost (v);
+            repaintDesign (rRollGrid);
+            return;
+        }
+    }
+
     // SMP / BREAK slicer page: audition pads, slice grid, waveform, click-to-load.
     // Guard with rDrums so a click OUTSIDE the drums panel (piano roll, song grid) is NOT
     // swallowed here - otherwise, with the SMP row active, the roll and song mode get no clicks.
@@ -3312,6 +3360,15 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
 
+    if (sampleDragHandle >= 0 && ! rRollGrid.isEmpty())    // SAMPLE EDIT: drag a waveform handle
+    {
+        static const char* ids[4] = { "sample_start", "sample_end", "sample_loop_start", "sample_loop_end" };
+        const float v = juce::jlimit (0.0f, 1.0f, (float) (p.x - rRollGrid.getX()) / (float) rRollGrid.getWidth());
+        if (auto* pr = proc.apvts.getParameter (ids[sampleDragHandle])) pr->setValueNotifyingHost (v);
+        repaintDesign (rRollGrid);
+        return;
+    }
+
     if (songDragCell >= 0)                                  // SONG MODE: drag a block field
     {
         const int d = (int) std::round ((songDragY0 - (float) p.y) / 5.0f);   // ~5 px/step, up = raise
@@ -3409,7 +3466,7 @@ void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
         rollAccentCand = -1;
     }
     draggingLen = false; paintingGrid = false; smpBrushing = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
-    draggingRollPitch = false; songDragCell = -1;
+    draggingRollPitch = false; songDragCell = -1; sampleDragHandle = -1;
 }
 
 void DigilordAudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)

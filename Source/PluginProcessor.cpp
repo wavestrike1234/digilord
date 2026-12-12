@@ -1109,6 +1109,9 @@ dlsample::Params DigilordAudioProcessor::sampleParams() const
     p.fine      = getParam ("sample_fine");
     p.keytrack  = getParam ("sample_keytrack") > 0.5f;
     p.start     = getParam ("sample_start");
+    p.end       = getParam ("sample_end");
+    p.loopStart = getParam ("sample_loop_start");
+    p.loopEnd   = getParam ("sample_loop_end");
     p.loop      = getParam ("sample_loop") > 0.5f;
     p.reverse   = getParam ("sample_reverse") > 0.5f;
     p.gain      = getParam ("sample_gain");

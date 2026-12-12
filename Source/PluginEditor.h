@@ -304,6 +304,7 @@ private:
     static constexpr int kSongCols = 8, kSongRows = 2, kSongStripW = 86;
     int   songDragCell  = -1;     // block being drag-edited, or -1
     int   songDragField = 0;      // 0 pattern, 1 bars, 2 times
+    int   sampleDragHandle = -1;  // SAMPLE EDIT waveform drag: 0 start, 1 end, 2 loop-start, 3 loop-end
     float songDragY0    = 0.0f;
     int   songDragV0    = 0;
     int   lastSongPtr   = -2;     // last highlighted playing block (timer repaint)
