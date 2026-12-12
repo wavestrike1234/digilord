@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.44  2026-12-11"
+#define DL_BUILD "v10.45  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1791,33 +1791,34 @@ void DigilordAudioProcessorEditor::resized()
             const int sq = juce::jmin (46, juce::jmin (r.getWidth() - 6, r.getHeight() - 6));
             return juce::Rectangle<int> (0, 0, sq, sq).withCentre (r.getCentre()); };
         // left column: 1 / infinity, DENSITY
-        { auto ir = gL.removeFromTop (44).reduced (8, 10); const int bw2 = (ir.getWidth() - 6) / 2;
+        { auto ir = gL.removeFromTop (40).reduced (8, 8); const int bw2 = (ir.getWidth() - 6) / 2;
           genOnce.setBounds    (ir.getX(),             ir.getY(), bw2, ir.getHeight());
           genLoopInf.setBounds (ir.getX() + bw2 + 6,   ir.getY(), bw2, ir.getHeight()); }
-        encBox (rid ("generate_dens"), gL.removeFromTop (74), "DENSITY");
+        encBox (rid ("generate_dens"), gL.removeFromTop (70), "DENSITY");
         // right column: NORMAL/ACID, NOTES
-        if (genModeSel) genModeSel->setBounds (gR.removeFromTop (44).reduced (6, 4));
-        encBox (rid ("generate_notes"), gR.removeFromTop (74), "NOTES");
+        if (genModeSel) genModeSel->setBounds (gR.removeFromTop (40).reduced (6, 4));
+        encBox (rid ("generate_notes"), gR.removeFromTop (70), "NOTES");
         // CHORD MODE knob (same knob size as DENSITY/NOTES) centred across both columns, with a
-        // larger FREE/AUTO/DB readout drawn in paint() below it
-        { auto acRow = gL.removeFromTop (78); gR.removeFromTop (78);
-          juce::Rectangle<int> full (gL.getX(), acRow.getY(), gR.getRight() - gL.getX(), 78);
+        // FREE/AUTO/DB readout drawn in paint() below it (narrow, centred box)
+        { auto acRow = gL.removeFromTop (56); gR.removeFromTop (56);
+          juce::Rectangle<int> full (gL.getX(), acRow.getY(), gR.getRight() - gL.getX(), 56);
           const int cmi = rid ("chords_auto_chord");
           if (cmi >= 0)
           {
               auto& c = *ctls[cmi];
               c.showLabel = true;
-              c.label.setBounds (full.getX(), full.getY(), full.getWidth(), 11);
+              c.label.setBounds (full.getX(), full.getY(), full.getWidth(), 10);
               c.label.setJustificationType (juce::Justification::centred);
               c.label.setText ("CHORD MODE", juce::dontSendNotification);
               c.slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-              const int sz = 40;
-              c.slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre ({ full.getCentreX(), full.getY() + 13 + sz / 2 }));
-              rChordMode = { full.getX(), full.getBottom() - 21, full.getWidth(), 20 };   // big readout row
+              const int sz = 34;
+              c.slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre ({ full.getCentreX(), full.getY() + 10 + sz / 2 }));
+              const int rw = 84;                       // narrow, centred readout (was full column width)
+              rChordMode = { full.getCentreX() - rw / 2, full.getBottom() - 13, rw, 12 };
           } }
-        // PLAY (left) / REC (right) moved below the AUTO CHORD button
-        runButton.setBounds (squareIn (gL.removeFromTop (54)));             // square PLAY
-        putBtn (rid ("record"), squareIn (gR.removeFromTop (54)), "REC");   // square REC
+        // PLAY (left) / REC (right) below the CHORD MODE control
+        runButton.setBounds (squareIn (gL.removeFromTop (50)));             // square PLAY
+        putBtn (rid ("record"), squareIn (gR.removeFromTop (50)), "REC");   // square REC
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
     rFX = { 1110, top + 324, 450, 266 };
@@ -2398,7 +2399,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         static const char* cm[3] = { "FREE", "AUTO", "DB" };
         const int mv = juce::jlimit (0, 2, (int) std::round (proc.apvts.getRawParameterValue ("chords_auto_chord")->load()));
         g.setColour (dl::orangeLit);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (15.0f)).boldened());
+        g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
         g.drawText (cm[mv], mb, juce::Justification::centred, false);
     }
 
