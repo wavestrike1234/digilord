@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.76  2026-12-12"
+#define DL_BUILD "v10.77  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -215,8 +215,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
                 g.drawText (label, r.getRight() + 6, r.getY() - 3, 96, 16, juce::Justification::centredLeft, false);
             };
-            led (rScrManLed,  ! autoOn, "MANUAL");
-            led (rScrAutoLed,   autoOn, "AUTO");
+            led (rScrManLed,  proc.uiScratchGrabbed.load(), "MANUAL");   // lit while the disk is held
+            led (rScrAutoLed, autoOn,                       "AUTO");     // lit while the AUTO button is held
             if (! rScrXfRow.isEmpty())
             {
                 auto track = scratchXfader.getBounds();
@@ -246,16 +246,18 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchDisplay.anglePhaseSource = [this] { return proc.uiScratchAngle.load(); };
     scratchDisplay.onScratch    = [this] (float s) { proc.uiScratchGrabbed.store (true);  proc.uiScratchSpeed.store (s); };
     scratchDisplay.onScratchEnd = [this] { proc.uiScratchGrabbed.store (false); proc.uiScratchSpeed.store (1.0f); };
-    // MANUAL / AUTOMATIC mode: one button, two LEDs. MANUAL = hand on the record; AUTOMATIC = the
-    // record swings on the clock and the crossfader follows the gate database.
-    scratchModeBtn.setClickingTogglesState (true);
+    // AUTO = momentary: HOLD it to run the automatic scratch while the main mix is muted (only the
+    // scratch buffer is heard); release to return to the live mix. MANUAL has no button - grab the
+    // record with the mouse to scratch the buffer for as long as you hold (see scratchDisplay.onScratch).
+    scratchModeBtn.setButtonText ("AUTO");
+    scratchModeBtn.setClickingTogglesState (false);
     scratchModeBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-    scratchModeBtn.setTooltip ("MANUAL: grab the record with the mouse.  AUTOMATIC: algorithmic scratch locked to the beat.");
-    scratchModeBtn.onClick = [this]
+    scratchModeBtn.setTooltip ("Hold for automatic scratch - main mix mutes, only the scratch buffer is heard.");
+    scratchModeBtn.onStateChange = [this]
     {
-        const bool a = scratchModeBtn.getToggleState();
-        proc.uiScratchAuto.store (a);
-        scratchModeBtn.setButtonText (a ? "AUTO" : "MANUAL");
+        const bool down = scratchModeBtn.isDown();
+        proc.uiScratchAuto.store (down);
+        scratchModeBtn.setToggleState (down, juce::dontSendNotification);   // light while held
     };
     tapeSlot.addChildComponent (scratchModeBtn);
     scratchToggle.setClickingTogglesState (true);
@@ -3791,12 +3793,8 @@ void DigilordAudioProcessorEditor::timerCallback()
             resized();
         }
         const bool autoOn = proc.uiScratchAuto.load();
-        scratchDisplay.setEffectActive (autoOn);
-        // keep the mode button in sync (in case state was recalled)
-        if (scratchModeBtn.getToggleState() != autoOn)
-        { scratchModeBtn.setToggleState (autoOn, juce::dontSendNotification);
-          scratchModeBtn.setButtonText (autoOn ? "AUTO" : "MANUAL"); }
-        // in AUTO the crossfader follows the gate database; in MANUAL it shows the user's hand setting
+        scratchDisplay.setEffectActive (autoOn || proc.uiScratchGrabbed.load());
+        // while AUTO is held the crossfader follows the gate database; otherwise it shows the hand setting
         scratchXfader.setValue (autoOn ? proc.uiScratchXfadeNow.load() : proc.uiScratchXfade.load(),
                                 juce::dontSendNotification);
         if (scratchSlide > 0.001f) tapeSlot.repaint();   // refresh LEDs / crossfader follow (slot-local)
