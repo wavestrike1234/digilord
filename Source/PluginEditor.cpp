@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.58  2026-12-11"
+#define DL_BUILD "v10.59  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3510,6 +3510,16 @@ void DigilordAudioProcessorEditor::timerCallback()
     // keep the CHORD MODE readout live
     { const int cm = (int) std::round (proc.apvts.getRawParameterValue ("chords_auto_chord")->load());
       if (cm != lastChordMode) { lastChordMode = cm; repaintDesign (rChordMode); } }
+    // SAMPLE EDIT view: move the START/END/LOOP waveform markers live as the encoders turn
+    if (activeVoice == kSampleVoice && proc.getParam ("roll_sample_view") > 0.5f && ! songView())
+    {
+        const int se = (int) (proc.getParam ("sample_start")      * 2000) * 7
+                     + (int) (proc.getParam ("sample_end")        * 2000) * 11
+                     + (int) (proc.getParam ("sample_loop_start") * 2000) * 13
+                     + (int) (proc.getParam ("sample_loop_end")   * 2000) * 17
+                     + (proc.getParam ("sample_loop") > 0.5f ? 1 : 0);
+        if (se != lastSampleEdit) { lastSampleEdit = se; repaintDesign (rRollGrid); }
+    }
     const int cur = proc.currentStep.load();
     // Drum/SMP step cursor: repaint only the grid rectangle (not the whole DRUMS panel).
     // The piano-roll cursor is NOT repainted here - the RollPlayhead overlay animates it
