@@ -395,6 +395,21 @@ juce::String DigilordAudioProcessor::exportVoicePreset (int v) const
         if (! paramBelongsToVoice (v, id)) continue;
         if (auto* rv = apvts.getRawParameterValue (id)) xml.setAttribute (id, (double) rv->load());
     }
+    // SAMPLE voice: embed the loaded sample itself (path + raw audio) so the preset is self-contained
+    if (v == 4)
+    {
+        xml.setAttribute ("samplePath", getRollSample());
+        const int n = sampler.numSamples();
+        const float* d = sampler.data();
+        if (n > 1 && d != nullptr)
+        {
+            xml.setAttribute ("sampleLen",  n);
+            xml.setAttribute ("sampleRate", sampler.getFileRate());
+            juce::MemoryOutputStream mos;
+            juce::Base64::convertToBase64 (mos, d, sizeof (float) * (size_t) n);
+            xml.setAttribute ("sampleData", mos.toString());
+        }
+    }
     return xml.toString();
 }
 
@@ -411,6 +426,27 @@ bool DigilordAudioProcessor::importVoicePreset (int v, const juce::String& text)
             const float val = (float) xml->getDoubleAttribute (id);
             p->setValueNotifyingHost (p->convertTo0to1 (val));
         }
+    }
+    // SAMPLE voice: restore the embedded sample audio (or fall back to the saved path)
+    if (v == 4)
+    {
+        const int n = xml->getIntAttribute ("sampleLen");
+        bool loaded = false;
+        if (n > 1 && xml->hasAttribute ("sampleData"))
+        {
+            juce::MemoryOutputStream mos;
+            if (juce::Base64::convertFromBase64 (mos, xml->getStringAttribute ("sampleData"))
+                && mos.getDataSize() >= sizeof (float) * (size_t) n)
+            {
+                sampler.loadData ((const float*) mos.getData(), n, xml->getDoubleAttribute ("sampleRate", 48000.0));
+                loaded = true;
+            }
+        }
+        const juce::String path = xml->getStringAttribute ("samplePath");
+        apvts.state.getOrCreateChildWithName ("rollSample", nullptr).setProperty ("path", path, nullptr);
+        if (! loaded && path.isNotEmpty() && juce::File (path).existsAsFile())
+            sampler.loadFile (juce::File (path));
+        sendChangeMessage();   // refresh the waveform display
     }
     return true;
 }

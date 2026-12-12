@@ -54,6 +54,17 @@ namespace dlsample
         bool hasSample() const { return sample.getNumSamples() > 1; }
         int  numSamples() const { return orig.getNumSamples(); }                       // for a waveform display
         const float* data() const { return orig.getNumSamples() > 0 ? orig.getReadPointer (0) : nullptr; }
+        double getFileRate() const { return fileRate; }
+
+        // load raw mono audio directly (used to restore a sample embedded in a preset)
+        void loadData (const float* d, int n, double rate)
+        {
+            if (d == nullptr || n < 1) return;
+            orig.setSize (1, n); std::memcpy (orig.getWritePointer (0), d, sizeof (float) * (size_t) n);
+            fileRate = rate > 0 ? rate : sampleRate;
+            sample.makeCopyOf (orig);
+            curStretch = -1.0f;
+        }
 
         // Akai S1000-style time stretch: SOLA (overlap-add of fixed splices with a
         // Hann window and no correlation search) — preserves pitch, changes length,

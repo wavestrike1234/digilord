@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.61  2026-12-11"
+#define DL_BUILD "v10.62  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1444,7 +1444,11 @@ void DigilordAudioProcessorEditor::resized()
         { auto bd = panel ("", 104);
           auto rowM = bd.removeFromTop (24);
           putBtnLocal ("sample_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
-          putBtnLocal ("sample_solo", rowM.reduced (2, 1), "SOLO"); }
+          putBtnLocal ("sample_solo", rowM.reduced (2, 1), "SOLO");
+          // PRESET name button (click -> Save/Load/browse, saves the sample + all synth settings)
+          bd.removeFromTop (6);
+          synthCaps.push_back ({ { bd.getX(), bd.getY(), bd.getWidth(), 11 }, "PRESET" });
+          presetNameBtn[kSampleVoice].setBounds (bd.getX() + 2, bd.getY() + 12, bd.getWidth() - 4, 22); }
         // TUNE: 2-column grid — PORTA/TIME, TUNE/FINE, KEY TRK / POLY-MONO
         { auto bd = panel ("TUNE", 140);
           const int rh = bd.getHeight() / 3;
@@ -1966,10 +1970,10 @@ void DigilordAudioProcessorEditor::resized()
       else
           layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
                              {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
-    // MEL2 / SAMPLE have no PRESET slot in their panel body -> put the clickable
-    // preset NAME button in the panel title bar (top-right)
-    if (activeVoice == 3 || activeVoice == kSampleVoice)
-        presetNameBtn[activeVoice].setBounds (rVoice.getRight() - 150, rVoice.getY() + 4, 140, 18);
+    // MEL2 has no PRESET slot in its panel body -> put the clickable preset NAME button
+    // in the panel title bar (top-right). SAMPLE now has its own PRESET button in the header.
+    if (activeVoice == 3)
+        presetNameBtn[3].setBounds (rVoice.getRight() - 150, rVoice.getY() + 4, 140, 18);
     rDJ = { 1164, top + 598, 124, 250 };
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);
     {   // TRANSPOSE: SPEED top-left, BAR 1-4 on one row below, a red LED beside each (no labels)
