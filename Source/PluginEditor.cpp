@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.48  2026-12-11"
+#define DL_BUILD "v10.49  2026-12-11"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -783,6 +783,18 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
                 { return juce::String (juce::jlimit (0, 10, (int) std::round (10.0 * (v - lo) / (hi - lo)))); };
                 c.slider.updateText();
             }
+        }
+    }
+    // BASS (TB-303) amount encoders read on a 0-10 integer scale (every 0..1 knob).
+    // The EVERY encoders are 1..8 (not 0..1) so they are left reading their real value.
+    {
+        const juce::String pid (dlp::PARAMS[c.def].id);
+        const float lo = dlp::PARAMS[c.def].mn, hi = dlp::PARAMS[c.def].mx;
+        if (pid.startsWith ("bass_") && lo == 0.0f && hi == 1.0f)
+        {
+            c.slider.textFromValueFunction = [] (double v)
+            { return juce::String (juce::jlimit (0, 10, (int) std::round (v * 10.0))); };
+            c.slider.updateText();
         }
     }
     // ARP RATE reads as a clock division
