@@ -1897,6 +1897,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- drums: clock + per-lane render with channel strip, into a stereo bus ---
     juce::HeapBlock<float> drumL (numSamples), drumR (numSamples);
+    // the KICK is captured separately so it can bypass the sidechain (it TRIGGERS the duck but
+    // its own audio must pass through un-ducked)
+    juce::HeapBlock<float> kickL (numSamples), kickR (numSamples);
     const float drive = 1.0f + getParam ("drum_drive") * 0.04f;   // 1..5
     const float driveNorm = std::tanh (drive);
     // --- SMP/break rhythmic GATE: tempo-synced tremolo gate on the break channel ---
@@ -1962,6 +1965,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (! hasHostTransport) stepCounter -= 1.0;
         }
         float dl = 0.0f, dr = 0.0f;
+        kickL[i] = 0.0f; kickR[i] = 0.0f;
         for (int l = 0; l < 8; ++l)
         {
             float s = renderDrum (drums[l]);
@@ -1970,6 +1974,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 s = std::tanh (s * drive) / driveNorm;
                 const float ls = s * drumStrip[l].gL, rs = s * drumStrip[l].gR;
                 dl += ls; dr += rs;
+                if (l == 0) { kickL[i] = ls; kickR[i] = rs; }           // KICK: keep a separate copy
                 if (stemL[l]) { stemL[l][i] = ls; stemR[l][i] = rs; }   // per-lane drum stem
                 revSendL[i] += ls * drumRev[l]; revSendR[i] += rs * drumRev[l];   // FX sends
                 delSendL[i] += ls * drumDel[l]; delSendR[i] += rs * drumDel[l];
@@ -2225,8 +2230,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         l += bl  * gB  * gGrpB  * gBs; r += br  * gB  * gGrpB  * gBs;  // BASS
         l += n2l * gM2 * gGrpM2 * gSy; r += n2r * gM2 * gGrpM2 * gSy;  // MELODY 2 (synth)
         l += pl  * gS  * gGrpS  * gSy; r += pr  * gS  * gGrpS  * gSy;  // SAMPLE (synth)
-        l += drumL[i] * gD * gGrpD * gDr; r += drumR[i] * gD * gGrpD * gDr;   // DRUMS + break
+        // DRUMS: the kick is exempt from the sidechain (gD = DRUMS duck, gMix = MIX duck); the rest
+        // of the drum bus ducks normally. Both still get the drum group gain + FX gate.
+        const float restL = drumL[i] - kickL[i], restR = drumR[i] - kickR[i];
+        l += restL * gD * gGrpD * gDr; r += restR * gD * gGrpD * gDr;   // non-kick drums + break (ducked)
         l *= gMix * gMaster; r *= gMix * gMaster;   // gMaster = FX gate on the whole mix (TARGET = MASTER)
+        // kick added AFTER the mix duck: only the drum group gain + FX gates touch it, never the sidechain
+        l += kickL[i] * gGrpD * gDr * gMaster;
+        r += kickR[i] * gGrpD * gDr * gMaster;
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
