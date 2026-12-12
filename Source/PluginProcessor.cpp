@@ -2306,9 +2306,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
                              grab, uiScratchSpeed.load(), preset, beatsPerSample);
     }
-    // DJ SCRATCH platter angle for the display: free spin at ~33 1/3 rpm, or follow the hand/scrub.
+    // DJ SCRATCH platter angle for the display: free spin at ~33 1/3 rpm, or follow the hand/technique.
     {
-        const float spd = uiScratchGrabbed.load() ? uiScratchSpeed.load() : 1.0f;
+        const float spd = uiScratchGrabbed.load() ? uiScratchSpeed.load()
+                        : (uiScratchPreset.load() >= 0 ? scratch.curSpeed : 1.0f);
         const float radPerSample = 3.49f / (float) juce::jmax (1.0, sampleRate);   // 33.33 rpm
         float a = uiScratchAngle.load() + spd * radPerSample * (float) mainBus.getNumSamples();
         a = std::fmod (a, juce::MathConstants<float>::twoPi * 1024.0f);
