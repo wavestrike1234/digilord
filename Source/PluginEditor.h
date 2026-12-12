@@ -123,7 +123,8 @@ public:
     // ---- SMP / BREAK slicer page ----
     bool onSmpPage() const { return activeDrum == 8 && ! customKit && ! sampleMode; }
     juce::Rectangle<int> smpPadsArea() const;        // the 16 audition pads strip
-    juce::Rectangle<int> smpMainArea() const;        // waveform (EDIT) / step grid (GRID)
+    juce::Rectangle<int> smpMainArea() const;        // waveform area (EDIT mode)
+    juce::Rectangle<int> smpGridArea() const;        // full-height step grid (GRID mode, no pads)
     juce::Rectangle<int> smpPadRect (int i) const;   // pad i (0..15), 2 rows x 8
     int smpPadAt (juce::Point<int> p) const;         // audition pad under p, or -1
     int smpStepAt (juce::Point<int> p) const;        // step cell under p (GRID mode), or -1
@@ -293,6 +294,7 @@ private:
     int lastKeyScaleShown = -99999;    // repaint the readout only when the detected key/scale changes
     int lastChordMode = -1;            // repaint the CHORD MODE readout only on change
     int lastSampleEdit = -1;           // repaint the SAMPLE EDIT waveform markers only on change
+    int lastSmpDiv = -1;               // repaint the SMP grid/pads when DIV (slice count) changes
     int lastChordsLfoSync = -1, lastDelaySync = -1;   // refresh rate readouts when SYNC toggles
     int lastTransposeIdx = -1;
     float scMeterLevel = 0.0f;   // live sidechain gain-reduction for the cassette-top meter

@@ -127,7 +127,7 @@ public:
     // in voiceSeq[0] (so you can mouse/record real chords). -1 = empty.
     static constexpr int kChordPoly = 7;
     std::atomic<int> chordPoly[kRollSteps][kChordPoly];
-    static constexpr int kSmpSlices = 8;        // SMP grid rows (one per slice)
+    static constexpr int kSmpSlices = 16;       // SMP grid rows (one per slice) - DIV up to 16
     std::atomic<int> smpCell[kSmpSlices][kSteps]; // SMP grid: 1 = slice r triggers at step s (polyphonic)
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
 

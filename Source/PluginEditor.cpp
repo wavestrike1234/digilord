@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.75  2026-12-12"
+#define DL_BUILD "v10.76  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3095,7 +3095,7 @@ void DigilordAudioProcessorEditor::filesDropped (const juce::StringArray& fs, in
     if (! onSmpPage() || fs.isEmpty()) return;
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (x * inv), (int) (y * inv));
-    if (smpPadsArea().contains (p) || smpMainArea().contains (p))
+    if (smpPadsArea().contains (p) || smpMainArea().contains (p) || smpGridArea().contains (p))
     { proc.setBreakSample (fs[0]); repaintDesign (rDrums); }
 }
 
@@ -3107,6 +3107,11 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::smpPadsArea() const
 juce::Rectangle<int> DigilordAudioProcessorEditor::smpMainArea() const
 {
     return rGrid.isEmpty() ? juce::Rectangle<int>() : rGrid.withTrimmedTop (rGrid.getHeight() * 2 / 5 + 4);
+}
+juce::Rectangle<int> DigilordAudioProcessorEditor::smpGridArea() const
+{
+    // GRID mode has no audition pads, so the step grid uses the full height (16px left gutter for labels)
+    return rGrid.isEmpty() ? juce::Rectangle<int>() : rGrid.withTrimmedLeft (16).reduced (0, 2);
 }
 juce::Rectangle<int> DigilordAudioProcessorEditor::smpPadRect (int i) const
 {
@@ -3137,8 +3142,57 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
     const bool editMode = proc.apvts.getRawParameterValue ("break_grid_mode")->load() > 0.5f;   // 1 = EDIT
     const int  selSlice = proc.uiSmpSelSlice.load();
     const bool has      = proc.breakPeakCount.load() > 0;
+    // muted dark-grey chrome. dl::phos is a COOL-WHITE (0xffd6e4ff), so using it for the
+    // grid border/separators drew them as bright white lines; use a dark neutral instead.
+    const juce::Colour smpGridLine (0xff3b424c);
 
-    // --- audition pads: the grid resizes with DIV (one pad per slice) ---
+    if (! editMode)
+    {
+        // ---- GRID mode: the slice step-grid fills the whole display, always visible (even with no
+        //      sample loaded - you can program it first). No audition pads here. ----
+        auto main = smpGridArea();
+        const float cw = (float) main.getWidth() / (float) kSteps;
+        const float rh = (float) main.getHeight() / (float) div;
+        if (proc.running.load())                        // step cursor
+        {
+            const int cur = proc.currentStep.load();
+            g.setColour (dl::orange.withAlpha (0.20f));
+            g.fillRect (juce::Rectangle<float> (main.getX() + cur * cw, (float) main.getY(), cw, (float) main.getHeight()));
+        }
+        for (int s = 0; s <= kSteps; ++s)
+        {
+            g.setColour (smpGridLine.withAlpha ((s % 4 == 0) ? 0.95f : 0.45f));
+            g.drawVerticalLine (main.getX() + (int) ((float) s * cw), (float) main.getY(), (float) main.getBottom());
+        }
+        for (int r = 0; r <= div; ++r)
+        {
+            g.setColour (smpGridLine.withAlpha (0.7f));
+            g.drawHorizontalLine (main.getY() + (int) ((float) r * rh), (float) main.getX(), (float) main.getRight());
+        }
+        g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
+        for (int r = 0; r < div; ++r)
+        {
+            const float ry = main.getY() + r * rh;
+            g.setColour (dl::ink.withAlpha (0.5f));       // row label = slice number
+            g.drawText (juce::String (r + 1), main.getX() - 16, (int) ry, 14, (int) rh, juce::Justification::centredRight, false);
+            for (int s = 0; s < kSteps; ++s)
+                if (proc.smpCell[r][s].load())
+                {
+                    auto cell = juce::Rectangle<float> (main.getX() + s * cw, ry, cw, rh).reduced (1.5f);
+                    g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
+                }
+        }
+        if (! has)   // hint that audio can be dropped (grid still shown and editable)
+        {
+            g.setColour (dl::phos.withAlpha (0.35f));
+            g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)));
+            g.drawText ("drop a sample to slice  (EDIT to view waveform)", main.withTrimmedBottom (main.getHeight() - 14),
+                        juce::Justification::centred, false);
+        }
+        return;
+    }
+
+    // ---- EDIT mode: audition pads (resize with DIV) on top, waveform + slice lines below ----
     g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
     for (int i = 0; i < div; ++i)
     {
@@ -3150,10 +3204,6 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
     }
 
     auto main = smpMainArea();
-    // muted dark-grey chrome. dl::phos is a COOL-WHITE (0xffd6e4ff), so using it for the
-    // grid border/separators drew them as bright white lines (worst at the left edge where
-    // the border + first separator stack). The grid now uses a dark neutral instead.
-    const juce::Colour smpGridLine (0xff3b424c);
     g.setColour (smpGridLine); g.drawRect (main, 1);
     if (! has)
     {
@@ -3162,7 +3212,6 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
         g.drawText ("drop or click to load a sample", main, juce::Justification::centred, false);
         return;
     }
-    if (editMode)
     {   // waveform from the cached peak envelope + slice division lines
         const int n = proc.breakPeakCount.load();
         const float midY = (float) main.getCentreY(), halfH = (float) main.getHeight() * 0.45f;
@@ -3184,44 +3233,6 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
             const float cx = main.getX() + pp * main.getWidth();
             g.setColour (juce::Colours::white.withAlpha (0.9f));
             g.drawVerticalLine ((int) cx, (float) main.getY(), (float) main.getBottom());
-        }
-    }
-    else
-    {   // GRID mode: a polyphonic drum grid - one row per slice (1..div), 32 step columns.
-        const int div = juce::jlimit (1, DigilordAudioProcessor::kSmpSlices, (int) std::round (proc.apvts.getRawParameterValue ("break_divisions")->load()));
-        const float cw = (float) main.getWidth() / (float) kSteps;
-        const float rh = (float) main.getHeight() / (float) div;
-        if (proc.running.load())                        // step cursor
-        {
-            const int cur = proc.currentStep.load();
-            g.setColour (dl::orange.withAlpha (0.20f));
-            g.fillRect (juce::Rectangle<float> (main.getX() + cur * cw, (float) main.getY(), cw, (float) main.getHeight()));
-        }
-        // Single thin separators (one line per boundary) instead of a bordered rect per
-        // cell - per-cell borders doubled up at every seam and read as a picket fence of
-        // bright lines over the first columns. Draw column + row lines once, then fill triggers.
-        for (int s = 0; s <= kSteps; ++s)
-        {
-            g.setColour (smpGridLine.withAlpha ((s % 4 == 0) ? 0.95f : 0.45f));   // dark grey, not white
-            g.drawVerticalLine (main.getX() + (int) ((float) s * cw), (float) main.getY(), (float) main.getBottom());
-        }
-        for (int r = 0; r <= div; ++r)
-        {
-            g.setColour (smpGridLine.withAlpha (0.7f));
-            g.drawHorizontalLine (main.getY() + (int) ((float) r * rh), (float) main.getX(), (float) main.getRight());
-        }
-        g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
-        for (int r = 0; r < div; ++r)
-        {
-            const float ry = main.getY() + r * rh;
-            g.setColour (dl::ink.withAlpha (0.5f));       // row label = slice number
-            g.drawText (juce::String (r + 1), main.getX() - 16, (int) ry, 14, (int) rh, juce::Justification::centredRight, false);
-            for (int s = 0; s < kSteps; ++s)
-                if (proc.smpCell[r][s].load())
-                {
-                    auto cell = juce::Rectangle<float> (main.getX() + s * cw, ry, cw, rh).reduced (1.5f);
-                    g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
-                }
         }
     }
 }
@@ -3411,46 +3422,47 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     if (onSmpPage() && rDrums.contains (p))
     {
         auto getP = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
-        const int div = juce::jlimit (1, DigilordAudioProcessor::kSmpSlices, (int) std::round (getP ("break_divisions")));
-        const int pad = smpPadAt (p);
-        if (pad >= 0)
+        const int  div      = juce::jlimit (1, DigilordAudioProcessor::kSmpSlices, (int) std::round (getP ("break_divisions")));
+        const bool editMode = getP ("break_grid_mode") > 0.5f;
+        if (editMode)
         {
-            if (pad < div) { proc.uiSmpSelSlice.store (pad); proc.uiSmpAudition.store (pad); repaintDesign (rDrums); }
-            return;
-        }
-        auto main = smpMainArea();
-        if (main.contains (p))
-        {
-            if (proc.breakPeakCount.load() == 0)         // no sample -> click to load
+            // EDIT: audition pads + click the waveform to audition / load
+            const int pad = smpPadAt (p);
+            if (pad >= 0)
             {
-                smpChooser = std::make_unique<juce::FileChooser> ("Choose a sample", juce::File(),
-                                                                  "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
-                smpChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                    [this] (const juce::FileChooser& fc)
-                    { auto f = fc.getResult(); if (f.existsAsFile()) { proc.setBreakSample (f.getFullPathName()); repaintDesign (rDrums); } });
+                if (pad < div) { proc.uiSmpSelSlice.store (pad); proc.uiSmpAudition.store (pad); repaintDesign (rDrums); }
                 return;
             }
-            if (getP ("break_grid_mode") > 0.5f)         // EDIT: audition the slice under the cursor
+            auto main = smpMainArea();
+            if (main.contains (p))
             {
+                if (proc.breakPeakCount.load() == 0)         // no sample -> click to load
+                {
+                    smpChooser = std::make_unique<juce::FileChooser> ("Choose a sample", juce::File(),
+                                                                      "*.wav;*.aif;*.aiff;*.mp3;*.flac;*.ogg");
+                    smpChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                        [this] (const juce::FileChooser& fc)
+                        { auto f = fc.getResult(); if (f.existsAsFile()) { proc.setBreakSample (f.getFullPathName()); repaintDesign (rDrums); } });
+                    return;
+                }
                 const int sl = juce::jlimit (0, div - 1, (int) ((float) (p.x - main.getX()) / juce::jmax (1, main.getWidth()) * div));
                 proc.uiSmpSelSlice.store (sl); proc.uiSmpAudition.store (sl); repaintDesign (rDrums);
             }
-            else                                         // GRID: paint the SELECTED slice (brush) at the clicked step
-            {
-                auto a = smpMainArea();
-                if (a.contains (p) && a.getWidth() > 0 && a.getHeight() > 0)
-                {
-                    // the audition pad selects the active slice; clicking anywhere in a
-                    // column places that slice there (the clicked row is ignored).
-                    const int s  = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - a.getX()) / a.getWidth() * kSteps));
-                    const int br = juce::jlimit (0, div - 1, proc.uiSmpSelSlice.load());
-                    const int nv = proc.smpCell[br][s].load() ? 0 : 1;   // toggle this slice on the step
-                    proc.smpCell[br][s].store (nv);
-                    smpBrushing = true; smpBrushRow = br; smpBrushVal = nv; // continue painting on drag
-                    repaintDesign (rDrums);
-                }
-            }
             return;
+        }
+        // GRID: a direct drum grid - click a cell (row = slice, col = step) to toggle it
+        {
+            auto gr = smpGridArea();
+            if (gr.contains (p) && gr.getWidth() > 0 && gr.getHeight() > 0)
+            {
+                const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - gr.getX()) / gr.getWidth() * kSteps));
+                const int r = juce::jlimit (0, div - 1,     (int) ((float) (p.y - gr.getY()) / gr.getHeight() * div));
+                const int nv = proc.smpCell[r][s].load() ? 0 : 1;   // toggle the clicked slice/step
+                proc.smpCell[r][s].store (nv);
+                smpBrushing = true; smpBrushRow = r; smpBrushVal = nv;   // drag paints this row across steps
+                proc.uiSmpSelSlice.store (r);
+                repaintDesign (rDrums);
+            }
         }
         return;
     }
@@ -3635,10 +3647,10 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
         repaintDesign (rDrums);
         return;
     }
-    if (smpBrushing)                                        // SMP: drag to paint the selected slice across steps
+    if (smpBrushing)                                        // SMP GRID: drag to paint the row across steps
     {
-        auto a = smpMainArea();
-        if (a.contains (p) && a.getWidth() > 0)
+        auto a = smpGridArea();
+        if (a.getWidth() > 0 && p.x >= a.getX() && p.x < a.getRight())
         {
             const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - a.getX()) / a.getWidth() * kSteps));
             proc.smpCell[smpBrushRow][s].store (smpBrushVal);
@@ -3800,6 +3812,8 @@ void DigilordAudioProcessorEditor::timerCallback()
       if (ti != lastTransposeIdx) { lastTransposeIdx = ti; if (! rTranspose.isEmpty()) repaintDesign (rTranspose); } }
     { const float sp = proc.uiSmpLoopPos.load();        // sweep the SMP waveform cursor smoothly
       if (std::abs (sp - lastSmpPos) > 0.003f) { lastSmpPos = sp; if (onSmpPage() && ! rGrid.isEmpty()) repaintDesign (rGrid); } }
+    { const int dv = (int) std::round (proc.apvts.getRawParameterValue ("break_divisions")->load());   // DIV slice count
+      if (dv != lastSmpDiv) { lastSmpDiv = dv; if (onSmpPage() && ! rGrid.isEmpty()) repaintDesign (rGrid); } }
     { const float tp = proc.uiTempo.load(); const int hs = proc.uiHostSync.load();   // refresh the tempo/SYNC readout
       if (std::abs (tp - lastTempo) > 0.05f || hs != lastHostSync) { lastTempo = tp; lastHostSync = hs; repaintDesign ({ 0, 0, kDesignW, 120 }); } }
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm

@@ -53,7 +53,7 @@ namespace dlp
         { "ohat_tune", "O.Hat Tune", "O.Hat", "MISC", "TUNE", Knob, 0.5f, 2.0f, 1.0f },
         { "ohat_decay", "O.Hat Decay", "O.Hat", "ENV", "DECAY", Knob, 0.15f, 1.0f, 0.4f },
         { "ohat_length", "O.Hat Length", "O.Hat", "MISC", "LENGTH", Knob, 1.0f, 32.0f, 32.0f },
-        { "break_divisions", "Break Divisions", "Break", "ENV", "DIVISIONS", Knob, 1.0f, 8.0f, 8.0f },
+        { "break_divisions", "Break Divisions", "Break", "ENV", "DIVISIONS", Number, 1.0f, 16.0f, 8.0f },
         { "break_pitch", "Break Pitch", "Break", "MISC", "PITCH", Knob, 0.25f, 4.0f, 1.0f },
         { "break_pitch_algo", "Break Pitch Algo", "Break", "MISC", "ALGO", Choice, 0.0f, 1.0f, 0.0f },  // 0 AK, 1 MDRN
         { "break_random", "Break Random", "Break", "ENV", "RANDOM", Button, 0.0f, 1.0f, 0.0f },
