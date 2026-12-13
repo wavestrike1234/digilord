@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.93  2026-12-13"
+#define DL_BUILD "v10.94  2026-12-13"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -197,26 +197,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             g.drawLine (ax - 3.0f, ab - 4.0f, ax, ab, 1.4f);
             g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
         }
-        // SCRATCH: caption, MANUAL / AUTO LEDs, A..B crossfader markings
-        if (scratchSlide > 0.001f && ! rScrManLed.isEmpty())
+        // SCRATCH: caption + A..B crossfader markings (the AUTO GATE / AUTO SCRATCH buttons draw themselves)
+        if (scratchSlide > 0.001f && ! scratchAutoGateBtn.getBounds().isEmpty())
         {
-            const bool autoOn = proc.uiScratchAuto.load();
-            auto mb = scratchModeBtn.getBounds();
+            auto mb = scratchAutoGateBtn.getBounds();
             g.setColour (dl::ink);
             g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
-            g.drawText ("SCRATCH", mb.getX(), mb.getY() - 24, 140, 16, juce::Justification::centredLeft, false);
-            auto led = [&] (juce::Rectangle<int> r, bool on, const char* label)
-            {
-                auto f = r.toFloat();
-                g.setColour (on ? juce::Colour (0xffb266ff) : dl::ink.withAlpha (0.25f));
-                g.fillEllipse (f);
-                if (on) { g.setColour (juce::Colour (0xffb266ff).withAlpha (0.35f)); g.drawEllipse (f.expanded (2.0f), 1.5f); }
-                g.setColour (on ? dl::ink : dl::inkDim);
-                g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
-                g.drawText (label, r.getRight() + 6, r.getY() - 3, 96, 16, juce::Justification::centredLeft, false);
-            };
-            led (rScrManLed,  ! autoOn, "MANUAL");   // MANUAL is the default mode (lit unless AUTO is held)
-            led (rScrAutoLed,   autoOn, "AUTO");     // lit only while the AUTO button is held
+            g.drawText ("SCRATCH", mb.getX(), mb.getY() - 18, 140, 16, juce::Justification::centredLeft, false);
             if (! rScrXfRow.isEmpty())
             {
                 g.setColour (dl::ink);
@@ -245,17 +232,17 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // AUTO = momentary: HOLD it to run the automatic scratch while the main mix is muted (only the
     // scratch buffer is heard); release to return to the live mix. MANUAL has no button - grab the
     // record with the mouse to scratch the buffer for as long as you hold (see scratchDisplay.onScratch).
-    scratchModeBtn.setButtonText ("AUTO");
-    scratchModeBtn.setClickingTogglesState (false);
-    scratchModeBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-    scratchModeBtn.setTooltip ("Hold for automatic scratch - main mix mutes, only the scratch buffer is heard.");
-    scratchModeBtn.onStateChange = [this]
-    {
-        const bool down = scratchModeBtn.isDown();
-        proc.uiScratchAuto.store (down);
-        scratchModeBtn.setToggleState (down, juce::dontSendNotification);   // light while held
-    };
-    tapeSlot.addChildComponent (scratchModeBtn);
+    // AUTO GATE (top) + AUTO SCRATCH (bottom): latching toggles - click on, click off, independent
+    scratchAutoGateBtn.setClickingTogglesState (true);
+    scratchAutoGateBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
+    scratchAutoGateBtn.setTooltip ("AUTO GATE: the crossfader chops the audio on the gate pattern.");
+    scratchAutoGateBtn.onClick = [this] { proc.uiScratchAutoGate.store (scratchAutoGateBtn.getToggleState()); };
+    tapeSlot.addChildComponent (scratchAutoGateBtn);
+    scratchAutoScratchBtn.setClickingTogglesState (true);
+    scratchAutoScratchBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
+    scratchAutoScratchBtn.setTooltip ("AUTO SCRATCH: the record rocks back and forth on the LFO.");
+    scratchAutoScratchBtn.onClick = [this] { proc.uiScratchAutoScratch.store (scratchAutoScratchBtn.getToggleState()); };
+    tapeSlot.addChildComponent (scratchAutoScratchBtn);
     scratchToggle.setClickingTogglesState (true);
     scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
     scratchToggle.setTooltip ("Slide between the TAPE delay and the DJ SCRATCH deck");
@@ -2230,7 +2217,7 @@ void DigilordAudioProcessorEditor::resized()
     // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character
     // knobs and a transport stack at right, VARISPEED/TAPE STOP caption up top.
     rTape = { 896, top + 856, 500, 290 };
-    gPanels.push_back ({ rTape, scratchSlide > 0.5f ? "DJ SCRATCH" : "TAPE" });
+    gPanels.push_back ({ rTape, scratchSlide > 0.5f ? "VINYL" : "TAPE" });
     {
         // TAPE and SCRATCH content both live inside the tapeSlot clip container (bounds = rTape) and
         // slide horizontally in SLOT-LOCAL coords - so anything past the panel edge is clipped, never
@@ -2282,12 +2269,10 @@ void DigilordAudioProcessorEditor::resized()
         scratchDisplay.setBounds (sbody.reduced (0, 2));
         { auto col = sRight;
           col.removeFromTop (28);                            // SCRATCH caption painted here
-          auto modeRow = col.removeFromTop (46);
-          scratchModeBtn.setBounds (modeRow.removeFromLeft (56).reduced (2, 8));
-          modeRow.removeFromLeft (10);
-          auto r1 = modeRow.removeFromTop (23), r2 = modeRow.removeFromTop (23);
-          rScrManLed  = juce::Rectangle<int> (r1.getX(), r1.getCentreY() - 5, 10, 10);
-          rScrAutoLed = juce::Rectangle<int> (r2.getX(), r2.getCentreY() - 5, 10, 10);
+          auto modeRow = col.removeFromTop (48);
+          scratchAutoGateBtn.setBounds    (modeRow.removeFromTop (23).reduced (4, 1));
+          modeRow.removeFromTop (2);
+          scratchAutoScratchBtn.setBounds (modeRow.removeFromTop (23).reduced (4, 1));
           // crossfader in the right third: A .. B with a handle (drawn by XfaderLNF)
           col.removeFromTop (12);
           auto xf = col.removeFromTop (36);
@@ -2313,7 +2298,8 @@ void DigilordAudioProcessorEditor::resized()
         { auto* c = ctls[gi]; c->slider.setVisible (tapeVis); c->label.setVisible (tapeVis);
           if (c->isButton) c->button.setVisible (tapeVis); }
         scratchDisplay.setVisible (scrVis);
-        scratchModeBtn.setVisible (scrVis);
+        scratchAutoGateBtn.setVisible (scrVis);
+        scratchAutoScratchBtn.setVisible (scrVis);
         scratchXfader.setVisible (scrVis);
         scratchLfoDiv.setVisible (scrVis);
         scratchRecenter.setVisible (scrVis);
@@ -3817,12 +3803,15 @@ void DigilordAudioProcessorEditor::timerCallback()
             resized();
         }
         proc.uiScratchShown.store (scratchSlide > 0.5f);   // influence cuts off as the deck slides away
-        const bool autoOn = proc.uiScratchAuto.load();
-        scratchDisplay.setEffectActive (autoOn || proc.uiScratchGrabbed.load());
-        // in AUTO the crossfader handle follows the gate database (value = 1 - openness); in MANUAL the
-        // user drives it, so don't fight them.
-        if (autoOn) scratchXfader.setValue (1.0f - proc.uiScratchXfadeNow.load(), juce::dontSendNotification);
-        if (scratchSlide > 0.001f) tapeSlot.repaint();   // refresh LEDs / crossfader follow (slot-local)
+        const bool autoGate = proc.uiScratchAutoGate.load();
+        const bool autoScr  = proc.uiScratchAutoScratch.load();
+        scratchDisplay.setEffectActive (autoGate || autoScr || proc.uiScratchGrabbed.load());
+        // keep the toggle buttons in sync with the stored state (e.g. after a preset recall)
+        if (scratchAutoGateBtn.getToggleState()    != autoGate) scratchAutoGateBtn.setToggleState (autoGate, juce::dontSendNotification);
+        if (scratchAutoScratchBtn.getToggleState() != autoScr)  scratchAutoScratchBtn.setToggleState (autoScr, juce::dontSendNotification);
+        // with AUTO GATE on, the crossfader handle follows the gate database (value = 1 - openness)
+        if (autoGate) scratchXfader.setValue (1.0f - proc.uiScratchXfadeNow.load(), juce::dontSendNotification);
+        if (scratchSlide > 0.001f) tapeSlot.repaint();
     }
     // refresh the RATE readouts when their SYNC toggles (Hz <-> clock division)
     { const int cs = proc.getParam ("chords_lfo_sync") > 0.5f ? 1 : 0;

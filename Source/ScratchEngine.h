@@ -25,6 +25,7 @@ namespace dlscratch
         float  spdK   = 0.01f;       // smoothing coefficient (set from sr for ~2.5 ms)
         float  curSpeed = 1.0f;      // last read speed (for the platter display)
         float  curGate  = 1.0f;      // last crossfader/gate value (so the UI fader can follow)
+        float  autoPos  = 0.0f;      // AUTO-SCRATCH LFO triangle position (-1..+1) -> drives the platter rock
 
         // AUTOMATIC-mode config (set from the processor)
         float autoScrub = 1.6f;      // how hard the record is pushed/pulled
@@ -85,7 +86,7 @@ namespace dlscratch
         //             16-step gate database (one step per 16th note across the bar).
         // beatPos0 = song beat at block start; beatsPerSample advances the clock within the block.
         void process (float* L_, float* R_, int n, bool manualGrab, float handSpeed, float handGate,
-                      bool autoOn, bool active, double beatPos0, double beatsPerSample)
+                      bool autoScratch, bool autoGate, bool active, double beatPos0, double beatsPerSample)
         {
             const double maxlag = (double) (L - 64);
             // On the grab DOWN-stroke, drop the read head back ~a measure so the user has buffer audio on
@@ -108,11 +109,11 @@ namespace dlscratch
                     xfSm  += (1.0f - xfSm)  * 0.05f; gateSm += (1.0f - gateSm) * 0.05f;
                     spdSm += (1.0f - spdSm) * 0.10f; moveSm += (0.0f - moveSm) * 0.10f;
                     lag = (lag >= 0.5) ? lag * 0.90 : 0.0;
-                    curSpeed = 1.0f; curGate = 1.0f;
+                    curSpeed = 1.0f; curGate = 1.0f; autoPos = 0.0f;
                     writeIdx = (writeIdx + 1) % L;
                     continue;
                 }
-                const bool engaged = autoOn || manualGrab;
+                const bool engaged = manualGrab || autoScratch || autoGate;
 
                 // the crossfader is a MASTER cut (openness 0..1): it always attenuates the output, whether
                 // or not the record is being scratched. Smoothed so the fade is clean.
@@ -120,26 +121,37 @@ namespace dlscratch
 
                 if (engaged)
                 {
-                    float patt = 1.0f;   // AUTO pattern gate (stays 1 in MANUAL)
+                    float patt = 1.0f;   // gate pattern (1 = open)
                     if (manualGrab)
                     {
                         // MANUAL: hand on the record. Integrate the read head from the hand speed.
                         spdSm += (handSpeed - spdSm) * spdK;   // smooth (no block-rate stepping / 8-bit grit)
                         lag = juce::jlimit (0.0, maxlag, lag + (1.0 - (double) spdSm));
+                        autoPos = 0.0f;
                     }
-                    else // AUTO: read head oscillates around a FIXED point behind live (no drift, no clamp),
-                    {    // and the crossfader follows the 16-step gate database - so the chop is always audible.
+                    else
+                    {
                         const double beat = beatPos0 + beatsPerSample * s;
-                        const double ph   = beat * (double) autoRate;
-                        const double fr   = ph - std::floor (ph);
-                        const float  tri  = 1.0f - 4.0f * std::abs ((float) fr - 0.5f);   // -1..+1 triangle (baby scratch)
-                        const double ampS   = sr * 0.05 * (double) autoScrub;             // swing depth
-                        const double centre = juce::jlimit (sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSec); // RECENTER
-                        const double newLag = juce::jlimit (0.0, maxlag, centre + ampS * (double) tri);
-                        spdSm = (float) (1.0 - (newLag - lag));                           // implied read speed (display)
-                        lag   = newLag;
+                        if (autoScratch)
+                        {   // record LFO: read head oscillates around a FIXED point (no drift/clamp)
+                            const double ph   = beat * (double) autoRate;
+                            const double fr   = ph - std::floor (ph);
+                            const float  tri  = 1.0f - 4.0f * std::abs ((float) fr - 0.5f);   // -1..+1 triangle
+                            const double ampS   = sr * 0.05 * (double) autoScrub;
+                            const double centre = juce::jlimit (sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSec);
+                            const double newLag = juce::jlimit (0.0, maxlag, centre + ampS * (double) tri);
+                            spdSm = (float) (1.0 - (newLag - lag));
+                            lag   = newLag;
+                            autoPos = tri;                                                  // -> platter rock
+                        }
+                        else
+                        {   // AUTO GATE only (no scratch): play forward and let the gate chop the master
+                            spdSm += (1.0f - spdSm) * 0.1f;
+                            lag = (lag >= 0.5) ? lag * 0.95 : 0.0;
+                            autoPos = 0.0f;
+                        }
                         const int step = ((int) std::floor (beat * 4.0)) & 15;
-                        patt = gate16[step] ? 1.0f : 0.0f;
+                        patt = autoGate ? (gate16[step] ? 1.0f : 0.0f) : 1.0f;
                     }
 
                     curSpeed = spdSm; curGate = manualGrab ? handGate : patt;
@@ -162,7 +174,7 @@ namespace dlscratch
                     if (lag >= 0.5) { lag *= 0.90; bl = readBehind (0, lag); br = readBehind (1, lag); }  // ease back to live
                     else            { lag = 0.0;  bl = L_[s];               br = R_[s]; }
                     gateSm += (1.0f - gateSm) * 0.05f; spdSm += (1.0f - spdSm) * 0.1f; moveSm += (0.0f - moveSm) * 0.1f;
-                    curSpeed = 1.0f; curGate = handGate;
+                    curSpeed = 1.0f; curGate = handGate; autoPos = 0.0f;
                     L_[s] = bl * xfSm;
                     R_[s] = br * xfSm;
                 }

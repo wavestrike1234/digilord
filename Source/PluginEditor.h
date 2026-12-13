@@ -194,8 +194,8 @@ private:
     PaintProxy tapeSlot;
     TapeDisplay tapeDisplay;
     ScratchDisplay scratchDisplay;
-    juce::TextButton scratchModeBtn { "MANUAL" };        // toggles MANUAL <-> AUTOMATIC
-    juce::Rectangle<int> rScrManLed, rScrAutoLed;        // the two mode LEDs (drawn in paint)
+    juce::TextButton scratchAutoGateBtn    { "AUTO GATE" };    // latching: crossfader gate-database chop
+    juce::TextButton scratchAutoScratchBtn { "AUTO SCRATCH" }; // latching: record LFO scratch
     juce::Rectangle<int> rScrXfRow;                       // crossfader strip (A..B labels + ticks drawn in paint)
     juce::TextButton scratchToggle { "DJ" };             // slides TAPE out / SCRATCH in
     // crossfader look: a track with a prominent DJ-style handle cap

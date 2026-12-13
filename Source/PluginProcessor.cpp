@@ -2393,8 +2393,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // DJ SCRATCH: MANUAL (hand on the record) or AUTOMATIC (algorithm locked to the clock)
     {
-        const bool grab   = uiScratchGrabbed.load();
-        const bool autoOn = uiScratchAuto.load();
+        const bool grab    = uiScratchGrabbed.load();
+        const bool autoScr = uiScratchAutoScratch.load();
+        const bool autoGt  = uiScratchAutoGate.load();
         const double beatsPerSample = juce::jlimit (40.0, 220.0, tempo) / 60.0 / juce::jmax (1.0, sampleRate);
         // scratch clock: lock to the song beat when the transport plays, free-run otherwise, so the
         // automatic record motion and the crossfader gate land on the 16th-note grid
@@ -2406,7 +2407,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         static const float divRate[6] = { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f };   // 1/1,1/2,1/4,1/8,1/16,1/32 -> cycles/beat
         const int  lfoDiv  = juce::jlimit (0, 5, (int) std::round (getParam ("scratch_lfo_div")));
         const bool lfoRand = getParam ("scratch_lfo_random") > 0.5f;
-        if (lfoRand && autoOn)
+        if (lfoRand && autoScr)
         {
             scratchRandCount += mainBus.getNumSamples();
             if (scratchRandCount >= (int) (0.5 * sampleRate))   // new random speed every 0.5 s
@@ -2417,21 +2418,19 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         scratch.autoCentreSec = 0.1f + getParam ("scratch_recenter") * 9.0f;   // RECENTER: 0.1 .. ~9 s back in the buffer
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
-                             grab, uiScratchSpeed.load(), handGate, autoOn, active, beatPos0, beatsPerSample);
+                             grab, uiScratchSpeed.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
         else if (mainBus.getNumChannels() == 1)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
-                             grab, uiScratchSpeed.load(), handGate, autoOn, active, beatPos0, beatsPerSample);
+                             grab, uiScratchSpeed.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
         scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
         uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow the gate in AUTO
     }
-    // DJ SCRATCH platter angle for the display: free spin at ~33 1/3 rpm, or follow the hand/technique.
+    // DJ SCRATCH platter angle for the display: the record only MOVES when scratched - it rocks back and
+    // forth with the AUTO-SCRATCH LFO (left side up on the rise), follows the hand when grabbed, else holds.
     {
-        const float spd = uiScratchGrabbed.load() ? uiScratchSpeed.load()
-                        : (uiScratchAuto.load() ? scratch.curSpeed : 1.0f);
-        const float radPerSample = 3.49f / (float) juce::jmax (1.0, sampleRate);   // 33.33 rpm
-        float a = uiScratchAngle.load() + spd * radPerSample * (float) mainBus.getNumSamples();
-        a = std::fmod (a, juce::MathConstants<float>::twoPi * 1024.0f);
-        uiScratchAngle.store (a);
+        if (uiScratchAutoScratch.load() && uiScratchShown.load())
+            uiScratchAngle.store (scratch.autoPos * 0.9f);        // rock +-0.9 rad with the triangle LFO
+        // (grabbed -> the display uses handAngle directly; idle -> the stored angle just holds)
     }
     for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)
     {
