@@ -127,13 +127,14 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     // default AUTO scratch: record swings once per beat; crossfader gate = a classic transformer-style
     // 16th chop (the "timing database" - one bool per 16th across the bar). Easily retuned later.
     {
-        static const bool defGate[16] = { true,  false, true,  true,
-                                          true,  false, true,  false,
+        // bold, obviously-rhythmic transformer chop (half the 16ths cut) so the pattern is clearly heard
+        static const bool defGate[16] = { true,  false, true,  false,
                                           true,  true,  false, true,
-                                          true,  false, true,  false };
+                                          true,  false, true,  false,
+                                          true,  true,  false, true };
         for (int i = 0; i < 16; ++i) scratch.gate16[i] = defGate[i];
-        scratch.autoRate  = 1.0f;   // back-and-forth per quarter note
-        scratch.autoScrub = 1.6f;
+        scratch.autoRate  = 2.0f;   // record swings twice per beat (8th-note baby scratch)
+        scratch.autoScrub = 1.2f;
     }
     stepSamples = sr * 60.0 / 128.0 / 4.0;
     stepCounter = 0.0;

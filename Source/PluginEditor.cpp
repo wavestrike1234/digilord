@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.77  2026-12-12"
+#define DL_BUILD "v10.78  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -219,21 +219,10 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             led (rScrAutoLed, autoOn,                       "AUTO");     // lit while the AUTO button is held
             if (! rScrXfRow.isEmpty())
             {
-                auto track = scratchXfader.getBounds();
                 g.setColour (dl::ink);
                 g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)).boldened());
-                g.drawText ("A", rScrXfRow.getX(), rScrXfRow.getY(), 24, rScrXfRow.getHeight(), juce::Justification::centred, false);
-                g.drawText ("B", rScrXfRow.getRight() - 24, rScrXfRow.getY(), 24, rScrXfRow.getHeight(), juce::Justification::centred, false);
-                // ticks poking above/below the fader + a taller centre detent
-                const int cy = track.getCentreY();
-                for (int i = 0; i <= 8; ++i)
-                {
-                    const int tx = track.getX() + (int) std::round (i / 8.0 * track.getWidth());
-                    const bool mid = (i == 4);
-                    g.setColour (dl::ink.withAlpha (mid ? 0.6f : 0.3f));
-                    const int hh = mid ? 13 : 11;
-                    g.drawVerticalLine (tx, (float) (cy - hh), (float) (cy + hh));
-                }
+                g.drawText ("A", rScrXfRow.getX() - 1, rScrXfRow.getY(), 18, rScrXfRow.getHeight(), juce::Justification::centred, false);
+                g.drawText ("B", rScrXfRow.getRight() - 17, rScrXfRow.getY(), 18, rScrXfRow.getHeight(), juce::Justification::centred, false);
             }
         }
     };
@@ -269,8 +258,10 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchXfader.setSliderStyle (juce::Slider::LinearHorizontal);
     scratchXfader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
     scratchXfader.setRange (0.0, 1.0, 0.0);
-    scratchXfader.setValue (1.0, juce::dontSendNotification);
-    scratchXfader.onValueChange = [this] { proc.uiScratchXfade.store ((float) scratchXfader.getValue()); };
+    scratchXfader.setValue (0.0, juce::dontSendNotification);     // start at A (left) = open / sound
+    scratchXfader.setLookAndFeel (&xfaderLnf);
+    // A (left) = open/sound, B (right) = cut/silence -> openness = 1 - sliderValue, with a smooth fade
+    scratchXfader.onValueChange = [this] { proc.uiScratchXfade.store (1.0f - (float) scratchXfader.getValue()); };
     tapeSlot.addChildComponent (scratchXfader);
 
     // SAMPLE button (where ON used to be): toggles the sample-managing view
@@ -1953,8 +1944,9 @@ void DigilordAudioProcessorEditor::resized()
         // ROLL PATTERN name button (TAL-style: click -> Save/Load/browse the piano-roll notes).
         // Song-mode controls (SONG MODE / SAVE / pattern select) now live in the top bar.
         { auto row = leftCol.removeFromTop (34);
-          rollCaps.push_back ({ { row.getX(), row.getY(), row.getWidth(), 11 }, "ROLL PATTERN" });
-          presetNameBtn[kRollPreset].setBounds (row.getX(), row.getY() + 12, row.getWidth(), 22); }
+          const int bw = juce::jmin (row.getWidth(), 118);   // narrower - the full-column button was too wide
+          rollCaps.push_back ({ { row.getX(), row.getY(), bw, 11 }, "ROLL PATTERN" });
+          presetNameBtn[kRollPreset].setBounds (row.getX(), row.getY() + 12, bw, 22); }
         leftCol.removeFromTop (8);
 
         // SHIFT (arrows) + PAGE (1/2) — captions aligned on one row, controls below
@@ -2242,19 +2234,12 @@ void DigilordAudioProcessorEditor::resized()
             tapeBtns[5 + i]->setBounds (juce::Rectangle<int> (xport.getX() + i * xbw, xport.getY(),
                                                              xbw, xport.getHeight()).reduced (2, 1));
 
-        // ---- SCRATCH content (per Patrick's sketch): turntable on the left, SCRATCH + MODE on the
-        //      right, and a full-width crossfader (A .. B) across the bottom ----
+        // ---- SCRATCH content: turntable on the left; SCRATCH caption, MODE + LEDs, and the crossfader
+        //      (A .. B, in the right third) stacked in the right column ----
         auto sbody = slotR.reduced (8).translated (scrDX, 0); sbody.removeFromTop (18);
-        // full-width crossfader strip across the bottom; gutters at each end for the A / B labels
-        { auto xf = sbody.removeFromBottom (30);
-          rScrXfRow = xf;
-          auto fr = xf; fr.removeFromLeft (26); fr.removeFromRight (26);
-          scratchXfader.setBounds (fr.reduced (4, 8)); }
-        sbody.removeFromBottom (4);
         auto sRight = sbody.removeFromRight (176); sbody.removeFromRight (8);
         sbody.removeFromTop (22); sbody.removeFromTop (2);
         scratchDisplay.setBounds (sbody.reduced (0, 2));
-        // right column: SCRATCH caption (painted), then the MODE button beside the MANUAL / AUTO LEDs
         { auto col = sRight;
           col.removeFromTop (28);                            // SCRATCH caption painted here
           auto modeRow = col.removeFromTop (46);
@@ -2262,7 +2247,13 @@ void DigilordAudioProcessorEditor::resized()
           modeRow.removeFromLeft (10);
           auto r1 = modeRow.removeFromTop (23), r2 = modeRow.removeFromTop (23);
           rScrManLed  = juce::Rectangle<int> (r1.getX(), r1.getCentreY() - 5, 10, 10);
-          rScrAutoLed = juce::Rectangle<int> (r2.getX(), r2.getCentreY() - 5, 10, 10); }
+          rScrAutoLed = juce::Rectangle<int> (r2.getX(), r2.getCentreY() - 5, 10, 10);
+          // crossfader in the right third: A .. B with a handle (drawn by XfaderLNF)
+          col.removeFromTop (12);
+          auto xf = col.removeFromTop (36);
+          rScrXfRow = xf;
+          auto fr = xf; fr.removeFromLeft (18); fr.removeFromRight (18);
+          scratchXfader.setBounds (fr.reduced (2, 10)); }
 
         // visibility follows the slide; the DJ toggle sits in the panel's top-right corner (always on)
         const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
@@ -3794,9 +3785,9 @@ void DigilordAudioProcessorEditor::timerCallback()
         }
         const bool autoOn = proc.uiScratchAuto.load();
         scratchDisplay.setEffectActive (autoOn || proc.uiScratchGrabbed.load());
-        // while AUTO is held the crossfader follows the gate database; otherwise it shows the hand setting
-        scratchXfader.setValue (autoOn ? proc.uiScratchXfadeNow.load() : proc.uiScratchXfade.load(),
-                                juce::dontSendNotification);
+        // in AUTO the crossfader handle follows the gate database (value = 1 - openness); in MANUAL the
+        // user drives it, so don't fight them.
+        if (autoOn) scratchXfader.setValue (1.0f - proc.uiScratchXfadeNow.load(), juce::dontSendNotification);
         if (scratchSlide > 0.001f) tapeSlot.repaint();   // refresh LEDs / crossfader follow (slot-local)
     }
     // refresh the RATE readouts when their SYNC toggles (Hz <-> clock division)

@@ -72,11 +72,11 @@ public:
         g.setColour (ph.withAlpha (0.55f));
         g.drawRoundedRectangle (shell, 7.0f, 1.3f);
 
-        // --- proportions measured from the Technics reference photo (fractions of the plate) ---
-        // platter centre ~ (0.47, 0.57), the vinyl fills most of the plate; tone-arm pivot top-left
-        // ~ (0.27, 0.17), head-shell resting on the record ~ (0.60, 0.47).
-        centre = P (0.47f, 0.575f);
-        const float R = juce::jmin (sw * 0.40f, sh * 0.42f);
+        // --- proportions measured from the Technics SL-1200 reference photo (DJ orientation) ---
+        // platter fills the LEFT; tone-arm gimbal top-RIGHT with the S-arm curving down to the head-
+        // shell; pitch fader on the RIGHT; start/stop bottom-LEFT; 45 adapter top-LEFT corner.
+        centre = P (0.44f, 0.545f);
+        const float R = juce::jmin (sw * 0.42f, sh * 0.44f);
         radius = R;
         const float ang = grabbed ? handAngle : dspAngle;
 
@@ -85,6 +85,13 @@ public:
         g.drawEllipse (centre.x - R, centre.y - R, R * 2.0f, R * 2.0f, 1.6f);
         g.setColour (ph.withAlpha (0.35f));
         g.drawEllipse (centre.x - R * 0.97f, centre.y - R * 0.97f, R * 1.94f, R * 1.94f, 0.8f);
+
+        // strobe dot ring around the rim (rotates with the platter) - Technics signature
+        g.setColour (ph.withAlpha (0.6f));
+        for (int k = 0; k < 44; ++k)
+        { const float a = ang * 0.0f + (float) k / 44.0f * juce::MathConstants<float>::twoPi;
+          const float dr = R * 1.0f;
+          g.fillEllipse (centre.x + std::cos (a) * dr - 1.0f, centre.y + std::sin (a) * dr - 1.0f, 2.0f, 2.0f); }
 
         // grooves
         g.setColour (ph.withAlpha (0.20f));
@@ -97,7 +104,7 @@ public:
         for (int k = 0; k < 2; ++k)
         { const float a = ang + (float) k * juce::MathConstants<float>::pi;
           g.drawLine (centre.x + std::cos (a) * R * 0.40f, centre.y + std::sin (a) * R * 0.40f,
-                      centre.x + std::cos (a) * R * 0.97f, centre.y + std::sin (a) * R * 0.97f, 1.1f); }
+                      centre.x + std::cos (a) * R * 0.95f, centre.y + std::sin (a) * R * 0.95f, 1.1f); }
 
         // centre label + spindle (label spins)
         const float lr = R * 0.34f;
@@ -113,11 +120,17 @@ public:
         }
         g.fillEllipse (centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
 
-        // ---- TONE ARM: pivot top-left, counterweight up-left, S-curved tube to the head-shell ----
-        const juce::Point<float> pivot  = P (0.27f, 0.17f);
-        const juce::Point<float> weight = P (0.11f, 0.11f);     // counterweight tip (behind pivot)
-        const juce::Point<float> head   = P (0.60f, 0.47f);     // head-shell / cartridge on the record
-        // pivot bearing housing
+        // 45 RPM adapter well (top-left corner)
+        { auto a = P (0.085f, 0.13f); const float ar = sw * 0.035f;
+          g.setColour (ph.withAlpha (0.6f)); g.drawEllipse (a.x - ar, a.y - ar, ar * 2.0f, ar * 2.0f, 1.2f); }
+
+        // ---- TONE ARM: gimbal top-RIGHT, counterweight up-right, S-curved tube down to the head-shell ----
+        const juce::Point<float> pivot  = P (0.865f, 0.27f);
+        const juce::Point<float> weight = P (0.975f, 0.15f);    // counterweight tip (behind pivot)
+        const juce::Point<float> c1     = P (0.83f, 0.52f);     // S-curve control points
+        const juce::Point<float> c2     = P (0.66f, 0.76f);
+        const juce::Point<float> head   = P (0.52f, 0.87f);     // head-shell / cartridge (parked front)
+        // gimbal bearing housing
         g.setColour (ph.withAlpha (0.55f));
         g.drawEllipse (pivot.x - sw * 0.085f, pivot.y - sw * 0.085f, sw * 0.17f, sw * 0.17f, 1.2f);
         g.setColour (ph.withAlpha (0.9f));
@@ -128,33 +141,55 @@ public:
         // the S-curved arm tube (cubic Bezier, matching the reference curve)
         juce::Path arm;
         arm.startNewSubPath (pivot);
-        arm.cubicTo (P (0.30f, 0.37f), P (0.54f, 0.31f), head);
+        arm.cubicTo (c1, c2, head);
         g.setColour (ph.withAlpha (0.95f));
         g.strokePath (arm, juce::PathStrokeType (2.3f));
-        // head-shell at the end, cartridge pointing down-left onto the groove
+        // head-shell at the end, cartridge pointing down onto the groove
         {
             juce::Graphics::ScopedSaveState ss (g);
-            const float ha = std::atan2 (head.y - P (0.54f, 0.31f).y, head.x - P (0.54f, 0.31f).x);
+            const float ha = std::atan2 (head.y - c2.y, head.x - c2.x);
             g.addTransform (juce::AffineTransform::rotation (ha, head.x, head.y));
             g.setColour (ph.withAlpha (0.95f));
             g.drawRect (juce::Rectangle<float> (head.x - sw * 0.02f, head.y - sw * 0.03f, sw * 0.09f, sw * 0.06f), 1.3f);
-            g.drawLine (head.x - sw * 0.02f, head.y + sw * 0.03f, head.x - sw * 0.05f, head.y + sw * 0.06f, 1.3f);  // stylus
+            g.drawLine (head.x + sw * 0.07f, head.y + sw * 0.0f, head.x + sw * 0.10f, head.y + sw * 0.03f, 1.3f);  // stylus
         }
         g.setColour (grabbed ? juce::Colours::white : ph.withAlpha (0.9f));
         g.fillEllipse (head.x - 2.0f, head.y - 2.0f, 4.0f, 4.0f);
 
-        // --- deck details: pitch fader (top-right) + start/stop (bottom-right) ---
-        { auto fr = juce::Rectangle<float> (P (0.60f, 0.07f), P (0.96f, 0.10f));   // pitch fader slot
+        // --- deck details: SPEED/pitch fader (RIGHT, vertical) + RESET, start/stop + power (bottom-LEFT) ---
+        { auto fr = juce::Rectangle<float> (P (0.855f, 0.52f), P (0.905f, 0.87f));  // vertical pitch-fader slot
           g.setColour (ph.withAlpha (0.5f)); g.drawRoundedRectangle (fr, 2.0f, 1.0f);
-          const float kx = fr.getX() + fr.getWidth() * 0.6f;
-          g.setColour (ph.withAlpha (0.9f)); g.fillRect (juce::Rectangle<float> (kx - 4.0f, fr.getY() - 2.0f, 8.0f, fr.getHeight() + 4.0f)); }
-        { auto sb = juce::Rectangle<float> (P (0.86f, 0.82f), P (0.97f, 0.93f));   // start/stop button
-          g.setColour (ph.withAlpha (0.8f)); g.drawRoundedRectangle (sb, 2.0f, 1.1f); }
+          // scale ticks down both sides, centre detent longer
+          for (int k = 0; k <= 8; ++k)
+          { const float ty = fr.getY() + (float) k / 8.0f * fr.getHeight();
+            const float len = (k == 4) ? 5.0f : 3.0f;
+            g.setColour (ph.withAlpha (k == 4 ? 0.8f : 0.4f));
+            g.drawLine (fr.getX() - len - 2.0f, ty, fr.getX() - 2.0f, ty, 0.8f); }
+          const float ky = fr.getY() + fr.getHeight() * 0.42f;                      // fader cap (handle)
+          g.setColour (ph.withAlpha (0.95f)); g.fillRect (juce::Rectangle<float> (fr.getX() - 3.0f, ky - 6.0f, fr.getWidth() + 6.0f, 12.0f));
+          g.setColour (juce::Colour (0xff101113)); g.drawLine (fr.getX() - 2.0f, ky, fr.getRight() + 2.0f, ky, 1.0f); }  // cap centre line
+        { auto rs = P (0.955f, 0.80f); const float rr = sw * 0.02f;                 // RESET button (right of fader)
+          g.setColour (ph.withAlpha (0.7f)); g.drawEllipse (rs.x - rr, rs.y - rr, rr * 2.0f, rr * 2.0f, 1.0f); }
+        { auto sb = juce::Rectangle<float> (P (0.05f, 0.88f), P (0.17f, 0.965f));   // START/STOP button (bottom-left)
+          g.setColour (ph.withAlpha (0.8f)); g.drawRoundedRectangle (sb, 2.0f, 1.1f);
+          g.setColour (ph.withAlpha (0.9f)); g.fillEllipse (sb.getCentreX() - 3.0f, sb.getCentreY() - 3.0f, 6.0f, 6.0f); }
+        // POWER rotary (bottom-left corner) + red strobe light - like the Technics
+        { auto pw = P (0.075f, 0.79f); const float pr = sw * 0.032f;
+          g.setColour (ph.withAlpha (0.65f)); g.drawEllipse (pw.x - pr, pw.y - pr, pr * 2.0f, pr * 2.0f, 1.2f);
+          g.drawEllipse (pw.x - pr * 0.45f, pw.y - pr * 0.45f, pr * 0.9f, pr * 0.9f, 1.0f);
+          g.drawLine (pw.x, pw.y - pr * 0.45f, pw.x, pw.y - pr, 1.2f);              // on/off indicator notch
+          auto led = P (0.165f, 0.775f);                                            // red strobe/power LED
+          g.setColour (dl::orange); g.fillEllipse (led.x - 2.5f, led.y - 2.5f, 5.0f, 5.0f);
+          g.setColour (dl::orange.withAlpha (0.35f)); g.drawEllipse (led.x - 4.5f, led.y - 4.5f, 9.0f, 9.0f, 1.0f); }
+        // 33 / 45 speed buttons (right of START/STOP)
+        { g.setColour (ph.withAlpha (0.6f));
+          g.drawRoundedRectangle (juce::Rectangle<float> (P (0.19f, 0.905f), P (0.265f, 0.955f)), 1.5f, 0.9f);
+          g.drawRoundedRectangle (juce::Rectangle<float> (P (0.275f, 0.905f), P (0.35f, 0.955f)), 1.5f, 0.9f); }
 
-        // "SCRATCH" tag
+        // "SCRATCH" tag (bottom-right, where the Technics badge sits)
         g.setColour (ph.withAlpha (0.5f));
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
-        g.drawText ("SCRATCH", shell.getX() + 6.0f, shell.getBottom() - 14.0f, 70.0f, 11.0f, juce::Justification::left);
+        g.drawText ("SCRATCH", shell.getRight() - 76.0f, shell.getBottom() - 14.0f, 70.0f, 11.0f, juce::Justification::right);
     }
 
 private:
@@ -163,6 +198,10 @@ private:
     void onFrame()
     {
         if (! grabbed && anglePhaseSource) dspAngle = anglePhaseSource();
+        // if the hand is on the record but not moving, the platter is HELD STILL -> report speed 0
+        // (mouseDrag only fires on movement, so without this the last speed would keep playing)
+        if (grabbed && onScratch && juce::Time::getMillisecondCounterHiRes() - lastT > 35.0)
+            onScratch (0.0f);
         repaint();
     }
 

@@ -198,6 +198,26 @@ private:
     juce::Rectangle<int> rScrManLed, rScrAutoLed;        // the two mode LEDs (drawn in paint)
     juce::Rectangle<int> rScrXfRow;                       // crossfader strip (A..B labels + ticks drawn in paint)
     juce::TextButton scratchToggle { "DJ" };             // slides TAPE out / SCRATCH in
+    // crossfader look: a track with a prominent DJ-style handle cap
+    struct XfaderLNF : juce::LookAndFeel_V4
+    {
+        void drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
+                               float, float, juce::Slider::SliderStyle, juce::Slider&) override
+        {
+            const float cy = (float) y + h * 0.5f;
+            g.setColour (juce::Colour (0xff2a2d33));
+            g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5.0f, 2.5f);
+            g.setColour (juce::Colour (0x40ffffff));
+            g.drawRoundedRectangle ((float) x + 0.5f, cy - 2.5f, (float) w - 1.0f, 5.0f, 2.5f, 0.8f);
+            const float hw = 16.0f, hh = (float) h - 2.0f;
+            const float hx = juce::jlimit ((float) x, (float) x + w - hw, pos - hw * 0.5f);
+            juce::Rectangle<float> cap (hx, (float) y + 1.0f, hw, hh);
+            g.setColour (juce::Colour (0xffb266ff));  g.fillRoundedRectangle (cap, 3.0f);
+            g.setColour (juce::Colour (0xff101113));  g.drawRoundedRectangle (cap, 3.0f, 1.0f);
+            g.drawLine (cap.getCentreX(), cap.getY() + 3.0f, cap.getCentreX(), cap.getBottom() - 3.0f, 1.4f);
+        }
+    };
+    XfaderLNF xfaderLnf;
     juce::Slider scratchXfader;                          // horizontal crossfader (cut / open)
     bool  showScratch { false };
     float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)

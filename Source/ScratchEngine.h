@@ -18,6 +18,9 @@ namespace dlscratch
         int    L = 0, writeIdx = 0;
         double lag = 0.0;            // read head distance behind live (samples); 0 = live
         float  gateSm = 1.0f;
+        float  moveSm = 0.0f;        // smoothed "is the record moving" gate for MANUAL (silent when still)
+        float  spdSm  = 1.0f;        // per-sample smoothed read speed (removes block-rate stepping / spikes)
+        float  spdK   = 0.01f;       // smoothing coefficient (set from sr for ~2.5 ms)
         float  curSpeed = 1.0f;      // last read speed (for the platter display)
         float  curGate  = 1.0f;      // last crossfader/gate value (so the UI fader can follow)
 
@@ -31,15 +34,21 @@ namespace dlscratch
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
-            writeIdx = 0; lag = 0.0; gateSm = 1.0f;
+            writeIdx = 0; lag = 0.0; gateSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f;
+            spdK = 1.0f - std::exp (-1.0f / (0.0025f * (float) sr));   // ~2.5 ms slew
             for (int i = 0; i < 16; ++i) gate16[i] = true;
         }
 
+        // 4-point cubic (Catmull-Rom/Hermite) interpolation - smooth pitch-shifted reads (no 8-bit grit)
         inline float readBehind (int ch, double lg) const
         {
             double rp = (double) writeIdx - lg; rp -= std::floor (rp / L) * L;
-            const int i0 = (int) rp; const float fr = (float) (rp - i0); const int i1 = (i0 + 1) % L;
-            return cb[(size_t) ch][(size_t) i0] + (cb[(size_t) ch][(size_t) i1] - cb[(size_t) ch][(size_t) i0]) * fr;
+            const int i1 = (int) rp; const float f = (float) (rp - i1);
+            const int i0 = (i1 - 1 + L) % L, i2 = (i1 + 1) % L, i3 = (i1 + 2) % L;
+            const float* b = cb[(size_t) ch].data();
+            const float y0 = b[i0], y1 = b[i1], y2 = b[i2], y3 = b[i3];
+            const float a0 = y3 - y2 - y0 + y1, a1 = y0 - y1 - a0, a2 = y2 - y0, a3 = y1;
+            return ((a0 * f + a1) * f + a2) * f + a3;
         }
 
         // technique -> (read speed in playback-rate units, fader gate 0..1), from the cycle phase
@@ -84,26 +93,43 @@ namespace dlscratch
 
                 if (engaged)
                 {
-                    float spd = 1.0f, gate = 1.0f;
-                    if (manualGrab) { spd = handSpeed; gate = handGate; }   // hand on the record always wins
-                    else // AUTO (engaged implies autoOn here)
+                    float gate = 1.0f;
+                    if (manualGrab)
                     {
+                        // MANUAL: hand on the record. Integrate the read head from the hand speed; the
+                        // crossfader is the gate.
+                        gate = handGate;
+                        spdSm += (handSpeed - spdSm) * spdK;   // smooth (no block-rate stepping / 8-bit grit)
+                        lag = juce::jlimit (0.0, maxlag, lag + (1.0 - (double) spdSm));
+                    }
+                    else // AUTO: read head oscillates around a FIXED point behind live (no drift, no clamp),
+                    {    // and the crossfader follows the 16-step gate database - so the chop is always audible.
                         const double beat = beatPos0 + beatsPerSample * s;
-                        // record motion: square wave -> constant forward then constant back (baby scratch)
-                        const double ph = (beat * (double) autoRate);
-                        const double fr = ph - std::floor (ph);
-                        spd = (fr < 0.5 ? autoScrub : -autoScrub);
-                        // crossfader: index the 16th-note gate database
+                        const double ph   = beat * (double) autoRate;
+                        const double fr   = ph - std::floor (ph);
+                        const float  tri  = 1.0f - 4.0f * std::abs ((float) fr - 0.5f);   // -1..+1 triangle (baby scratch)
+                        const double centre = sr * 0.18;                                  // ~180 ms behind live
+                        const double ampS   = sr * 0.05 * (double) autoScrub;             // swing depth
+                        const double newLag = juce::jlimit (0.0, maxlag, centre + ampS * (double) tri);
+                        spdSm = (float) (1.0 - (newLag - lag));                           // implied read speed (display)
+                        lag   = newLag;
                         const int step = ((int) std::floor (beat * 4.0)) & 15;
                         gate = gate16[step] ? 1.0f : 0.0f;
                     }
 
-                    curSpeed = spd; curGate = gate;
-                    // read head moves at `spd`; the write head always advances by 1 -> lag changes by (1-spd)
-                    lag = juce::jlimit (0.0, maxlag, lag + (1.0 - (double) spd));
-                    gateSm += (gate - gateSm) * 0.02f;
-                    L_[s] = readBehind (0, lag) * gateSm;
-                    R_[s] = readBehind (1, lag) * gateSm;
+                    curSpeed = spdSm; curGate = gate;
+                    gateSm += (gate - gateSm) * 0.05f;          // smooth crossfade / crisp transformer cut
+                    float amp = gateSm;
+                    // MANUAL: silent when the record is held still, full as soon as it moves (volume is NOT
+                    // tied to scrub speed, so the tone stays as smooth as the tape reverse). Direction
+                    // follows the scratch via lag.
+                    if (manualGrab)
+                    {
+                        moveSm += (juce::jlimit (0.0f, 1.0f, std::abs (spdSm) / 0.12f) - moveSm) * 0.05f;
+                        amp *= moveSm;
+                    }
+                    L_[s] = readBehind (0, lag) * amp;
+                    R_[s] = readBehind (1, lag) * amp;
                 }
                 else
                 {
@@ -114,7 +140,7 @@ namespace dlscratch
                         L_[s] = readBehind (0, lag);
                         R_[s] = readBehind (1, lag);
                     }
-                    else { lag = 0.0; gateSm = 1.0f; curSpeed = 1.0f; curGate = 1.0f; }   // L_/R_ already live
+                    else { lag = 0.0; gateSm = 1.0f; spdSm = 1.0f; curSpeed = 1.0f; curGate = 1.0f; }   // L_/R_ already live
                 }
                 writeIdx = (writeIdx + 1) % L;
             }
