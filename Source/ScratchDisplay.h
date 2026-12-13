@@ -72,11 +72,11 @@ public:
         g.setColour (ph.withAlpha (0.55f));
         g.drawRoundedRectangle (shell, 7.0f, 1.3f);
 
-        // --- proportions measured from the Technics SL-1200 reference photo (DJ orientation) ---
-        // platter fills the LEFT; tone-arm gimbal top-RIGHT with the S-arm curving down to the head-
-        // shell; pitch fader on the RIGHT; start/stop bottom-LEFT; 45 adapter top-LEFT corner.
-        centre = P (0.44f, 0.545f);
-        const float R = juce::jmin (sw * 0.42f, sh * 0.44f);
+        // --- BATTLE orientation (Technics turned 90 deg left): the platter is big and nearly touches
+        // the top, left and bottom of the plate; the tone arm is swung UP across the top, out of the
+        // scratching zone; pitch fader + transport are crammed into the right strip. ---
+        const float R = sh * 0.44f;                       // platter almost touches top & bottom
+        centre = { shell.getX() + sw * 0.015f + R, shell.getY() + sh * 0.5f };   // ...and the left edge
         radius = R;
         const float ang = grabbed ? handAngle : dspAngle;
 
@@ -120,76 +120,66 @@ public:
         }
         g.fillEllipse (centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
 
-        // 45 RPM adapter well (top-left corner)
-        { auto a = P (0.085f, 0.13f); const float ar = sw * 0.035f;
-          g.setColour (ph.withAlpha (0.6f)); g.drawEllipse (a.x - ar, a.y - ar, ar * 2.0f, ar * 2.0f, 1.2f); }
-
-        // ---- TONE ARM: gimbal top-RIGHT, counterweight up-right, S-curved tube down to the head-shell ----
-        const juce::Point<float> pivot  = P (0.865f, 0.27f);
-        const juce::Point<float> weight = P (0.975f, 0.15f);    // counterweight tip (behind pivot)
-        const juce::Point<float> c1     = P (0.83f, 0.52f);     // S-curve control points
-        const juce::Point<float> c2     = P (0.66f, 0.76f);
-        const juce::Point<float> head   = P (0.52f, 0.87f);     // head-shell / cartridge (parked front)
+        // ---- TONE ARM (battle): gimbal top-RIGHT, arm swung UP across the top to the head-shell near
+        //      the top of the platter, so the lower platter is clear for scratching. Rectangular
+        //      counterweight; the arm's middle third is a straight segment. ----
+        auto lp = [] (juce::Point<float> a, juce::Point<float> b, float t)
+                  { return juce::Point<float> (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t); };
+        const juce::Point<float> G = P (0.885f, 0.14f);                      // gimbal (top-right)
+        const float hAng = -1.42f;                                          // head-shell near the platter top
+        const juce::Point<float> H { centre.x + std::cos (hAng) * R * 0.80f,
+                                     centre.y + std::sin (hAng) * R * 0.80f };
+        juce::Point<float> d { H.x - G.x, H.y - G.y };
+        const float dL = juce::jmax (1.0f, std::sqrt (d.x * d.x + d.y * d.y));
+        const juce::Point<float> perp { -d.y / dL, d.x / dL };
+        const float off = R * 0.10f;
+        juce::Point<float> A = lp (G, H, 0.34f); A.x += perp.x * off; A.y += perp.y * off;   // end of 1st third
+        juce::Point<float> B = lp (G, H, 0.66f); B.x += perp.x * off; B.y += perp.y * off;   // end of straight middle
         // gimbal bearing housing
-        g.setColour (ph.withAlpha (0.55f));
-        g.drawEllipse (pivot.x - sw * 0.085f, pivot.y - sw * 0.085f, sw * 0.17f, sw * 0.17f, 1.2f);
-        g.setColour (ph.withAlpha (0.9f));
-        g.drawEllipse (pivot.x - sw * 0.035f, pivot.y - sw * 0.035f, sw * 0.07f, sw * 0.07f, 1.1f);
-        // counterweight arm + weight behind the pivot
-        g.drawLine (pivot.x, pivot.y, weight.x, weight.y, 2.4f);
-        g.fillEllipse (weight.x - sw * 0.035f, weight.y - sw * 0.03f, sw * 0.07f, sw * 0.06f);
-        // the S-curved arm tube (cubic Bezier, matching the reference curve)
-        juce::Path arm;
-        arm.startNewSubPath (pivot);
-        arm.cubicTo (c1, c2, head);
-        g.setColour (ph.withAlpha (0.95f));
-        g.strokePath (arm, juce::PathStrokeType (2.3f));
-        // head-shell at the end, cartridge pointing down onto the groove
-        {
-            juce::Graphics::ScopedSaveState ss (g);
-            const float ha = std::atan2 (head.y - c2.y, head.x - c2.x);
-            g.addTransform (juce::AffineTransform::rotation (ha, head.x, head.y));
-            g.setColour (ph.withAlpha (0.95f));
-            g.drawRect (juce::Rectangle<float> (head.x - sw * 0.02f, head.y - sw * 0.03f, sw * 0.09f, sw * 0.06f), 1.3f);
-            g.drawLine (head.x + sw * 0.07f, head.y + sw * 0.0f, head.x + sw * 0.10f, head.y + sw * 0.03f, 1.3f);  // stylus
-        }
+        g.setColour (ph.withAlpha (0.55f)); g.drawEllipse (G.x - sw * 0.072f, G.y - sw * 0.072f, sw * 0.144f, sw * 0.144f, 1.2f);
+        g.setColour (ph.withAlpha (0.9f));  g.drawEllipse (G.x - sw * 0.028f, G.y - sw * 0.028f, sw * 0.056f, sw * 0.056f, 1.0f);
+        // RECTANGULAR counterweight behind the gimbal, aligned with the arm
+        { juce::Point<float> bd { G.x - A.x, G.y - A.y }; const float bl = juce::jmax (1.0f, std::sqrt (bd.x * bd.x + bd.y * bd.y));
+          bd.x /= bl; bd.y /= bl;
+          const juce::Point<float> W { G.x + bd.x * sw * 0.075f, G.y + bd.y * sw * 0.075f };
+          const float wl = sw * 0.13f, ww = sw * 0.06f;
+          juce::Graphics::ScopedSaveState ss (g);
+          g.addTransform (juce::AffineTransform::rotation (std::atan2 (bd.y, bd.x), W.x, W.y));
+          g.setColour (ph.withAlpha (0.9f));
+          g.drawRect (juce::Rectangle<float> (W.x - wl * 0.5f, W.y - ww * 0.5f, wl, ww), 1.4f);
+          for (int k = -1; k <= 1; ++k) g.drawLine (W.x + k * wl * 0.22f, W.y - ww * 0.5f + 1.0f, W.x + k * wl * 0.22f, W.y + ww * 0.5f - 1.0f, 0.7f); }
+        // arm: 1st third (G->A) + straight middle (A->B) + last third (B->H)
+        { juce::Path arm; arm.startNewSubPath (G); arm.lineTo (A); arm.lineTo (B); arm.lineTo (H);
+          g.setColour (ph.withAlpha (0.95f)); g.strokePath (arm, juce::PathStrokeType (2.3f)); }
+        // head-shell at H
+        { juce::Graphics::ScopedSaveState ss (g);
+          g.addTransform (juce::AffineTransform::rotation (std::atan2 (H.y - B.y, H.x - B.x), H.x, H.y));
+          g.setColour (ph.withAlpha (0.95f));
+          g.drawRect (juce::Rectangle<float> (H.x - sw * 0.01f, H.y - sw * 0.025f, sw * 0.075f, sw * 0.05f), 1.3f); }
         g.setColour (grabbed ? juce::Colours::white : ph.withAlpha (0.9f));
-        g.fillEllipse (head.x - 2.0f, head.y - 2.0f, 4.0f, 4.0f);
+        g.fillEllipse (H.x - 2.0f, H.y - 2.0f, 4.0f, 4.0f);
 
-        // --- deck details: SPEED/pitch fader (RIGHT, vertical) + RESET, start/stop + power (bottom-LEFT) ---
-        { auto fr = juce::Rectangle<float> (P (0.855f, 0.52f), P (0.905f, 0.87f));  // vertical pitch-fader slot
+        // --- deck controls crammed into the right strip / bottom-right (battle) ---
+        { auto fr = juce::Rectangle<float> (P (0.925f, 0.40f), P (0.975f, 0.70f));  // pitch fader (far right, vertical)
           g.setColour (ph.withAlpha (0.5f)); g.drawRoundedRectangle (fr, 2.0f, 1.0f);
-          // scale ticks down both sides, centre detent longer
           for (int k = 0; k <= 8; ++k)
-          { const float ty = fr.getY() + (float) k / 8.0f * fr.getHeight();
-            const float len = (k == 4) ? 5.0f : 3.0f;
-            g.setColour (ph.withAlpha (k == 4 ? 0.8f : 0.4f));
-            g.drawLine (fr.getX() - len - 2.0f, ty, fr.getX() - 2.0f, ty, 0.8f); }
-          const float ky = fr.getY() + fr.getHeight() * 0.42f;                      // fader cap (handle)
+          { const float ty = fr.getY() + (float) k / 8.0f * fr.getHeight(); const float len = (k == 4) ? 5.0f : 3.0f;
+            g.setColour (ph.withAlpha (k == 4 ? 0.8f : 0.4f)); g.drawLine (fr.getX() - len - 2.0f, ty, fr.getX() - 2.0f, ty, 0.8f); }
+          const float ky = fr.getY() + fr.getHeight() * 0.42f;
           g.setColour (ph.withAlpha (0.95f)); g.fillRect (juce::Rectangle<float> (fr.getX() - 3.0f, ky - 6.0f, fr.getWidth() + 6.0f, 12.0f));
-          g.setColour (juce::Colour (0xff101113)); g.drawLine (fr.getX() - 2.0f, ky, fr.getRight() + 2.0f, ky, 1.0f); }  // cap centre line
-        { auto rs = P (0.955f, 0.80f); const float rr = sw * 0.02f;                 // RESET button (right of fader)
-          g.setColour (ph.withAlpha (0.7f)); g.drawEllipse (rs.x - rr, rs.y - rr, rr * 2.0f, rr * 2.0f, 1.0f); }
-        { auto sb = juce::Rectangle<float> (P (0.05f, 0.88f), P (0.17f, 0.965f));   // START/STOP button (bottom-left)
+          g.setColour (juce::Colour (0xff101113)); g.drawLine (fr.getX() - 2.0f, ky, fr.getRight() + 2.0f, ky, 1.0f); }
+        { auto sb = juce::Rectangle<float> (P (0.855f, 0.85f), P (0.985f, 0.95f));  // START/STOP (bottom-right)
           g.setColour (ph.withAlpha (0.8f)); g.drawRoundedRectangle (sb, 2.0f, 1.1f);
           g.setColour (ph.withAlpha (0.9f)); g.fillEllipse (sb.getCentreX() - 3.0f, sb.getCentreY() - 3.0f, 6.0f, 6.0f); }
-        // POWER rotary (bottom-left corner) + red strobe light - like the Technics
-        { auto pw = P (0.075f, 0.79f); const float pr = sw * 0.032f;
+        { auto pw = P (0.90f, 0.78f); const float pr = sw * 0.028f;                 // POWER rotary + red strobe LED
           g.setColour (ph.withAlpha (0.65f)); g.drawEllipse (pw.x - pr, pw.y - pr, pr * 2.0f, pr * 2.0f, 1.2f);
-          g.drawEllipse (pw.x - pr * 0.45f, pw.y - pr * 0.45f, pr * 0.9f, pr * 0.9f, 1.0f);
-          g.drawLine (pw.x, pw.y - pr * 0.45f, pw.x, pw.y - pr, 1.2f);              // on/off indicator notch
-          auto led = P (0.165f, 0.775f);                                            // red strobe/power LED
+          g.drawLine (pw.x, pw.y - pr * 0.4f, pw.x, pw.y - pr, 1.1f);
+          auto led = P (0.975f, 0.78f);
           g.setColour (dl::orange); g.fillEllipse (led.x - 2.5f, led.y - 2.5f, 5.0f, 5.0f);
           g.setColour (dl::orange.withAlpha (0.35f)); g.drawEllipse (led.x - 4.5f, led.y - 4.5f, 9.0f, 9.0f, 1.0f); }
-        // 33 / 45 speed buttons (right of START/STOP)
-        { g.setColour (ph.withAlpha (0.6f));
-          g.drawRoundedRectangle (juce::Rectangle<float> (P (0.19f, 0.905f), P (0.265f, 0.955f)), 1.5f, 0.9f);
-          g.drawRoundedRectangle (juce::Rectangle<float> (P (0.275f, 0.905f), P (0.35f, 0.955f)), 1.5f, 0.9f); }
-
-        // "SCRATCH" tag (bottom-right, where the Technics badge sits)
-        g.setColour (ph.withAlpha (0.5f));
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
-        g.drawText ("SCRATCH", shell.getRight() - 76.0f, shell.getBottom() - 14.0f, 70.0f, 11.0f, juce::Justification::right);
+        { g.setColour (ph.withAlpha (0.6f));                                        // 33 / 45 speed buttons
+          g.drawRoundedRectangle (juce::Rectangle<float> (P (0.845f, 0.74f), P (0.905f, 0.78f)), 1.5f, 0.9f);
+          g.drawRoundedRectangle (juce::Rectangle<float> (P (0.845f, 0.79f), P (0.905f, 0.83f)), 1.5f, 0.9f); }
     }
 
 private:

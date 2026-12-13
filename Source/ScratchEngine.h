@@ -18,6 +18,7 @@ namespace dlscratch
         int    L = 0, writeIdx = 0;
         double lag = 0.0;            // read head distance behind live (samples); 0 = live
         float  gateSm = 1.0f;
+        float  xfSm   = 1.0f;        // smoothed crossfader openness (master cut), always applied
         float  moveSm = 0.0f;        // smoothed "is the record moving" gate for MANUAL (silent when still)
         float  spdSm  = 1.0f;        // per-sample smoothed read speed (removes block-rate stepping / spikes)
         float  spdK   = 0.01f;       // smoothing coefficient (set from sr for ~2.5 ms)
@@ -34,7 +35,7 @@ namespace dlscratch
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
-            writeIdx = 0; lag = 0.0; gateSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f;
+            writeIdx = 0; lag = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f;
             spdK = 1.0f - std::exp (-1.0f / (0.0025f * (float) sr));   // ~2.5 ms slew
             for (int i = 0; i < 16; ++i) gate16[i] = true;
         }
@@ -91,14 +92,16 @@ namespace dlscratch
                 cb[1][(size_t) writeIdx] = R_[s];
                 const bool engaged = autoOn || manualGrab;
 
+                // the crossfader is a MASTER cut (openness 0..1): it always attenuates the output, whether
+                // or not the record is being scratched. Smoothed so the fade is clean.
+                xfSm += (handGate - xfSm) * 0.05f;
+
                 if (engaged)
                 {
-                    float gate = 1.0f;
+                    float patt = 1.0f;   // AUTO pattern gate (stays 1 in MANUAL)
                     if (manualGrab)
                     {
-                        // MANUAL: hand on the record. Integrate the read head from the hand speed; the
-                        // crossfader is the gate.
-                        gate = handGate;
+                        // MANUAL: hand on the record. Integrate the read head from the hand speed.
                         spdSm += (handSpeed - spdSm) * spdK;   // smooth (no block-rate stepping / 8-bit grit)
                         lag = juce::jlimit (0.0, maxlag, lag + (1.0 - (double) spdSm));
                     }
@@ -114,15 +117,14 @@ namespace dlscratch
                         spdSm = (float) (1.0 - (newLag - lag));                           // implied read speed (display)
                         lag   = newLag;
                         const int step = ((int) std::floor (beat * 4.0)) & 15;
-                        gate = gate16[step] ? 1.0f : 0.0f;
+                        patt = gate16[step] ? 1.0f : 0.0f;
                     }
 
-                    curSpeed = spdSm; curGate = gate;
-                    gateSm += (gate - gateSm) * 0.05f;          // smooth crossfade / crisp transformer cut
-                    float amp = gateSm;
+                    curSpeed = spdSm; curGate = manualGrab ? handGate : patt;
+                    gateSm += (patt - gateSm) * 0.05f;          // smooth AUTO pattern (crisp transformer cut)
+                    float amp = xfSm * gateSm;                   // crossfader master cut * pattern
                     // MANUAL: silent when the record is held still, full as soon as it moves (volume is NOT
-                    // tied to scrub speed, so the tone stays as smooth as the tape reverse). Direction
-                    // follows the scratch via lag.
+                    // tied to scrub speed, so the tone stays as smooth as the tape reverse).
                     if (manualGrab)
                     {
                         moveSm += (juce::jlimit (0.0f, 1.0f, std::abs (spdSm) / 0.12f) - moveSm) * 0.05f;
@@ -133,14 +135,14 @@ namespace dlscratch
                 }
                 else
                 {
-                    // released: ease the read head back to live over ~tens of ms, then pass through
-                    if (lag >= 0.5)
-                    {
-                        lag *= 0.90;
-                        L_[s] = readBehind (0, lag);
-                        R_[s] = readBehind (1, lag);
-                    }
-                    else { lag = 0.0; gateSm = 1.0f; spdSm = 1.0f; curSpeed = 1.0f; curGate = 1.0f; }   // L_/R_ already live
+                    // not scratching: pass the live mix through, but the crossfader still cuts it
+                    float bl, br;
+                    if (lag >= 0.5) { lag *= 0.90; bl = readBehind (0, lag); br = readBehind (1, lag); }  // ease back to live
+                    else            { lag = 0.0;  bl = L_[s];               br = R_[s]; }
+                    gateSm += (1.0f - gateSm) * 0.05f; spdSm += (1.0f - spdSm) * 0.1f; moveSm += (0.0f - moveSm) * 0.1f;
+                    curSpeed = 1.0f; curGate = handGate;
+                    L_[s] = bl * xfSm;
+                    R_[s] = br * xfSm;
                 }
                 writeIdx = (writeIdx + 1) % L;
             }

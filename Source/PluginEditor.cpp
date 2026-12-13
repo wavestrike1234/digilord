@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.81  2026-12-12"
+#define DL_BUILD "v10.82  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -215,8 +215,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
                 g.drawText (label, r.getRight() + 6, r.getY() - 3, 96, 16, juce::Justification::centredLeft, false);
             };
-            led (rScrManLed,  proc.uiScratchGrabbed.load(), "MANUAL");   // lit while the disk is held
-            led (rScrAutoLed, autoOn,                       "AUTO");     // lit while the AUTO button is held
+            led (rScrManLed,  ! autoOn, "MANUAL");   // MANUAL is the default mode (lit unless AUTO is held)
+            led (rScrAutoLed,   autoOn, "AUTO");     // lit only while the AUTO button is held
             if (! rScrXfRow.isEmpty())
             {
                 g.setColour (dl::ink);
