@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.88  2026-12-12"
+#define DL_BUILD "v10.89  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3433,20 +3433,16 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             }
             return;
         }
-        // GRID: toggle a cell (row = slice, col = step). Fixed row height; only `div` rows are active.
+        // GRID: place the SELECTED slice (chosen on the audition pads) at the clicked step. The clicked
+        // ROW is ignored - clicking anywhere in the grid drops the selected slice on that column.
         if (main.contains (p) && main.getWidth() > 0)
         {
-            const float rh = (float) main.getHeight() / (float) DigilordAudioProcessor::kSmpSlices;
-            const int r = (int) ((float) (p.y - main.getY()) / juce::jmax (1.0f, rh));
-            if (r >= 0 && r < div)
-            {
-                const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - main.getX()) / main.getWidth() * kSteps));
-                const int nv = proc.smpCell[r][s].load() ? 0 : 1;
-                proc.smpCell[r][s].store (nv);
-                smpBrushing = true; smpBrushRow = r; smpBrushVal = nv;   // drag paints this row across steps
-                proc.uiSmpSelSlice.store (r);
-                repaintDesign (rDrums);
-            }
+            const int r = juce::jlimit (0, div - 1, proc.uiSmpSelSlice.load());   // the selected slice
+            const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - main.getX()) / main.getWidth() * kSteps));
+            const int nv = proc.smpCell[r][s].load() ? 0 : 1;                     // toggle it on/off
+            proc.smpCell[r][s].store (nv);
+            smpBrushing = true; smpBrushRow = r; smpBrushVal = nv;                // drag paints the selected slice across steps
+            repaintDesign (rDrums);
         }
         return;
     }
