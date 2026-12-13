@@ -78,90 +78,96 @@ public:
         g.setColour (ph.withAlpha (0.5f));
         g.drawRoundedRectangle (bx, by, bw, bh, 6.0f, 1.3f);
 
-        // platter (record): sits slightly LEFT of plate centre (the right strip carries the pitch fader,
-        // RESET, logo). Traced from the photo: centre ~ (0.436, 0.547), radius ~0.375 of the plate width.
-        centre = B (0.436f, 0.547f);
-        const float R = bw * 0.375f;
+        // platter (record): BIG - nearly touches the left, top and bottom of the plate and reaches down
+        // toward the 45 adapter in the lower-left (traced from the photo). centre ~ (0.44, 0.55), R ~0.43 W.
+        centre = B (0.44f, 0.55f);
+        const float R = bw * 0.43f;
         radius = R;
         const float ang = grabbed ? handAngle : dspAngle;
         g.setColour (ph.withAlpha (0.9f));  g.drawEllipse (centre.x - R, centre.y - R, R * 2.0f, R * 2.0f, 1.6f);
         g.setColour (ph.withAlpha (0.35f)); g.drawEllipse (centre.x - R * 0.955f, centre.y - R * 0.955f, R * 1.91f, R * 1.91f, 0.8f);
         // strobe dot ring around the rim
         g.setColour (ph.withAlpha (0.55f));
-        for (int k = 0; k < 52; ++k)
-        { const float a = (float) k / 52.0f * juce::MathConstants<float>::twoPi;
+        for (int k = 0; k < 56; ++k)
+        { const float a = (float) k / 56.0f * juce::MathConstants<float>::twoPi;
           g.fillEllipse (centre.x + std::cos (a) * R - 1.0f, centre.y + std::sin (a) * R - 1.0f, 2.0f, 2.0f); }
-        // grooves (the black vinyl - fill most of the platter so the stylus clearly rides the grooves)
+        // grooves
         g.setColour (ph.withAlpha (0.16f));
-        for (int k = 1; k <= 7; ++k) { const float rr = R * (0.34f + 0.085f * (float) k); g.drawEllipse (centre.x - rr, centre.y - rr, rr * 2.0f, rr * 2.0f, 0.6f); }
-        // strobe mark + label (spin with the platter)
-        g.setColour (ph.withAlpha (0.85f));
+        for (int k = 1; k <= 7; ++k) { const float rr = R * (0.42f + 0.072f * (float) k); g.drawEllipse (centre.x - rr, centre.y - rr, rr * 2.0f, rr * 2.0f, 0.6f); }
+        // spinning strobe mark
+        g.setColour (ph.withAlpha (0.8f));
         for (int k = 0; k < 2; ++k) { const float a = ang + (float) k * juce::MathConstants<float>::pi;
-          g.drawLine (centre.x + std::cos (a) * R * 0.40f, centre.y + std::sin (a) * R * 0.40f,
+          g.drawLine (centre.x + std::cos (a) * R * 0.44f, centre.y + std::sin (a) * R * 0.44f,
                       centre.x + std::cos (a) * R * 0.92f, centre.y + std::sin (a) * R * 0.92f, 1.1f); }
-        const float lr = R * 0.30f;
+        // centre LABEL - big (~0.36 R, like a real 12" label) + spindle
+        const float lr = R * 0.36f;
         g.setColour (ph.withAlpha (0.9f)); g.drawEllipse (centre.x - lr, centre.y - lr, lr * 2.0f, lr * 2.0f, 1.2f);
         { juce::Graphics::ScopedSaveState ss (g);
           g.addTransform (juce::AffineTransform::rotation (ang, centre.x, centre.y));
-          g.setColour (ph.withAlpha (0.85f)); g.setFont (juce::Font (juce::FontOptions().withHeight (lr * 0.6f)).boldened());
+          g.setColour (ph.withAlpha (0.85f)); g.setFont (juce::Font (juce::FontOptions().withHeight (lr * 0.55f)).boldened());
           g.drawText ("DJ", juce::Rectangle<float> (centre.x - lr, centre.y - lr * 0.7f, lr * 2.0f, lr * 1.4f), juce::Justification::centred, false); }
         g.fillEllipse (centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
 
-        // ---- TONE ARM: pivot TOP-LEFT, S-tube arcing over the record to the head-shell. The stylus
-        //      rests on the OUTER GROOVES in the upper-right (0.88 R from centre), NOT on the label. ----
-        const juce::Point<float> G = B (0.29f, 0.17f);                               // gimbal / bearing pivot
-        const juce::Point<float> H { centre.x + R * 0.78f, centre.y - R * 0.42f };   // stylus, on the grooves
+        // ---- TONE ARM: pivot TOP-LEFT with a CYLINDER counterweight; S-tube to the head-shell near the
+        //      rim (upper-right). The cartridge + needle point INWARD along the groove radius to the stylus. ----
+        const juce::Point<float> G = B (0.28f, 0.16f);                  // gimbal / bearing pivot
+        const float sa = -0.55f;                                        // bearing of the head-shell on the record
+        const juce::Point<float> H { centre.x + std::cos (sa) * R * 0.92f, centre.y + std::sin (sa) * R * 0.92f };  // arm end / head-shell
+        const juce::Point<float> Sp { centre.x + std::cos (sa) * R * 0.66f, centre.y + std::sin (sa) * R * 0.66f }; // stylus tip, on a groove
         g.setColour (ph.withAlpha (0.55f)); g.drawEllipse (G.x - bw * 0.05f, G.y - bw * 0.05f, bw * 0.10f, bw * 0.10f, 1.2f);
         g.setColour (ph.withAlpha (0.9f));  g.drawEllipse (G.x - bw * 0.02f, G.y - bw * 0.02f, bw * 0.04f, bw * 0.04f, 1.0f);
-        // counterweight cylinder up-left behind the pivot
-        { auto W = B (0.12f, 0.075f);
-          g.setColour (ph.withAlpha (0.8f)); g.drawLine (G.x, G.y, W.x, W.y, 2.0f);
-          g.drawEllipse (W.x - bw * 0.045f, W.y - bw * 0.03f, bw * 0.09f, bw * 0.06f, 1.3f); }
-        // anti-skate numbered dial near the top
-        { auto as = B (0.30f, 0.065f); const float ar = bw * 0.028f;
-          g.setColour (ph.withAlpha (0.55f)); g.drawEllipse (as.x - ar, as.y - ar, ar * 2.0f, ar * 2.0f, 1.0f); }
-        // S-shaped arm tube arcing over the record
-        { juce::Path arm; arm.startNewSubPath (G); arm.cubicTo (B (0.47f, 0.21f), B (0.66f, 0.28f), H);
-          g.setColour (ph.withAlpha (0.95f)); g.strokePath (arm, juce::PathStrokeType (2.2f)); }
-        // head-shell at H, cartridge aligned to the groove radius (pointing at the spindle)
-        { const float ha = std::atan2 (centre.y - H.y, centre.x - H.x);
+        // CYLINDER counterweight on the back stub, up-left of the pivot
+        { auto W = B (0.13f, 0.08f);
+          const float wa = std::atan2 (W.y - G.y, W.x - G.x);
+          g.setColour (ph.withAlpha (0.8f)); g.drawLine (G.x, G.y, W.x, W.y, 1.6f);
           juce::Graphics::ScopedSaveState ss (g);
-          g.addTransform (juce::AffineTransform::rotation (ha, H.x, H.y));
+          g.addTransform (juce::AffineTransform::rotation (wa, W.x, W.y));
+          const float cl = bw * 0.12f, cwd = bw * 0.058f;
+          g.drawRoundedRectangle (juce::Rectangle<float> (W.x - cl * 0.5f, W.y - cwd * 0.5f, cl, cwd), cwd * 0.4f, 1.3f);
+          for (int k = -1; k <= 1; ++k) g.drawLine (W.x + k * cl * 0.24f, W.y - cwd * 0.4f, W.x + k * cl * 0.24f, W.y + cwd * 0.4f, 0.6f); }
+        // anti-skate dial near the top
+        { auto as = B (0.33f, 0.07f); const float ar = bw * 0.026f;
+          g.setColour (ph.withAlpha (0.5f)); g.drawEllipse (as.x - ar, as.y - ar, ar * 2.0f, ar * 2.0f, 1.0f); }
+        // S-shaped arm tube to the head-shell
+        { juce::Path arm; arm.startNewSubPath (G); arm.cubicTo (B (0.49f, 0.21f), B (0.70f, 0.24f), H);
+          g.setColour (ph.withAlpha (0.95f)); g.strokePath (arm, juce::PathStrokeType (2.2f)); }
+        // head-shell block at H; cantilever/needle runs INWARD to the stylus Sp on the groove
+        { const float ca = std::atan2 (Sp.y - H.y, Sp.x - H.x);
+          g.setColour (ph.withAlpha (0.9f)); g.drawLine (H.x, H.y, Sp.x, Sp.y, 1.3f);        // cantilever + needle, pointing in
+          juce::Graphics::ScopedSaveState ss (g);
+          g.addTransform (juce::AffineTransform::rotation (ca, H.x, H.y));
+          const float len = bw * 0.075f, wd = bw * 0.062f;
           g.setColour (ph.withAlpha (0.95f));
-          g.drawRect (juce::Rectangle<float> (H.x - bw * 0.005f, H.y - bw * 0.028f, bw * 0.085f, bw * 0.056f), 1.3f); }
+          g.drawRect (juce::Rectangle<float> (H.x - len * 0.35f, H.y - wd * 0.5f, len, wd), 1.3f); } // the head-shell body
         g.setColour (grabbed ? juce::Colours::white : ph.withAlpha (0.95f));
-        g.fillEllipse (H.x - 2.5f, H.y - 2.5f, 5.0f, 5.0f);                           // the stylus point, ON the grooves
+        g.fillEllipse (Sp.x - 2.5f, Sp.y - 2.5f, 5.0f, 5.0f);           // stylus point, ON the groove
 
         // ---- switchgear, traced from the photo ----
         // 45 RPM adapter (lower-left)
         { auto a = B (0.11f, 0.89f); const float ar = bw * 0.045f;
           g.setColour (ph.withAlpha (0.7f)); g.drawEllipse (a.x - ar, a.y - ar, ar * 2.0f, ar * 2.0f, 1.2f);
           g.setColour (ph.withAlpha (0.45f)); g.drawEllipse (a.x - ar * 0.35f, a.y - ar * 0.35f, ar * 0.7f, ar * 0.7f, 0.9f); }
-        // X2 pitch button (top strip, left of the fader)
-        { g.setColour (ph.withAlpha (0.55f)); g.drawRoundedRectangle (juce::Rectangle<float> (B (0.46f, 0.035f), B (0.52f, 0.075f)), 1.5f, 0.9f); }
-        // PITCH fader (top-right, vertical) + scale (to its right) + handle
-        { auto fr = juce::Rectangle<float> (B (0.675f, 0.05f), B (0.715f, 0.21f));
+        // X2 button (top strip, left of the fader)
+        { g.setColour (ph.withAlpha (0.55f)); g.drawRoundedRectangle (juce::Rectangle<float> (B (0.44f, 0.085f), B (0.49f, 0.115f)), 1.5f, 0.9f); }
+        // PITCH fader - HORIZONTAL - across the top, with the scale below and a vertical handle
+        { auto fr = juce::Rectangle<float> (B (0.52f, 0.088f), B (0.78f, 0.112f));
           g.setColour (ph.withAlpha (0.5f)); g.drawRoundedRectangle (fr, 2.0f, 1.0f);
-          for (int k = 0; k <= 8; ++k) { float ty = fr.getY() + (float) k / 8.0f * fr.getHeight(); float len = (k == 4) ? 5.0f : 3.0f;
-            g.setColour (ph.withAlpha (k == 4 ? 0.8f : 0.4f)); g.drawLine (fr.getRight() + 2.0f, ty, fr.getRight() + 2.0f + len, ty, 0.7f); }
-          float ky = fr.getY() + fr.getHeight() * 0.5f;
-          g.setColour (ph.withAlpha (0.95f)); g.fillRect (juce::Rectangle<float> (fr.getX() - 3.0f, ky - 5.0f, fr.getWidth() + 6.0f, 10.0f));
-          g.setColour (juce::Colour (0xff101113)); g.drawLine (fr.getX() - 2.0f, ky, fr.getRight() + 2.0f, ky, 1.0f); }
+          for (int k = 0; k <= 8; ++k) { float tx = fr.getX() + (float) k / 8.0f * fr.getWidth(); float len = (k == 4) ? 5.0f : 3.0f;
+            g.setColour (ph.withAlpha (k == 4 ? 0.8f : 0.4f)); g.drawLine (tx, fr.getBottom() + 2.0f, tx, fr.getBottom() + 2.0f + len, 0.7f); }
+          float kx = fr.getCentreX();
+          g.setColour (ph.withAlpha (0.95f)); g.fillRect (juce::Rectangle<float> (kx - 5.0f, fr.getY() - 3.0f, 10.0f, fr.getHeight() + 6.0f));
+          g.setColour (juce::Colour (0xff101113)); g.drawLine (kx, fr.getY() - 2.0f, kx, fr.getBottom() + 2.0f, 1.0f); }
         // RESET button (right, below the fader)
-        { auto r = B (0.82f, 0.145f); const float rr = bw * 0.024f;
-          g.setColour (ph.withAlpha (0.65f)); g.drawEllipse (r.x - rr, r.y - rr, rr * 2.0f, rr * 2.0f, 1.1f); }
-        // 33 / 45 / 78 speed buttons (far right, above START/STOP)
+        { auto r = B (0.84f, 0.17f); const float rr = bw * 0.024f;
+          g.setColour (ph.withAlpha (0.6f)); g.drawEllipse (r.x - rr, r.y - rr, rr * 2.0f, rr * 2.0f, 1.0f); }
+        // ---- lower-right: 33 + 45 buttons, round ON/OFF switch, START/STOP rectangle (only these) ----
         { g.setColour (ph.withAlpha (0.6f));
-          for (int k = 0; k < 3; ++k) g.drawRoundedRectangle (juce::Rectangle<float> (B (0.90f, 0.78f + 0.05f * k), B (0.985f, 0.815f + 0.05f * k)), 1.3f, 0.8f); }
-        // POWER / speed rotary (bottom) + red strobe LED
-        { auto pw = B (0.80f, 0.90f); const float pr = bw * 0.03f;
+          g.drawRoundedRectangle (juce::Rectangle<float> (B (0.72f, 0.795f), B (0.80f, 0.83f)), 1.3f, 0.8f);   // 33
+          g.drawRoundedRectangle (juce::Rectangle<float> (B (0.72f, 0.85f),  B (0.80f, 0.885f)), 1.3f, 0.8f); } // 45
+        { auto pw = B (0.80f, 0.92f); const float pr = bw * 0.032f;                                            // round ON/OFF switch
           g.setColour (ph.withAlpha (0.65f)); g.drawEllipse (pw.x - pr, pw.y - pr, pr * 2.0f, pr * 2.0f, 1.2f);
-          g.drawLine (pw.x, pw.y - pr * 0.4f, pw.x, pw.y - pr, 1.0f);
-          auto led = B (0.75f, 0.855f);
-          g.setColour (dl::orange); g.fillEllipse (led.x - 2.5f, led.y - 2.5f, 5.0f, 5.0f);
-          g.setColour (dl::orange.withAlpha (0.35f)); g.drawEllipse (led.x - 4.5f, led.y - 4.5f, 9.0f, 9.0f, 1.0f); }
-        // START / STOP (bottom-right, large square)
-        { auto sb = juce::Rectangle<float> (B (0.87f, 0.86f), B (0.99f, 0.96f));
+          g.drawLine (pw.x, pw.y - pr * 0.4f, pw.x, pw.y - pr, 1.0f); }
+        { auto sb = juce::Rectangle<float> (B (0.86f, 0.84f), B (0.99f, 0.96f));                                // START/STOP rectangle
           g.setColour (ph.withAlpha (0.8f)); g.drawRoundedRectangle (sb, 2.5f, 1.2f);
           g.setColour (ph.withAlpha (0.4f)); g.drawEllipse (sb.getCentreX() - 5.0f, sb.getCentreY() - 5.0f, 10.0f, 10.0f, 1.0f); }
     }
