@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.78  2026-12-12"
+#define DL_BUILD "v10.79  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1659,7 +1659,7 @@ void DigilordAudioProcessorEditor::resized()
 
         const bool brk = (activeDrum == 8);     // SAMPLE row selected -> BREAK slicer page
         breakPatternBox.setVisible (brk);
-        drumsPatternBox.setVisible (! brk);
+        drumsPatternBox.setVisible (false);              // numbered PATTERN dropdown removed - named save replaces it
         presetNameBtn[kDrumPreset].setVisible (! brk);   // drum pattern name shows on the drum page only
         rBreakName = {};
         if (! brk)
@@ -1702,18 +1702,16 @@ void DigilordAudioProcessorEditor::resized()
               placeCtl (byId ("drum_accent"), { C[1].getX(), c4.getY(), C[1].getWidth(), c4.getHeight() }); }
             // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)
             placeCtl (drumP ("RANDOM PITCH"), slot (C[4], 0, 2), "R.PITCH");
-            // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
-            { auto pr = slot (C[5], 0, 5).reduced (3, 0);
-              drumsPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
-            // file-based drum PATTERN save/load (TAL-style name button -> Save/Load/browse menu)
-            { auto pr = slot (C[5], 1, 5).reduced (3, 1);
+            // col 6: named PATTERN save/load (TAL-style) / CLEAR GRID / UNDO|REDO / GENERATE
+            // (numbered PATTERN dropdown removed - the named save covers it)
+            { auto pr = slot (C[5], 0, 4).reduced (3, 1);
               presetNameBtn[kDrumPreset].setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
-            placeCtl (byId ("drums_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
+            placeCtl (byId ("drums_clear_grid"),   slot (C[5], 1, 4), "CLEAR GRID");
             // UNDO | REDO share one row (half each)
-            { auto ur = slot (C[5], 3, 5);
+            { auto ur = slot (C[5], 2, 4);
               placeCtl (byId ("drums_clear_edits"), ur.withWidth (ur.getWidth() / 2),            "UNDO");
               placeCtl (byId ("drums_redo"),        ur.withTrimmedLeft (ur.getWidth() / 2),      "REDO"); }
-            placeCtl (byId ("drums_generate"),     slot (C[5], 4, 5), "GENERATE");
+            placeCtl (byId ("drums_generate"),     slot (C[5], 3, 4), "GENERATE");
         }
         else
         {
@@ -2302,9 +2300,15 @@ void DigilordAudioProcessorEditor::resized()
         xfader.setBounds (juce::Rectangle<int> (0, 0, sz + 10, bodyH)
                               .withCentre ({ leftCell.getCentreX(), leftCell.getY() + labH + 1 + bodyH / 2 }));
         if (Ctl* slot = findCtl ("xfade_slot")) placeKnob (*slot, rightCell, sz, 46, "SLOT");
-        // SAVE under SLOT (right half of the bottom row)
+        // SAVE directly under the SLOT encoder (moved up, closer to the encoders)
         if (Ctl* save = findCtl ("xfade_save"); save && save->isButton)
-        { save->button.setButtonText ("SAVE"); saveRow.removeFromLeft (cw); save->button.setBounds (saveRow.reduced (3, 1)); }
+        {
+            save->button.setButtonText ("SAVE");
+            const int saveY = leftCell.getY() + labH + 1 + bodyH + 5;
+            save->button.setBounds (rightCell.getX() + 3, saveY, rightCell.getWidth() - 6,
+                                    juce::jmin (22, saveRow.getBottom() - saveY));
+        }
+        juce::ignoreUnused (saveRow);
     }
 
     updateVisibility();
@@ -3041,8 +3045,6 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         for (int k = -1; k <= 1; ++k)
             g.drawVerticalLine (hr.getCentreX() + k * 3, (float) hr.getY() + 2, (float) hr.getBottom() - 2);
     }
-    g.setColour (run ? dl::green : juce::Colour (0xff204020));
-    g.fillEllipse ((float) rDrums.getRight() - 22, (float) rDrums.getY() + 5, 9.0f, 9.0f);
 }
 
 //==============================================================================
