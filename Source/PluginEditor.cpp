@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.80  2026-12-12"
+#define DL_BUILD "v10.81  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2115,10 +2115,10 @@ void DigilordAudioProcessorEditor::resized()
     rDJ = { 1164, top + 598, 124, 250 };
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);
     {   // DJ EQ (former TRANSPOSE box): OLED curve + 10 live meters on top, LO/MID/HI knobs below
-        rDjEq = { 1294, top + 598, 266, 120 };
+        rDjEq = { 1294, top + 598, 266, 150 };         // taller - more room for the display + knobs
         gPanels.push_back ({ rDjEq, "DJ EQ" });
         auto bd = rDjEq.reduced (8); bd.removeFromTop (16);
-        rDjEqScreen = bd.removeFromTop (52);           // OLED display (curve + meters) painted in paint()
+        rDjEqScreen = bd.removeFromTop (64);           // OLED display (curve + meters) painted in paint()
         bd.removeFromTop (3);
         auto eid = [this] (const char* id) -> int {
             for (int i = 0; i < ctls.size(); ++i) if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i; return -1; };
@@ -2131,8 +2131,8 @@ void DigilordAudioProcessorEditor::resized()
             if (int e = eid (eq[k]); e >= 0) placeKnob (*ctls[e], cell, 28, 38, el[k]);
         }
     }
-    {   // TIME: three radio buttons (STRAIGHT / TRIPLET / HALF)
-        juce::Rectangle<int> rTime { 1294, top + 726, 266, 122 };
+    {   // TIME: three radio buttons (STRAIGHT / TRIPLET / HALF) - moved down under the taller DJ EQ
+        juce::Rectangle<int> rTime { 1294, top + 756, 266, 92 };
         gPanels.push_back ({ rTime, "TIME" });
         auto bd = rTime.reduced (8); bd.removeFromTop (16);
         bd.removeFromTop (14);                              // caption row (drawn in paint)
