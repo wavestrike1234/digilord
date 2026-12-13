@@ -116,7 +116,7 @@ namespace dlsample
                 v.active = true; v.note = midi; v.env = Attack; v.envVal = was ? v.envVal : 0.0f;
                 v.targetRate = tgt;
                 if (! (p.porta && was)) v.rate = tgt;   // held + porta -> keep current rate and glide
-                if (! was) v.pos = startPos (p);
+                if (! was) { v.pos = startPos (p); v.inLoop = false; }
                 return;
             }
             // poly: find a free (or quietest) voice
@@ -218,17 +218,24 @@ namespace dlsample
                     const double maxP   = (double) (len - 1);
                     const double startP = juce::jlimit (0.0, maxP, (double) p.start * maxP);
                     const double endP   = juce::jlimit (startP + 1.0, maxP, (double) p.end * maxP);
-                    if (p.loop)
+                    const double ls     = juce::jlimit (0.0, maxP, (double) juce::jmin (p.loopStart, p.loopEnd) * maxP);
+                    const double le     = juce::jlimit (ls + 1.0, maxP, (double) juce::jmax (p.loopStart, p.loopEnd) * maxP);
+                    if (v.inLoop)
                     {
-                        // loop a region [loopStart, loopEnd] of the sample (either direction)
-                        double ls = juce::jlimit (0.0, maxP, (double) juce::jmin (p.loopStart, p.loopEnd) * maxP);
-                        double le = juce::jlimit (ls + 1.0, maxP, (double) juce::jmax (p.loopStart, p.loopEnd) * maxP);
-                        if (v.pos >= le) v.pos = ls + (v.pos - le);   // forward wrap
-                        if (v.pos < ls)  v.pos = le - (ls - v.pos);   // reverse wrap
+                        // sustaining the loop region [ls, le] (either direction), never-ending
+                        if (v.pos >= le) v.pos = ls + (v.pos - le);
+                        if (v.pos < ls)  v.pos = le - (ls - v.pos);
                     }
-                    // one-shot stop: forward hits END, reverse hits START (direction-aware so
-                    // reverse - which begins at END - isn't killed instantly by the END check)
-                    else if (p.reverse ? (v.pos <= startP) : (v.pos >= endP)) v.active = false;
+                    else
+                    {
+                        // initial playthrough: forward start->END, reverse END->start
+                        const bool reachedEnd = p.reverse ? (v.pos <= startP) : (v.pos >= endP);
+                        if (reachedEnd)
+                        {
+                            if (p.loop) { v.inLoop = true; v.pos = p.reverse ? le : ls; }   // enter the loop
+                            else        { v.active = false; }                               // one-shot done
+                        }
+                    }
                 }
 
                 const float dr = 1.0f + p.overdrive * 12.0f;
@@ -242,7 +249,8 @@ namespace dlsample
     private:
         enum Stage { Attack, Decay, Release };
         struct Voice { bool active=false; int note=60; double pos=0.0; float rate=1.0f, targetRate=1.0f;
-                       float envVal=0.0f; Stage env=Attack; float lp1=0.0f, lp2=0.0f; };
+                       float envVal=0.0f; Stage env=Attack; float lp1=0.0f, lp2=0.0f;
+                       bool inLoop=false; };   // false = initial start->end playthrough, true = sustaining the loop
         static constexpr int kMax = 16;
 
         float rateFor (int midi, const Params& p) const
