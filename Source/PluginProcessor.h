@@ -154,6 +154,7 @@ public:
     // per-synth file presets (TAL-style Save/Load): serialize just one voice's sound params
     juce::String exportVoicePreset (int v) const;   // v: 0 chords,1 bass,2 melody,3 mel2,4 sample
     bool         importVoicePreset (int v, const juce::String& xml);
+    void         applyDefaultPresets();             // on fresh instance: load each voice/drums "Default.*" preset from disk
     static bool  paramBelongsToVoice (int v, const juce::String& id);
     void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot (0..3)
     void loadDevicePreset (int slot);           // recall a saved device preset

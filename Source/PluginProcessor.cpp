@@ -65,6 +65,28 @@ DigilordAudioProcessor::DigilordAudioProcessor()
     for (int l = 0; l < 9; ++l)
         for (int i = 0; i < kSteps; ++i)
             drumGrid[l][i].store (def[l][i % 16]);
+
+    // on a FRESH instance, apply any saved "Default" presets for every instrument + drums. When a host
+    // later restores a saved project, setStateInformation runs after this and overrides it (as it should).
+    applyDefaultPresets();
+}
+
+// Load each voice's + drums' "Default.<ext>" preset from the on-disk Presets folder, if present.
+// Path matches the editor's voicePresetsDir(): <userAppData>/DIGILORD/Presets/<Voice>/Default.<ext>
+void DigilordAudioProcessor::applyDefaultPresets()
+{
+    static const char* vn[6]  = { "Chords", "Bass", "Melody", "Melody2", "Sample", "Drums" };
+    static const char* ext[6] = { "digipreset", "digipreset", "digipreset", "digipreset", "digipreset", "digidrums" };
+    auto base = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                  .getChildFile ("DIGILORD").getChildFile ("Presets");
+    for (int v = 0; v < 6; ++v)
+    {
+        auto f = base.getChildFile (vn[v]).getChildFile (juce::String ("Default.") + ext[v]);
+        if (! f.existsAsFile()) continue;
+        const juce::String text = f.loadFileAsString();
+        if (v == 5) importDrumPatternFile (text);     // drums
+        else        importVoicePreset (v, text);       // chords / bass / melody / mel2 / sample
+    }
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout
