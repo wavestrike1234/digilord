@@ -2272,11 +2272,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (stemL[8])  { stemL[8][i]  = bl;  stemR[8][i]  = br;  }   // bass
         if (stemL[11]) { stemL[11][i] = n2l; stemR[11][i] = n2r; }   // melody2
         if (stemL[12]) { stemL[12][i] = pl;  stemR[12][i] = pr;  }   // sample
-        // voice FX sends (added to the drum sends already accumulated this sample)
-        revSendL[i] += cl*cRev + ml*mRev + bl*bRev + n2l*m2Rev + pl*sRev;
-        revSendR[i] += cr*cRev + mr*mRev + br*bRev + n2r*m2Rev + pr*sRev;
-        delSendL[i] += cl*cDel + ml*mDel + bl*bDel + n2l*m2Del + pl*sDel;
-        delSendR[i] += cr*cDel + mr*mDel + br*bDel + n2r*m2Del + pr*sDel;
+        // voice FX sends (added to the drum sends already accumulated this sample). Duck them in step
+        // with the dry (per-instrument g + the MIX gMix) so the reverb/delay TAILS pump too - otherwise
+        // the un-ducked wet return fills the sidechain gap and a reverberant SAMPLE patch seems not to duck.
+        revSendL[i] += (cl*gC*cRev + ml*gM*mRev + bl*gB*bRev + n2l*gM2*m2Rev + pl*gS*sRev) * gMix;
+        revSendR[i] += (cr*gC*cRev + mr*gM*mRev + br*gB*bRev + n2r*gM2*m2Rev + pr*gS*sRev) * gMix;
+        delSendL[i] += (cl*gC*cDel + ml*gM*mDel + bl*gB*bDel + n2l*gM2*m2Del + pl*gS*sDel) * gMix;
+        delSendR[i] += (cr*gC*cDel + mr*gM*mDel + br*gB*bDel + n2r*gM2*m2Del + pr*gS*sDel) * gMix;
 
         // FX gate gain for this sample (bar-phase pattern, same math as the Max device)
         float gSy = 1.0f, gBs = 1.0f, gDr = 1.0f, gMaster = 1.0f;
