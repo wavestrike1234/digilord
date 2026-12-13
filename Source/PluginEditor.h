@@ -219,6 +219,12 @@ private:
     };
     XfaderLNF xfaderLnf;
     juce::Slider scratchXfader;                          // horizontal crossfader (cut / open)
+    juce::Slider scratchLfoDiv;                          // AUTO record-LFO rate (clock divisions)
+    juce::Slider scratchRecenter;                        // RECENTER: move the read head to a better spot in the buffer
+    juce::TextButton scratchRandomBtn { "RND" };         // RANDOM: re-pick the LFO speed every 0.5 s
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchLfoDivAttach;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchRecenterAttach;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> scratchRandomAttach;
     bool  showScratch { false };
     float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport

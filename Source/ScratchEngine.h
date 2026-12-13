@@ -28,6 +28,7 @@ namespace dlscratch
         // AUTOMATIC-mode config (set from the processor)
         float autoScrub = 1.6f;      // how hard the record is pushed/pulled
         float autoRate  = 1.0f;      // record back-and-forth cycles per beat (1 = per quarter note)
+        float autoCentreSec = 0.18f; // RECENTER: where in the buffer the AUTO oscillation is centred (seconds behind live)
         bool  gate16[16];            // crossfader on/off, one step per 16th across a bar (the "timing database")
 
         void prepare (double rate)
@@ -123,8 +124,8 @@ namespace dlscratch
                         const double ph   = beat * (double) autoRate;
                         const double fr   = ph - std::floor (ph);
                         const float  tri  = 1.0f - 4.0f * std::abs ((float) fr - 0.5f);   // -1..+1 triangle (baby scratch)
-                        const double centre = sr * 0.18;                                  // ~180 ms behind live
                         const double ampS   = sr * 0.05 * (double) autoScrub;             // swing depth
+                        const double centre = juce::jlimit (sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSec); // RECENTER
                         const double newLag = juce::jlimit (0.0, maxlag, centre + ampS * (double) tri);
                         spdSm = (float) (1.0 - (newLag - lag));                           // implied read speed (display)
                         lag   = newLag;

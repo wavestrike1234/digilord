@@ -2389,6 +2389,19 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const double beatPos0 = scratchBeat;
         const float  handGate = uiScratchXfade.load();
         const bool   active   = uiScratchShown.load();          // only affect audio while the deck is slid in
+        // AUTO record LFO (triangle) rate: a clock-division encoder, or RANDOM re-picked every 0.5 s
+        static const float divRate[6] = { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f };   // 1/1,1/2,1/4,1/8,1/16,1/32 -> cycles/beat
+        const int  lfoDiv  = juce::jlimit (0, 5, (int) std::round (getParam ("scratch_lfo_div")));
+        const bool lfoRand = getParam ("scratch_lfo_random") > 0.5f;
+        if (lfoRand && autoOn)
+        {
+            scratchRandCount += mainBus.getNumSamples();
+            if (scratchRandCount >= (int) (0.5 * sampleRate))   // new random speed every 0.5 s
+            { scratchRandCount = 0; scratchRandRate = divRate[scratchRng.nextInt (6)]; }
+            scratch.autoRate = scratchRandRate;
+        }
+        else { scratch.autoRate = divRate[lfoDiv]; scratchRandCount = 0; }
+        scratch.autoCentreSec = 0.1f + getParam ("scratch_recenter") * 9.0f;   // RECENTER: 0.1 .. ~9 s back in the buffer
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
                              grab, uiScratchSpeed.load(), handGate, autoOn, active, beatPos0, beatsPerSample);

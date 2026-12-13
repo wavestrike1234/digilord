@@ -227,6 +227,10 @@ namespace dlp
         { "fx_ping_pong", "FX Ping Pong", "FX", "MISC", "PING PONG", Button, 0.0f, 1.0f, 0.0f },
         { "fx_gate_mute", "FX Gate Mute", "FX", "HEADER", "GATE MUTE", Button, 0.0f, 1.0f, 0.0f },
         { "sidechain_target", "Sidechain Target", "Sidechain", "MISC", "TARGET", Choice, 0.0f, 7.0f, 0.0f },
+        // DJ SCRATCH auto-LFO: rate in clock divisions (0 1/1 .. 5 1/32), + RANDOM re-pick every 0.5 s
+        { "scratch_lfo_div", "Scratch LFO Div", "Scratch", "MISC", "LFO", Choice, 0.0f, 5.0f, 3.0f },
+        { "scratch_lfo_random", "Scratch LFO Random", "Scratch", "MISC", "RND", Button, 0.0f, 1.0f, 0.0f },
+        { "scratch_recenter", "Scratch Recenter", "Scratch", "MISC", "RECENTER", Knob, 0.0f, 1.0f, 0.05f },
         { "sidechain_release", "Sidechain Release", "Sidechain", "ENV", "RELEASE", Knob, 10.0f, 1000.0f, 300.0f },
         { "sidechain_depth", "Sidechain Depth", "Sidechain", "ENV", "DEPTH", Knob, 0.0f, 1.0f, 0.5f },
         { "transpose_speed", "Transpose Speed", "Transpose", "ENV", "SPEED", Knob, 0.0f, 4.0f, 2.0f },

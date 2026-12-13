@@ -114,6 +114,9 @@ public:
     std::atomic<float> uiScratchXfade  { 1.0f };  // crossfader: 1 = audio open, 0 = cut (hand-set)
     std::atomic<float> uiScratchXfadeNow { 1.0f };// crossfader position in use (so the UI fader auto-moves on techniques)
     double scratchBeat { 0.0 };                   // continuous scratch clock (locks to host beat when playing)
+    int    scratchRandCount { 0 };                // samples since the last RANDOM LFO-rate re-pick
+    float  scratchRandRate  { 2.0f };             // current random auto-LFO rate (cycles per beat)
+    juce::Random scratchRng;                      // for the RANDOM auto-LFO speed
     std::atomic<int>   uiTapeStutterKick { 0 };  // increments on each stutter-loop restart (reel hitch)
 
     // 16-step patterns, shared with the editor (atomic per cell -> lock-free)
