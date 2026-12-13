@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.82  2026-12-12"
+#define DL_BUILD "v10.83  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -252,7 +252,12 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchToggle.setClickingTogglesState (true);
     scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
     scratchToggle.setTooltip ("Slide between the TAPE delay and the DJ SCRATCH deck");
-    scratchToggle.onClick = [this] { showScratch = scratchToggle.getToggleState(); };
+    scratchToggle.onClick = [this]
+    {
+        showScratch = scratchToggle.getToggleState();
+        if (showScratch)   // deck popping back out -> reset the crossfader to the default (left / open)
+        { scratchXfader.setValue (0.0, juce::dontSendNotification); proc.uiScratchXfade.store (1.0f); }
+    };
     addAndMakeVisible (scratchToggle);
     // horizontal crossfader: cuts the audio while hand-scratching; follows the technique when one runs
     scratchXfader.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -2698,10 +2703,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         const int kk = juce::jlimit (0, 11, proc.effectiveKey());
         const int ks = juce::jlimit (0, 4,  proc.effectiveScale());
         const bool det = proc.detectedKey.load() >= 0;
-        g.setColour (dl::border);
+        g.setColour (juce::Colours::white.withAlpha (0.85f));   // white so the caption is readable
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
         g.drawText (det ? "KEY / SCALE (DET)" : "KEY / SCALE", kb.removeFromTop (9.0f), juce::Justification::centred, false);
-        g.setColour (det ? dl::blueLit : dl::ink);
+        g.setColour (juce::Colours::white);                     // white detected key + scale
         g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
         g.drawText (juce::String (kN[kk]) + "  " + kS[ks], kb, juce::Justification::centred, false);
     }
@@ -3790,6 +3795,7 @@ void DigilordAudioProcessorEditor::timerCallback()
             if (std::abs (scratchSlide - target) < 0.004f) scratchSlide = target;
             resized();
         }
+        proc.uiScratchShown.store (scratchSlide > 0.5f);   // influence cuts off as the deck slides away
         const bool autoOn = proc.uiScratchAuto.load();
         scratchDisplay.setEffectActive (autoOn || proc.uiScratchGrabbed.load());
         // in AUTO the crossfader handle follows the gate database (value = 1 - openness); in MANUAL the

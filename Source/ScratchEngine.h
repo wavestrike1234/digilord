@@ -83,13 +83,25 @@ namespace dlscratch
         //             16-step gate database (one step per 16th note across the bar).
         // beatPos0 = song beat at block start; beatsPerSample advances the clock within the block.
         void process (float* L_, float* R_, int n, bool manualGrab, float handSpeed, float handGate,
-                      bool autoOn, double beatPos0, double beatsPerSample)
+                      bool autoOn, bool active, double beatPos0, double beatsPerSample)
         {
             const double maxlag = (double) (L - 64);
             for (int s = 0; s < n; ++s)
             {
-                cb[0][(size_t) writeIdx] = L_[s];
+                cb[0][(size_t) writeIdx] = L_[s];      // always record, so the buffer is ready when slid in
                 cb[1][(size_t) writeIdx] = R_[s];
+
+                if (! active)
+                {
+                    // deck slid away: record only, pass the mix through UNTOUCHED (no crossfader, no scratch),
+                    // and relax the engine state so it is neutral the next time it slides in.
+                    xfSm  += (1.0f - xfSm)  * 0.05f; gateSm += (1.0f - gateSm) * 0.05f;
+                    spdSm += (1.0f - spdSm) * 0.10f; moveSm += (0.0f - moveSm) * 0.10f;
+                    lag = (lag >= 0.5) ? lag * 0.90 : 0.0;
+                    curSpeed = 1.0f; curGate = 1.0f;
+                    writeIdx = (writeIdx + 1) % L;
+                    continue;
+                }
                 const bool engaged = autoOn || manualGrab;
 
                 // the crossfader is a MASTER cut (openness 0..1): it always attenuates the output, whether
