@@ -26,7 +26,7 @@ namespace dlsample
         float a = 0.0f, d = 0.45f, s = 0.7f, r = 0.4f;
         float vol = 0.8f, overdrive = 0.0f, pan = 0.0f;
         bool  poly = true;                // false = mono
-        float lfoRate = 0.5f, lfoAmt = 0.0f; int lfoWave = 0;
+        float lfoRate = 0.5f, lfoAmt = 0.0f, lfoVcf = 0.0f; int lfoWave = 0;   // lfoAmt->pitch, lfoVcf->cutoff
     };
 
     class Engine
@@ -200,7 +200,8 @@ namespace dlsample
                     float s = s0 + (s1 - s0) * fr;
 
                     // per-voice RESONANT lowpass (env-modulated): 2-pole with feedback so RESO is audible
-                    float fc = p.cutoff + p.envMod * v.envVal * 0.8f + p.keyf * ((v.note - 60) / 60.0f) * 0.4f;
+                    float fc = p.cutoff + p.envMod * v.envVal * 0.8f + p.keyf * ((v.note - 60) / 60.0f) * 0.4f
+                             + lfo * p.lfoVcf * 0.6f;                     // LFO -> cutoff (VCF LFO depth)
                     fc = juce::jlimit (0.02f, 0.999f, fc);
                     const float g   = fc * fc;
                     const float res = p.reso * 3.9f;                       // feedback amount (near self-oscillation at max)

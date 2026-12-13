@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.86  2026-12-12"
+#define DL_BUILD "v10.87  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -621,8 +621,6 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto& s = synthSel["sample_loop"])     s->setHideFirst (true);
     mkSel ("sample_reverse",  { "OFF", "" });         // REV: single LED on/off
     if (auto& s = synthSel["sample_reverse"])  s->setHideFirst (true);
-    mkSel ("sample_vcf_mod",  { "OFF", "" });         // MOD: single LED on/off
-    if (auto& s = synthSel["sample_vcf_mod"])  s->setHideFirst (true);
     mkSel ("sample_env_trig", { "GATE + TRIG", "GATE", "LFO" });
 
     // SAMPLE instrument drop zone (piano roll)
@@ -1070,7 +1068,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         // SAMPLE voice switches rendered as LED selectors
         if (cid == "sample_porta" || cid == "sample_keytrack" || cid == "sample_lfo_wave"
             || cid == "sample_lfo_sync" || cid == "sample_lfo_trig" || cid == "sample_loop"
-            || cid == "sample_reverse" || cid == "sample_vcf_mod" || cid == "sample_env_trig"
+            || cid == "sample_reverse" || cid == "sample_env_trig"
             || cid == "sample_poly") vis = false;
         // MEL2 / SAMPLE slot presets replaced by the TAL-style preset NAME button
         if (cid == "melody_2_preset" || cid == "melody_2_preset_store"
@@ -1590,15 +1588,15 @@ void DigilordAudioProcessorEditor::resized()
         { auto bd = panel ("SAMPLE", 236); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 4;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
-          putSel ("roll_sample_view", c (r1, 0), "EDIT");   // EDIT first on the left: caption + button + LED
-          knob   ("sample_start",     c (r1, 1), "START");
-          knob   ("sample_end",       c (r1, 2), "END");
-          knob   ("sample_gain",      c (r1, 3), "GAIN");
+          knob   ("sample_start",     c (r1, 0), "START");
+          knob   ("sample_end",       c (r1, 1), "END");
+          knob   ("sample_gain",      c (r1, 2), "GAIN");
+          putSel ("roll_sample_view", c (r1, 3), "EDIT");   // EDIT last: caption + button + LED
           putSel ("sample_loop",      c (r2, 0), "LOOP");
           knob   ("sample_loop_start",c (r2, 1), "LP ST");
           knob   ("sample_loop_end",  c (r2, 2), "LP END");
           putSel ("sample_reverse",   c (r2, 3), "REV"); }
-        // VCF: CUTOFF / RESO / ENV  +  KEYF / MOD
+        // VCF: row 1 CUTOFF / RESO / ENV ; row 2 KEYF / LFO (LFO -> filter, 0-10). MOD switch removed.
         { auto bd = panel ("VCF", 146); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
@@ -1606,7 +1604,7 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("sample_reso",    c (r1, 1), "RESO");
           knob   ("sample_env_mod", c (r1, 2), "ENV");
           knob   ("sample_keyf",    c (r2, 0), "KEYF");
-          putSel ("sample_vcf_mod", c (r2, 1), "MOD"); }
+          knob   ("sample_lfo_vcf", c (r2, 1), "LFO"); }
         // ENV: A D S R  +  TRIGGER
         { auto bd = panel ("ENV", 172); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 4;

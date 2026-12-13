@@ -1300,6 +1300,7 @@ dlsample::Params DigilordAudioProcessor::sampleParams() const
     p.poly      = getParam ("sample_poly") < 0.5f;   // 0 = POLY, 1 = MONO
     p.lfoRate   = 0.1f + getParam ("sample_lfo_rate");
     p.lfoAmt    = getParam ("sample_lfo_amt");
+    p.lfoVcf    = getParam ("sample_lfo_vcf");
     p.lfoWave   = (int) std::round (getParam ("sample_lfo_wave"));
     return p;
 }

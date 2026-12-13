@@ -454,7 +454,7 @@ namespace dlp
         { "sample_reso", "Sample Reso", "Sample", "VCF", "RESO", Knob, 0.0f, 1.0f, 0.2f },
         { "sample_env_mod", "Sample Env Mod", "Sample", "VCF", "ENV", Knob, 0.0f, 1.0f, 0.5f },
         { "sample_keyf", "Sample KeyF", "Sample", "VCF", "KEYF", Knob, 0.0f, 1.0f, 0.5f },
-        { "sample_vcf_mod", "Sample VCF Mod", "Sample", "VCF", "MOD", Choice, 0.0f, 1.0f, 0.0f },
+        { "sample_lfo_vcf", "Sample LFO VCF", "Sample", "VCF", "LFO", Knob, 0.0f, 1.0f, 0.0f },
         { "sample_a", "Sample A", "Sample", "ENV", "A", Knob, 0.0f, 1.0f, 0.0f },
         { "sample_d", "Sample D", "Sample", "ENV", "D", Knob, 0.0f, 1.0f, 0.45f },
         { "sample_s", "Sample S", "Sample", "ENV", "S", Knob, 0.0f, 1.0f, 0.7f },
