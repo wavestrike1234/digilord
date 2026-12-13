@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.79  2026-12-12"
+#define DL_BUILD "v10.80  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1703,15 +1703,20 @@ void DigilordAudioProcessorEditor::resized()
             // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)
             placeCtl (drumP ("RANDOM PITCH"), slot (C[4], 0, 2), "R.PITCH");
             // col 6: named PATTERN save/load (TAL-style) / CLEAR GRID / UNDO|REDO / GENERATE
-            // (numbered PATTERN dropdown removed - the named save covers it)
-            { auto pr = slot (C[5], 0, 4).reduced (3, 1);
-              presetNameBtn[kDrumPreset].setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
-            placeCtl (byId ("drums_clear_grid"),   slot (C[5], 1, 4), "CLEAR GRID");
-            // UNDO | REDO share one row (half each)
-            { auto ur = slot (C[5], 2, 4);
-              placeCtl (byId ("drums_clear_edits"), ur.withWidth (ur.getWidth() / 2),            "UNDO");
-              placeCtl (byId ("drums_redo"),        ur.withTrimmedLeft (ur.getWidth() / 2),      "REDO"); }
-            placeCtl (byId ("drums_generate"),     slot (C[5], 3, 4), "GENERATE");
+            // (numbered PATTERN dropdown removed) - evenly spaced, pulled toward the top
+            { auto col = C[5].reduced (3, 0);
+              const int bh = 24, rows = 4;
+              const int pitch = (col.getHeight() * 86 / 100 - bh) / (rows - 1);
+              const int y0 = col.getY() + 4, x = col.getX(), w = col.getWidth();
+              auto rowRect = [&] (int i) { return juce::Rectangle<int> (x, y0 + i * pitch, w, bh); };
+              auto setBtn  = [&] (const char* id, juce::Rectangle<int> r, const char* lbl)
+                  { const int bi = byId (id); if (bi < 0) return; auto& c = *ctls[bi]; c.button.setButtonText (lbl); c.button.setBounds (r); };
+              presetNameBtn[kDrumPreset].setBounds (rowRect (0));
+              setBtn ("drums_clear_grid", rowRect (1), "CLEAR GRID");
+              { auto ur = rowRect (2);
+                setBtn ("drums_clear_edits", ur.withWidth (ur.getWidth() / 2 - 2),      "UNDO");
+                setBtn ("drums_redo",        ur.withTrimmedLeft (ur.getWidth() / 2 + 2), "REDO"); }
+              setBtn ("drums_generate", rowRect (3), "GENERATE"); }
         }
         else
         {

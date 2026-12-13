@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <cmath>
+#include <cstring>
 
 //==============================================================================
 // Time-preserving pitch shifter (2-grain delay-line, triangular crossfade). Shifts
@@ -110,6 +111,17 @@ public:
     bool hasSample() const { return buffer.getNumSamples() > 2; }
     int  numSamples() const { return buffer.getNumSamples(); }
     const float* data() const { return buffer.getNumSamples() > 0 ? buffer.getReadPointer (0) : nullptr; }
+    double getFileRate() const { return fileRate; }
+
+    // restore embedded (saved) audio directly, bypassing the file path
+    void loadData (const float* d, int n, double rate)
+    {
+        if (d == nullptr || n < 2) { buffer.setSize (0, 0); allOff(); return; }
+        buffer.setSize (1, n); buffer.clear();
+        std::memcpy (buffer.getWritePointer (0), d, sizeof (float) * (size_t) n);
+        fileRate = rate > 0 ? rate : 48000.0;
+        allOff();
+    }
 
     // Trigger slice `idx` of `div` equal slices.
     // warpToSamples>0: time-warp so the WHOLE sample would span that many output samples

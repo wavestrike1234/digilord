@@ -624,6 +624,36 @@ juce::String DigilordAudioProcessor::exportDrumPatternFile() const
         if (id == "drums_preset" || id == "drums_preset_store") continue;
         if (auto* rv = apvts.getRawParameterValue (id)) xml.setAttribute (id, (double) rv->load());
     }
+    // also save the SMP grid + break params so the pattern recalls its sliced-sample programming
+    {
+        juce::String smpg;
+        for (int r = 0; r < kSmpSlices; ++r) for (int s = 0; s < kSteps; ++s) smpg += smpCell[r][s].load() ? '1' : '0';
+        xml.setAttribute ("smpGrid", smpg);
+        for (const auto& d : dlp::PARAMS)
+        { const juce::String id (d.id);
+          if (id.startsWith ("break_") && id != "break_preset" && id != "break_preset_store")
+              if (auto* rv = apvts.getRawParameterValue (id)) xml.setAttribute (id, (double) rv->load()); }
+    }
+    // embed the SMP/break sample audio (raw float32 mono + rate) so the pattern recalls its sample
+    if (breakSlicer.hasSample())
+    {
+        auto* e = xml.createNewChildElement ("breakSample");
+        e->setAttribute ("path", getBreakSample());
+        e->setAttribute ("rate", breakSlicer.getFileRate());
+        e->setAttribute ("len",  breakSlicer.numSamples());
+        juce::MemoryOutputStream mos;
+        juce::Base64::convertToBase64 (mos, breakSlicer.data(), sizeof (float) * (size_t) breakSlicer.numSamples());
+        e->setAttribute ("data", mos.toString());
+    }
+    // embed any CUSTOM-KIT sample audio
+    { auto* cust = xml.createNewChildElement ("customKit");
+      for (int s = 0; s < 8; ++s)
+      { const auto& buf = customSample[s]; if (buf.getNumSamples() < 2) continue;
+        auto* e = cust->createNewChildElement ("c");
+        e->setAttribute ("slot", s); e->setAttribute ("rate", customRate[s]); e->setAttribute ("len", buf.getNumSamples());
+        juce::MemoryOutputStream mos;
+        juce::Base64::convertToBase64 (mos, buf.getReadPointer (0), sizeof (float) * (size_t) buf.getNumSamples());
+        e->setAttribute ("data", mos.toString()); } }
     return xml.toString();
 }
 
@@ -639,10 +669,49 @@ bool DigilordAudioProcessor::importDrumPatternFile (const juce::String& text)
     for (int i = 0; i < xml->getNumAttributes(); ++i)
     {
         const juce::String id = xml->getAttributeName (i);
-        if (! id.startsWith ("drums_")) continue;
+        if (! (id.startsWith ("drums_") || id.startsWith ("break_"))) continue;
         if (auto* p = apvts.getParameter (id))
             p->setValueNotifyingHost (p->convertTo0to1 ((float) xml->getDoubleAttribute (id)));
     }
+    // SMP grid
+    { const juce::String smpg = xml->getStringAttribute ("smpGrid");
+      if (smpg.length() >= kSmpSlices * kSteps)
+          for (int r = 0; r < kSmpSlices; ++r) for (int s = 0; s < kSteps; ++s)
+              smpCell[r][s].store (smpg[r * kSteps + s] == '1' ? 1 : 0); }
+    // restore the embedded SMP/break sample (audio), preventing processBlock from reloading over it
+    if (auto* bs = xml->getChildByName ("breakSample"))
+    {
+        const int len = bs->getIntAttribute ("len");
+        juce::MemoryOutputStream mos;
+        if (len > 1 && juce::Base64::convertFromBase64 (mos, bs->getStringAttribute ("data"))
+            && mos.getDataSize() >= sizeof (float) * (size_t) len)
+        {
+            breakSlicer.loadData ((const float*) mos.getData(), len, bs->getDoubleAttribute ("rate", 48000.0));
+            const juce::String path = bs->getStringAttribute ("path");
+            setBreakSample (path);
+            loadedBreakSample = path;                 // keep processBlock from clobbering the embedded audio
+            const int N = breakSlicer.numSamples(); const float* d = breakSlicer.data();
+            if (N > 2 && d != nullptr)
+            { for (int i = 0; i < kBreakPeaks; ++i)
+              { const int a = (int) ((double) i / kBreakPeaks * N), b = (int) ((double) (i + 1) / kBreakPeaks * N);
+                float pk = 0.0f; for (int s = a; s < b && s < N; ++s) pk = juce::jmax (pk, std::abs (d[s]));
+                breakPeaks[i].store (pk); }
+              breakPeakCount.store (kBreakPeaks); }
+        }
+    }
+    // restore embedded CUSTOM-KIT audio
+    if (auto* cust = xml->getChildByName ("customKit"))
+        for (auto* e : cust->getChildIterator())
+            if (e->hasTagName ("c"))
+            { const int slot = juce::jlimit (0, 7, e->getIntAttribute ("slot"));
+              const int len  = e->getIntAttribute ("len");
+              juce::MemoryOutputStream mos;
+              if (len > 1 && juce::Base64::convertFromBase64 (mos, e->getStringAttribute ("data"))
+                  && mos.getDataSize() >= sizeof (float) * (size_t) len)
+              { customSample[slot].setSize (1, len);
+                std::memcpy (customSample[slot].getWritePointer (0), mos.getData(), sizeof (float) * (size_t) len);
+                customRate[slot] = e->getDoubleAttribute ("rate", 48000.0); } }
+    sendChangeMessage();
     return true;
 }
 
