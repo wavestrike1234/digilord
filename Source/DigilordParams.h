@@ -231,6 +231,7 @@ namespace dlp
         { "scratch_lfo_div", "Scratch LFO Div", "Scratch", "MISC", "LFO", Choice, 0.0f, 5.0f, 3.0f },
         { "scratch_lfo_random", "Scratch LFO Random", "Scratch", "MISC", "RND", Button, 0.0f, 1.0f, 0.0f },
         { "scratch_recenter", "Scratch Recenter", "Scratch", "MISC", "RECENTER", Knob, 0.0f, 1.0f, 0.05f },
+        { "scratch_lfo_depth", "Scratch LFO Depth", "Scratch", "MISC", "DEPTH", Knob, 0.0f, 1.0f, 0.7f },   // how far the LFO rocks the platter / pitch
         { "sidechain_release", "Sidechain Release", "Sidechain", "ENV", "RELEASE", Knob, 10.0f, 1000.0f, 300.0f },
         { "sidechain_depth", "Sidechain Depth", "Sidechain", "ENV", "DEPTH", Knob, 0.0f, 1.0f, 0.5f },
         { "transpose_speed", "Transpose Speed", "Transpose", "ENV", "SPEED", Knob, 0.0f, 4.0f, 2.0f },
@@ -274,7 +275,7 @@ namespace dlp
         { "fx_tape_sync", "FX Delay Sync", "FX", "MISC", "SYNC", Button, 0.0f, 1.0f, 1.0f },   // 1 S(ync) / 0 T(ime)
         { "generate_loop", "Generate Loop", "Generate", "MISC", "LOOP", Button, 0.0f, 1.0f, 0.0f },
         { "chords_arp", "Chords Arp", "Chords", "ENV", "ARP", Button, 0.0f, 1.0f, 0.0f },
-        { "chords_auto_chord", "Chords Chord Mode", "Chords", "ENV", "CHORD MODE", Choice, 0.0f, 2.0f, 0.0f },  // 0 FREE (as input), 1 AUTO (one note->chord), 2 DB (Max database progressions)
+        { "chords_auto_chord", "Chords Chord Mode", "Chords", "ENV", "CHORD MODE", Choice, 0.0f, 2.0f, 2.0f },  // 0 FREE (as input), 1 AUTO (one note->chord), 2 DB (Max database progressions) - default DB
         { "melody_transpose", "Melody Transpose", "Melody", "AMP", "TRANSPOSE", Choice, 0.0f, 2.0f, 1.0f },
         { "melody_vcf_mod", "Melody VCF Mod", "Melody", "FILTER", "VCF MOD", Slider, 0.0f, 1.0f, 0.0f },
         { "melody_vca", "Melody VCA", "Melody", "AMP", "VCA", Choice, 0.0f, 1.0f, 0.0f },

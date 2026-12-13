@@ -1106,50 +1106,90 @@ void DigilordAudioProcessor::generateNotes()
         return;
     }
 
-    // STYLE-PROFILE generation (Max-device method): each step is accepted by the learned rhythm/onset
-    // density, and the note is picked by ranking in-key candidates with the learned pitch profile +
-    // transitions + a downbeat bias + randomness, so the output follows the style but is never a copy.
-    const auto& prof = dlstyle::corpus();
-    const float density = chords ? (0.16f + gd * 0.28f)
-                                 : (0.3f + gd * 0.6f + (acid ? 0.18f : 0.0f));
-    int prevSfr = 0;                                   // previous semitone-from-root (start at the root)
+    // clear the line first
     for (int s = 0; s < kRollSteps; ++s)
+    { voiceSeq[gv][s].store (-1); voiceLen[gv][s].store (1); voiceAcc[gv][s].store (0);
+      if (chords) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1); }
+
+    // scale degree -> MIDI in this voice's register (degrees run across octaves: slen = one octave up)
+    auto degNote = [&] (int deg)
     {
-        voiceLen[gv][s].store (1); voiceAcc[gv][s].store (0);
-        if (chords) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);   // clear any DB/entered stack
-        // chords change on beat boundaries (every 4 steps) so they sustain in musical blocks
-        const bool  allow  = chords ? ((s % 4) == 0) : true;
-        const float onsetW = prof.onset[s % 16];       // learned rhythm feel
-        if (! allow || rng.nextFloat() > density * (0.4f + onsetW)) { voiceSeq[gv][s].store (-1); continue; }
-        const bool downbeat = ((s % 4) == 0);
-        // rank the in-key candidate pitches by the style profile and pick the best
-        int   bestNote = gbase[gv] + ((key + sct[0]) % 12), bestSfr = prevSfr;
-        float bestRank = -1.0e9f;
-        for (int d = 0; d < juce::jmax (1, span); ++d)
-        {
-            const int semi = (key + sct[d % slen]) % 12;
-            const int sfr  = ((semi - key) % 12 + 12) % 12;      // semitone from root
-            const float rank = prof.deg[sfr]
-                             + 0.35f * prof.trans[prevSfr][sfr]
-                             + (downbeat ? 0.25f : 0.0f)
-                             + 0.35f * rng.nextFloat();
-            if (rank > bestRank) { bestRank = rank; bestNote = gbase[gv] + semi; bestSfr = sfr; }
-        }
-        voiceSeq[gv][s].store (bestNote);              // in-key, in this voice's register
-        prevSfr = bestSfr;
-    }
-    // CHORDS: hold each chord until the next change so they sustain (the Max generates
-    // long, ringing chords rather than 1-step stabs)
+        int o = 0; while (deg < 0) { deg += slen; o -= 12; }
+        return juce::jlimit (0, 127, gbase[gv] + key + sct[deg % slen] + 12 * (deg / slen) + o);
+    };
+
+    // ---- CHORDS (FREE / AUTO): walk a diatonic root progression on beat boundaries and sustain
+    //      each chord to the next change (the Max lays long ringing chords, not 1-step stabs). ----
     if (chords)
     {
-        int lastOnset = -1;
+        static const int kDegPool[6] = { 0, 3, 4, 1, 5, 2 };     // I IV V ii vi iii feel
+        int prevDeg = 0, lastOnset = -1;
+        for (int s = 0; s < vlen; s += 4)
+        {
+            if (s > 0 && rng.nextFloat() > (0.70f + gd * 0.25f)) continue;   // occasional held bar
+            // step by a weighted pick around the tonic family
+            prevDeg = kDegPool[rng.nextInt (6)] + (rng.nextFloat() < 0.18f ? slen : 0);
+            voiceSeq[0][s].store (degNote (prevDeg));
+            if (lastOnset >= 0) voiceLen[0][lastOnset].store (juce::jmax (1, s - lastOnset));
+            lastOnset = s;
+        }
+        if (lastOnset < 0) { voiceSeq[0][0].store (degNote (0)); lastOnset = 0; }
+        voiceLen[0][lastOnset].store (juce::jmax (1, vlen - lastOnset));
+        return;
+    }
+
+    // ---- ACID (Max 303 engine): busy 16th line, mostly the root with sudden octave jumps and a few
+    //      scale tones, random ACCENTS, and SLIDES (a tied note into the next step), plus rests. ----
+    if (acid)
+    {
+        const float onP = 0.52f + gd * 0.42f;           // DENSITY drives how busy the line is
+        int prevDeg = 0;
         for (int s = 0; s < vlen; ++s)
-            if (voiceSeq[gv][s].load() >= 0)
-            {
-                if (lastOnset >= 0) voiceLen[gv][lastOnset].store (juce::jmax (1, s - lastOnset));
-                lastOnset = s;
-            }
-        if (lastOnset >= 0) voiceLen[gv][lastOnset].store (juce::jmax (1, vlen - lastOnset));   // last chord rings to the end
+        {
+            const bool downbeat = (s % 4) == 0;
+            if (rng.nextFloat() > onP + (downbeat ? 0.15f : 0.0f)) continue;   // rest
+            const float r = rng.nextFloat();
+            int deg;
+            if      (r < 0.50f) deg = 0;                          // root (the acid anchor)
+            else if (r < 0.70f) deg = slen;                      // octave up - the classic jump
+            else if (r < 0.80f) deg = 4 % juce::jmax (1, slen);  // fifth-ish
+            else if (r < 0.88f) deg = (slen >= 7 ? 6 : slen - 1); // leading / b7
+            else if (r < 0.94f) deg = 2 % juce::jmax (1, slen);  // third-ish
+            else                deg = prevDeg + (rng.nextBool() ? 1 : -1);  // chromatic-ish passing run
+            deg = juce::jlimit (-slen, 2 * slen, deg);
+            voiceSeq[gv][s].store (degNote (deg));
+            if (rng.nextFloat() < 0.33f) voiceAcc[gv][s].store (1);           // ~1/3 accented
+            // SLIDE: ~1/4 of notes tie into the next step (held, legato) - the 303 glide
+            if (s + 1 < vlen && rng.nextFloat() < 0.25f) { voiceLen[gv][s].store (2); ++s; }
+            prevDeg = deg;
+        }
+        return;
+    }
+
+    // ---- NORMAL (melodic engine): a scale random-walk bounded by the NOTES range, stepwise motion
+    //      with the odd leap, longer notes and sparse accents - a musical line, not a squelch. ----
+    {
+        const int   range = juce::jlimit (1, 2 * slen, span);     // NOTES = how many scale steps wide
+        const float onP   = 0.34f + gd * 0.5f;
+        int deg = 0;
+        for (int s = 0; s < vlen; ++s)
+        {
+            const bool downbeat = (s % 4) == 0;
+            if (rng.nextFloat() > onP + (downbeat ? 0.15f : 0.0f)) continue;   // rest
+            const float r = rng.nextFloat();
+            int mv;
+            if      (r < 0.26f) mv =  1;
+            else if (r < 0.52f) mv = -1;
+            else if (r < 0.66f) mv =  2;
+            else if (r < 0.80f) mv = -2;
+            else if (r < 0.88f) mv =  3;
+            else if (r < 0.96f) mv = -3;
+            else                mv =  0;
+            deg = juce::jlimit (0, range, deg + mv);
+            voiceSeq[gv][s].store (degNote (deg));
+            if (rng.nextFloat() < 0.15f) voiceAcc[gv][s].store (1);
+            if (s + 1 < vlen && rng.nextFloat() < 0.30f) { voiceLen[gv][s].store (2); ++s; }   // some longer notes
+        }
     }
 }
 
@@ -2416,6 +2456,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
         else { scratch.autoRate = divRate[lfoDiv]; scratchRandCount = 0; }
         scratch.autoCentreSec = 0.1f + getParam ("scratch_recenter") * 9.0f;   // RECENTER: 0.1 .. ~9 s back in the buffer
+        scratch.autoScrub = 0.2f + getParam ("scratch_lfo_depth") * 3.0f;      // DEPTH: how hard the LFO scrubs (0.2 .. 3.2)
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
                              grab, uiScratchSpeed.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
@@ -2429,7 +2470,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // forth with the AUTO-SCRATCH LFO (left side up on the rise), follows the hand when grabbed, else holds.
     {
         if (uiScratchAutoScratch.load() && uiScratchShown.load())
-            uiScratchAngle.store (scratch.autoPos * 0.9f);        // rock +-0.9 rad with the triangle LFO
+            uiScratchAngle.store (scratch.autoPos * (0.12f + 0.78f * getParam ("scratch_lfo_depth")));   // DEPTH scales the rock
         // (grabbed -> the display uses handAngle directly; idle -> the stored angle just holds)
     }
     for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)

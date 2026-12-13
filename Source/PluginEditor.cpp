@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.94  2026-12-13"
+#define DL_BUILD "v10.95  2026-12-13"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -218,6 +218,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             if (! lb.isEmpty()) g.drawText ("LFO", lb.getX() - 6, lb.getY() - 10, lb.getWidth() + 12, 10, juce::Justification::centred, false);
             auto rb = scratchRecenter.getBounds();
             if (! rb.isEmpty()) g.drawText ("RECENTER", rb.getX() - 14, rb.getY() - 10, rb.getWidth() + 28, 10, juce::Justification::centred, false);
+            auto db = scratchLfoDepth.getBounds();
+            if (! db.isEmpty()) g.drawText ("DEPTH", db.getX() - 10, db.getY() - 10, db.getWidth() + 20, 10, juce::Justification::centred, false);
         }
     };
     tapeSlot.addAndMakeVisible (tapeDisplay);
@@ -260,7 +262,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchXfader.setValue (0.0, juce::dontSendNotification);     // start at A (left) = open / sound
     scratchXfader.setLookAndFeel (&xfaderLnf);
     // A (left) = open/sound, B (right) = cut/silence -> openness = 1 - sliderValue, with a smooth fade
-    scratchXfader.onValueChange = [this] { proc.uiScratchXfade.store (1.0f - (float) scratchXfader.getValue()); };
+    // center-divider law: A (left) .. CENTRE fades 100% -> 0%; CENTRE .. B (right) stays silent
+    scratchXfader.onValueChange = [this] { proc.uiScratchXfade.store (juce::jmax (0.0f, 1.0f - 2.0f * (float) scratchXfader.getValue())); };
     tapeSlot.addChildComponent (scratchXfader);
 
     // AUTO record-LFO: rate encoder (clock divisions) + RECENTER encoder + RANDOM button
@@ -282,6 +285,15 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchRecenter.textFromValueFunction = [] (double v) { return juce::String (juce::jlimit (0, 10, (int) std::round (v * 10.0))); };  // after the attachment
     scratchRecenter.updateText();
     tapeSlot.addChildComponent (scratchRecenter);
+
+    scratchLfoDepth.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    scratchLfoDepth.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 40, 12);
+    scratchLfoDepth.setColour (juce::Slider::textBoxTextColourId, dl::ink);
+    scratchLfoDepth.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    scratchLfoDepthAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "scratch_lfo_depth", scratchLfoDepth);
+    scratchLfoDepth.textFromValueFunction = [] (double v) { return juce::String (juce::jlimit (0, 10, (int) std::round (v * 10.0))); };  // after the attachment
+    scratchLfoDepth.updateText();
+    tapeSlot.addChildComponent (scratchLfoDepth);
 
     scratchRandomBtn.setClickingTogglesState (true);
     scratchRandomBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
@@ -2282,9 +2294,10 @@ void DigilordAudioProcessorEditor::resized()
           // AUTO LFO rate + RECENTER encoders (captions painted), RANDOM button below
           col.removeFromTop (14);
           auto knobRow = col.removeFromTop (58);
-          const int kw = knobRow.getWidth() / 2;
-          scratchLfoDiv.setBounds   (knobRow.removeFromLeft (kw).reduced (10, 2));
-          scratchRecenter.setBounds (knobRow.reduced (10, 2));
+          const int kw = knobRow.getWidth() / 3;
+          scratchLfoDiv.setBounds   (knobRow.removeFromLeft (kw).reduced (6, 2));
+          scratchRecenter.setBounds (knobRow.removeFromLeft (kw).reduced (6, 2));
+          scratchLfoDepth.setBounds (knobRow.reduced (6, 2));
           col.removeFromTop (2);
           auto rndRow = col.removeFromTop (22);
           scratchRandomBtn.setBounds (rndRow.reduced (34, 1)); }
@@ -2303,6 +2316,7 @@ void DigilordAudioProcessorEditor::resized()
         scratchXfader.setVisible (scrVis);
         scratchLfoDiv.setVisible (scrVis);
         scratchRecenter.setVisible (scrVis);
+        scratchLfoDepth.setVisible (scrVis);
         scratchRandomBtn.setVisible (scrVis);
         scratchToggle.setBounds (rTape.getRight() - 40, rTape.getY() + 4, 32, 18);
     }
@@ -3810,7 +3824,7 @@ void DigilordAudioProcessorEditor::timerCallback()
         if (scratchAutoGateBtn.getToggleState()    != autoGate) scratchAutoGateBtn.setToggleState (autoGate, juce::dontSendNotification);
         if (scratchAutoScratchBtn.getToggleState() != autoScr)  scratchAutoScratchBtn.setToggleState (autoScr, juce::dontSendNotification);
         // with AUTO GATE on, the crossfader handle follows the gate database (value = 1 - openness)
-        if (autoGate) scratchXfader.setValue (1.0f - proc.uiScratchXfadeNow.load(), juce::dontSendNotification);
+        if (autoGate) scratchXfader.setValue (0.5f - 0.5f * proc.uiScratchXfadeNow.load(), juce::dontSendNotification);   // handle stays in the active A..centre half
         if (scratchSlide > 0.001f) tapeSlot.repaint();
     }
     // refresh the RATE readouts when their SYNC toggles (Hz <-> clock division)

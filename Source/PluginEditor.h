@@ -209,6 +209,12 @@ private:
             g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5.0f, 2.5f);
             g.setColour (juce::Colour (0x40ffffff));
             g.drawRoundedRectangle ((float) x + 0.5f, cy - 2.5f, (float) w - 1.0f, 5.0f, 2.5f, 0.8f);
+            // the CENTRE..B (right) half is the silent zone: shade it, and draw the centre divider
+            const float cx = (float) x + w * 0.5f;
+            g.setColour (juce::Colour (0x33000000));
+            g.fillRoundedRectangle (cx, cy - 2.5f, (float) x + w - cx, 5.0f, 2.5f);
+            g.setColour (juce::Colour (0xffe03a3a));
+            g.fillRect (cx - 1.0f, (float) y + 1.0f, 2.0f, (float) h - 2.0f);   // centre cut line
             const float hw = 16.0f, hh = (float) h - 2.0f;
             const float hx = juce::jlimit ((float) x, (float) x + w - hw, pos - hw * 0.5f);
             juce::Rectangle<float> cap (hx, (float) y + 1.0f, hw, hh);
@@ -221,9 +227,11 @@ private:
     juce::Slider scratchXfader;                          // horizontal crossfader (cut / open)
     juce::Slider scratchLfoDiv;                          // AUTO record-LFO rate (clock divisions)
     juce::Slider scratchRecenter;                        // RECENTER: move the read head to a better spot in the buffer
+    juce::Slider scratchLfoDepth;                        // DEPTH: how far the LFO rocks the platter / pitch
     juce::TextButton scratchRandomBtn { "RND" };         // RANDOM: re-pick the LFO speed every 0.5 s
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchLfoDivAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchRecenterAttach;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchLfoDepthAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> scratchRandomAttach;
     bool  showScratch { false };
     float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)
