@@ -199,13 +199,15 @@ namespace dlsample
                     if (i1 >= 0 && i1 < len) s1 = buf[i1];
                     float s = s0 + (s1 - s0) * fr;
 
-                    // per-voice lowpass (env-modulated), one-pole x2
+                    // per-voice RESONANT lowpass (env-modulated): 2-pole with feedback so RESO is audible
                     float fc = p.cutoff + p.envMod * v.envVal * 0.8f + p.keyf * ((v.note - 60) / 60.0f) * 0.4f;
                     fc = juce::jlimit (0.02f, 0.999f, fc);
-                    const float g = fc * fc;
-                    v.lp1 += g * (s - v.lp1);
+                    const float g   = fc * fc;
+                    const float res = p.reso * 3.9f;                       // feedback amount (near self-oscillation at max)
+                    const float in  = s - res * std::tanh (v.lp2);        // resonance feedback, soft-clipped for stability
+                    v.lp1 += g * (in - v.lp1);
                     v.lp2 += g * (v.lp1 - v.lp2);
-                    float fo = v.lp2 + (v.lp2 - v.lp1) * p.reso * 2.0f;   // light resonance emphasis
+                    float fo = v.lp2 * (1.0f + res * 0.2f);               // make up a little level as resonance rises
 
                     float o = fo * v.envVal;
                     mixL += o; mixR += o;
