@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.84  2026-12-12"
+#define DL_BUILD "v10.85  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -530,7 +530,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("break_loop_mode", { "LOOP", "SEQ" });     // BREAK page option selectors (button + LEDs)
     mkSel ("break_grid_mode", { "GRID", "EDIT" });
     mkSel ("break_pitch_algo", { "AK", "MDRN" });     // SMP pitch engine: Akai-grainy vs modern-clean
-    mkSel ("roll_sample_view", { "GRID", "EDIT" });   // piano-roll SAMPLE voice: note grid vs waveform
+    mkSel ("roll_sample_view", { "GRID", "" });        // SAMPLE voice: EDIT = single button + LED (caption says EDIT)
     if (auto& s = synthSel["roll_sample_view"]) s->setHideFirst (true);   // EDIT lights when on
     mkSel ("chords_range",        { "16", "8", "4" });
     mkSel ("chords_pwm_mode",     { "L", "M", "E" });                // LFO / Manual / Envelope PWM source
@@ -1590,10 +1590,10 @@ void DigilordAudioProcessorEditor::resized()
         { auto bd = panel ("SAMPLE", 236); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 4;
           auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
-          knob   ("sample_start",     c (r1, 0), "START");
-          knob   ("sample_end",       c (r1, 1), "END");
-          knob   ("sample_gain",      c (r1, 2), "GAIN");
-          putSel ("roll_sample_view", c (r1, 3), "EDIT");   // GRID/EDIT -> waveform view in the roll
+          putSel ("roll_sample_view", c (r1, 0), "EDIT");   // EDIT first on the left: caption + button + LED
+          knob   ("sample_start",     c (r1, 1), "START");
+          knob   ("sample_end",       c (r1, 2), "END");
+          knob   ("sample_gain",      c (r1, 3), "GAIN");
           putSel ("sample_loop",      c (r2, 0), "LOOP");
           knob   ("sample_loop_start",c (r2, 1), "LP ST");
           knob   ("sample_loop_end",  c (r2, 2), "LP END");
