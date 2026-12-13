@@ -21,6 +21,7 @@ namespace dlscratch
         float  xfSm   = 1.0f;        // smoothed crossfader openness (master cut), always applied
         float  moveSm = 0.0f;        // smoothed "is the record moving" gate for MANUAL (silent when still)
         float  spdSm  = 1.0f;        // per-sample smoothed read speed (removes block-rate stepping / spikes)
+        bool   wasGrab = false;      // previous manual-grab state (to detect the grab rising edge)
         float  spdK   = 0.01f;       // smoothing coefficient (set from sr for ~2.5 ms)
         float  curSpeed = 1.0f;      // last read speed (for the platter display)
         float  curGate  = 1.0f;      // last crossfader/gate value (so the UI fader can follow)
@@ -36,7 +37,7 @@ namespace dlscratch
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
-            writeIdx = 0; lag = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f;
+            writeIdx = 0; lag = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false;
             spdK = 1.0f - std::exp (-1.0f / (0.0025f * (float) sr));   // ~2.5 ms slew
             for (int i = 0; i < 16; ++i) gate16[i] = true;
         }
@@ -87,6 +88,14 @@ namespace dlscratch
                       bool autoOn, bool active, double beatPos0, double beatsPerSample)
         {
             const double maxlag = (double) (L - 64);
+            // On the grab DOWN-stroke, drop the read head back ~a measure so the user has buffer audio on
+            // BOTH sides - they can push the record forward (toward live) without hitting the empty future.
+            if (manualGrab && ! wasGrab)
+            {
+                const double measure = (beatsPerSample > 1.0e-9) ? 4.0 / beatsPerSample : sr * 1.5;
+                lag = juce::jlimit (sr * 0.3, maxlag - 64.0, measure);
+            }
+            wasGrab = manualGrab;
             for (int s = 0; s < n; ++s)
             {
                 cb[0][(size_t) writeIdx] = L_[s];      // always record, so the buffer is ready when slid in
