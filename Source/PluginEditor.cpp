@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.83  2026-12-12"
+#define DL_BUILD "v10.84  2026-12-12"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3151,53 +3151,7 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
     // grid border/separators drew them as bright white lines; use a dark neutral instead.
     const juce::Colour smpGridLine (0xff3b424c);
 
-    if (! editMode)
-    {
-        // ---- GRID mode: the slice step-grid fills the whole display, always visible (even with no
-        //      sample loaded - you can program it first). No audition pads here. ----
-        auto main = smpGridArea();
-        const float cw = (float) main.getWidth() / (float) kSteps;
-        const float rh = (float) main.getHeight() / (float) div;
-        if (proc.running.load())                        // step cursor
-        {
-            const int cur = proc.currentStep.load();
-            g.setColour (dl::orange.withAlpha (0.20f));
-            g.fillRect (juce::Rectangle<float> (main.getX() + cur * cw, (float) main.getY(), cw, (float) main.getHeight()));
-        }
-        for (int s = 0; s <= kSteps; ++s)
-        {
-            g.setColour (smpGridLine.withAlpha ((s % 4 == 0) ? 0.95f : 0.45f));
-            g.drawVerticalLine (main.getX() + (int) ((float) s * cw), (float) main.getY(), (float) main.getBottom());
-        }
-        for (int r = 0; r <= div; ++r)
-        {
-            g.setColour (smpGridLine.withAlpha (0.7f));
-            g.drawHorizontalLine (main.getY() + (int) ((float) r * rh), (float) main.getX(), (float) main.getRight());
-        }
-        g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
-        for (int r = 0; r < div; ++r)
-        {
-            const float ry = main.getY() + r * rh;
-            g.setColour (dl::ink.withAlpha (0.5f));       // row label = slice number
-            g.drawText (juce::String (r + 1), main.getX() - 16, (int) ry, 14, (int) rh, juce::Justification::centredRight, false);
-            for (int s = 0; s < kSteps; ++s)
-                if (proc.smpCell[r][s].load())
-                {
-                    auto cell = juce::Rectangle<float> (main.getX() + s * cw, ry, cw, rh).reduced (1.5f);
-                    g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f);
-                }
-        }
-        if (! has)   // hint that audio can be dropped (grid still shown and editable)
-        {
-            g.setColour (dl::phos.withAlpha (0.35f));
-            g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)));
-            g.drawText ("drop a sample to slice  (EDIT to view waveform)", main.withTrimmedBottom (main.getHeight() - 14),
-                        juce::Justification::centred, false);
-        }
-        return;
-    }
-
-    // ---- EDIT mode: audition pads (resize with DIV) on top, waveform + slice lines below ----
+    // ---- audition pads: ALWAYS shown (EDIT and GRID); one per slice, count follows DIV ----
     g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
     for (int i = 0; i < div; ++i)
     {
@@ -3210,14 +3164,13 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
 
     auto main = smpMainArea();
     g.setColour (smpGridLine); g.drawRect (main, 1);
-    if (! has)
+
+    if (editMode)
     {
-        g.setColour (dl::phos.withAlpha (0.6f));
-        g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)));
-        g.drawText ("drop or click to load a sample", main, juce::Justification::centred, false);
-        return;
-    }
-    {   // waveform from the cached peak envelope + slice division lines
+        // ---- EDIT: sample waveform + slice division lines ----
+        if (! has)
+        { g.setColour (dl::phos.withAlpha (0.6f)); g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)));
+          g.drawText ("drop or click to load a sample", main, juce::Justification::centred, false); return; }
         const int n = proc.breakPeakCount.load();
         const float midY = (float) main.getCentreY(), halfH = (float) main.getHeight() * 0.45f;
         g.setColour (dl::phos.withAlpha (0.85f));
@@ -3231,15 +3184,43 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
         for (int d = 1; d < div; ++d)
             g.drawVerticalLine (main.getX() + (int) ((float) d / div * main.getWidth()),
                                 (float) main.getY(), (float) main.getBottom());
-        // playback cursor sweeping across the waveform
         const float pp = proc.uiSmpLoopPos.load();
         if (pp >= 0.0f)
-        {
-            const float cx = main.getX() + pp * main.getWidth();
-            g.setColour (juce::Colours::white.withAlpha (0.9f));
-            g.drawVerticalLine ((int) cx, (float) main.getY(), (float) main.getBottom());
-        }
+        { const float cx = main.getX() + pp * main.getWidth();
+          g.setColour (juce::Colours::white.withAlpha (0.9f)); g.drawVerticalLine ((int) cx, (float) main.getY(), (float) main.getBottom()); }
+        return;
     }
+
+    // ---- GRID: slice step-grid. Row height is FIXED (main height / max slices) so turning DIV only
+    //      adds/removes rows - it never stretches the grid. Top-aligned; shown even with no sample. ----
+    const float cw = (float) main.getWidth() / (float) kSteps;
+    const float rh = (float) main.getHeight() / (float) DigilordAudioProcessor::kSmpSlices;
+    const float gh = rh * (float) div;                       // actual grid height for `div` rows
+    if (proc.running.load())
+    { const int cur = proc.currentStep.load();
+      g.setColour (dl::orange.withAlpha (0.20f));
+      g.fillRect (juce::Rectangle<float> (main.getX() + cur * cw, (float) main.getY(), cw, gh)); }
+    for (int s = 0; s <= kSteps; ++s)
+    { g.setColour (smpGridLine.withAlpha ((s % 4 == 0) ? 0.95f : 0.45f));
+      g.drawVerticalLine (main.getX() + (int) ((float) s * cw), (float) main.getY(), main.getY() + gh); }
+    for (int r = 0; r <= div; ++r)
+    { g.setColour (smpGridLine.withAlpha (0.7f));
+      g.drawHorizontalLine (main.getY() + (int) ((float) r * rh), (float) main.getX(), (float) main.getRight()); }
+    g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
+    for (int r = 0; r < div; ++r)
+    {
+        const float ry = main.getY() + r * rh;
+        g.setColour (dl::ink.withAlpha (0.5f));
+        g.drawText (juce::String (r + 1), main.getX() - 16, (int) ry, 14, (int) rh, juce::Justification::centredRight, false);
+        for (int s = 0; s < kSteps; ++s)
+            if (proc.smpCell[r][s].load())
+            { auto cell = juce::Rectangle<float> (main.getX() + s * cw, ry, cw, rh).reduced (1.5f);
+              g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f); }
+    }
+    if (! has)
+    { g.setColour (dl::phos.withAlpha (0.35f)); g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)));
+      g.drawText ("drop a sample to slice", juce::Rectangle<int> (main.getX(), (int) (main.getY() + gh) + 4, main.getWidth(), 14),
+                  juce::Justification::centred, false); }
 }
 
 juce::Rectangle<int> DigilordAudioProcessorEditor::gridHandleRect() const
@@ -3429,16 +3410,15 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         auto getP = [this] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
         const int  div      = juce::jlimit (1, DigilordAudioProcessor::kSmpSlices, (int) std::round (getP ("break_divisions")));
         const bool editMode = getP ("break_grid_mode") > 0.5f;
+        // audition pads work in BOTH modes (one per slice)
+        const int pad = smpPadAt (p);
+        if (pad >= 0)
+        { if (pad < div) { proc.uiSmpSelSlice.store (pad); proc.uiSmpAudition.store (pad); repaintDesign (rDrums); } return; }
+
+        auto main = smpMainArea();
         if (editMode)
         {
-            // EDIT: audition pads + click the waveform to audition / load
-            const int pad = smpPadAt (p);
-            if (pad >= 0)
-            {
-                if (pad < div) { proc.uiSmpSelSlice.store (pad); proc.uiSmpAudition.store (pad); repaintDesign (rDrums); }
-                return;
-            }
-            auto main = smpMainArea();
+            // EDIT: click the waveform to audition the slice there (or load if empty)
             if (main.contains (p))
             {
                 if (proc.breakPeakCount.load() == 0)         // no sample -> click to load
@@ -3455,14 +3435,15 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             }
             return;
         }
-        // GRID: a direct drum grid - click a cell (row = slice, col = step) to toggle it
+        // GRID: toggle a cell (row = slice, col = step). Fixed row height; only `div` rows are active.
+        if (main.contains (p) && main.getWidth() > 0)
         {
-            auto gr = smpGridArea();
-            if (gr.contains (p) && gr.getWidth() > 0 && gr.getHeight() > 0)
+            const float rh = (float) main.getHeight() / (float) DigilordAudioProcessor::kSmpSlices;
+            const int r = (int) ((float) (p.y - main.getY()) / juce::jmax (1.0f, rh));
+            if (r >= 0 && r < div)
             {
-                const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - gr.getX()) / gr.getWidth() * kSteps));
-                const int r = juce::jlimit (0, div - 1,     (int) ((float) (p.y - gr.getY()) / gr.getHeight() * div));
-                const int nv = proc.smpCell[r][s].load() ? 0 : 1;   // toggle the clicked slice/step
+                const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - main.getX()) / main.getWidth() * kSteps));
+                const int nv = proc.smpCell[r][s].load() ? 0 : 1;
                 proc.smpCell[r][s].store (nv);
                 smpBrushing = true; smpBrushRow = r; smpBrushVal = nv;   // drag paints this row across steps
                 proc.uiSmpSelSlice.store (r);
@@ -3654,7 +3635,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
     }
     if (smpBrushing)                                        // SMP GRID: drag to paint the row across steps
     {
-        auto a = smpGridArea();
+        auto a = smpMainArea();
         if (a.getWidth() > 0 && p.x >= a.getX() && p.x < a.getRight())
         {
             const int s = juce::jlimit (0, kSteps - 1, (int) ((float) (p.x - a.getX()) / a.getWidth() * kSteps));
