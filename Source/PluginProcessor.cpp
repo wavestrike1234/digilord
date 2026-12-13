@@ -4,6 +4,7 @@
 #include "BinaryData.h"
 #include "BeatDB.h"
 #include "ChordDb.h"
+#include "StyleProfile.h"
 #include <algorithm>
 #include <vector>
 
@@ -1105,25 +1106,37 @@ void DigilordAudioProcessor::generateNotes()
         return;
     }
 
-    // CHORDS: sparse chord changes that each ring out (sustained pads, like the Max). Other
-    // voices stay busier and more stepwise.
+    // STYLE-PROFILE generation (Max-device method): each step is accepted by the learned rhythm/onset
+    // density, and the note is picked by ranking in-key candidates with the learned pitch profile +
+    // transitions + a downbeat bias + randomness, so the output follows the style but is never a copy.
+    const auto& prof = dlstyle::corpus();
     const float density = chords ? (0.16f + gd * 0.28f)
                                  : (0.3f + gd * 0.6f + (acid ? 0.18f : 0.0f));
-    const float stepwise = acid ? 0.82f : 0.6f;
-    int lastDeg = 0;
+    int prevSfr = 0;                                   // previous semitone-from-root (start at the root)
     for (int s = 0; s < kRollSteps; ++s)
     {
         voiceLen[gv][s].store (1); voiceAcc[gv][s].store (0);
         if (chords) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);   // clear any DB/entered stack
         // chords change on beat boundaries (every 4 steps) so they sustain in musical blocks
-        const bool allow = chords ? ((s % 4) == 0) : true;
-        if (! allow || rng.nextFloat() > density) { voiceSeq[gv][s].store (-1); continue; }
-        int deg = (rng.nextFloat() < stepwise) ? lastDeg + (rng.nextInt (5) - 2)   // -2..+2 scale steps
-                                               : rng.nextInt (juce::jmax (1, span));
-        deg = juce::jlimit (0, juce::jmax (1, span) - 1, deg);
-        lastDeg = deg;
-        const int semi = (key + sct[deg % slen]) % 12;
-        voiceSeq[gv][s].store (gbase[gv] + semi);     // in-key, in this voice's register/window
+        const bool  allow  = chords ? ((s % 4) == 0) : true;
+        const float onsetW = prof.onset[s % 16];       // learned rhythm feel
+        if (! allow || rng.nextFloat() > density * (0.4f + onsetW)) { voiceSeq[gv][s].store (-1); continue; }
+        const bool downbeat = ((s % 4) == 0);
+        // rank the in-key candidate pitches by the style profile and pick the best
+        int   bestNote = gbase[gv] + ((key + sct[0]) % 12), bestSfr = prevSfr;
+        float bestRank = -1.0e9f;
+        for (int d = 0; d < juce::jmax (1, span); ++d)
+        {
+            const int semi = (key + sct[d % slen]) % 12;
+            const int sfr  = ((semi - key) % 12 + 12) % 12;      // semitone from root
+            const float rank = prof.deg[sfr]
+                             + 0.35f * prof.trans[prevSfr][sfr]
+                             + (downbeat ? 0.25f : 0.0f)
+                             + 0.35f * rng.nextFloat();
+            if (rank > bestRank) { bestRank = rank; bestNote = gbase[gv] + semi; bestSfr = sfr; }
+        }
+        voiceSeq[gv][s].store (bestNote);              // in-key, in this voice's register
+        prevSfr = bestSfr;
     }
     // CHORDS: hold each chord until the next change so they sustain (the Max generates
     // long, ringing chords rather than 1-step stabs)
