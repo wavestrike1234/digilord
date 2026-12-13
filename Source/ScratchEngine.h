@@ -97,10 +97,17 @@ namespace dlscratch
                 lag = juce::jlimit (sr * 0.3, maxlag - 64.0, measure);
             }
             wasGrab = manualGrab;
+            // FREEZE: while the hand is on the record, stop taking in new audio and stop advancing the
+            // write head, so the scrub works over a fixed snapshot (no "incoming" bleeding in, no racing
+            // forward into the live edge). Recording resumes the instant the hand lifts.
+            const bool freeze = manualGrab && active;
             for (int s = 0; s < n; ++s)
             {
-                cb[0][(size_t) writeIdx] = L_[s];      // always record, so the buffer is ready when slid in
-                cb[1][(size_t) writeIdx] = R_[s];
+                if (! freeze)
+                {
+                    cb[0][(size_t) writeIdx] = L_[s];      // record, so the buffer is ready when slid in / scratched
+                    cb[1][(size_t) writeIdx] = R_[s];
+                }
 
                 if (! active)
                 {
@@ -124,9 +131,12 @@ namespace dlscratch
                     float patt = 1.0f;   // gate pattern (1 = open)
                     if (manualGrab)
                     {
-                        // MANUAL: hand on the record. Integrate the read head from the hand speed.
+                        // MANUAL: hand on the record over the FROZEN buffer (write head is held). The read
+                        // head moves DIRECTLY with the hand: forward hand motion (handSpeed > 0) walks the
+                        // read position toward the grab point, reverse walks it back into older audio. Held
+                        // still (handSpeed 0) the read position is frozen - the buffer does not drift.
                         spdSm += (handSpeed - spdSm) * spdK;   // smooth (no block-rate stepping / 8-bit grit)
-                        lag = juce::jlimit (0.0, maxlag, lag + (1.0 - (double) spdSm));
+                        lag = juce::jlimit (0.0, maxlag, lag - (double) spdSm);   // write head frozen -> no +1 drift
                         autoPos = 0.0f;
                     }
                     else
@@ -178,7 +188,7 @@ namespace dlscratch
                     L_[s] = bl * xfSm;
                     R_[s] = br * xfSm;
                 }
-                writeIdx = (writeIdx + 1) % L;
+                if (! freeze) writeIdx = (writeIdx + 1) % L;   // frozen snapshot while the hand is down
             }
         }
     };
