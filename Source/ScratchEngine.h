@@ -164,7 +164,7 @@ namespace dlscratch
                             const float  tri  = 1.0f - 4.0f * std::abs ((float) fr - 0.5f);   // -1..+1 triangle
                             const double ampS   = sr * 0.05 * (double) autoScrub;
                             const double centre = juce::jlimit (ampS + sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSec);   // keep the full swing off the live edge
-                            const double newLag = juce::jlimit (0.0, maxlag, centre + ampS * (double) tri);
+                            const double newLag = juce::jlimit (0.0, maxlag, centre - ampS * (double) tri);   // match the manual grab: CW platter -> forward, CCW -> reverse
                             spdSm = (float) (-(newLag - lag));   // write head frozen -> read speed is just the LFO swing (symmetric fwd/rev)
                             lag   = newLag;
                             autoPos = tri;                                                  // -> platter rock
