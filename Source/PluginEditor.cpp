@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.120  2026-12-14"
+#define DL_BUILD "v10.121  2026-12-14"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -225,6 +225,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             if (! db.isEmpty()) g.drawText ("DEPTH", db.getX() - 10, db.getY() - 10, db.getWidth() + 20, 10, juce::Justification::centred, false);
             auto rb = scratchRecenter.getBounds();
             if (! rb.isEmpty()) g.drawText ("RECENTER", rb.getX() - 14, rb.getY() - 10, rb.getWidth() + 28, 10, juce::Justification::centred, false);
+            auto hb = scratchLfoShape.getBounds();
+            if (! hb.isEmpty()) g.drawText ("SHAPE", hb.getX() - 10, hb.getY() - 10, hb.getWidth() + 20, 10, juce::Justification::centred, false);
         }
     };
     tapeSlot.addAndMakeVisible (tapeDisplay);
@@ -309,6 +311,15 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchRecenter.textFromValueFunction = [] (double v) { return juce::String (juce::jlimit (0, 10, (int) std::round (v * 10.0))); };  // after the attachment
     scratchRecenter.updateText();
     tapeSlot.addChildComponent (scratchRecenter);
+    // SHAPE encoder (under DEPTH): morphs the LFO from triangle (0) to shark fin (100)
+    scratchLfoShape.setSliderStyle (juce::Slider::RotaryVerticalDrag);
+    scratchLfoShape.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 40, 12);
+    scratchLfoShape.setColour (juce::Slider::textBoxTextColourId, dl::ink);
+    scratchLfoShape.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    scratchLfoShapeAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "scratch_lfo_shape", scratchLfoShape);
+    scratchLfoShape.textFromValueFunction = [] (double v) { return juce::String (juce::jlimit (0, 100, (int) std::round (v * 100.0))); };
+    scratchLfoShape.updateText();
+    tapeSlot.addChildComponent (scratchLfoShape);
 
     scratchLfoDepth.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     scratchLfoDepth.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 40, 12);
@@ -2338,14 +2349,17 @@ void DigilordAudioProcessorEditor::resized()
           auto knobRow = col.removeFromTop (56);
           scratchLfoDiv.setBounds (knobRow.removeFromLeft (52).reduced (5, 2));
           if (scratchLinkSel) scratchLinkSel->setBounds (knobRow.removeFromLeft (40).reduced (3, 12));
-          scratchLfoDepth.setBounds (knobRow.removeFromLeft (56).reduced (5, 2));
+          auto depthCell = knobRow.removeFromLeft (56);
+          scratchLfoDepth.setBounds (depthCell.reduced (5, 2));
           scratchRecenter.setBounds (knobRow.reduced (5, 2));
-          // SYNC/HZ with RANDOM stacked directly beneath it
+          // bottom: SYNC/HZ + RND stacked on the left (under LFO/LINK); SHAPE encoder under DEPTH
           col.removeFromTop (4);
-          auto swCol = col.removeFromTop (56);
+          auto botRow = col.removeFromTop (56);
+          scratchLfoShape.setBounds (juce::Rectangle<int> (depthCell.getX(), botRow.getY(), depthCell.getWidth(), botRow.getHeight()).reduced (5, 2));
+          auto swCol = botRow.removeFromLeft (92);
           auto syncR = swCol.removeFromTop (30);
-          if (scratchSyncSel) scratchSyncSel->setBounds (syncR.removeFromLeft (110).reduced (8, 1));
-          if (scratchRandSel) scratchRandSel->setBounds (swCol.removeFromLeft (110).reduced (8, 2)); }
+          if (scratchSyncSel) scratchSyncSel->setBounds (syncR.reduced (6, 1));
+          if (scratchRandSel) scratchRandSel->setBounds (swCol.reduced (6, 2)); }
 
         // visibility follows the slide; the DJ toggle sits in the panel's top-right corner (always on)
         const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
@@ -2363,6 +2377,7 @@ void DigilordAudioProcessorEditor::resized()
         scratchLfoDiv.setVisible (scrVis);
         scratchRecenter.setVisible (scrVis);
         scratchLfoDepth.setVisible (scrVis);
+        scratchLfoShape.setVisible (scrVis);
         if (scratchSyncSel) scratchSyncSel->setVisible (scrVis);
         if (scratchRandSel) scratchRandSel->setVisible (scrVis);
         if (scratchLinkSel) scratchLinkSel->setVisible (scrVis);

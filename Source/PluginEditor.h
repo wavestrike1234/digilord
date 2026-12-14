@@ -236,6 +236,8 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchLfoDivAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchRecenterAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchLfoDepthAttach;
+    juce::Slider scratchLfoShape;                        // SHAPE: triangle -> shark fin LFO
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchLfoShapeAttach;
     bool  showScratch { false };
     float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport

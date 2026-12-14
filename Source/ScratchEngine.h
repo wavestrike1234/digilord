@@ -37,6 +37,7 @@ namespace dlscratch
         float autoScrub = 1.6f;      // how hard the record is pushed/pulled
         float autoRate  = 1.0f;      // record back-and-forth cycles per beat (1 = per quarter note)
         float autoCentreSec = 0.18f; // RECENTER: where in the buffer the AUTO oscillation is centred (seconds behind live)
+        float autoShape = 0.0f;      // LFO SHAPE: 0 = symmetric triangle, 1 = shark fin (slow rise, fast fall)
         bool  gate16[16];            // crossfader on/off, one step per 16th across a bar (the "timing database")
 
         void prepare (double rate)
@@ -184,7 +185,12 @@ namespace dlscratch
                             autoPhase += (double) autoRate * beatsPerSample;
                             autoPhase -= std::floor (autoPhase);
                             const double fr   = autoPhase;
-                            const float  tri  = 1.0f - 4.0f * std::abs ((float) fr - 0.5f);   // -1..+1 triangle
+                            // SHAPE skews the peak position: 0 = symmetric triangle, 1 = shark fin (long slow
+                            // rise then a sharp fall). At shape 0 this is exactly the old triangle.
+                            const float  pk   = 0.5f + autoShape * 0.45f;                      // peak phase 0.5 .. 0.95
+                            const float  f    = (float) fr;
+                            const float  tri  = (f < pk) ? (-1.0f + 2.0f * (f / pk))
+                                                         : ( 1.0f - 2.0f * ((f - pk) / (1.0f - pk)));   // -1..+1
                             const double ampS   = sr * 0.05 * (double) autoScrub;
                             const double centre = juce::jlimit (ampS + sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSec);   // keep the full swing off the live edge
                             const double newLag = juce::jlimit (0.0, maxlag, centre - ampS * (double) tri);   // match the manual grab: CW platter -> forward, CCW -> reverse

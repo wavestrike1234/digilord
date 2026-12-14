@@ -233,6 +233,7 @@ namespace dlp
         { "scratch_lfo_sync", "Scratch LFO Sync", "Scratch", "MISC", "SYNC", Choice, 0.0f, 1.0f, 1.0f },   // 0 = HZ (free), 1 = SYNC
         { "scratch_lfo_link", "Scratch LFO Link", "Scratch", "MISC", "LINK", Choice, 0.0f, 1.0f, 1.0f },   // 1 = DEPTH slows LFO to hold pitch; 0 = independent
         { "scratch_lfo_random", "Scratch LFO Random", "Scratch", "MISC", "RND", Button, 0.0f, 1.0f, 0.0f },
+        { "scratch_lfo_shape", "Scratch LFO Shape", "Scratch", "MISC", "SHAPE", Knob, 0.0f, 1.0f, 0.0f },   // 0 = triangle, 1 = shark fin
         { "scratch_recenter", "Scratch Recenter", "Scratch", "MISC", "RECENTER", Knob, 0.0f, 1.0f, 0.05f },
         { "scratch_lfo_depth", "Scratch LFO Depth", "Scratch", "MISC", "DEPTH", Knob, 0.0f, 1.0f, 0.7f },   // how far the LFO rocks the platter / pitch
         { "sidechain_release", "Sidechain Release", "Sidechain", "ENV", "RELEASE", Knob, 10.0f, 1000.0f, 300.0f },

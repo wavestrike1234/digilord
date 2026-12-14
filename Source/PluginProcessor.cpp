@@ -2497,6 +2497,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
         scratch.autoCentreSec = 0.1f + getParam ("scratch_recenter") * 9.0f;   // RECENTER: 0.1 .. ~9 s back in the buffer
         scratch.autoScrub = 0.5f + getParam ("scratch_lfo_depth") * 17.5f;     // DEPTH: at max the swing is ONE FULL record rotation (peak-to-peak 1.8 s)
+        scratch.autoShape = getParam ("scratch_lfo_shape");                     // SHAPE: triangle -> shark fin
         // LINK: tie DEPTH to the LFO so pitch stays constant. pitch = slope = amplitude x rate, so a deeper
         // (bigger amplitude) swing must take proportionally LONGER - scale the rate by (min amplitude /
         // current), 1.0 at min depth down to ~1/36 at max, so the LFO slows as depth grows and the slope
