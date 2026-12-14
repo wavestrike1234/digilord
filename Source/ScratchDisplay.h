@@ -101,7 +101,7 @@ public:
 
             // platter centre/radius taken from the drawing (image fractions) for scratch hit-testing,
             // plus a thin spin marker on the label so movement is visible on the static artwork.
-            centre = { dx + dw * 0.484f, dy + dh * 0.601f };
+            centre = { dx + dw * 0.501f, dy + dh * 0.583f };   // exact spindle/label centre (measured)
             radius = dw * 0.455f;
             const float ang = grabbed ? handAngle : dspAngle;
             const float lr  = radius * 0.33f;
