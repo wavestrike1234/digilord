@@ -114,6 +114,8 @@ public:
     std::atomic<float> uiScratchAngle  { 0.0f };  // accumulated platter angle (rad) for the display
     std::atomic<float> uiScratchXfade  { 1.0f };  // crossfader: 1 = audio open, 0 = cut (hand-set)
     std::atomic<float> uiScratchXfadeNow { 1.0f };// crossfader position in use (so the UI fader auto-moves on techniques)
+    std::atomic<float> uiScratchXfadePos { 0.0f };// raw crossfader position: 0 = A .. 1 = B
+    std::atomic<float> uiScratchBMix   { 0.0f };  // B-mix: blend record (A) vs rest-of-mix (B), AUTO scratch only
     double scratchBeat { 0.0 };                   // continuous scratch clock (locks to host beat when playing)
     int    scratchRandCount { 0 };                // samples since the last RANDOM LFO-rate re-pick
     float  scratchRandRate  { 2.0f };             // current random auto-LFO rate (cycles per beat)

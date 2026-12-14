@@ -22,6 +22,7 @@ namespace dlscratch
         double smHandPos = 0.0;      // LFO-like smoothed hand position (rounds off jittery mouse motion)
         float  gateSm = 1.0f;
         float  xfSm   = 1.0f;        // smoothed crossfader openness (master cut), always applied
+        float  bPosSm = 0.0f;        // smoothed A/B blend position (B-mix mode: scratch vs dry mix)
         float  moveSm = 0.0f;        // smoothed "is the record moving" gate for MANUAL (silent when still)
         float  spdSm  = 1.0f;        // per-sample smoothed read speed (removes block-rate stepping / spikes)
         bool   wasGrab = false;      // previous manual-grab state (to detect the grab rising edge)
@@ -43,7 +44,7 @@ namespace dlscratch
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
-            writeIdx = 0; lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; smHandPos = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false; wasAuto = false; autoPhase = 0.25;
+            writeIdx = 0; lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; smHandPos = 0.0; gateSm = 1.0f; xfSm = 1.0f; bPosSm = 0.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false; wasAuto = false; autoPhase = 0.25;
             spdK = 1.0f - std::exp (-1.0f / (0.0025f * (float) sr));   // ~2.5 ms slew
             for (int i = 0; i < 16; ++i) gate16[i] = true;
         }
@@ -91,7 +92,8 @@ namespace dlscratch
         //             16-step gate database (one step per 16th note across the bar).
         // beatPos0 = song beat at block start; beatsPerSample advances the clock within the block.
         void process (float* L_, float* R_, int n, bool manualGrab, float handPos, float handGate,
-                      bool autoScratch, bool autoGate, bool active, double beatPos0, double beatsPerSample)
+                      bool autoScratch, bool autoGate, bool active, double beatPos0, double beatsPerSample,
+                      bool bMix = false, float xfPos = 0.0f)
         {
             const double maxlag = (double) (L - 64);
             // On the grab DOWN-stroke, drop the read head back ~a measure so the user has buffer audio on
@@ -137,6 +139,7 @@ namespace dlscratch
                     cb[0][(size_t) writeIdx] = L_[s];      // record, so the buffer is ready when slid in / scratched
                     cb[1][(size_t) writeIdx] = R_[s];
                 }
+                const float inL = L_[s], inR = R_[s];      // dry mix at this sample (the "B" side in B-mix mode)
 
                 if (! active)
                 {
@@ -209,8 +212,20 @@ namespace dlscratch
                         moveSm += (juce::jlimit (0.0f, 1.0f, std::abs (spdSm) / 0.05f) - moveSm) * 0.08f;
                         amp *= moveSm;
                     }
-                    L_[s] = readBehind (0, lag) * amp;
-                    R_[s] = readBehind (1, lag) * amp;
+                    if (bMix && autoScratch)
+                    {
+                        // B-MIX (AUTO scratch only): crossfader blends the RECORD (A) against the dry mix (B).
+                        // A (xfPos 0) = all scratch, B (xfPos 1) = all dry mix, with a blend in between.
+                        bPosSm += (xfPos - bPosSm) * 0.05f;
+                        const float aG = 1.0f - bPosSm, bG = bPosSm;
+                        L_[s] = readBehind (0, lag) * gateSm * aG + inL * bG;
+                        R_[s] = readBehind (1, lag) * gateSm * aG + inR * bG;
+                    }
+                    else
+                    {
+                        L_[s] = readBehind (0, lag) * amp;
+                        R_[s] = readBehind (1, lag) * amp;
+                    }
                 }
                 else
                 {

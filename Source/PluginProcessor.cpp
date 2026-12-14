@@ -2503,12 +2503,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // (pitch) is unchanged. With LINK off, DEPTH and the LFO are independent (depth changes pitch).
         if (getParam ("scratch_lfo_link") > 0.5f)
             scratch.autoRate *= 0.5f / scratch.autoScrub;
+        const bool  bMix  = uiScratchBMix.load() > 0.5f;   // B-mix: blend scratch (A) vs dry mix (B), AUTO scratch only
+        const float xfPos = uiScratchXfadePos.load();      // raw crossfader 0 = A .. 1 = B
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
-                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
+                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos);
         else if (mainBus.getNumChannels() == 1)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
-                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
+                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos);
         scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
         uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow the gate in AUTO
     }
