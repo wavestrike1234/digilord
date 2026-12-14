@@ -2456,8 +2456,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // DJ SCRATCH: MANUAL (hand on the record) or AUTOMATIC (algorithm locked to the clock)
     {
         const bool grab    = uiScratchGrabbed.load();
-        const bool autoScr = uiScratchAutoScratch.load();
-        const bool autoGt  = uiScratchAutoGate.load();
+        // AUTO scratch/gate only run while the transport is PLAYING (the RUN button in standalone). When the
+        // host is stopped they freeze - the record parks and the audio passes through clean. Manual grab is
+        // always live so you can still scratch a stopped track.
+        const bool autoScr = uiScratchAutoScratch.load() && seqRun;
+        const bool autoGt  = uiScratchAutoGate.load()    && seqRun;
         const double beatsPerSample = juce::jlimit (40.0, 220.0, tempo) / 60.0 / juce::jmax (1.0, sampleRate);
         // scratch clock: lock to the song beat when the transport plays, free-run otherwise, so the
         // automatic record motion and the crossfader gate land on the 16th-note grid
