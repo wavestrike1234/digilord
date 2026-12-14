@@ -19,6 +19,7 @@ namespace dlscratch
         double lag = 0.0;            // read head distance behind live (samples); 0 = live
         double grabLag = 0.0;        // lag captured at the grab point - the hand position is measured from here
         double prevHandPos = 0.0;    // hand position at the previous block end - we interpolate from here across the block
+        double smHandPos = 0.0;      // LFO-like smoothed hand position (rounds off jittery mouse motion)
         float  gateSm = 1.0f;
         float  xfSm   = 1.0f;        // smoothed crossfader openness (master cut), always applied
         float  moveSm = 0.0f;        // smoothed "is the record moving" gate for MANUAL (silent when still)
@@ -42,7 +43,7 @@ namespace dlscratch
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
-            writeIdx = 0; lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false; wasAuto = false; autoPhase = 0.25;
+            writeIdx = 0; lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; smHandPos = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false; wasAuto = false; autoPhase = 0.25;
             spdK = 1.0f - std::exp (-1.0f / (0.0025f * (float) sr));   // ~2.5 ms slew
             for (int i = 0; i < 16; ++i) gate16[i] = true;
         }
@@ -103,6 +104,7 @@ namespace dlscratch
                 lag = juce::jlimit (sr * 0.3, maxlag - 64.0, maxlag * 0.5);
                 grabLag = lag;
                 prevHandPos = 0.0;   // the hand resets to dead-centre on each grab -> start the interpolation there
+                smHandPos = 0.0;
             }
             wasGrab = manualGrab;
             if (autoScratch && ! wasAuto) autoPhase = 0.25;   // engage centred (tri = 0), then free-run
@@ -123,10 +125,11 @@ namespace dlscratch
             // the LFO - which moves every sample - sounds smooth. So INTERPOLATE the hand position across the
             // block: lag then follows a continuous piecewise-linear path, exactly like the LFO triangle.
             const double hpStep = (freeze && n > 0) ? ((double) handPos - prevHandPos) / (double) n : 0.0;
-            // one-pole GLIDE to the moving target: it tracks a ramp with the SAME slope (so pitch = real hand
-            // velocity, 33 1/3 rpm -> 1.0x) and rounds the block seams. ~14 ms bridges the gaps between mouse
-            // updates so the motion never stalls between them.
-            const double manCoef = 1.0 - std::exp (-1.0 / (0.014 * sr));   // ~14 ms
+            // TWO cascaded one-poles smooth the hand like an LFO: stage 1 rounds the jittery mouse position,
+            // stage 2 glides the read head to it. Two gentle poles give a rounded, continuous motion (no raw
+            // mouse lumps) while still tracking a steady drag at the right slope, so pitch = hand velocity.
+            const double posCoef = 1.0 - std::exp (-1.0 / (0.022 * sr));   // ~22 ms position smoothing
+            const double manCoef = 1.0 - std::exp (-1.0 / (0.014 * sr));   // ~14 ms read-head glide
             for (int s = 0; s < n; ++s)
             {
                 if (! freeze)
@@ -161,8 +164,9 @@ namespace dlscratch
                         // velocity, so forward plays forward, reverse plays reverse, and holding still is
                         // silent (the target stops moving -> the read head stops).
                         const double hp = prevHandPos + hpStep * (double) (s + 1);   // hand position interpolated to THIS sample
-                        const double manTarget = juce::jlimit (0.0, maxlag, grabLag - hp * kSamplesPerRad);
-                        const double dl = (manTarget - lag) * manCoef;
+                        smHandPos += (hp - smHandPos) * posCoef;                     // stage 1: LFO-like position smoothing
+                        const double manTarget = juce::jlimit (0.0, maxlag, grabLag - smHandPos * kSamplesPerRad);
+                        const double dl = (manTarget - lag) * manCoef;               // stage 2: glide the read head
                         lag = juce::jlimit (0.0, maxlag, lag + dl);
                         spdSm = (float) (-dl);                 // read speed (move gate) = -d(lag)
                         autoPos = 0.0f;

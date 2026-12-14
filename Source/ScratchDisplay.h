@@ -30,6 +30,11 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        // GRAB ZONE: only the band on the LEFT of the record - from the left edge of the label out to the
+        // rim. (Inside the record disc, left of the label.) Clicks elsewhere don't grab.
+        const float dx = e.position.x - centre.x, dy = e.position.y - centre.y;
+        const float lr = radius * 0.33f;                       // label radius
+        if (std::sqrt (dx * dx + dy * dy) > radius || e.position.x > centre.x - lr) return;
         grabbed = true;
         handAngle = 0.0f;                          // every grab starts the stripe dead-centre (no carry-over)
         lastPos = e.position;
@@ -37,19 +42,19 @@ public:
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        // LINEAR drag -> rotation, like a real deck: how far you move the mouse HORIZONTALLY is how far
-        // the record spins, free in both directions. (The old mapping read the mouse's ANGLE around the
-        // spindle, so a straight scrub became a bounded, springy arc that snapped back and jittered near
-        // the centre.) Right = forward / clockwise, left = reverse. ~one revolution per platter diameter.
+        if (! grabbed) return;
+        // VERTICAL drag on the left of the record spins it, like pushing/pulling the rim: push UP = clockwise
+        // (forward), pull DOWN = counter-clockwise (reverse). How far you move is how far it turns, free in
+        // both directions. ~one revolution per platter diameter of travel.
         const float k = (radius > 1.0f) ? (juce::MathConstants<float>::pi / radius) : 0.01f;
-        handAngle += (e.position.x - lastPos.x) * k;   // cumulative hand POSITION from the grab point (radians)
+        handAngle += (lastPos.y - e.position.y) * k;   // up (y decreases) -> +ve -> clockwise -> forward
         lastPos = e.position;
-        // report POSITION, not speed: the engine moves the read head to match the hand exactly, so the
-        // pitch is the real hand velocity and forward/reverse are crisp (no speed smoothing to blur it).
+        // report POSITION, not speed: the engine moves the read head to match the hand, so pitch = hand
+        // velocity. The engine smooths this signal (like an LFO) so the play stays clean.
         if (onScratch) onScratch (handAngle);
         repaint();
     }
-    void mouseUp (const juce::MouseEvent&) override { grabbed = false; if (onScratchEnd) onScratchEnd(); }
+    void mouseUp (const juce::MouseEvent&) override { if (! grabbed) return; grabbed = false; if (onScratchEnd) onScratchEnd(); }
 
     void paint (juce::Graphics& g) override
     {
