@@ -96,8 +96,9 @@ namespace dlscratch
             // Remember that lag as the anchor the hand POSITION is measured from.
             if (manualGrab && ! wasGrab)
             {
-                const double measure = (beatsPerSample > 1.0e-9) ? 4.0 / beatsPerSample : sr * 1.5;
-                lag = juce::jlimit (sr * 0.3, maxlag - 64.0, measure);
+                // Start near the MIDDLE of the buffer so the hand has lots of room to push forward (toward
+                // live) AND back without hitting an edge - roughly +/- 3 record revolutions each way.
+                lag = juce::jlimit (sr * 0.3, maxlag - 64.0, maxlag * 0.5);
                 grabLag = lag;
                 prevHandPos = 0.0;   // the hand resets to dead-centre on each grab -> start the interpolation there
             }

@@ -32,18 +32,18 @@ public:
     {
         grabbed = true;
         handAngle = 0.0f;                          // every grab starts the stripe dead-centre (no carry-over)
-        lastAngle = angleAt (e.position);
-        lastT = juce::Time::getMillisecondCounterHiRes();
+        lastPos = e.position;
         if (onScratch) onScratch (0.0f);          // touch: stop the platter under the hand
     }
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        const float a  = angleAt (e.position);
-        float da = a - lastAngle;
-        while (da >  juce::MathConstants<float>::pi) da -= juce::MathConstants<float>::twoPi;
-        while (da < -juce::MathConstants<float>::pi) da += juce::MathConstants<float>::twoPi;
-        handAngle += da;             // cumulative hand POSITION from the grab point (radians)
-        lastAngle = a;
+        // LINEAR drag -> rotation, like a real deck: how far you move the mouse HORIZONTALLY is how far
+        // the record spins, free in both directions. (The old mapping read the mouse's ANGLE around the
+        // spindle, so a straight scrub became a bounded, springy arc that snapped back and jittered near
+        // the centre.) Right = forward / clockwise, left = reverse. ~one revolution per platter diameter.
+        const float k = (radius > 1.0f) ? (juce::MathConstants<float>::pi / radius) : 0.01f;
+        handAngle += (e.position.x - lastPos.x) * k;   // cumulative hand POSITION from the grab point (radians)
+        lastPos = e.position;
         // report POSITION, not speed: the engine moves the read head to match the hand exactly, so the
         // pitch is the real hand velocity and forward/reverse are crisp (no speed smoothing to blur it).
         if (onScratch) onScratch (handAngle);
@@ -115,8 +115,6 @@ public:
     }
 
 private:
-    float angleAt (juce::Point<float> p) const { return std::atan2 (p.y - centre.y, p.x - centre.x); }
-
     void onFrame()
     {
         if (! grabbed && anglePhaseSource) dspAngle = anglePhaseSource();
@@ -130,8 +128,7 @@ private:
     float radius { 1.0f };
     float dspAngle { 0.0f };      // platter angle from the DSP (free spin / auto scratch)
     float handAngle { 0.0f };     // platter angle while hand-scratching
-    float lastAngle { 0.0f };
-    double lastT { 0.0 };
+    juce::Point<float> lastPos { 0.0f, 0.0f };   // mouse position at the previous drag event
     bool  grabbed { false };
     bool  fxActive { false };
 
