@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.103.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.104.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,7 +65,8 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/kits/kit9/kit9_clap.wav
   Source/kits/kit9/kit9_chat.wav
   Source/kits/kit9/kit9_ohat.wav
-  Source/kits/kit9/kit9_cowbell.wav)
+  Source/kits/kit9/kit9_cowbell.wav
+  Source/turntable.png)
 set_target_properties(DigilordSamples PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 target_sources(DIGILORD PRIVATE
