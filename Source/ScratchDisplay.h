@@ -81,7 +81,7 @@ public:
         // platter (record): BIG - nearly touches the left, top and bottom of the plate and reaches down
         // toward the 45 adapter in the lower-left (traced from the photo). centre ~ (0.44, 0.55), R ~0.43 W.
         centre = B (0.44f, 0.55f);
-        const float R = bw * 0.43f;
+        const float R = bw * 0.45f;
         radius = R;
         const float ang = grabbed ? handAngle : dspAngle;
         g.setColour (ph.withAlpha (0.9f));  g.drawEllipse (centre.x - R, centre.y - R, R * 2.0f, R * 2.0f, 1.6f);
@@ -110,26 +110,26 @@ public:
 
         // ---- TONE ARM: pivot TOP-LEFT with a CYLINDER counterweight; S-tube to the head-shell near the
         //      rim (upper-right). The cartridge + needle point INWARD along the groove radius to the stylus. ----
-        const juce::Point<float> G = B (0.28f, 0.16f);                  // gimbal / bearing pivot
-        const float sa = -0.55f;                                        // bearing of the head-shell on the record
-        const juce::Point<float> H { centre.x + std::cos (sa) * R * 0.92f, centre.y + std::sin (sa) * R * 0.92f };  // arm end / head-shell
-        const juce::Point<float> Sp { centre.x + std::cos (sa) * R * 0.66f, centre.y + std::sin (sa) * R * 0.66f }; // stylus tip, on a groove
+        const juce::Point<float> G = B (0.24f, 0.15f);                  // gimbal / bearing pivot (upper-left)
+        const float sa = -0.69f;                                        // head-shell bearing: centre-right (~4 o'clock) of the record
+        const juce::Point<float> H { centre.x + std::cos (sa) * R * 0.62f, centre.y + std::sin (sa) * R * 0.62f };  // arm end / head-shell
+        const juce::Point<float> Sp { centre.x + std::cos (sa) * R * 0.42f, centre.y + std::sin (sa) * R * 0.42f }; // stylus tip, on a groove
         g.setColour (ph.withAlpha (0.55f)); g.drawEllipse (G.x - bw * 0.05f, G.y - bw * 0.05f, bw * 0.10f, bw * 0.10f, 1.2f);
         g.setColour (ph.withAlpha (0.9f));  g.drawEllipse (G.x - bw * 0.02f, G.y - bw * 0.02f, bw * 0.04f, bw * 0.04f, 1.0f);
         // CYLINDER counterweight on the back stub, up-left of the pivot
-        { auto W = B (0.13f, 0.08f);
+        { auto W = B (0.13f, 0.06f);
           const float wa = std::atan2 (W.y - G.y, W.x - G.x);
           g.setColour (ph.withAlpha (0.8f)); g.drawLine (G.x, G.y, W.x, W.y, 1.6f);
           juce::Graphics::ScopedSaveState ss (g);
           g.addTransform (juce::AffineTransform::rotation (wa, W.x, W.y));
-          const float cl = bw * 0.12f, cwd = bw * 0.058f;
+          const float cl = bw * 0.15f, cwd = bw * 0.072f;
           g.drawRoundedRectangle (juce::Rectangle<float> (W.x - cl * 0.5f, W.y - cwd * 0.5f, cl, cwd), cwd * 0.4f, 1.3f);
-          for (int k = -1; k <= 1; ++k) g.drawLine (W.x + k * cl * 0.24f, W.y - cwd * 0.4f, W.x + k * cl * 0.24f, W.y + cwd * 0.4f, 0.6f); }
+          for (int k = -1; k <= 1; ++k) g.drawLine (W.x + k * cl * 0.26f, W.y - cwd * 0.4f, W.x + k * cl * 0.26f, W.y + cwd * 0.4f, 0.6f); }
         // anti-skate dial near the top
-        { auto as = B (0.33f, 0.07f); const float ar = bw * 0.026f;
+        { auto as = B (0.28f, 0.055f); const float ar = bw * 0.026f;
           g.setColour (ph.withAlpha (0.5f)); g.drawEllipse (as.x - ar, as.y - ar, ar * 2.0f, ar * 2.0f, 1.0f); }
-        // S-shaped arm tube to the head-shell
-        { juce::Path arm; arm.startNewSubPath (G); arm.cubicTo (B (0.49f, 0.21f), B (0.70f, 0.24f), H);
+        // arm tube: leaves the pivot to the RIGHT, then sweeps DOWN-RIGHT to the head-shell (S-curve)
+        { juce::Path arm; arm.startNewSubPath (G); arm.cubicTo (B (0.41f, 0.15f), B (0.59f, 0.34f), H);
           g.setColour (ph.withAlpha (0.95f)); g.strokePath (arm, juce::PathStrokeType (2.2f)); }
         // head-shell block at H; cantilever/needle runs INWARD to the stylus Sp on the groove
         { const float ca = std::atan2 (Sp.y - H.y, Sp.x - H.x);
@@ -160,14 +160,15 @@ public:
         // RESET button (right, below the fader)
         { auto r = B (0.84f, 0.17f); const float rr = bw * 0.024f;
           g.setColour (ph.withAlpha (0.6f)); g.drawEllipse (r.x - rr, r.y - rr, rr * 2.0f, rr * 2.0f, 1.0f); }
-        // ---- lower-right: 33 + 45 buttons, round ON/OFF switch, START/STOP rectangle (only these) ----
+        // ---- lower-right: 45 + 33 small buttons at the FAR-RIGHT EDGE (45 above 33), round ON/OFF
+        //      switch, and the START/STOP rectangle in the corner (only these) ----
         { g.setColour (ph.withAlpha (0.6f));
-          g.drawRoundedRectangle (juce::Rectangle<float> (B (0.72f, 0.795f), B (0.80f, 0.83f)), 1.3f, 0.8f);   // 33
-          g.drawRoundedRectangle (juce::Rectangle<float> (B (0.72f, 0.85f),  B (0.80f, 0.885f)), 1.3f, 0.8f); } // 45
-        { auto pw = B (0.80f, 0.92f); const float pr = bw * 0.032f;                                            // round ON/OFF switch
+          g.drawRoundedRectangle (juce::Rectangle<float> (B (0.925f, 0.780f), B (0.985f, 0.805f)), 1.2f, 0.8f);   // 45 (upper)
+          g.drawRoundedRectangle (juce::Rectangle<float> (B (0.925f, 0.845f), B (0.985f, 0.870f)), 1.2f, 0.8f); }  // 33 (lower)
+        { auto pw = B (0.82f, 0.92f); const float pr = bw * 0.032f;                                               // round ON/OFF switch
           g.setColour (ph.withAlpha (0.65f)); g.drawEllipse (pw.x - pr, pw.y - pr, pr * 2.0f, pr * 2.0f, 1.2f);
           g.drawLine (pw.x, pw.y - pr * 0.4f, pw.x, pw.y - pr, 1.0f); }
-        { auto sb = juce::Rectangle<float> (B (0.86f, 0.84f), B (0.99f, 0.96f));                                // START/STOP rectangle
+        { auto sb = juce::Rectangle<float> (B (0.895f, 0.875f), B (0.995f, 0.965f));                              // START/STOP rectangle (corner)
           g.setColour (ph.withAlpha (0.8f)); g.drawRoundedRectangle (sb, 2.5f, 1.2f);
           g.setColour (ph.withAlpha (0.4f)); g.drawEllipse (sb.getCentreX() - 5.0f, sb.getCentreY() - 5.0f, 10.0f, 10.0f, 1.0f); }
     }
