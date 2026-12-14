@@ -2481,10 +2481,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         scratch.autoScrub = 0.2f + getParam ("scratch_lfo_depth") * 3.0f;      // DEPTH: how hard the LFO scrubs (0.2 .. 3.2)
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
-                             grab, uiScratchSpeed.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
+                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
         else if (mainBus.getNumChannels() == 1)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
-                             grab, uiScratchSpeed.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
+                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
         scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
         uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow the gate in AUTO
     }

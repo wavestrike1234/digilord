@@ -17,6 +17,7 @@ namespace dlscratch
         std::vector<float> cb[2];
         int    L = 0, writeIdx = 0;
         double lag = 0.0;            // read head distance behind live (samples); 0 = live
+        double grabLag = 0.0;        // lag captured at the grab point - the hand position is measured from here
         float  gateSm = 1.0f;
         float  xfSm   = 1.0f;        // smoothed crossfader openness (master cut), always applied
         float  moveSm = 0.0f;        // smoothed "is the record moving" gate for MANUAL (silent when still)
@@ -38,7 +39,7 @@ namespace dlscratch
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
-            writeIdx = 0; lag = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false;
+            writeIdx = 0; lag = 0.0; grabLag = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false;
             spdK = 1.0f - std::exp (-1.0f / (0.0025f * (float) sr));   // ~2.5 ms slew
             for (int i = 0; i < 16; ++i) gate16[i] = true;
         }
@@ -85,22 +86,33 @@ namespace dlscratch
         //             (a square/triangle at autoRate cycles per beat) and the crossfader follows the
         //             16-step gate database (one step per 16th note across the bar).
         // beatPos0 = song beat at block start; beatsPerSample advances the clock within the block.
-        void process (float* L_, float* R_, int n, bool manualGrab, float handSpeed, float handGate,
+        void process (float* L_, float* R_, int n, bool manualGrab, float handPos, float handGate,
                       bool autoScratch, bool autoGate, bool active, double beatPos0, double beatsPerSample)
         {
             const double maxlag = (double) (L - 64);
             // On the grab DOWN-stroke, drop the read head back ~a measure so the user has buffer audio on
             // BOTH sides - they can push the record forward (toward live) without hitting the empty future.
+            // Remember that lag as the anchor the hand POSITION is measured from.
             if (manualGrab && ! wasGrab)
             {
                 const double measure = (beatsPerSample > 1.0e-9) ? 4.0 / beatsPerSample : sr * 1.5;
                 lag = juce::jlimit (sr * 0.3, maxlag - 64.0, measure);
+                grabLag = lag;
             }
             wasGrab = manualGrab;
             // FREEZE: while the hand is on the record, stop taking in new audio and stop advancing the
             // write head, so the scrub works over a fixed snapshot (no "incoming" bleeding in, no racing
             // forward into the live edge). Recording resumes the instant the hand lifts.
             const bool freeze = manualGrab && active;
+            // POSITION tracking: the read head's target lag is the grab anchor minus the hand's travel.
+            // One full hand revolution = 1.8 s of audio (33 1/3 rpm). We ramp lag LINEARLY to that target
+            // across the block, so the pitch is exactly the hand's velocity and reverse is immediate.
+            const double kSamplesPerRad = sr * 1.8 / juce::MathConstants<double>::twoPi;
+            double manTarget = lag;
+            if (freeze) manTarget = juce::jlimit (0.0, maxlag, grabLag - (double) handPos * kSamplesPerRad);
+            // one-pole GLIDE to the hand target: a one-pole tracks a moving target with the SAME slope, so
+            // the pitch equals the real hand velocity (33 1/3 rpm -> 1.0x) while smoothing UI update steps.
+            const double manCoef = 1.0 - std::exp (-1.0 / (0.006 * sr));   // ~6 ms
             for (int s = 0; s < n; ++s)
             {
                 if (! freeze)
@@ -131,12 +143,12 @@ namespace dlscratch
                     float patt = 1.0f;   // gate pattern (1 = open)
                     if (manualGrab)
                     {
-                        // MANUAL: hand on the record over the FROZEN buffer (write head is held). The read
-                        // head moves DIRECTLY with the hand: forward hand motion (handSpeed > 0) walks the
-                        // read position toward the grab point, reverse walks it back into older audio. Held
-                        // still (handSpeed 0) the read position is frozen - the buffer does not drift.
-                        spdSm += (handSpeed - spdSm) * spdK;   // smooth (no block-rate stepping / 8-bit grit)
-                        lag = juce::jlimit (0.0, maxlag, lag - (double) spdSm);   // write head frozen -> no +1 drift
+                        // MANUAL: the read head glides to the hand POSITION. The pitch is the real hand
+                        // velocity, so forward plays forward, reverse plays reverse, and holding still is
+                        // silent (the target stops moving -> the read head stops).
+                        const double dl = (manTarget - lag) * manCoef;
+                        lag = juce::jlimit (0.0, maxlag, lag + dl);
+                        spdSm = (float) (-dl);                 // read speed (move gate) = -d(lag)
                         autoPos = 0.0f;
                     }
                     else
@@ -171,7 +183,7 @@ namespace dlscratch
                     // tied to scrub speed, so the tone stays as smooth as the tape reverse).
                     if (manualGrab)
                     {
-                        moveSm += (juce::jlimit (0.0f, 1.0f, std::abs (spdSm) / 0.12f) - moveSm) * 0.05f;
+                        moveSm += (juce::jlimit (0.0f, 1.0f, std::abs (spdSm) / 0.05f) - moveSm) * 0.08f;
                         amp *= moveSm;
                     }
                     L_[s] = readBehind (0, lag) * amp;

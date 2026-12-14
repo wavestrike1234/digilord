@@ -107,7 +107,7 @@ public:
     std::atomic<float> uiReelPhase { 0.0f };     // accumulated reel angle (rad) - reels match the audio exactly
     // DJ SCRATCH effect
     std::atomic<bool>  uiScratchGrabbed { false };// hand is on the record
-    std::atomic<float> uiScratchSpeed  { 1.0f };  // scrub speed (1 = normal fwd, 0 = stop, -ve = reverse)
+    std::atomic<float> uiScratchPos    { 0.0f };  // hand POSITION from the grab point (radians); read head tracks it
     std::atomic<bool>  uiScratchAutoScratch { false };  // AUTO SCRATCH: record LFO oscillation
     std::atomic<bool>  uiScratchAutoGate    { false };  // AUTO GATE: crossfader gate-database chop
     std::atomic<bool>  uiScratchShown { false };  // scratch deck slid in -> its crossfader/scratch affect audio

@@ -42,13 +42,11 @@ public:
         float da = a - lastAngle;
         while (da >  juce::MathConstants<float>::pi) da -= juce::MathConstants<float>::twoPi;
         while (da < -juce::MathConstants<float>::pi) da += juce::MathConstants<float>::twoPi;
-        const double now = juce::Time::getMillisecondCounterHiRes();
-        const double dt  = juce::jmax (1.0, now - lastT) / 1000.0;   // seconds
-        // normal 33⅓ rpm platter = ~3.49 rad/s; express scrub as a multiple of that
-        const float scrub = juce::jlimit (-8.0f, 8.0f, (float) (da / dt) / 3.49f);
-        handAngle += da;
-        lastAngle = a; lastT = now;
-        if (onScratch) onScratch (scrub);
+        handAngle += da;             // cumulative hand POSITION from the grab point (radians)
+        lastAngle = a;
+        // report POSITION, not speed: the engine moves the read head to match the hand exactly, so the
+        // pitch is the real hand velocity and forward/reverse are crisp (no speed smoothing to blur it).
+        if (onScratch) onScratch (handAngle);
         repaint();
     }
     void mouseUp (const juce::MouseEvent&) override { grabbed = false; if (onScratchEnd) onScratchEnd(); }
@@ -122,10 +120,8 @@ private:
     void onFrame()
     {
         if (! grabbed && anglePhaseSource) dspAngle = anglePhaseSource();
-        // if the hand is on the record but not moving, the platter is HELD STILL -> report speed 0
-        // (mouseDrag only fires on movement, so without this the last speed would keep playing)
-        if (grabbed && onScratch && juce::Time::getMillisecondCounterHiRes() - lastT > 35.0)
-            onScratch (0.0f);
+        // position-based scratch: held still -> handAngle doesn't change -> the engine reads nothing new,
+        // so there is no "keeps playing" drift and no idle hack needed.
         repaint();
     }
 
