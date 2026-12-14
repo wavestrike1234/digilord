@@ -103,7 +103,10 @@ namespace dlscratch
             // FREEZE: while the hand is on the record, stop taking in new audio and stop advancing the
             // write head, so the scrub works over a fixed snapshot (no "incoming" bleeding in, no racing
             // forward into the live edge). Recording resumes the instant the hand lifts.
-            const bool freeze = manualGrab && active;
+            // Freeze the write head for MANUAL and AUTO-SCRATCH: with the write head held, the read speed
+            // is purely the hand/LFO motion (no constant +1 forward bias), so the back-stroke actually
+            // plays in REVERSE. AUTO-GATE alone keeps recording (it just chops the forward play).
+            const bool freeze = (manualGrab || autoScratch) && active;
             // POSITION tracking: the read head's target lag is the grab anchor minus the hand's travel.
             // One full hand revolution = 1.8 s of audio (33 1/3 rpm). We ramp lag LINEARLY to that target
             // across the block, so the pitch is exactly the hand's velocity and reverse is immediate.
@@ -162,7 +165,7 @@ namespace dlscratch
                             const double ampS   = sr * 0.05 * (double) autoScrub;
                             const double centre = juce::jlimit (sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSec);
                             const double newLag = juce::jlimit (0.0, maxlag, centre + ampS * (double) tri);
-                            spdSm = (float) (1.0 - (newLag - lag));
+                            spdSm = (float) (-(newLag - lag));   // write head frozen -> read speed is just the LFO swing (symmetric fwd/rev)
                             lag   = newLag;
                             autoPos = tri;                                                  // -> platter rock
                         }
