@@ -2489,9 +2489,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             scratch.autoRate = divRate[juce::jlimit (0, 8, (int) std::round (rateRaw * 8.0f))];
             scratchRandCount = 0;
         }
-        else   // HZ (free): 0..1 -> 0.1 .. 25 Hz exponential, converted to cycles/beat (tempo cancels in the engine)
+        else   // HZ (free): 0..1 -> 0.1 .. 50 Hz exponential, converted to cycles/beat (tempo cancels in the engine)
         {
-            const float hz = 0.1f * std::pow (250.0f, rateRaw);
+            const float hz = 0.1f * std::pow (500.0f, rateRaw);
             scratch.autoRate = hz * 60.0f / (float) tempoSafe;
             scratchRandCount = 0;
         }

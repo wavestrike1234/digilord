@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.122  2026-12-14"
+#define DL_BUILD "v10.123  2026-12-14"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -297,7 +297,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             static const char* d[9] = { "1/1","1/2","1/4","1/4T","1/8","1/8T","1/16","1/16T","1/32" };
             return d[juce::jlimit (0, 8, (int) std::round (v * 8.0))];
         }
-        const double hz = 0.1 * std::pow (250.0, v);
+        const double hz = 0.1 * std::pow (500.0, v);
         return juce::String (hz, hz < 1.0 ? 2 : 1) + " Hz";
     };
     scratchLfoDiv.updateText();
