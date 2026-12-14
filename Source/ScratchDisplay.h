@@ -80,8 +80,8 @@ public:
 
         // platter (record): BIG - nearly touches the left, top and bottom of the plate and reaches down
         // toward the 45 adapter in the lower-left (traced from the photo). centre ~ (0.44, 0.55), R ~0.43 W.
-        centre = B (0.50f, 0.63f);               // measured: horizontally centred, LOW (nearly touches bottom)
-        const float R = bw * 0.47f;              // measured: platter dia ~0.94 deck width (real SL-1210 spec)
+        centre = B (0.49f, 0.64f);               // measured from the sketch: centred, low on the plate
+        const float R = bw * 0.44f;              // measured from the sketch (R ~0.43-0.44 W)
         radius = R;
         const float ang = grabbed ? handAngle : dspAngle;
         g.setColour (ph.withAlpha (0.9f));  g.drawEllipse (centre.x - R, centre.y - R, R * 2.0f, R * 2.0f, 1.6f);
@@ -108,39 +108,45 @@ public:
           g.drawText ("DJ", juce::Rectangle<float> (centre.x - lr, centre.y - lr * 0.7f, lr * 2.0f, lr * 1.4f), juce::Justification::centred, false); }
         g.fillEllipse (centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
 
-        // ---- TONE ARM: pivot TOP-LEFT with a CYLINDER counterweight; S-tube to the head-shell near the
-        //      rim (upper-right). The cartridge + needle point INWARD along the groove radius to the stylus. ----
-        const juce::Point<float> G = B (0.22f, 0.13f);                  // gimbal / bearing pivot (upper-left)
-        const float sa = -0.75f;                                        // head-shell bearing: upper-right of the record
-        const juce::Point<float> H { centre.x + std::cos (sa) * R * 0.62f, centre.y + std::sin (sa) * R * 0.62f };  // arm end / head-shell
-        const juce::Point<float> Sp { centre.x + std::cos (sa) * R * 0.42f, centre.y + std::sin (sa) * R * 0.42f }; // stylus tip, on a groove
-        g.setColour (ph.withAlpha (0.55f)); g.drawEllipse (G.x - bw * 0.05f, G.y - bw * 0.05f, bw * 0.10f, bw * 0.10f, 1.2f);
-        g.setColour (ph.withAlpha (0.9f));  g.drawEllipse (G.x - bw * 0.02f, G.y - bw * 0.02f, bw * 0.04f, bw * 0.04f, 1.0f);
-        // CYLINDER counterweight on the back stub, up-left of the pivot
-        { auto W = B (0.11f, 0.05f);
-          const float wa = std::atan2 (W.y - G.y, W.x - G.x);
-          g.setColour (ph.withAlpha (0.8f)); g.drawLine (G.x, G.y, W.x, W.y, 1.6f);
+        // ---- TONE ARM (traced from the sketch): pivot upper-left with a fat cylinder counterweight; a
+        //      smooth CONSTANT-WIDTH tube sweeps down-right to a tilted head-shell; the cartridge + needle
+        //      point in to the stylus resting on the groove. ----
+        const juce::Point<float> G  = B (0.20f, 0.19f);                 // gimbal / bearing pivot
+        const float sa = -0.98f;                                        // head-shell bearing from platter centre
+        const juce::Point<float> H  { centre.x + std::cos (sa) * R * 0.74f, centre.y + std::sin (sa) * R * 0.74f };
+        const juce::Point<float> Sp { centre.x + std::cos (sa) * R * 0.50f, centre.y + std::sin (sa) * R * 0.50f };
+
+        // counterweight: fat cylinder up-left of the pivot, its axis aimed at the pivot
+        { auto W = B (0.12f, 0.16f);
+          const float wa = std::atan2 (G.y - W.y, G.x - W.x);
           juce::Graphics::ScopedSaveState ss (g);
           g.addTransform (juce::AffineTransform::rotation (wa, W.x, W.y));
-          const float cl = bw * 0.15f, cwd = bw * 0.072f;
-          g.drawRoundedRectangle (juce::Rectangle<float> (W.x - cl * 0.5f, W.y - cwd * 0.5f, cl, cwd), cwd * 0.4f, 1.3f);
-          for (int k = -1; k <= 1; ++k) g.drawLine (W.x + k * cl * 0.26f, W.y - cwd * 0.4f, W.x + k * cl * 0.26f, W.y + cwd * 0.4f, 0.6f); }
-        // anti-skate dial near the top
-        { auto as = B (0.26f, 0.05f); const float ar = bw * 0.026f;
+          const float cl = bw * 0.17f, cwd = bw * 0.085f;
+          g.setColour (ph.withAlpha (0.9f));
+          g.drawRoundedRectangle (juce::Rectangle<float> (W.x - cl * 0.5f, W.y - cwd * 0.5f, cl, cwd), cwd * 0.35f, 1.4f);
+          g.drawLine (W.x + cl * 0.28f, W.y - cwd * 0.5f, W.x + cl * 0.28f, W.y + cwd * 0.5f, 1.0f); }   // end-cap ring
+        // bearing housing at the pivot
+        g.setColour (ph.withAlpha (0.6f));  g.drawEllipse (G.x - bw * 0.045f, G.y - bw * 0.045f, bw * 0.09f, bw * 0.09f, 1.3f);
+        g.setColour (ph.withAlpha (0.95f)); g.drawEllipse (G.x - bw * 0.018f, G.y - bw * 0.018f, bw * 0.036f, bw * 0.036f, 1.0f);
+        // anti-skate dial just up-right of the pivot
+        { auto as = B (0.29f, 0.12f); const float ar = bw * 0.024f;
           g.setColour (ph.withAlpha (0.5f)); g.drawEllipse (as.x - ar, as.y - ar, ar * 2.0f, ar * 2.0f, 1.0f); }
-        // arm tube: leaves the pivot to the RIGHT, then sweeps DOWN-RIGHT to the head-shell (S-curve)
-        { juce::Path arm; arm.startNewSubPath (G); arm.cubicTo (B (0.40f, 0.12f), B (0.66f, 0.36f), H);
-          g.setColour (ph.withAlpha (0.95f)); g.strokePath (arm, juce::PathStrokeType (2.2f)); }
-        // head-shell block at H; cantilever/needle runs INWARD to the stylus Sp on the groove
-        { const float ca = std::atan2 (Sp.y - H.y, Sp.x - H.x);
-          g.setColour (ph.withAlpha (0.9f)); g.drawLine (H.x, H.y, Sp.x, Sp.y, 1.3f);        // cantilever + needle, pointing in
-          juce::Graphics::ScopedSaveState ss (g);
-          g.addTransform (juce::AffineTransform::rotation (ca, H.x, H.y));
-          const float len = bw * 0.075f, wd = bw * 0.062f;
-          g.setColour (ph.withAlpha (0.95f));
-          g.drawRect (juce::Rectangle<float> (H.x - len * 0.35f, H.y - wd * 0.5f, len, wd), 1.3f); } // the head-shell body
+
+        // the ARM: smooth curve pivot->head-shell, drawn as a CONSTANT-WIDTH TUBE (outline both edges)
+        { juce::Path arm; arm.startNewSubPath (G); arm.cubicTo (B (0.30f, 0.27f), B (0.52f, 0.37f), H);
+          juce::Path tube; juce::PathStrokeType (bw * 0.030f).createStrokedPath (tube, arm);
+          g.setColour (ph.withAlpha (0.95f)); g.strokePath (tube, juce::PathStrokeType (1.2f)); }
+
+        // HEAD-SHELL: tilted rectangular collar at H; cantilever + needle run in to the stylus Sp
+        { const float ca = std::atan2 (Sp.y - H.y, Sp.x - H.x);        // inward (toward the groove)
+          { juce::Graphics::ScopedSaveState ss (g);
+            g.addTransform (juce::AffineTransform::rotation (ca, H.x, H.y));
+            const float hl = bw * 0.090f, hw = bw * 0.060f;
+            g.setColour (ph.withAlpha (0.95f));
+            g.drawRoundedRectangle (juce::Rectangle<float> (H.x - hl * 0.45f, H.y - hw * 0.5f, hl, hw), 1.5f, 1.3f); }  // headshell body
+          g.setColour (ph.withAlpha (0.9f)); g.drawLine (H.x, H.y, Sp.x, Sp.y, 1.4f); }   // cantilever + needle
         g.setColour (grabbed ? juce::Colours::white : ph.withAlpha (0.95f));
-        g.fillEllipse (Sp.x - 2.5f, Sp.y - 2.5f, 5.0f, 5.0f);           // stylus point, ON the groove
+        g.fillEllipse (Sp.x - 2.5f, Sp.y - 2.5f, 5.0f, 5.0f);          // stylus on the groove
 
         // ---- switchgear, traced from the photo ----
         // 45 RPM adapter (lower-left)
