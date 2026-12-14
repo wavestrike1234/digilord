@@ -24,6 +24,8 @@ namespace dlscratch
         float  moveSm = 0.0f;        // smoothed "is the record moving" gate for MANUAL (silent when still)
         float  spdSm  = 1.0f;        // per-sample smoothed read speed (removes block-rate stepping / spikes)
         bool   wasGrab = false;      // previous manual-grab state (to detect the grab rising edge)
+        bool   wasAuto = false;      // previous auto-scratch state (to detect the engage edge)
+        double autoPhase = 0.0;      // free-running LFO phase [0..1): accumulated so the rate can change without a jump
         float  spdK   = 0.01f;       // smoothing coefficient (set from sr for ~2.5 ms)
         float  curSpeed = 1.0f;      // last read speed (for the platter display)
         float  curGate  = 1.0f;      // last crossfader/gate value (so the UI fader can follow)
@@ -40,7 +42,7 @@ namespace dlscratch
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
-            writeIdx = 0; lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false;
+            writeIdx = 0; lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false; wasAuto = false; autoPhase = 0.25;
             spdK = 1.0f - std::exp (-1.0f / (0.0025f * (float) sr));   // ~2.5 ms slew
             for (int i = 0; i < 16; ++i) gate16[i] = true;
         }
@@ -103,6 +105,8 @@ namespace dlscratch
                 prevHandPos = 0.0;   // the hand resets to dead-centre on each grab -> start the interpolation there
             }
             wasGrab = manualGrab;
+            if (autoScratch && ! wasAuto) autoPhase = 0.25;   // engage centred (tri = 0), then free-run
+            wasAuto = autoScratch;
             // FREEZE: while the hand is on the record, stop taking in new audio and stop advancing the
             // write head, so the scrub works over a fixed snapshot (no "incoming" bleeding in, no racing
             // forward into the live edge). Recording resumes the instant the hand lifts.
@@ -167,9 +171,12 @@ namespace dlscratch
                     {
                         const double beat = beatPos0 + beatsPerSample * s;
                         if (autoScratch)
-                        {   // record LFO: read head oscillates around a FIXED point (no drift/clamp)
-                            const double ph   = beat * (double) autoRate;
-                            const double fr   = ph - std::floor (ph);
+                        {   // record LFO: read head oscillates around a FIXED point (no drift/clamp).
+                            // Phase is ACCUMULATED (not beat*rate) so the depth-compensated rate can change
+                            // smoothly - turning DEPTH re-rates the LFO without a phase jump/click.
+                            autoPhase += (double) autoRate * beatsPerSample;
+                            autoPhase -= std::floor (autoPhase);
+                            const double fr   = autoPhase;
                             const float  tri  = 1.0f - 4.0f * std::abs ((float) fr - 0.5f);   // -1..+1 triangle
                             const double ampS   = sr * 0.05 * (double) autoScrub;
                             const double centre = juce::jlimit (ampS + sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSec);   // keep the full swing off the live edge
