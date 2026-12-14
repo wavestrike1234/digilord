@@ -228,11 +228,12 @@ private:
     juce::Slider scratchLfoDiv;                          // AUTO record-LFO rate (clock divisions)
     juce::Slider scratchRecenter;                        // RECENTER: move the read head to a better spot in the buffer
     juce::Slider scratchLfoDepth;                        // DEPTH: how far the LFO rocks the platter / pitch
-    juce::TextButton scratchRandomBtn { "RND" };         // RANDOM: re-pick the LFO speed every 0.5 s
+    std::unique_ptr<LedSelector> scratchSyncSel;         // SYNC / HZ LED selector for the LFO rate
+    std::unique_ptr<LedSelector> scratchRandSel;         // RANDOM: single LED, lit when on
+    std::unique_ptr<juce::ParameterAttachment> scratchSyncAttach;   // re-labels the rate knob on mode flip
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchLfoDivAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchRecenterAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchLfoDepthAttach;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> scratchRandomAttach;
     bool  showScratch { false };
     float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport

@@ -2469,18 +2469,32 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const double beatPos0 = scratchBeat;
         const float  handGate = uiScratchXfade.load();
         const bool   active   = uiScratchShown.load();          // only affect audio while the deck is slid in
-        // AUTO record LFO (triangle) rate: a clock-division encoder, or RANDOM re-picked every 0.5 s
-        static const float divRate[6] = { 0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f };   // 1/1,1/2,1/4,1/8,1/16,1/32 -> cycles/beat
-        const int  lfoDiv  = juce::jlimit (0, 5, (int) std::round (getParam ("scratch_lfo_div")));
-        const bool lfoRand = getParam ("scratch_lfo_random") > 0.5f;
+        // AUTO record LFO (triangle) rate. SYNC: a tempo-locked division incl. triplets. HZ: a free rate in
+        // cycles/sec. RANDOM: re-pick a division every 0.5 s. All expressed as cycles-per-beat for the engine.
+        static const float divRate[9] = { 0.25f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f };
+        //                                 1/1    1/2   1/4  1/4T  1/8  1/8T  1/16 1/16T 1/32   (cycles/beat)
+        const bool  syncMode = getParam ("scratch_lfo_sync") > 0.5f;
+        const float rateRaw  = getParam ("scratch_lfo_div");   // 0..1 knob
+        const bool  lfoRand  = getParam ("scratch_lfo_random") > 0.5f;
+        const double tempoSafe = juce::jlimit (40.0, 220.0, tempo);
         if (lfoRand && autoScr)
         {
             scratchRandCount += mainBus.getNumSamples();
             if (scratchRandCount >= (int) (0.5 * sampleRate))   // new random speed every 0.5 s
-            { scratchRandCount = 0; scratchRandRate = divRate[scratchRng.nextInt (6)]; }
+            { scratchRandCount = 0; scratchRandRate = divRate[scratchRng.nextInt (9)]; }
             scratch.autoRate = scratchRandRate;
         }
-        else { scratch.autoRate = divRate[lfoDiv]; scratchRandCount = 0; }
+        else if (syncMode)
+        {
+            scratch.autoRate = divRate[juce::jlimit (0, 8, (int) std::round (rateRaw * 8.0f))];
+            scratchRandCount = 0;
+        }
+        else   // HZ (free): 0..1 -> 0.1 .. 20 Hz exponential, converted to cycles/beat (tempo cancels in the engine)
+        {
+            const float hz = 0.1f * std::pow (200.0f, rateRaw);
+            scratch.autoRate = hz * 60.0f / (float) tempoSafe;
+            scratchRandCount = 0;
+        }
         scratch.autoCentreSec = 0.1f + getParam ("scratch_recenter") * 9.0f;   // RECENTER: 0.1 .. ~9 s back in the buffer
         scratch.autoScrub = 0.5f + getParam ("scratch_lfo_depth") * 17.5f;     // DEPTH: at max the swing is ONE FULL record rotation (peak-to-peak 1.8 s)
         // Keep the PITCH constant as DEPTH changes: pitch = slope = amplitude x rate, so a deeper (bigger

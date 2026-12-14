@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.117  2026-12-14"
+#define DL_BUILD "v10.118  2026-12-14"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -267,13 +267,23 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     tapeSlot.addChildComponent (scratchXfader);
 
     // AUTO record-LFO: rate encoder (clock divisions) + RECENTER encoder + RANDOM button
-    static const char* kScrDiv[6] = { "1/1", "1/2", "1/4", "1/8", "1/16", "1/32" };
     scratchLfoDiv.setSliderStyle (juce::Slider::RotaryVerticalDrag);
     scratchLfoDiv.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 40, 12);
     scratchLfoDiv.setColour (juce::Slider::textBoxTextColourId, dl::ink);
     scratchLfoDiv.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     scratchLfoDivAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.apvts, "scratch_lfo_div", scratchLfoDiv);
-    scratchLfoDiv.textFromValueFunction = [] (double v) { return juce::String (kScrDiv[juce::jlimit (0, 5, (int) std::round (v))]); };  // after the attachment
+    // one knob, two readouts: musical divisions (incl. triplets) when SYNC is on, free Hz when off
+    scratchLfoDiv.textFromValueFunction = [this] (double v) -> juce::String
+    {
+        const bool sync = proc.apvts.getRawParameterValue ("scratch_lfo_sync")->load() > 0.5f;
+        if (sync)
+        {
+            static const char* d[9] = { "1/1","1/2","1/4","1/4T","1/8","1/8T","1/16","1/16T","1/32" };
+            return d[juce::jlimit (0, 8, (int) std::round (v * 8.0))];
+        }
+        const double hz = 0.1 * std::pow (200.0, v);
+        return juce::String (hz, hz < 1.0 ? 2 : 1) + " Hz";
+    };
     scratchLfoDiv.updateText();
     tapeSlot.addChildComponent (scratchLfoDiv);
 
@@ -295,11 +305,21 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchLfoDepth.updateText();
     tapeSlot.addChildComponent (scratchLfoDepth);
 
-    scratchRandomBtn.setClickingTogglesState (true);
-    scratchRandomBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-    scratchRandomBtn.setTooltip ("RANDOM: in AUTO, pick a new LFO speed every 0.5 s");
-    scratchRandomAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "scratch_lfo_random", scratchRandomBtn);
-    tapeSlot.addChildComponent (scratchRandomBtn);
+    // SYNC / HZ LED selector beside the LFO rate encoder (S = tempo-locked divisions, HZ = free rate)
+    if (auto* sp = proc.apvts.getParameter ("scratch_lfo_sync"))
+    {
+        scratchSyncSel = std::make_unique<LedSelector> (*sp, juce::StringArray { "HZ", "SYNC" });
+        tapeSlot.addChildComponent (*scratchSyncSel);
+        scratchSyncAttach = std::make_unique<juce::ParameterAttachment> (*sp,
+            [this] (float) { scratchLfoDiv.updateText(); }, nullptr);   // re-label the rate knob when the mode flips
+    }
+    // RANDOM LED switch: a single LED that lights when on
+    if (auto* rp = proc.apvts.getParameter ("scratch_lfo_random"))
+    {
+        scratchRandSel = std::make_unique<LedSelector> (*rp, juce::StringArray { "", "RND" });
+        scratchRandSel->setHideFirst (true);   // no LED for OFF; one RND LED lit when on
+        tapeSlot.addChildComponent (*scratchRandSel);
+    }
 
     // SAMPLE button (where ON used to be): toggles the sample-managing view
     sampleBtn.setClickingTogglesState (true);
@@ -2298,9 +2318,10 @@ void DigilordAudioProcessorEditor::resized()
           scratchLfoDiv.setBounds   (knobRow.removeFromLeft (kw).reduced (6, 2));
           scratchRecenter.setBounds (knobRow.removeFromLeft (kw).reduced (6, 2));
           scratchLfoDepth.setBounds (knobRow.reduced (6, 2));
-          col.removeFromTop (2);
-          auto rndRow = col.removeFromTop (22);
-          scratchRandomBtn.setBounds (rndRow.reduced (34, 1)); }
+          col.removeFromTop (4);
+          auto lfoRow = col.removeFromTop (34);
+          if (scratchSyncSel) scratchSyncSel->setBounds (lfoRow.removeFromLeft (90).reduced (8, 1));
+          if (scratchRandSel) scratchRandSel->setBounds (lfoRow.removeFromLeft (76).reduced (8, 1)); }
 
         // visibility follows the slide; the DJ toggle sits in the panel's top-right corner (always on)
         const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
@@ -2317,7 +2338,8 @@ void DigilordAudioProcessorEditor::resized()
         scratchLfoDiv.setVisible (scrVis);
         scratchRecenter.setVisible (scrVis);
         scratchLfoDepth.setVisible (scrVis);
-        scratchRandomBtn.setVisible (scrVis);
+        if (scratchSyncSel) scratchSyncSel->setVisible (scrVis);
+        if (scratchRandSel) scratchRandSel->setVisible (scrVis);
         scratchToggle.setBounds (rTape.getRight() - 40, rTape.getY() + 4, 32, 18);
     }
     {   // SIDECHAIN: TARGET dropdown on top, RELEASE / DEPTH knobs below
