@@ -80,8 +80,8 @@ public:
 
         // platter (record): BIG - nearly touches the left, top and bottom of the plate and reaches down
         // toward the 45 adapter in the lower-left (traced from the photo). centre ~ (0.44, 0.55), R ~0.43 W.
-        centre = B (0.44f, 0.55f);
-        const float R = bw * 0.45f;
+        centre = B (0.50f, 0.63f);               // measured: horizontally centred, LOW (nearly touches bottom)
+        const float R = bw * 0.47f;              // measured: platter dia ~0.94 deck width (real SL-1210 spec)
         radius = R;
         const float ang = grabbed ? handAngle : dspAngle;
         g.setColour (ph.withAlpha (0.9f));  g.drawEllipse (centre.x - R, centre.y - R, R * 2.0f, R * 2.0f, 1.6f);
@@ -100,7 +100,7 @@ public:
           g.drawLine (centre.x + std::cos (a) * R * 0.44f, centre.y + std::sin (a) * R * 0.44f,
                       centre.x + std::cos (a) * R * 0.92f, centre.y + std::sin (a) * R * 0.92f, 1.1f); }
         // centre LABEL - big (~0.36 R, like a real 12" label) + spindle
-        const float lr = R * 0.36f;
+        const float lr = R * 0.33f;
         g.setColour (ph.withAlpha (0.9f)); g.drawEllipse (centre.x - lr, centre.y - lr, lr * 2.0f, lr * 2.0f, 1.2f);
         { juce::Graphics::ScopedSaveState ss (g);
           g.addTransform (juce::AffineTransform::rotation (ang, centre.x, centre.y));
@@ -110,14 +110,14 @@ public:
 
         // ---- TONE ARM: pivot TOP-LEFT with a CYLINDER counterweight; S-tube to the head-shell near the
         //      rim (upper-right). The cartridge + needle point INWARD along the groove radius to the stylus. ----
-        const juce::Point<float> G = B (0.24f, 0.15f);                  // gimbal / bearing pivot (upper-left)
-        const float sa = -0.69f;                                        // head-shell bearing: centre-right (~4 o'clock) of the record
+        const juce::Point<float> G = B (0.22f, 0.13f);                  // gimbal / bearing pivot (upper-left)
+        const float sa = -0.75f;                                        // head-shell bearing: upper-right of the record
         const juce::Point<float> H { centre.x + std::cos (sa) * R * 0.62f, centre.y + std::sin (sa) * R * 0.62f };  // arm end / head-shell
         const juce::Point<float> Sp { centre.x + std::cos (sa) * R * 0.42f, centre.y + std::sin (sa) * R * 0.42f }; // stylus tip, on a groove
         g.setColour (ph.withAlpha (0.55f)); g.drawEllipse (G.x - bw * 0.05f, G.y - bw * 0.05f, bw * 0.10f, bw * 0.10f, 1.2f);
         g.setColour (ph.withAlpha (0.9f));  g.drawEllipse (G.x - bw * 0.02f, G.y - bw * 0.02f, bw * 0.04f, bw * 0.04f, 1.0f);
         // CYLINDER counterweight on the back stub, up-left of the pivot
-        { auto W = B (0.13f, 0.06f);
+        { auto W = B (0.11f, 0.05f);
           const float wa = std::atan2 (W.y - G.y, W.x - G.x);
           g.setColour (ph.withAlpha (0.8f)); g.drawLine (G.x, G.y, W.x, W.y, 1.6f);
           juce::Graphics::ScopedSaveState ss (g);
@@ -126,10 +126,10 @@ public:
           g.drawRoundedRectangle (juce::Rectangle<float> (W.x - cl * 0.5f, W.y - cwd * 0.5f, cl, cwd), cwd * 0.4f, 1.3f);
           for (int k = -1; k <= 1; ++k) g.drawLine (W.x + k * cl * 0.26f, W.y - cwd * 0.4f, W.x + k * cl * 0.26f, W.y + cwd * 0.4f, 0.6f); }
         // anti-skate dial near the top
-        { auto as = B (0.28f, 0.055f); const float ar = bw * 0.026f;
+        { auto as = B (0.26f, 0.05f); const float ar = bw * 0.026f;
           g.setColour (ph.withAlpha (0.5f)); g.drawEllipse (as.x - ar, as.y - ar, ar * 2.0f, ar * 2.0f, 1.0f); }
         // arm tube: leaves the pivot to the RIGHT, then sweeps DOWN-RIGHT to the head-shell (S-curve)
-        { juce::Path arm; arm.startNewSubPath (G); arm.cubicTo (B (0.41f, 0.15f), B (0.59f, 0.34f), H);
+        { juce::Path arm; arm.startNewSubPath (G); arm.cubicTo (B (0.40f, 0.12f), B (0.66f, 0.36f), H);
           g.setColour (ph.withAlpha (0.95f)); g.strokePath (arm, juce::PathStrokeType (2.2f)); }
         // head-shell block at H; cantilever/needle runs INWARD to the stylus Sp on the groove
         { const float ca = std::atan2 (Sp.y - H.y, Sp.x - H.x);
