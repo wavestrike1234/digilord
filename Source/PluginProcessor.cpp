@@ -2489,19 +2489,20 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             scratch.autoRate = divRate[juce::jlimit (0, 8, (int) std::round (rateRaw * 8.0f))];
             scratchRandCount = 0;
         }
-        else   // HZ (free): 0..1 -> 0.1 .. 20 Hz exponential, converted to cycles/beat (tempo cancels in the engine)
+        else   // HZ (free): 0..1 -> 0.1 .. 25 Hz exponential, converted to cycles/beat (tempo cancels in the engine)
         {
-            const float hz = 0.1f * std::pow (200.0f, rateRaw);
+            const float hz = 0.1f * std::pow (250.0f, rateRaw);
             scratch.autoRate = hz * 60.0f / (float) tempoSafe;
             scratchRandCount = 0;
         }
         scratch.autoCentreSec = 0.1f + getParam ("scratch_recenter") * 9.0f;   // RECENTER: 0.1 .. ~9 s back in the buffer
         scratch.autoScrub = 0.5f + getParam ("scratch_lfo_depth") * 17.5f;     // DEPTH: at max the swing is ONE FULL record rotation (peak-to-peak 1.8 s)
-        // Keep the PITCH constant as DEPTH changes: pitch = slope = amplitude x rate, so a deeper (bigger
-        // amplitude) swing must take proportionally LONGER. Scale the rate by (min amplitude / current),
-        // which is 1.0 at min depth and ~1/36 at max -> the LFO slows as depth grows, slope (pitch) unchanged.
-        // DEPTH now sets how far the record travels; the LFO DIV sets the pitch.
-        scratch.autoRate *= 0.5f / scratch.autoScrub;
+        // LINK: tie DEPTH to the LFO so pitch stays constant. pitch = slope = amplitude x rate, so a deeper
+        // (bigger amplitude) swing must take proportionally LONGER - scale the rate by (min amplitude /
+        // current), 1.0 at min depth down to ~1/36 at max, so the LFO slows as depth grows and the slope
+        // (pitch) is unchanged. With LINK off, DEPTH and the LFO are independent (depth changes pitch).
+        if (getParam ("scratch_lfo_link") > 0.5f)
+            scratch.autoRate *= 0.5f / scratch.autoScrub;
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
                              grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);

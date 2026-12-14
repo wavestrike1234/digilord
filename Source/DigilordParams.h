@@ -231,6 +231,7 @@ namespace dlp
         // SYNC is on, or a free Hz value when off (like the synth LFOs). RANDOM re-picks the speed every 0.5 s.
         { "scratch_lfo_div", "Scratch LFO Rate", "Scratch", "MISC", "LFO", Knob, 0.0f, 1.0f, 0.5f },
         { "scratch_lfo_sync", "Scratch LFO Sync", "Scratch", "MISC", "SYNC", Choice, 0.0f, 1.0f, 1.0f },   // 0 = HZ (free), 1 = SYNC
+        { "scratch_lfo_link", "Scratch LFO Link", "Scratch", "MISC", "LINK", Choice, 0.0f, 1.0f, 1.0f },   // 1 = DEPTH slows LFO to hold pitch; 0 = independent
         { "scratch_lfo_random", "Scratch LFO Random", "Scratch", "MISC", "RND", Button, 0.0f, 1.0f, 0.0f },
         { "scratch_recenter", "Scratch Recenter", "Scratch", "MISC", "RECENTER", Knob, 0.0f, 1.0f, 0.05f },
         { "scratch_lfo_depth", "Scratch LFO Depth", "Scratch", "MISC", "DEPTH", Knob, 0.0f, 1.0f, 0.7f },   // how far the LFO rocks the platter / pitch

@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.118  2026-12-14"
+#define DL_BUILD "v10.119  2026-12-14"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -211,15 +211,17 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 g.drawText ("A", rScrXfRow.getX() - 1, rScrXfRow.getY(), 18, rScrXfRow.getHeight(), juce::Justification::centred, false);
                 g.drawText ("B", rScrXfRow.getRight() - 17, rScrXfRow.getY(), 18, rScrXfRow.getHeight(), juce::Justification::centred, false);
             }
-            // LFO / RECENTER encoder captions
+            // LFO / LINK / DEPTH / RECENTER captions (row order)
             g.setColour (dl::ink);
             g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
             auto lb = scratchLfoDiv.getBounds();
             if (! lb.isEmpty()) g.drawText ("LFO", lb.getX() - 6, lb.getY() - 10, lb.getWidth() + 12, 10, juce::Justification::centred, false);
-            auto rb = scratchRecenter.getBounds();
-            if (! rb.isEmpty()) g.drawText ("RECENTER", rb.getX() - 14, rb.getY() - 10, rb.getWidth() + 28, 10, juce::Justification::centred, false);
+            if (scratchLinkSel) { auto kb = scratchLinkSel->getBounds();
+                if (! kb.isEmpty()) g.drawText ("LINK", kb.getX() - 8, kb.getY() - 12, kb.getWidth() + 16, 10, juce::Justification::centred, false); }
             auto db = scratchLfoDepth.getBounds();
             if (! db.isEmpty()) g.drawText ("DEPTH", db.getX() - 10, db.getY() - 10, db.getWidth() + 20, 10, juce::Justification::centred, false);
+            auto rb = scratchRecenter.getBounds();
+            if (! rb.isEmpty()) g.drawText ("RECENTER", rb.getX() - 14, rb.getY() - 10, rb.getWidth() + 28, 10, juce::Justification::centred, false);
         }
     };
     tapeSlot.addAndMakeVisible (tapeDisplay);
@@ -281,7 +283,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             static const char* d[9] = { "1/1","1/2","1/4","1/4T","1/8","1/8T","1/16","1/16T","1/32" };
             return d[juce::jlimit (0, 8, (int) std::round (v * 8.0))];
         }
-        const double hz = 0.1 * std::pow (200.0, v);
+        const double hz = 0.1 * std::pow (250.0, v);
         return juce::String (hz, hz < 1.0 ? 2 : 1) + " Hz";
     };
     scratchLfoDiv.updateText();
@@ -319,6 +321,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         scratchRandSel = std::make_unique<LedSelector> (*rp, juce::StringArray { "", "RND" });
         scratchRandSel->setHideFirst (true);   // no LED for OFF; one RND LED lit when on
         tapeSlot.addChildComponent (*scratchRandSel);
+    }
+    // LINK LED switch: lit = DEPTH slows the LFO to hold pitch; off = DEPTH and LFO independent
+    if (auto* lp = proc.apvts.getParameter ("scratch_lfo_link"))
+    {
+        scratchLinkSel = std::make_unique<LedSelector> (*lp, juce::StringArray { "", "" });
+        scratchLinkSel->setHideFirst (true);   // single LED (caption "LINK" painted above it)
+        tapeSlot.addChildComponent (*scratchLinkSel);
     }
 
     // SAMPLE button (where ON used to be): toggles the sample-managing view
@@ -2296,8 +2305,8 @@ void DigilordAudioProcessorEditor::resized()
         // ---- SCRATCH content: turntable on the left; SCRATCH caption, MODE + LEDs, and the crossfader
         //      (A .. B, in the right third) stacked in the right column ----
         auto sbody = slotR.reduced (8).translated (scrDX, 0); sbody.removeFromTop (18);
-        auto sRight = sbody.removeFromRight (176); sbody.removeFromRight (8);
-        sbody.removeFromTop (22); sbody.removeFromTop (2);
+        auto sRight = sbody.removeFromRight (206); sbody.removeFromRight (8);   // wider control column -> narrower deck
+        sbody.removeFromTop (2);                                               // less top padding -> taller deck
         scratchDisplay.setBounds (sbody.reduced (0, 2));
         { auto col = sRight;
           col.removeFromTop (28);                            // SCRATCH caption painted here
@@ -2311,17 +2320,18 @@ void DigilordAudioProcessorEditor::resized()
           rScrXfRow = xf;
           auto fr = xf; fr.removeFromLeft (18); fr.removeFromRight (18);
           scratchXfader.setBounds (fr.reduced (2, 10));
-          // AUTO LFO rate + RECENTER encoders (captions painted), RANDOM button below
+          // LFO ROW: rate encoder, LINK switch, DEPTH, RECENTER (captions painted)
           col.removeFromTop (14);
           auto knobRow = col.removeFromTop (58);
-          const int kw = knobRow.getWidth() / 3;
-          scratchLfoDiv.setBounds   (knobRow.removeFromLeft (kw).reduced (6, 2));
-          scratchRecenter.setBounds (knobRow.removeFromLeft (kw).reduced (6, 2));
-          scratchLfoDepth.setBounds (knobRow.reduced (6, 2));
+          scratchLfoDiv.setBounds (knobRow.removeFromLeft (52).reduced (5, 2));
+          if (scratchLinkSel) scratchLinkSel->setBounds (knobRow.removeFromLeft (40).reduced (3, 12));
+          scratchLfoDepth.setBounds (knobRow.removeFromLeft (56).reduced (5, 2));
+          scratchRecenter.setBounds (knobRow.reduced (5, 2));
+          // SYNC/HZ + RANDOM LED switches below
           col.removeFromTop (4);
-          auto lfoRow = col.removeFromTop (34);
-          if (scratchSyncSel) scratchSyncSel->setBounds (lfoRow.removeFromLeft (90).reduced (8, 1));
-          if (scratchRandSel) scratchRandSel->setBounds (lfoRow.removeFromLeft (76).reduced (8, 1)); }
+          auto swRow = col.removeFromTop (34);
+          if (scratchSyncSel) scratchSyncSel->setBounds (swRow.removeFromLeft (100).reduced (8, 1));
+          if (scratchRandSel) scratchRandSel->setBounds (swRow.removeFromLeft (80).reduced (8, 1)); }
 
         // visibility follows the slide; the DJ toggle sits in the panel's top-right corner (always on)
         const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
@@ -2340,6 +2350,7 @@ void DigilordAudioProcessorEditor::resized()
         scratchLfoDepth.setVisible (scrVis);
         if (scratchSyncSel) scratchSyncSel->setVisible (scrVis);
         if (scratchRandSel) scratchRandSel->setVisible (scrVis);
+        if (scratchLinkSel) scratchLinkSel->setVisible (scrVis);
         scratchToggle.setBounds (rTape.getRight() - 40, rTape.getY() + 4, 32, 18);
     }
     {   // SIDECHAIN: TARGET dropdown on top, RELEASE / DEPTH knobs below

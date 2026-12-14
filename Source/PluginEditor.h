@@ -230,6 +230,7 @@ private:
     juce::Slider scratchLfoDepth;                        // DEPTH: how far the LFO rocks the platter / pitch
     std::unique_ptr<LedSelector> scratchSyncSel;         // SYNC / HZ LED selector for the LFO rate
     std::unique_ptr<LedSelector> scratchRandSel;         // RANDOM: single LED, lit when on
+    std::unique_ptr<LedSelector> scratchLinkSel;         // LINK: DEPTH<->LFO pitch relationship on/off
     std::unique_ptr<juce::ParameterAttachment> scratchSyncAttach;   // re-labels the rate knob on mode flip
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchLfoDivAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchRecenterAttach;
