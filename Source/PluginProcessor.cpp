@@ -2453,7 +2453,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     else if (mainBus.getNumChannels() == 1)
         djEq.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples());
 
-    // DJ SCRATCH: MANUAL (hand on the record) or AUTOMATIC (algorithm locked to the clock)
+    // DJ SCRATCH: MANUAL (hand on the record) or AUTOMATIC (algorithm locked to the clock).
+    // Shelved for now (kDjEnabled=false): skip the whole block so the engine does ZERO work and records
+    // nothing into the buffer. Flip DigilordAudioProcessor::kDjEnabled to true to revive the deck.
+    if (kDjEnabled)
     {
         // The whole deck - AUTO scratch, AUTO gate AND the manual grab - is live only while the device is
         // PLAYING: seqRun is (host transport playing AND the RUN/PLAY button armed) in a host, or just the

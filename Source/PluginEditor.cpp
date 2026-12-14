@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.123  2026-12-14"
+#define DL_BUILD "v10.124  2026-12-14"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -261,7 +261,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         if (showScratch)   // deck popping back out -> reset the crossfader to the default (left / open)
         { scratchXfader.setValue (0.0, juce::dontSendNotification); proc.uiScratchXfade.store (1.0f); }
     };
-    addAndMakeVisible (scratchToggle);
+    addChildComponent (scratchToggle);
+    scratchToggle.setVisible (proc.kDjEnabled);   // DJ deck shelved: hide the button (panel can't slide in)
     // horizontal crossfader: cuts the audio while hand-scratching; follows the technique when one runs
     scratchXfader.setSliderStyle (juce::Slider::LinearHorizontal);
     scratchXfader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);

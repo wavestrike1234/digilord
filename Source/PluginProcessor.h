@@ -112,6 +112,9 @@ public:
     std::atomic<bool>  uiScratchAutoGate    { false };  // AUTO GATE: crossfader gate-database chop
     std::atomic<bool>  uiScratchShown { false };  // scratch deck slid in -> its crossfader/scratch affect audio
     std::atomic<float> uiScratchAngle  { 0.0f };  // accumulated platter angle (rad) for the display
+    // DJ SCRATCH deck is SHELVED for now: the button is hidden and the engine is skipped entirely (zero DSP,
+    // records nothing). All the code/params stay wired - flip this to true to bring the deck back later.
+    static constexpr bool kDjEnabled = false;
     std::atomic<float> uiScratchXfade  { 1.0f };  // crossfader: 1 = audio open, 0 = cut (hand-set)
     std::atomic<float> uiScratchXfadeNow { 1.0f };// crossfader position in use (so the UI fader auto-moves on techniques)
     std::atomic<float> uiScratchXfadePos { 0.0f };// raw crossfader position: 0 = A .. 1 = B
