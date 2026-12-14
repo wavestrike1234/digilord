@@ -185,9 +185,9 @@ namespace dlscratch
                             autoPhase += (double) autoRate * beatsPerSample;
                             autoPhase -= std::floor (autoPhase);
                             const double fr   = autoPhase;
-                            // SHAPE skews the peak position: 0 = symmetric triangle, 1 = shark fin (long slow
-                            // rise then a sharp fall). At shape 0 this is exactly the old triangle.
-                            const float  pk   = 0.5f + autoShape * 0.45f;                      // peak phase 0.5 .. 0.95
+                            // SHAPE skews the peak position: 0 = symmetric triangle, 1 = shark fin (a FAST rise
+                            // then a long slow fall - the push is faster than the pull). Shape 0 = old triangle.
+                            const float  pk   = 0.5f - autoShape * 0.45f;                      // peak phase 0.5 .. 0.05
                             const float  f    = (float) fr;
                             const float  tri  = (f < pk) ? (-1.0f + 2.0f * (f / pk))
                                                          : ( 1.0f - 2.0f * ((f - pk) / (1.0f - pk)));   // -1..+1
