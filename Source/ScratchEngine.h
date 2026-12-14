@@ -18,6 +18,7 @@ namespace dlscratch
         int    L = 0, writeIdx = 0;
         double lag = 0.0;            // read head distance behind live (samples); 0 = live
         double grabLag = 0.0;        // lag captured at the grab point - the hand position is measured from here
+        double prevHandPos = 0.0;    // hand position at the previous block end - we interpolate from here across the block
         float  gateSm = 1.0f;
         float  xfSm   = 1.0f;        // smoothed crossfader openness (master cut), always applied
         float  moveSm = 0.0f;        // smoothed "is the record moving" gate for MANUAL (silent when still)
@@ -39,7 +40,7 @@ namespace dlscratch
             sr = rate;
             L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
-            writeIdx = 0; lag = 0.0; grabLag = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false;
+            writeIdx = 0; lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false;
             spdK = 1.0f - std::exp (-1.0f / (0.0025f * (float) sr));   // ~2.5 ms slew
             for (int i = 0; i < 16; ++i) gate16[i] = true;
         }
@@ -98,6 +99,7 @@ namespace dlscratch
                 const double measure = (beatsPerSample > 1.0e-9) ? 4.0 / beatsPerSample : sr * 1.5;
                 lag = juce::jlimit (sr * 0.3, maxlag - 64.0, measure);
                 grabLag = lag;
+                prevHandPos = 0.0;   // the hand resets to dead-centre on each grab -> start the interpolation there
             }
             wasGrab = manualGrab;
             // FREEZE: while the hand is on the record, stop taking in new audio and stop advancing the
@@ -111,11 +113,15 @@ namespace dlscratch
             // One full hand revolution = 1.8 s of audio (33 1/3 rpm). We ramp lag LINEARLY to that target
             // across the block, so the pitch is exactly the hand's velocity and reverse is immediate.
             const double kSamplesPerRad = sr * 1.8 / juce::MathConstants<double>::twoPi;
-            double manTarget = lag;
-            if (freeze) manTarget = juce::jlimit (0.0, maxlag, grabLag - (double) handPos * kSamplesPerRad);
-            // one-pole GLIDE to the hand target: a one-pole tracks a moving target with the SAME slope, so
-            // the pitch equals the real hand velocity (33 1/3 rpm -> 1.0x) while smoothing UI update steps.
-            const double manCoef = 1.0 - std::exp (-1.0 / (0.006 * sr));   // ~6 ms
+            // The UI hands us ONE position per block (sampled from the mouse at screen rate). Holding that flat
+            // for the whole block and jumping at the seam is what made the grab sound jittery / low-bit, while
+            // the LFO - which moves every sample - sounds smooth. So INTERPOLATE the hand position across the
+            // block: lag then follows a continuous piecewise-linear path, exactly like the LFO triangle.
+            const double hpStep = (freeze && n > 0) ? ((double) handPos - prevHandPos) / (double) n : 0.0;
+            // one-pole GLIDE to the moving target: it tracks a ramp with the SAME slope (so pitch = real hand
+            // velocity, 33 1/3 rpm -> 1.0x) and rounds the block seams. ~14 ms bridges the gaps between mouse
+            // updates so the motion never stalls between them.
+            const double manCoef = 1.0 - std::exp (-1.0 / (0.014 * sr));   // ~14 ms
             for (int s = 0; s < n; ++s)
             {
                 if (! freeze)
@@ -149,6 +155,8 @@ namespace dlscratch
                         // MANUAL: the read head glides to the hand POSITION. The pitch is the real hand
                         // velocity, so forward plays forward, reverse plays reverse, and holding still is
                         // silent (the target stops moving -> the read head stops).
+                        const double hp = prevHandPos + hpStep * (double) (s + 1);   // hand position interpolated to THIS sample
+                        const double manTarget = juce::jlimit (0.0, maxlag, grabLag - hp * kSamplesPerRad);
                         const double dl = (manTarget - lag) * manCoef;
                         lag = juce::jlimit (0.0, maxlag, lag + dl);
                         spdSm = (float) (-dl);                 // read speed (move gate) = -d(lag)
@@ -205,6 +213,7 @@ namespace dlscratch
                 }
                 if (! freeze) writeIdx = (writeIdx + 1) % L;   // frozen snapshot while the hand is down
             }
+            prevHandPos = (double) handPos;   // next block interpolates from here -> continuous across seams
         }
     };
 }
