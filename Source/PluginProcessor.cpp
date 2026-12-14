@@ -2455,10 +2455,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // DJ SCRATCH: MANUAL (hand on the record) or AUTOMATIC (algorithm locked to the clock)
     {
-        const bool grab    = uiScratchGrabbed.load();
-        // AUTO scratch/gate only run while the transport is PLAYING (the RUN button in standalone). When the
-        // host is stopped they freeze - the record parks and the audio passes through clean. Manual grab is
-        // always live so you can still scratch a stopped track.
+        // The whole deck - AUTO scratch, AUTO gate AND the manual grab - is live only while the device is
+        // PLAYING: seqRun is (host transport playing AND the RUN/PLAY button armed) in a host, or just the
+        // RUN button in standalone. When PLAY is off (or the host is stopped) everything freezes: the record
+        // parks and the audio passes straight through. No point scratching a track that isn't playing.
+        const bool grab    = uiScratchGrabbed.load()     && seqRun;
         const bool autoScr = uiScratchAutoScratch.load() && seqRun;
         const bool autoGt  = uiScratchAutoGate.load()    && seqRun;
         const double beatsPerSample = juce::jlimit (40.0, 220.0, tempo) / 60.0 / juce::jmax (1.0, sampleRate);
