@@ -31,6 +31,7 @@ public:
     void mouseDown (const juce::MouseEvent& e) override
     {
         grabbed = true;
+        handAngle = 0.0f;                          // every grab starts the stripe dead-centre (no carry-over)
         lastAngle = angleAt (e.position);
         lastT = juce::Time::getMillisecondCounterHiRes();
         if (onScratch) onScratch (0.0f);          // touch: stop the platter under the hand
