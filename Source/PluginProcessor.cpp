@@ -2478,7 +2478,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
         else { scratch.autoRate = divRate[lfoDiv]; scratchRandCount = 0; }
         scratch.autoCentreSec = 0.1f + getParam ("scratch_recenter") * 9.0f;   // RECENTER: 0.1 .. ~9 s back in the buffer
-        scratch.autoScrub = 0.2f + getParam ("scratch_lfo_depth") * 3.0f;      // DEPTH: how hard the LFO scrubs (0.2 .. 3.2)
+        scratch.autoScrub = 0.5f + getParam ("scratch_lfo_depth") * 17.5f;     // DEPTH: at max the swing is ONE FULL record rotation (peak-to-peak 1.8 s)
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
                              grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample);
@@ -2492,7 +2492,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // forth with the AUTO-SCRATCH LFO (left side up on the rise), follows the hand when grabbed, else holds.
     {
         if (uiScratchAutoScratch.load() && uiScratchShown.load())
-            uiScratchAngle.store (scratch.autoPos * (0.12f + 0.78f * getParam ("scratch_lfo_depth")));   // DEPTH scales the rock
+            uiScratchAngle.store (scratch.autoPos * scratch.autoScrub * 0.1745f);   // rock LOCKED to the audio swing (full turn at max depth)
         // (grabbed -> the display uses handAngle directly; idle -> the stored angle just holds)
     }
     for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)
