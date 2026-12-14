@@ -105,9 +105,13 @@ public:
             radius = dw * 0.455f;
             const float ang = grabbed ? handAngle : dspAngle;
             const float lr  = radius * 0.33f;
-            g.setColour (ph.withAlpha (grabbed ? 0.95f : 0.55f));
-            g.drawLine (centre.x, centre.y, centre.x + std::cos (ang) * lr, centre.y + std::sin (ang) * lr, 1.6f);
-            g.fillEllipse (centre.x + std::cos (ang) * lr * 0.82f - 3.0f, centre.y + std::sin (ang) * lr * 0.82f - 3.0f, 6.0f, 6.0f);
+            // orientation STRIPE across the top of the record (from just outside the label to near the
+            // rim). It rotates with the platter, so it shows spin/scratch movement - nothing in the centre.
+            const float th = ang - juce::MathConstants<float>::halfPi;      // points straight up at rest
+            const float r0 = lr * 1.08f, r1 = radius * 0.92f;
+            g.setColour (ph.withAlpha (grabbed ? 0.98f : 0.85f));
+            g.drawLine (centre.x + std::cos (th) * r0, centre.y + std::sin (th) * r0,
+                        centre.x + std::cos (th) * r1, centre.y + std::sin (th) * r1, 5.0f);
         }
     }
 
