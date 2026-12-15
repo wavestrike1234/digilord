@@ -1,0 +1,56 @@
+DIGILORD - Build an editable (unfrozen) master
+===============================================
+
+Goal: get DIGILORD into a fresh, UNFROZEN Max for Live device that lives in the
+right folder - so you never have to unfreeze again, and Max never dumps files to
+/Applications. From then on you keep this master and only FREEZE COPIES to ship.
+
+What's in this folder:
+  DIGILORD.maxpat ...... the whole device patcher, as a text/JSON file
+  dl363_*.js / db_rec .. the UI + engine scripts (the graphics)
+  *_v363.maxpat ........ the voice / pluggo sub-patchers
+  *.png ................ the graphics
+  digilord_*.wav ....... all 23 samples (current 4.1 kits: tight 707/808 + new 909)
+
+-------------------------------------------------------------------------------
+STEP 1 - Make a home folder
+  In Finder, create:  ~/Documents/Max 9/Max for Live Devices/DIGILORD/
+  Copy EVERYTHING from this folder into it (all the files above).
+
+STEP 2 - Make a blank INSTRUMENT device
+  In Ableton, from the browser drag "Max Instrument" (NOT Max Audio Effect,
+  and NOT DIGILORD) onto a MIDI track. Click Edit to open it in Max.
+  - It opens unfrozen, and because it's a normal new device it has a proper
+    home - this is what stops the /Applications dumping.
+
+STEP 3 - Point this device at the DIGILORD folder
+  File > Save As... and save this blank device into the
+  ~/Documents/Max 9/Max for Live Devices/DIGILORD/ folder you made in Step 1
+  (call it DIGILORD_master). Now the scripts, graphics and samples sitting
+  beside it are on the search path.
+
+STEP 4 - Bring the patcher in
+  - In Max: File > Open... and open DIGILORD.maxpat (from the DIGILORD folder).
+  - Edit > Select All (Cmd-A), then Edit > Copy (Cmd-C).
+  - Switch to your blank DIGILORD_master device window.
+  - Edit > Select All, Delete (to clear the 2-3 default objects).
+  - Edit > Paste (Cmd-V). All of DIGILORD drops in.
+
+STEP 5 - Check it
+  - Toggle View > Presentation to confirm the UI is laid out right.
+  - The graphics should draw (the .js files are found in the folder).
+  - Play the track: KIT 7 / 8 / 9 should sound; verify MIDI in/out works.
+  - Save (Cmd-S). This unfrozen device is now your MASTER. Keep it.
+
+STEP 6 - Ship a copy (only when distributing)
+  - Click the snowflake to FREEZE, then File > Save As... with a release name
+    (e.g. DIGILORD_v4.1.amxd). That frozen file is what goes to customers.
+  - Do NOT unfreeze that shipped copy. Go back to your unfrozen MASTER to edit.
+  - After freezing, send the .amxd to me and I'll confirm all 23 samples are
+    typed WAVE before you ship.
+
+-------------------------------------------------------------------------------
+If the paste looks incomplete: open DIGILORD.maxpat on its own, it still opens
+as a patcher - you can also use File > New From Clipboard after copying the
+objects. The key requirement is just that all the loose files above sit in the
+same folder as your device so the scripts/graphics/samples resolve.

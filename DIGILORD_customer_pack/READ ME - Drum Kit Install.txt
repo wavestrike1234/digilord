@@ -1,0 +1,36 @@
+DIGILORD - Drum Kit Samples (install)
+=====================================
+
+If KIT 7, KIT 8, or KIT 9 are silent (KIT DS always works - it is synthesized),
+the drum samples just need to be where Live can find them. One-time setup:
+
+1. Copy ALL 21 .wav files from the "samples" folder into your Ableton User Library:
+
+      Mac:      ~/Music/Ableton/User Library/
+      Windows:  Documents\Ableton\User Library\
+
+   (The User Library is listed under "Places" in Live's browser. Put the files in
+   the User Library root, or in a subfolder inside it - either is fine.)
+
+2. Quit and reopen Ableton Live.
+
+3. Load DIGILORD and play KIT 7 / 8 / 9 - the drums will now sound.
+
+That's it. Just loading and playing the device is all you ever need to do.
+
+-------------------------------------------------------------------------------
+IMPORTANT: Do NOT click "Edit" on the DIGILORD device (do not open it in Max).
+There is no need to, and it is not required for any of the steps above. Simply
+loading and playing the device is correct and safe.
+
+If the kits are still silent after step 2, the samples just aren't on Live's
+search path yet. The fix WITHOUT touching DIGILORD:
+
+   a. In Live's browser, drag a fresh "Max Audio Effect" (NOT DIGILORD) onto any
+      track, and click Edit on THAT device to open Max.
+   b. In Max: Options > File Preferences... > click "+", and add the folder that
+      holds these 21 .wav files.
+   c. Close Max, delete that temporary Max Audio Effect, quit and reopen Live.
+
+   (Using a blank Max Audio Effect means DIGILORD is never opened, so its
+   graphics are never affected.)

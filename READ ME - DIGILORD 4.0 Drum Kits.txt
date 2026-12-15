@@ -1,0 +1,41 @@
+DIGILORD 4.0 - Drum Kit Samples
+===============================
+
+Version 4.0 fixes the drum-kit sample problem. The samples for KIT 7, KIT 8,
+and KIT 9 are now bundled inside the device, so they should play as soon as you
+load DIGILORD - no setup, no copying files, nothing to install.
+
+(KIT DS always works on its own - it is synthesized, not sampled.)
+
+Just load DIGILORD 4.0 and play KIT 7 / 8 / 9. That is all you need to do.
+
+Only if a kit is still silent
+-----------------------------
+In the rare case KIT 7, 8, or 9 is silent after loading 4.0, it just means the
+samples aren't on Live's search path yet. You can fix it WITHOUT touching
+DIGILORD:
+
+1. Copy ALL 21 .wav files from the "samples" folder into your Ableton User
+   Library:
+
+      Mac:      ~/Music/Ableton/User Library/
+      Windows:  Documents\Ableton\User Library\
+
+   (The User Library is listed under "Places" in Live's browser. The files can
+   go in the User Library root or in a subfolder inside it - either is fine.)
+
+2. Quit and reopen Ableton Live.
+
+3. Load DIGILORD and play KIT 7 / 8 / 9 - the drums will now sound.
+
+If it is STILL silent after that, add the samples folder to Max's search path -
+again without ever opening DIGILORD:
+
+   a. In Live's browser, drag a fresh "Max Audio Effect" (NOT DIGILORD) onto any
+      track, and click Edit on THAT device to open Max.
+   b. In Max: Options > File Preferences... > click "+", and add the folder that
+      holds the 21 .wav files.
+   c. Close Max, delete that temporary Max Audio Effect, quit and reopen Live.
+
+   (Using a blank Max Audio Effect means DIGILORD is never opened, so its
+   graphics are never affected.)
