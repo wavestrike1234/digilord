@@ -2439,9 +2439,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const float restL = drumL[i] - kickL[i], restR = drumR[i] - kickR[i];
         l += restL * gD * gGrpD * gDr; r += restR * gD * gGrpD * gDr;   // non-kick drums + break (ducked)
         l *= gMix * gMaster; r *= gMix * gMaster;   // gMaster = FX gate on the whole mix (TARGET = MASTER)
-        // kick added AFTER the mix duck: only the drum group gain + FX gates touch it, never the sidechain
-        l += kickL[i] * gGrpD * gDr * gMaster;
-        r += kickR[i] * gGrpD * gDr * gMaster;
+        // kick is normally EXEMPT from the sidechain (it punches through). At the top of the
+        // DEPTH range, progressively pull the kick into the duck too (MIX/DRUMS targets), so a
+        // maxed sidechain crushes the WHOLE mix down - not just everything-but-the-kick.
+        const bool  crushKick = (scTarget == 0 || scTarget == 1);
+        const float overCrush = crushKick ? juce::jlimit (0.0f, 1.0f, (scDepth - 0.6f) * 2.5f) : 0.0f;
+        const float kickDuck  = 1.0f - overCrush * duck;
+        l += kickL[i] * gGrpD * gDr * gMaster * kickDuck;
+        r += kickR[i] * gGrpD * gDr * gMaster * kickDuck;
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
