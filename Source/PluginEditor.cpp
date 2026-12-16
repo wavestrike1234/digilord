@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.153  2026-12-16"
+#define DL_BUILD "v10.154  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -500,8 +500,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         else if (id == "fx_gate_target")
         {
             c->slider.textFromValueFunction = [] (double v) -> juce::String
-            {   // 0 = everything, 1 = bass + synths, 2 = synths only (matches Max gtsel)
-                static const char* lab[3] = { "ALL", "BAS+SYN", "SYNTH" };
+            {   // Max enum: 0 = Mix (all), 1 = Music (bass+synths), 2 = Synths only
+                static const char* lab[3] = { "MIX", "MUSIC", "SYNTHS" };
                 return lab[juce::jlimit (0, 2, (int) std::round (v))];
             };
             c->slider.updateText();
@@ -1120,11 +1120,11 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
           return m[juce::jlimit (0, 2, (int) std::round (v))]; };
         c.slider.updateText();
     }
-    // FX GATE TARGET reads DRUMS / SYNTHS / MASTER
+    // FX GATE TARGET reads MIX / MUSIC / SYNTHS (matches the Max enum)
     if (juce::String (dlp::PARAMS[c.def].id) == "fx_gate_target")
     {
         c.slider.textFromValueFunction = [] (double v) -> juce::String
-        { static const char* t[3] = { "DRUMS", "SYNTHS", "MASTER" };
+        { static const char* t[3] = { "MIX", "MUSIC", "SYNTHS" };
           return t[juce::jlimit (0, 2, (int) std::round (v))]; };
         c.slider.updateText();
     }

@@ -2440,7 +2440,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- FX rhythmic GATE (verbatim Max port) with per-bus TARGET routing ---
     // gsub = steps/bar per pattern; gstep = which steps are open; gtg = duty+depth; smoothed.
-    // TARGET gtsel: 0 = everything (drums+bass+synths+break), 1 = bass+synths, 2 = synths only.
+    // TARGET gtsel (Max "Mix/Music/Synths"): 0 = Mix (drums+bass+synths), 1 = Music (bass+synths), 2 = Synths.
     static const double gsubT[9] = { 4, 2, 4, 4, 4, 3, 6, 6, 6 };
     const bool   gateOn = getParam ("fx_gate_mute") > 0.5f;
     const int    gpatI  = juce::jlimit (0, 8, (int) std::round (getParam ("fx_gate_pattern")));
@@ -2508,11 +2508,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             const float gtg = 1.0f - gDep * ((gfr >= gLen || gstep < 0.5f) ? 1.0f : 0.0f);
             fxGateSm += (gtg - fxGateSm) * 0.0045f;
             const float gg = gateOn ? fxGateSm : 1.0f;
-            // TARGET: 0 = DRUMS, 1 = all SYNTHS at once, 2 = MASTER (whole mix)
-            gDr = (gtsel == 0) ? gg : 1.0f;                          // drums + break
-            gBs = (gtsel == 1) ? gg : 1.0f;                          // bass (a synth)
-            gSy = (gtsel == 1) ? gg : 1.0f;                          // chords / melody / mel2 / sample
-            gMaster = (gtsel == 2) ? gg : 1.0f;                      // whole mix
+            // TARGET (Max enum: 0=Mix, 1=Music, 2=Synths). The synths ALWAYS gate; the bass joins
+            // at Mix+Music; the drums only at Mix. There is no separate master-bus gate in the Max.
+            gSy     = gg;                                            // chords / melody / mel2 / sample
+            gBs     = (gtsel <= 1) ? gg : 1.0f;                      // bass - gated at Mix(0) + Music(1)
+            gDr     = (gtsel == 0) ? gg : 1.0f;                      // drums + break - gated at Mix(0) only
+            gMaster = 1.0f;                                          // (Max has no whole-mix gate target)
         }
 
         float l = 0.0f, r = 0.0f;
