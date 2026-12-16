@@ -601,10 +601,23 @@ void DigilordAudioProcessor::redoDrumGrid()
 // Max bgaps(): a decelerating bounce series. q = samples per beat; tm 0..1 sets the
 // initial gap (and total length); sync snaps each gap to a power-of-two beat division;
 // rev reverses the order (accelerating). Returns the number of gaps written to out[].
+// clock divisions the BOUNCE TIME encoder selects when SYNC is on (fractions of a beat q).
+// Indices match the readout labels in the editor: 1/1,1/2,1/4,1/4T,1/8,1/8T,1/16,1/16T,1/32.
+static const double kBounceDivBeats[9] = { 4.0, 2.0, 1.0, 2.0/3.0, 0.5, 1.0/3.0, 0.25, 1.0/6.0, 0.125 };
+
 int DigilordAudioProcessor::computeBounceGaps (double q, float tm, bool sync, bool rev, double* out) const
 {
     const double minGap = sampleRate * 0.011;                 // 11 ms floor (Max 0xb)
-    const double x = q * (0.1 + tm * 1.4) * 1.2;              // initial gap
+    // SYNC: the encoder picks a clock division -> an even, tempo-locked retrigger at that rate
+    if (sync)
+    {
+        const int idx = juce::jlimit (0, 8, (int) std::round (tm * 8.0));
+        const double g = juce::jmax (minGap, kBounceDivBeats[idx] * q);
+        const int n = juce::jlimit (2, 16, (int) std::round (2.0 * q / g));   // ~2 beats of retriggers
+        for (int i = 0; i < n; ++i) out[i] = g;
+        return n;
+    }
+    const double x = q * (0.1 + tm * 1.4) * 1.2;              // initial gap (free: accelerating bounce)
     double T = 0.0, y = x; int k = 0;                         // total duration (ratio 0.74)
     while (k < 16 && y > minGap) { T += y; y *= 0.74; ++k; }
     double b[16]; double u = 0.0; int n = 0; y = x;           // gaps with easing ratio 0.83 -> 0.74

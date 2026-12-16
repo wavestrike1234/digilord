@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.137  2026-12-16"
+#define DL_BUILD "v10.138  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -402,6 +402,19 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         // SYNC switch (LED) beside the delay TIME encoder: S = tempo-synced divisions, T = free ms
         delaySyncSel = std::make_unique<LedSelector> (*sp, juce::StringArray { "T", "S" });
         addAndMakeVisible (*delaySyncSel);
+    }
+
+    // BOUNCE TIME encoders (per drum + the SMP break): re-label the TIME readout when
+    // that voice's BOUNCE SYNC flips. The text function itself is (re)installed per layout
+    // in the per-control setup, since styleValueBox resets it on each drum-panel relayout.
+    for (auto* c : ctls)
+    {
+        const juce::String bt = dlp::PARAMS[c->def].id;
+        if (! bt.endsWith ("_bounce_time")) continue;
+        juce::Slider* sl = &c->slider;
+        if (auto* sp = proc.apvts.getParameter (bt.dropLastCharacters (4) + "sync"))
+            bounceSyncAttaches.push_back (std::make_unique<juce::ParameterAttachment> (*sp,
+                [sl] (float) { sl->updateText(); }, nullptr));
     }
 
     // SMP/BREAK DIVISIONS and RND PITCH: whole numbers, shown without decimals
@@ -945,6 +958,22 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     if (juce::String (dlp::PARAMS[c.def].id) == "break_gate_length")
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 100.0)) + "%"; };
+        c.slider.updateText();
+    }
+    // BOUNCE TIME: clock divisions when this voice's BOUNCE SYNC is on, else a free-time %
+    if (juce::String (dlp::PARAMS[c.def].id).endsWith ("_bounce_time"))
+    {
+        const juce::String syncId = juce::String (dlp::PARAMS[c.def].id).dropLastCharacters (4) + "sync";
+        c.slider.textFromValueFunction = [this, syncId] (double v) -> juce::String
+        {
+            if (auto* sp = proc.apvts.getRawParameterValue (syncId))
+                if (sp->load() > 0.5f)
+                {
+                    static const char* d[9] = { "1/1","1/2","1/4","1/4T","1/8","1/8T","1/16","1/16T","1/32" };
+                    return d[juce::jlimit (0, 8, (int) std::round (v * 8.0))];
+                }
+            return juce::String ((int) std::round (v * 100.0)) + "%";
+        };
         c.slider.updateText();
     }
     // MELODY / MELODY 2 (SH-101) amount encoders read on a 1-10 integer scale (no decimals)

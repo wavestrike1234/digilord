@@ -260,6 +260,7 @@ private:
     std::unique_ptr<LedSelector> delaySyncSel;       // delay T(ime) / S(ync) selector
     juce::Slider* tapeTimeSlider = nullptr;          // TIME encoder (shows ms or sync division)
     std::unique_ptr<juce::ParameterAttachment> tapeSyncAttach;   // refresh TIME text when S/T flips
+    std::vector<std::unique_ptr<juce::ParameterAttachment>> bounceSyncAttaches;   // per-drum BOUNCE TIME re-label on SYNC flip
     std::unique_ptr<juce::ParameterAttachment> drumsSoloLink;    // drum group solo -> mixer drum solos
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
     juce::TextButton smpMuteBtn { "M" }, smpSoloBtn { "S" };   // SMP-page M/S (mirror the mixer SMP channel)
