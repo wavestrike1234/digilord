@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.143  2026-12-16"
+#define DL_BUILD "v10.144  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -428,6 +428,15 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         // SYNC switch (LED) beside the delay TIME encoder: S = tempo-synced divisions, T = free ms
         delaySyncSel = std::make_unique<LedSelector> (*sp, juce::StringArray { "T", "S" });
         addAndMakeVisible (*delaySyncSel);
+    }
+
+    // MELODY 2 engine select: one button, two LEDs (SH like Melody / TB like Bass)
+    if (auto* ep = proc.apvts.getParameter ("melody_2_engine"))
+    {
+        mel2EngineSel = std::make_unique<LedSelector> (*ep, juce::StringArray { "SH", "TB" });
+        addAndMakeVisible (*mel2EngineSel);
+        mel2EngineAttach = std::make_unique<juce::ParameterAttachment> (*ep,
+            [this] (float) { resized(); repaint(); }, nullptr);   // swap the panel when the engine flips
     }
 
     // BOUNCE TIME encoders (per drum + the SMP break): re-label the TIME readout when
@@ -2256,6 +2265,13 @@ void DigilordAudioProcessorEditor::resized()
       else
           layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
                              {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
+    // MELODY 2: TB/SH engine selector in the first control area (visible only on this voice)
+    if (mel2EngineSel)
+    {
+        const bool show = (activeVoice == 3);
+        mel2EngineSel->setVisible (show);
+        if (show) mel2EngineSel->setBounds (rVoice.getX() + 12, rVoice.getY() + 22, 40, 34);
+    }
     // MEL2 has no PRESET slot in its panel body -> put the clickable preset NAME button
     // in the panel title bar (top-right). SAMPLE now has its own PRESET button in the header.
     if (activeVoice == 3)

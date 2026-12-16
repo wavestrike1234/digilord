@@ -170,6 +170,8 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     sh101.prepare (sr, samplesPerBlock);
     sh101Buf.setSize (2, samplesPerBlock);
     tb303.prepare (sr, samplesPerBlock);
+    tb303b.prepare (sr, samplesPerBlock);                 // Melody 2 alt TB-303 engine
+    m2EnginePrev = getParam ("melody_2_engine") > 0.5f;
     tb303Buf.setSize (2, samplesPerBlock);
     juno2.prepare (sr, samplesPerBlock);
     juno2Buf.setSize (2, samplesPerBlock);
@@ -1597,7 +1599,9 @@ void DigilordAudioProcessor::triggerStep (int s)
         }
     }
     playVoice (2, [&] (int n, bool, bool) { sh101.noteOn (n); },                     [&] (int n) { sh101.noteOff (n); }, melExtra);
-    playVoice (3, [&] (int n, bool, bool) { juno2.noteOn (n); },                     [&] (int n) { juno2.noteOff (n); });
+    const bool m2tb = getParam ("melody_2_engine") > 0.5f;   // Melody 2: TB-303 (1) vs SH-101 (0)
+    playVoice (3, [&] (int n, bool slide, bool accent) { if (m2tb) tb303b.noteOn (n, accent, slide, false); else juno2.noteOn (n); },
+                  [&] (int n) { if (m2tb) tb303b.noteOff (n); else juno2.noteOff (n); });
     playVoice (4, [&] (int n, bool, bool) { sampler.noteOn (n, sampleParams()); },   [&] (int n) { sampler.noteOff (n); });
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
@@ -1791,7 +1795,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             const int ln = lockToScale (nn);   // live melodic play snaps to key/scale
             const int mTrans = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;   // MELODY TRANSPOSE (+/-1 oct), live too
             switch (activeVoice) { case 0: juno.noteOn (ln); break; case 1: tb303.noteOn (ln); break;
-                                   case 2: sh101.noteOn (ln + mTrans); break; case 3: juno2.noteOn (ln); break;
+                                   case 2: sh101.noteOn (ln + mTrans); break;
+                                   case 3: if (getParam ("melody_2_engine") > 0.5f) tb303b.noteOn (ln); else juno2.noteOn (ln); break;
                                    case 4: sampler.noteOn (nn, smp); break; }
         }
         else if (m.isNoteOff())
@@ -1816,7 +1821,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             const int ln = lockToScale (nn);   // match the locked note used on note-on
             const int mTrans = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;   // match the transposed note-on
             switch (activeVoice) { case 0: juno.noteOff (ln); break; case 1: tb303.noteOff (ln); break;
-                                   case 2: sh101.noteOff (ln + mTrans); break; case 3: juno2.noteOff (ln); break;
+                                   case 2: sh101.noteOff (ln + mTrans); break;
+                                   case 3: if (getParam ("melody_2_engine") > 0.5f) tb303b.noteOff (ln); else juno2.noteOff (ln); break;
                                    case 4: sampler.noteOff (nn); break; }
         }
     }
@@ -1907,12 +1913,17 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // open (its sequencer note-off already fired, so seqNoteV is -1 and a plain noteOff
         // wouldn't close a sustained gate). allOff() overrides sustain and starts the release.
         // Done only on the stop EDGE so live MIDI play-through still works while stopped.
-        juno.allOff();   tb303.allOff();   sh101.allOff();   juno2.allOff();   sampler.allOff();
+        juno.allOff();   tb303.allOff();   sh101.allOff();   juno2.allOff();   tb303b.allOff();   sampler.allOff();
         seqChord0.clear(); seqChordNotes.clear();
         arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0;
         for (int v = 0; v < 5; ++v) { seqNoteV[v] = -1; seqHoldV[v] = 0; }
     }
     seqRunPrev = seqRun;
+
+    // Melody 2 engine flip (TB<->SH): release notes on BOTH engines so none hang on the old one
+    const bool m2eng = getParam ("melody_2_engine") > 0.5f;
+    if (m2eng != m2EnginePrev) { juno2.allOff(); tb303b.allOff(); seqNoteV[3] = -1; seqHoldV[3] = 0; }
+    m2EnginePrev = m2eng;
 
     // --- ANALOG: amount dial + a slow shared pitch drift (random walk) applied to all synths.
     // Max: ancents = analog * wander * 45 (shared drift); per-note random is done in each engine.
@@ -2320,7 +2331,65 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
     }
     juno2Buf.setSize (2, numSamples, false, false, true); juno2Buf.clear();
-    juno2.renderBlock (juno2Buf, jp2, getParam ("melody_2_tb_mode") > 0.5f ? 0.4f : 0.0f);
+    if (getParam ("melody_2_engine") > 0.5f)
+    {
+        // MELODY 2 = TB-303 (a 2nd Bass): build its own params from melody_2_tb_* and render
+        dltb303::Params bp2;
+        bp2.analogAmt = analogAmt; bp2.analogDrift = analogDriftCents;
+        bp2.cutoff = getParam ("melody_2_tb_cutoff");
+        bp2.reso   = getParam ("melody_2_tb_reso");
+        bp2.envMod = getParam ("melody_2_tb_env_mod");
+        bp2.decay  = getParam ("melody_2_tb_decay");
+        bp2.accent = getParam ("melody_2_tb_accent");
+        bp2.drive  = getParam ("melody_2_tb_drive");
+        bp2.slideMs= getParam ("melody_2_tb_slide");
+        bp2.wave   = (int) std::round (getParam ("melody_2_tb_wave"));
+        bp2.osc2   = getParam ("melody_2_tb_osc2_pitch");
+        bp2.osc2on = getParam ("melody_2_tb_osc") > 0.5f;
+        bp2.pano   = getParam ("melody_2_tb_pano");
+        bp2.rr     = getParam ("melody_2_tb_rr") > 0.5f;
+        bp2.overdrive = getParam ("melody_2_tb_overdrive");
+        bp2.mod    = (int) std::round (getParam ("melody_2_tb_mod"));
+        bp2.lfo1Rate  = getParam ("melody_2_tb_lfo1_rate");
+        bp2.lfo1Amt   = getParam ("melody_2_tb_lfo1_amt");
+        bp2.lfo1Shape = (int) std::round (getParam ("melody_2_tb_lfo1_sandh"));
+        bp2.lfo2Rate  = getParam ("melody_2_tb_lfo2_rate");
+        bp2.lfo2Amt   = getParam ("melody_2_tb_lfo2_amt");
+        tb303b.renderBlock (juno2Buf, bp2);
+        // Bass-style DJ HIGHPASS (own filter state), then VOL - "exactly like the Bass synth"
+        {
+            const float hpf   = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hpf"));
+            const float hpres = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hp_res"));
+            const float hplfo = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hp_lfo"));
+            const float hpdep = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hp_depth"));
+            const float vol   = getParam ("melody_2_tb_volume");
+            const double sr = sampleRate;
+            float* bl = juno2Buf.getWritePointer (0); float* br = juno2Buf.getWritePointer (1);
+            for (int i = 0; i < numSamples; ++i)
+            {
+                b2HpLph = std::fmod (b2HpLph + (float) ((hplfo * 5.4) / sr), 1.0f);
+                const float hppos = juce::jlimit (0.0f, 1.0f, hpf + std::sin (juce::MathConstants<float>::twoPi * b2HpLph) * hpdep * 0.5f * (hplfo > 0.001f ? 1.0f : 0.0f));
+                const float hpamt = juce::jlimit (0.0f, 1.0f, (hppos - 0.02f) * 25.0f);
+                const float hpfc  = 20.0f * std::pow (500.0f, hppos);
+                const float hpg   = std::tan (juce::MathConstants<float>::pi * juce::jlimit (20.0f, (float) (sr * 0.45), hpfc) / (float) sr);
+                const float hpk   = 2.0f - 1.85f * hpres;
+                const float hpa1  = 1.0f / (1.0f + hpg * (hpg + hpk));
+                const float hpa2  = hpg * hpa1, hpa3 = hpg * hpa2;
+                float xl = bl[i];
+                { const float v3 = xl - b2HpZ2L; const float v1 = hpa1 * b2HpZ1L + hpa2 * v3; const float v2 = b2HpZ2L + hpa2 * b2HpZ1L + hpa3 * v3;
+                  b2HpZ1L = 2.0f * v1 - b2HpZ1L; b2HpZ2L = 2.0f * v2 - b2HpZ2L;
+                  const float hp = xl - hpk * v1 - v2; xl = xl + (hp - xl) * hpamt; }
+                float xr = br[i];
+                { const float v3 = xr - b2HpZ2R; const float v1 = hpa1 * b2HpZ1R + hpa2 * v3; const float v2 = b2HpZ2R + hpa2 * b2HpZ1R + hpa3 * v3;
+                  b2HpZ1R = 2.0f * v1 - b2HpZ1R; b2HpZ2R = 2.0f * v2 - b2HpZ2R;
+                  const float hp = xr - hpk * v1 - v2; xr = xr + (hp - xr) * hpamt; }
+                const float hpmk = 1.0f + hpamt * (hppos * 1.55f);
+                bl[i] = xl * hpmk * vol; br[i] = xr * hpmk * vol;
+            }
+        }
+    }
+    else
+        juno2.renderBlock (juno2Buf, jp2, getParam ("melody_2_tb_mode") > 0.5f ? 0.4f : 0.0f);
     samplerBuf.setSize (2, numSamples, false, false, true); samplerBuf.clear();
     sampler.renderBlock (samplerBuf, smp);
 

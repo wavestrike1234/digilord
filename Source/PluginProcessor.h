@@ -219,6 +219,7 @@ private:
     void triggerStep (int s);
     long lastAbsStep = -1;                        // host-synced 16th-note index last fired
     bool seqRunPrev = false;                      // was the sequencer running last block (for stop-edge detection)
+    bool m2EnginePrev = false;                     // Melody 2 engine last block (release both on a TB<->SH flip)
     long seqAbs = 0;                              // monotonic step counter (for per-lane polymeter)
     dlsample::Params sampleParams() const;
     bool genPrev = false;                        // rising-edge latch for the GENERATE button
@@ -273,6 +274,8 @@ private:
     juce::AudioBuffer<float> tb303Buf;
     // Max bass DJ-filter HP (TPT SVF highpass + resonance + makeup gain + LFO) state
     float bHpZ1L = 0.0f, bHpZ2L = 0.0f, bHpZ1R = 0.0f, bHpZ2R = 0.0f, bHpLph = 0.0f;
+    dltb303::Engine tb303b;                     // MELODY 2 alt engine: 2nd TB-303 (TB mode)
+    float b2HpZ1L = 0.0f, b2HpZ2L = 0.0f, b2HpZ1R = 0.0f, b2HpZ2R = 0.0f, b2HpLph = 0.0f;   // Melody 2 TB HP filter state
     // SMP/break rhythmic GATE (tempo-synced tremolo gate) state
     float bGatePhase = 0.0f, bGateEnv = 0.0f;
     dlsh101poly::Engine juno2;                  // MELODY 2 voice (polyphonic SH-101)
