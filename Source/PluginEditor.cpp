@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.149  2026-12-16"
+#define DL_BUILD "v10.150  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1643,12 +1643,8 @@ void DigilordAudioProcessorEditor::resized()
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); melodyPresetBox.setBounds (pr); presetNameBtn[2].setBounds (pr); } }
-        // TUNE: oscillator OCTAVE (2/4/8/16, 2=high at top) on the right; PORTA/TRANSP,
-        //       OCT JUMP/EVERY and TB MODE stacked at the left (EVERY + TB MODE shrunk to fit)
-        { auto bd = panel ("TUNE", 160);
-          auto octCol = bd.removeFromRight (52);           // tall octave selector = room for all 4 LEDs + labels
-          bd.removeFromRight (4);
-          putSel ("melody_range", octCol, "OCT");
+        // TUNE: PORTA/TRANSP, OCT JUMP/EVERY and TB MODE stacked (oscillator OCTAVE now lives in VCO)
+        { auto bd = panel ("TUNE", 112);
           const int rh = bd.getHeight() / 3;
           auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
           { const int tw = 57;                               // TRANSP needs room for "+12"/"-12"
@@ -1667,16 +1663,17 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("melody_rate",      c (r1, 1), "RATE");
           putSel ("melody_lfo_sync",  c (r2, 0), "SYNC");
           putSel ("melody_lfo_clock", c (r2, 1), "TRIGGER"); }
-        // VCO (SH-101): MOD / PW / PWM / SOURCE  +  SOURCE MIXER row (RANGE moved to TUNE)
-        { auto bd = panel ("VCO", 270);
+        // VCO (SH-101): MOD / OCT / PW / PWM / SOURCE  +  SOURCE MIXER row (octave selector to the right of MOD)
+        { auto bd = panel ("VCO", 318);
           auto r1 = bd.removeFromTop (bd.getHeight() * 46 / 100);
           rSourceMixer = bd.removeFromTop (12);          // "SOURCE MIXER" sub-heading (paint, left-aligned)
           auto r2 = bd;
-          { const int cw = r1.getWidth() / 4;
+          { const int cw = r1.getWidth() / 5;
             knob   ("melody_vib",    { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "MOD");
-            knob   ("melody_pw",     { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "PW");
-            knob   ("melody_pwm",    { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PWM");
-            putSel ("melody_pwmsrc", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "SOURCE"); }
+            putSel ("melody_range",  { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "OCT");
+            knob   ("melody_pw",     { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PW");
+            knob   ("melody_pwm",    { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "PWM");
+            putSel ("melody_pwmsrc", { r1.getX() + 4 * cw, r1.getY(), cw, r1.getHeight() }, "SOURCE"); }
           { const int cw = r2.getWidth() / 5;
             auto c = [&] (int k) { return juce::Rectangle<int> (r2.getX() + k * cw, r2.getY(), cw, r2.getHeight()); };
             knob   ("melody_pls",    c (0), "PLS");
@@ -1835,12 +1832,8 @@ void DigilordAudioProcessorEditor::resized()
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); presetNameBtn[3].setBounds (pr); } }
-        // TUNE: oscillator OCTAVE (2/4/8/16, 2=high at top) on the right; PORTA/TRANSP,
-        //       OCT JUMP/EVERY and TB MODE stacked at the left (EVERY + TB MODE shrunk to fit)
-        { auto bd = panel ("TUNE", 150);
-          auto octCol = bd.removeFromRight (52);           // tall octave selector = room for all 4 LEDs + labels
-          bd.removeFromRight (4);
-          putSel ("melody_2_range", octCol, "OCT");
+        // TUNE: PORTA/TRANSP, OCT JUMP/EVERY and TB MODE stacked (oscillator OCTAVE now lives in VCO)
+        { auto bd = panel ("TUNE", 112);
           const int rh = bd.getHeight() / 3;
           auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
           { const int cw = top.getWidth() / 2;
@@ -1858,16 +1851,17 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("melody_2_rate",      c (r1, 1), "RATE");
           putSel ("melody_2_lfo_sync",  c (r2, 0), "SYNC");
           putSel ("melody_2_lfo_clock", c (r2, 1), "TRIGGER"); }
-        // VCO (SH-101): MOD / PW / PWM / SOURCE  +  SOURCE MIXER row (RANGE moved to TUNE)
-        { auto bd = panel ("VCO", 280);
+        // VCO (SH-101): MOD / OCT / PW / PWM / SOURCE  +  SOURCE MIXER row (octave selector to the right of MOD)
+        { auto bd = panel ("VCO", 318);
           auto r1 = bd.removeFromTop (bd.getHeight() * 46 / 100);
           rSourceMixer = bd.removeFromTop (12);          // "SOURCE MIXER" sub-heading (paint, left-aligned)
           auto r2 = bd;
-          { const int cw = r1.getWidth() / 4;
+          { const int cw = r1.getWidth() / 5;
             knob   ("melody_2_vib",    { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "MOD");
-            knob   ("melody_2_pw",     { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "PW");
-            knob   ("melody_2_pwm",    { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PWM");
-            putSel ("melody_2_pwmsrc", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "SOURCE"); }
+            putSel ("melody_2_range",  { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "OCT");
+            knob   ("melody_2_pw",     { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PW");
+            knob   ("melody_2_pwm",    { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "PWM");
+            putSel ("melody_2_pwmsrc", { r1.getX() + 4 * cw, r1.getY(), cw, r1.getHeight() }, "SOURCE"); }
           { const int cw = r2.getWidth() / 5;
             auto c = [&] (int k) { return juce::Rectangle<int> (r2.getX() + k * cw, r2.getY(), cw, r2.getHeight()); };
             knob   ("melody_2_pls",    c (0), "PLS");
