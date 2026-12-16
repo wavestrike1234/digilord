@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.151  2026-12-16"
+#define DL_BUILD "v10.152  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1245,6 +1245,14 @@ void DigilordAudioProcessorEditor::updateVisibility()
         // per-synth SAVE buttons removed: saving lives in the preset-name dropdown now
         if (cid == "chords_preset_store" || cid == "bass_preset_store"
             || cid == "melody_preset_store") vis = false;
+        // MELODY 2 shares voice 3 between two engines (SH = melody_2_*, TB = melody_2_tb_*).
+        // Show only the loaded engine's knobs/buttons so the other engine's controls don't linger
+        // at their stale positions when swapping. (LENGTH box is common to both, leave it alone.)
+        if (activeVoice == 3 && cid.startsWith ("melody_2_") && ! cid.endsWith ("_steps"))
+        {
+            const bool tbEng = proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f;
+            vis = vis && (cid.startsWith ("melody_2_tb_") ? tbEng : ! tbEng);
+        }
         c->slider.setVisible (vis && ! c->isButton);
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);

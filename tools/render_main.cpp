@@ -222,6 +222,9 @@ int main()
         juce::AudioBuffer<float> buf (2, 256); juce::MidiBuffer midi;
         for (int blk = 0; blk < 10; ++blk) { buf.clear(); proc.processBlock (buf, midi); }
     }
+    if (std::getenv ("DL_M2ENGINE"))             // Melody 2 engine: 0=SH, 1=TB (test only)
+        if (auto* p = proc.apvts.getParameter ("melody_2_engine"))
+            p->setValueNotifyingHost (atof (std::getenv ("DL_M2ENGINE")) > 0.5 ? 1.0f : 0.0f);
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
     juce::Image img = ed->createComponentSnapshot (ed->getLocalBounds());
