@@ -1890,22 +1890,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     if (! seqRun) lastAbsStep = -1;                  // re-arm host sync on the next play
     const double ppqPerSample = (tempo / 60.0) / sampleRate;   // beats per sample
 
-    if (! seqRun)   // stopped: release any held sequencer notes on every voice
+    if (! seqRun && seqRunPrev)   // the moment the transport / PLAY stops
     {
-        if (seqNoteV[0] >= 0) juno.noteOff  (seqNoteV[0]);
-        for (int h : seqChord0) juno.noteOff (h);          // release the sounding chord
-        seqChord0.clear();
-        // ARP kill: when the transport stops with the arp sounding the chords synth, the
-        // sequencer stops advancing so the arp never releases its last note(s) -> kill them.
-        for (int h : arpSounding) juno.noteOff (h);
+        // Force EVERY voice fully off - including any note the SUSTAIN feature is holding
+        // open (its sequencer note-off already fired, so seqNoteV is -1 and a plain noteOff
+        // wouldn't close a sustained gate). allOff() overrides sustain and starts the release.
+        // Done only on the stop EDGE so live MIDI play-through still works while stopped.
+        juno.allOff();   tb303.allOff();   sh101.allOff();   juno2.allOff();   sampler.allOff();
+        seqChord0.clear(); seqChordNotes.clear();
         arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0;
-        seqChordNotes.clear();
-        if (seqNoteV[1] >= 0) tb303.noteOff (seqNoteV[1]);
-        if (seqNoteV[2] >= 0) sh101.noteOff (seqNoteV[2]);
-        if (seqNoteV[3] >= 0) juno2.noteOff (seqNoteV[3]);
-        if (seqNoteV[4] >= 0) sampler.noteOff (seqNoteV[4]);
         for (int v = 0; v < 5; ++v) { seqNoteV[v] = -1; seqHoldV[v] = 0; }
     }
+    seqRunPrev = seqRun;
 
     // --- ANALOG: amount dial + a slow shared pitch drift (random walk) applied to all synths.
     // Max: ancents = analog * wander * 45 (shared drift); per-note random is done in each engine.

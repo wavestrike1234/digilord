@@ -218,6 +218,7 @@ private:
     void advanceStep();
     void triggerStep (int s);
     long lastAbsStep = -1;                        // host-synced 16th-note index last fired
+    bool seqRunPrev = false;                      // was the sequencer running last block (for stop-edge detection)
     long seqAbs = 0;                              // monotonic step counter (for per-lane polymeter)
     dlsample::Params sampleParams() const;
     bool genPrev = false;                        // rising-edge latch for the GENERATE button
