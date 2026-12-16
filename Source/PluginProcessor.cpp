@@ -272,6 +272,9 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         return lo * std::pow (hi / lo, juce::jlimit (0.0f, 10.0f, D) / 10.0f);
     };
     auto decP = [&] (int ln) { return getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_decay").toRawUTF8()); };
+    // TUNE knob is a unified 0..10 scale: 5 = centre (original pitch), 0 = -12 st, 10 = +12 st.
+    auto tuneRatio = [] (float D) { return std::pow (2.0f, (juce::jlimit (0.0f, 10.0f, D) - 5.0f) * 0.2f); };
+    auto tuneP = [&] (int ln) { return tuneRatio (getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_tune").toRawUTF8())); };
 
     // CUSTOM KIT: play the lane's dropped sample; a lane with no sample is silent
     // (no fall-through to the synth voices).
@@ -295,15 +298,8 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     {
         d.useSample = true;
         d.sBuf = &kitSample[kit][lane];
-        // TUNE knob -> playback pitch. Hz-ranged lanes map around their default.
-        float pitch = 1.0f;
-        switch (lane)
-        {
-            case 0: pitch = pr ("kick_tune")   / 55.0f;  break;
-            case 1: pitch = pr ("snare_tune")  / 200.0f; break;
-            case 2: pitch = pr ("midtom_tune") / 120.0f; break;
-            default: pitch = pr ((juce::String (pfx[lane]) + "_tune").toRawUTF8()); break;  // 0.5..2 ratio
-        }
+        // TUNE knob (0..10) -> playback pitch, +/-12 semitones around centre (5)
+        const float pitch = tuneP (lane);
         d.sRate = (float) (kitFileRate / sampleRate) * juce::jlimit (0.25f, 4.0f, pitch * detune);
         d.decRate = sampleDecRate (decP (lane));       // DECAY envelope on the kit sample
         return;
@@ -311,15 +307,15 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
 
     switch (lane)
     {
-        case 0: d.freq = pr ("kick_tune") * detune; d.decRate = 1000.0f / synthDec (pr ("kick_decay"), 20.0f, 2000.0f); break;
-        case 1: d.freq = pr ("snare_tune") * detune; d.freq2 = d.freq * 1.6f;
+        case 0: d.freq = 55.0f * tuneP (0) * detune; d.decRate = 1000.0f / synthDec (pr ("kick_decay"), 20.0f, 2000.0f); break;
+        case 1: d.freq = 200.0f * tuneP (1) * detune; d.freq2 = d.freq * 1.6f;
                 d.decRate = 1000.0f / synthDec (pr ("snare_decay"), 10.0f, 1000.0f); break;
-        case 2: d.freq = pr ("midtom_tune") * detune; d.decRate = 1000.0f / synthDec (pr ("midtom_decay"), 20.0f, 1500.0f); break;
-        case 3: d.freq = 1700.0f * pr ("rim_tune") * detune; d.decRate = 40.0f / synthDec (pr ("rim_decay"), 0.3f, 3.0f); break;
+        case 2: d.freq = 120.0f * tuneP (2) * detune; d.decRate = 1000.0f / synthDec (pr ("midtom_decay"), 20.0f, 1500.0f); break;
+        case 3: d.freq = 1700.0f * tuneP (3) * detune; d.decRate = 40.0f / synthDec (pr ("rim_decay"), 0.3f, 3.0f); break;
         case 4: d.decRate = 24.0f / synthDec (pr ("clap_decay"), 0.3f, 3.0f); break;
-        case 5: d.freq = 8000.0f * pr ("chat_tune"); d.decRate = 55.0f / synthDec (pr ("chat_decay"), 0.5f, 2.0f); break;
-        case 6: d.freq = 7000.0f * pr ("ohat_tune"); d.decRate = 12.0f / synthDec (pr ("ohat_decay"), 0.15f, 1.0f); break;
-        case 7: d.freq = 540.0f * pr ("cowbell_tune"); d.freq2 = d.freq * 1.5f;
+        case 5: d.freq = 8000.0f * tuneP (5); d.decRate = 55.0f / synthDec (pr ("chat_decay"), 0.5f, 2.0f); break;
+        case 6: d.freq = 7000.0f * tuneP (6); d.decRate = 12.0f / synthDec (pr ("ohat_decay"), 0.15f, 1.0f); break;
+        case 7: d.freq = 540.0f * tuneP (7); d.freq2 = d.freq * 1.5f;
                 d.decRate = 18.0f / synthDec (pr ("cowbell_decay"), 0.15f, 1.0f); break;
         default: break;
     }
@@ -1050,7 +1046,7 @@ void DigilordAudioProcessor::generatePattern()
                                    "clap_density","chat_density","ohat_density","cowbell_density" };
     if (getParam ("drums_euclid") > 0.5f)
     {
-        for (int lane = 0; lane < 8; ++lane) fillEuclidLane (lane, getParam (dens[lane]));
+        for (int lane = 0; lane < 8; ++lane) fillEuclidLane (lane, getParam (dens[lane]) * 0.1f);   // DENSITY 0..10 -> 0..1
         return;   // EUC fills drums only; leave the note sequence as-is
     }
     genBeatDrums();
@@ -1560,7 +1556,7 @@ void DigilordAudioProcessor::triggerStep (int s)
     static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
     static const char* laneLen[8] = { "kick_length","snare_length","midtom_length","rim_length",
                                       "clap_length","chat_length","ohat_length","cowbell_length" };
-    const float accent = getParam ("drum_accent") * 0.01f;              // 0..1 accent amount
+    const float accent = getParam ("drum_accent") * 0.1f;               // ACCENT 0..10 -> 0..1
     // Max accent model: v = BASEVEL + ACC*(SCHEME[beat]-BASEVEL). At accent 0 every
     // hit is BASEVEL (100); at accent 1 the four 16ths of a beat are 127/100/75/50 —
     // so HIT 1 rises 100->127 as the dial goes up (it was previously pinned at full).
@@ -1819,7 +1815,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const int  eLen = juce::jlimit (1, kSteps, uiDrumPatLen.load());
         if (al >= 0 && al < 8)
         {
-            const float d = getParam (eDens[al]);
+            const float d = getParam (eDens[al]) * 0.1f;                       // DENSITY 0..10 -> 0..1
             const bool eucJustOn = eucOn && ! eucPrev;
             const bool densChanged = (al == eucLanePrev) && std::abs (d - eucDensActivePrev) > 0.0015f;
             const bool lenChanged  = (al == eucLanePrev) && (eLen != eucLenPrev);
@@ -2074,7 +2070,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // the KICK is captured separately so it can bypass the sidechain (it TRIGGERS the duck but
     // its own audio must pass through un-ducked)
     juce::HeapBlock<float> kickL (numSamples), kickR (numSamples);
-    const float drive = 1.0f + getParam ("drum_drive") * 0.04f;   // 1..5
+    const float drive = 1.0f + getParam ("drum_drive") * 0.4f;    // DRIVE 0..10 -> 1..5
     const float driveNorm = std::tanh (drive);
     // --- SMP/break rhythmic GATE: tempo-synced tremolo gate on the break channel ---
     const float bPitch    = getParam ("break_pitch");   // time-preserving pitch shift (not a speed change)
