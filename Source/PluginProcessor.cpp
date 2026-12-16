@@ -259,6 +259,20 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     // Max: rp = pow(2, noise() * drp * 0.075) -> up to +-9 semitones per hit
     const float detune = std::pow (2.0f, (rng.nextFloat() * 2.0f - 1.0f) * rp * 0.075f);
 
+    // DECAY knob is a unified 0..10 scale on every drum.
+    //  - sampled drums: 0..10 -> amplitude-decay rate for the exp env in renderDrum
+    //    (1 ~= 32ms, very short; 10 ~= natural full sample).
+    //  - synth drums: 0..10 maps back into each voice's original decay range so the
+    //    analog voices behave exactly as before across the knob.
+    auto sampleDecRate = [] (float D) {
+        const float tauMs = 15.0f * std::pow (2000.0f, juce::jlimit (0.0f, 10.0f, D) / 10.0f);
+        return 1000.0f / tauMs;                       // 1/sec, used as exp(-t * decRate)
+    };
+    auto synthDec = [] (float D, float lo, float hi) {
+        return lo * std::pow (hi / lo, juce::jlimit (0.0f, 10.0f, D) / 10.0f);
+    };
+    auto decP = [&] (int ln) { return getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_decay").toRawUTF8()); };
+
     // CUSTOM KIT: play the lane's dropped sample; a lane with no sample is silent
     // (no fall-through to the synth voices).
     if (uiCustomKit.load())
@@ -269,6 +283,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             d.useSample = true; d.sBuf = &cs;
             d.sRate = (float) (customRate[juce::jlimit (0, 7, lane)] / sampleRate)
                         * juce::jlimit (0.25f, 4.0f, detune);
+            d.decRate = sampleDecRate (decP (lane));   // DECAY envelope on the dropped sample
         }
         else { d.active = false; }                 // empty lane -> silent
         return;
@@ -290,21 +305,22 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             default: pitch = pr ((juce::String (pfx[lane]) + "_tune").toRawUTF8()); break;  // 0.5..2 ratio
         }
         d.sRate = (float) (kitFileRate / sampleRate) * juce::jlimit (0.25f, 4.0f, pitch * detune);
+        d.decRate = sampleDecRate (decP (lane));       // DECAY envelope on the kit sample
         return;
     }
 
     switch (lane)
     {
-        case 0: d.freq = pr ("kick_tune") * detune; d.decRate = 1000.0f / juce::jmax (20.0f, pr ("kick_decay")); break;
+        case 0: d.freq = pr ("kick_tune") * detune; d.decRate = 1000.0f / synthDec (pr ("kick_decay"), 20.0f, 2000.0f); break;
         case 1: d.freq = pr ("snare_tune") * detune; d.freq2 = d.freq * 1.6f;
-                d.decRate = 1000.0f / juce::jmax (10.0f, pr ("snare_decay")); break;
-        case 2: d.freq = pr ("midtom_tune") * detune; d.decRate = 1000.0f / juce::jmax (20.0f, pr ("midtom_decay")); break;
-        case 3: d.freq = 1700.0f * pr ("rim_tune") * detune; d.decRate = 40.0f / juce::jmax (0.3f, pr ("rim_decay")); break;
-        case 4: d.decRate = 24.0f / juce::jmax (0.3f, pr ("clap_decay")); break;
-        case 5: d.freq = 8000.0f * pr ("chat_tune"); d.decRate = 55.0f / juce::jmax (0.5f, pr ("chat_decay")); break;
-        case 6: d.freq = 7000.0f * pr ("ohat_tune"); d.decRate = 12.0f / juce::jmax (0.15f, pr ("ohat_decay")); break;
+                d.decRate = 1000.0f / synthDec (pr ("snare_decay"), 10.0f, 1000.0f); break;
+        case 2: d.freq = pr ("midtom_tune") * detune; d.decRate = 1000.0f / synthDec (pr ("midtom_decay"), 20.0f, 1500.0f); break;
+        case 3: d.freq = 1700.0f * pr ("rim_tune") * detune; d.decRate = 40.0f / synthDec (pr ("rim_decay"), 0.3f, 3.0f); break;
+        case 4: d.decRate = 24.0f / synthDec (pr ("clap_decay"), 0.3f, 3.0f); break;
+        case 5: d.freq = 8000.0f * pr ("chat_tune"); d.decRate = 55.0f / synthDec (pr ("chat_decay"), 0.5f, 2.0f); break;
+        case 6: d.freq = 7000.0f * pr ("ohat_tune"); d.decRate = 12.0f / synthDec (pr ("ohat_decay"), 0.15f, 1.0f); break;
         case 7: d.freq = 540.0f * pr ("cowbell_tune"); d.freq2 = d.freq * 1.5f;
-                d.decRate = 18.0f / juce::jmax (0.15f, pr ("cowbell_decay")); break;
+                d.decRate = 18.0f / synthDec (pr ("cowbell_decay"), 0.15f, 1.0f); break;
         default: break;
     }
 }
@@ -2248,7 +2264,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         float* br = tb303Buf.getWritePointer (1);
         for (int i = 0; i < numSamples; ++i)
         {
-            bHpLph = std::fmod (bHpLph + (float) ((hplfo * 9.0) / sr), 1.0f);
+            bHpLph = std::fmod (bHpLph + (float) ((hplfo * 5.4) / sr), 1.0f);   // 40% slower LFO (was *9.0) - meant as a very slow modulation
             const float hppos = juce::jlimit (0.0f, 1.0f, hpf + std::sin (juce::MathConstants<float>::twoPi * bHpLph) * hpdep * 0.5f * (hplfo > 0.001f ? 1.0f : 0.0f));
             const float hpamt = juce::jlimit (0.0f, 1.0f, (hppos - 0.02f) * 25.0f);
             const float hpfc  = 20.0f * std::pow (500.0f, hppos);
