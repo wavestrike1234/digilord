@@ -1205,10 +1205,23 @@ void DigilordAudioProcessor::generateNotes()
             else                deg = prevDeg + (rng.nextBool() ? 1 : -1);  // chromatic-ish passing run
             deg = juce::jlimit (-slen, 2 * slen, deg);
             voiceSeq[gv][s].store (degNote (deg));
-            if (rng.nextFloat() < 0.33f) voiceAcc[gv][s].store (1);           // ~1/3 accented
-            // SLIDE: ~1/4 of notes tie into the next step (held, legato) - the 303 glide
-            if (s + 1 < vlen && rng.nextFloat() < 0.25f) { voiceLen[gv][s].store (2); ++s; }
+            if (rng.nextFloat() < 0.25f) voiceAcc[gv][s].store (1);           // ~1/4 accented
             prevDeg = deg;
+            // SLIDE: ~1/4 of notes glide into an OVERLAPPING note on the next step. The note
+            // ties over s+1 (voiceLen 2) AND a fresh note is placed there, so playVoice sees the
+            // overlap and glides (a real 303 slide) instead of just a held note.
+            if (s + 1 < vlen && rng.nextFloat() < 0.25f)
+            {
+                voiceLen[gv][s].store (2);
+                const float r2 = rng.nextFloat();
+                int tdeg = (deg == 0) ? (r2 < 0.55f ? slen : (4 % juce::jmax (1, slen)))
+                                      : (r2 < 0.55f ? 0    : deg + (rng.nextBool() ? 1 : -1));
+                tdeg = juce::jlimit (-slen, 2 * slen, tdeg);
+                ++s;
+                voiceSeq[gv][s].store (degNote (tdeg));
+                if (rng.nextFloat() < 0.25f) voiceAcc[gv][s].store (1);
+                prevDeg = tdeg;
+            }
         }
         return;
     }
@@ -1234,8 +1247,19 @@ void DigilordAudioProcessor::generateNotes()
             else                mv =  0;
             deg = juce::jlimit (0, range, deg + mv);
             voiceSeq[gv][s].store (degNote (deg));
-            if (rng.nextFloat() < 0.15f) voiceAcc[gv][s].store (1);
-            if (s + 1 < vlen && rng.nextFloat() < 0.30f) { voiceLen[gv][s].store (2); ++s; }   // some longer notes
+            if (rng.nextFloat() < 0.25f) voiceAcc[gv][s].store (1);                            // ~1/4 accented
+            // SLIDE: ~1/4 of notes glide into an OVERLAPPING note on the next step (real slide)
+            if (s + 1 < vlen && rng.nextFloat() < 0.25f)
+            {
+                voiceLen[gv][s].store (2);
+                int mv2  = (rng.nextBool() ? 1 : -1) * (1 + rng.nextInt (2));
+                int tdeg = juce::jlimit (0, range, deg + mv2);
+                if (tdeg == deg) tdeg = juce::jlimit (0, range, deg + 1);
+                ++s;
+                voiceSeq[gv][s].store (degNote (tdeg));
+                if (rng.nextFloat() < 0.25f) voiceAcc[gv][s].store (1);
+                deg = tdeg;
+            }
         }
     }
 }
