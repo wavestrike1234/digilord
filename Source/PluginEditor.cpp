@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.140  2026-12-16"
+#define DL_BUILD "v10.141  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -177,6 +177,32 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     runButton.setColour (juce::TextButton::buttonOnColourId, dl::green);
     runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
     addAndMakeVisible (runButton);
+
+    // MIXER global clears: momentary buttons that turn ALL mutes / ALL solos off and
+    // flash (red for mutes, blue for solos), matching the mixer M/S button look.
+    {
+        static const char* mixAll[14] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell",
+                                          "break","bass","chords","melody","melody_2","sample" };
+        auto wireClear = [this] (juce::TextButton& b, const char* suffix, juce::Colour flash)
+        {
+            b.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303236));
+            b.setColour (juce::TextButton::textColourOffId, dl::ink);
+            addAndMakeVisible (b);
+            juce::Component::SafePointer<juce::TextButton> sb (&b);
+            const juce::String suf (suffix);
+            b.onClick = [this, sb, suf, flash]()
+            {
+                for (auto* base : mixAll)
+                    if (auto* p = proc.apvts.getParameter (juce::String ("mixer_") + base + "_" + suf))
+                        p->setValueNotifyingHost (0.0f);
+                if (sb) { sb->setColour (juce::TextButton::buttonColourId, flash); sb->repaint(); }
+                juce::Timer::callAfterDelay (200, [sb]()
+                    { if (sb) { sb->setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303236)); sb->repaint(); } });
+            };
+        };
+        wireClear (mutesOffBtn, "mute", dl::red);
+        wireClear (solosOffBtn, "solo", juce::Colour (0xff2f72b0));
+    }
     // clipping slot that holds both the tape and scratch content (so sliding never spills onto neighbours)
     tapeSlot.setInterceptsMouseClicks (false, true);
     addAndMakeVisible (tapeSlot);
@@ -441,7 +467,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             [this] (float v)
             {
                 const bool on = v > 0.5f;
-                static const char* ms[7] = { "mixer_kick_solo","mixer_rim_solo","mixer_snare_solo",
+                static const char* ms[8] = { "mixer_kick_solo","mixer_snare_solo","mixer_midtom_solo","mixer_rim_solo",
                                              "mixer_clap_solo","mixer_chat_solo","mixer_ohat_solo","mixer_cowbell_solo" };
                 for (auto* id : ms) if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (on ? 1.0f : 0.0f);
             }, nullptr);
@@ -2271,12 +2297,17 @@ void DigilordAudioProcessorEditor::resized()
     rMixer = { 40, top + 856, 852, 290 };
     gPanels.push_back ({ rMixer, "MIXER" });
     {
-        static const char* chans[13] = { "Kick","Rim","Snare","Clap","C.Hat","O.Hat","Cowbell",
+        // channels in DRUM order, with MidTom (MT) now present
+        static const char* chans[14] = { "Kick","Snare","MidTom","Rim","Clap","C.Hat","O.Hat","Cowbell",
                                           "Break","Bass","Chords","Melody","Melody 2","Sample" };
         auto inner = rMixer.reduced (8); inner.removeFromTop (16);
         inner.removeFromTop (17);                  // channel-name strip at the TOP (above M/S)
+        // reserve a slim bar at the very bottom for the global MUTES OFF / SOLOS OFF buttons;
+        // this tightens the knob stack above so the encoders move up
+        auto bottomBar = inner.removeFromBottom (22);
+        inner.removeFromBottom (3);
         inner.removeFromLeft (30);                 // row-label gutter (REV/DLY/PAN/VOL)
-        const int n = 13, cw = inner.getWidth() / n;
+        const int n = 14, cw = inner.getWidth() / n;
         for (int ch = 0; ch < n; ++ch)
         {
             juce::Rectangle<int> col (inner.getX() + ch * cw, inner.getY(), cw, inner.getHeight());
@@ -2291,15 +2322,17 @@ void DigilordAudioProcessorEditor::resized()
                 else if (a == "Reverb") rev = i; else if (a == "Delay") dly = i;
                 else if (a == "Pan") pan = i; else if (a == "Volume") vol = i;
             }
-            auto c2 = col.reduced (3);
-            // bigger M / S push buttons, side by side
-            auto ms = c2.removeFromTop (26);
-            if (mute >= 0) { ctls[mute]->button.setButtonText ("M"); ctls[mute]->button.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 1)); }
-            if (solo >= 0) { ctls[solo]->button.setButtonText ("S"); ctls[solo]->button.setBounds (ms.reduced (2, 1)); }
-            c2.removeFromTop (6);
-            // REV / DLY / PAN / VOL knobs — four equal cells down the strip, all the same
-            // encoder, no value boxes (VOL is a plain knob like the rest, not pushed to the foot)
-            const int mixKnob = 34;
+            auto c2 = col.reduced (2);
+            // compact M / S push buttons, centred as a tight pair (frees column width)
+            auto ms = c2.removeFromTop (22);
+            const int bw = juce::jmin (20, (ms.getWidth() - 3) / 2);
+            auto msc = ms.withSizeKeepingCentre (bw * 2 + 3, ms.getHeight());
+            if (mute >= 0) { ctls[mute]->button.setButtonText ("M"); ctls[mute]->button.setBounds (msc.removeFromLeft (bw)); }
+            msc.removeFromLeft (3);
+            if (solo >= 0) { ctls[solo]->button.setButtonText ("S"); ctls[solo]->button.setBounds (msc.removeFromLeft (bw)); }
+            c2.removeFromTop (4);
+            // REV / DLY / PAN / VOL knobs — four equal cells down the strip
+            const int mixKnob = 32;
             const int knobCellH = c2.getHeight() / 4;
             for (int k : { rev, dly, pan, vol })
                 if (k >= 0)
@@ -2311,6 +2344,12 @@ void DigilordAudioProcessorEditor::resized()
                     ctls[k]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre()));
                 }
         }
+        // global MUTES OFF / SOLOS OFF, centred at the bottom, M/S button height
+        const int gbw = 78, gh = juce::jmin (20, bottomBar.getHeight());
+        auto gb = bottomBar.withSizeKeepingCentre (gbw * 2 + 10, gh);
+        mutesOffBtn.setBounds (gb.removeFromLeft (gbw));
+        gb.removeFromLeft (10);
+        solosOffBtn.setBounds (gb.removeFromLeft (gbw));
     }
     // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character
     // knobs and a transport stack at right, VARISPEED/TAPE STOP caption up top.
@@ -2870,27 +2909,28 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         auto inner = rMixer.reduced (8); inner.removeFromTop (16);
         auto nameStrip = inner.removeFromTop (17);  // channel names at the TOP (above M/S)
+        inner.removeFromBottom (25);              // mirror the reserved global-button bar
         const int gx = inner.getX();              // gutter sits in the 30px removed by the layout
         auto cols = inner; cols.removeFromLeft (30);
         // Mirror the column layout's vertical math so each gutter label lines up with its row.
-        const int y0 = inner.getY();              // == channel column top
-        const int knobH = (inner.getHeight() - 6 - 32 - 62) / 3;   // (c2 knob region - VOL reserve)/3
-        const int ky0 = y0 + 35;                  // first knob cell top
+        const int y0 = inner.getY();              // == channel column top (col.reduced(2) -> +2)
+        const int knobTop = y0 + 2 + 22 + 4;      // after M/S row (22) + gap (4)
+        const int knobH   = (inner.getHeight() - 4 - 22 - 4) / 4;   // four equal knob cells
         g.setColour (dl::inkDim);
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
         auto rowLbl = [&] (const char* t, int centreY)
         { g.drawText (t, gx, centreY - 7, 26, 14, juce::Justification::right); };
-        rowLbl ("M S", y0 + 16);                                  // M/S button row
-        rowLbl ("REV", ky0 + knobH / 2);                          // REV knob row
-        rowLbl ("DLY", ky0 + knobH + knobH / 2);                  // DLY knob row
-        rowLbl ("PAN", ky0 + 2 * knobH + knobH / 2);              // PAN knob row
-        rowLbl ("VOL", inner.getBottom() - 46);                   // VOL knob near the foot
-        // channel names at the top, slightly larger
-        static const char* nm[13] = { "BD","RS","SD","HC","CH","OH","CB","SMP","BASS","CHORDS","MEL","MEL2","SAMP" };
-        const int cw = cols.getWidth() / 13;
+        rowLbl ("M S", y0 + 2 + 11);                              // M/S button row
+        rowLbl ("REV", knobTop + knobH / 2);                      // REV knob row
+        rowLbl ("DLY", knobTop + knobH + knobH / 2);              // DLY knob row
+        rowLbl ("PAN", knobTop + 2 * knobH + knobH / 2);          // PAN knob row
+        rowLbl ("VOL", knobTop + 3 * knobH + knobH / 2);          // VOL knob row
+        // channel names at the top, DRUM order with MT (MidTom) added
+        static const char* nm[14] = { "BD","SD","MT","RS","HC","CH","OH","CB","SMP","BASS","CHORDS","MEL","MEL2","SAMP" };
+        const int cw = cols.getWidth() / 14;
         g.setColour (dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (10.5f)).boldened());
-        for (int ch = 0; ch < 13; ++ch)
+        for (int ch = 0; ch < 14; ++ch)
             g.drawText (nm[ch], cols.getX() + ch * cw, nameStrip.getY() + 1, cw, 15, juce::Justification::centred);
     }
 

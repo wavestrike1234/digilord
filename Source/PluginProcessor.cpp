@@ -1621,7 +1621,7 @@ void DigilordAudioProcessor::triggerStep (int s)
         }
         if (lane == 0)                               // kick fires the sidechain — only when it's AUDIBLE
         {
-            static const char* scMix[13] = { "kick","rim","snare","clap","chat","ohat","cowbell",
+            static const char* scMix[14] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell",
                                              "break","bass","chords","melody","melody_2","sample" };
             bool anySolo = false;
             for (auto* b : scMix) if (getParam ((juce::String ("mixer_") + b + "_solo").toRawUTF8()) > 0.5f) { anySolo = true; break; }
@@ -2034,7 +2034,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // ===== mixer channel strips (vol / pan / mute / solo) =====
     // channel order matches the UI: Kick,Rim,Snare,Clap,C.Hat,O.Hat,Cowbell,Break,Bass,Chords,Melody,Melody2,Sample
-    static const char* mixBase[13] = { "kick","rim","snare","clap","chat","ohat","cowbell",
+    static const char* mixBase[14] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell",
                                        "break","bass","chords","melody","melody_2","sample" };
     bool anySolo = false;
     for (auto* b : mixBase) if (getParam ((juce::String ("mixer_") + b + "_solo").toRawUTF8()) > 0.5f) anySolo = true;
@@ -2054,11 +2054,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     static const char* drumChan[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
     Strip drumStrip[8];
     for (int l = 0; l < 8; ++l)
-        // MidTom has no mixer channel of its own: unity when nothing is soloed,
-        // but silenced when any channel is soloed (it can't be soloed itself).
-        drumStrip[l] = (juce::String (drumChan[l]) == "midtom")
-                         ? Strip{ anySolo ? 0.0f : 1.0f, anySolo ? 0.0f : 1.0f }
-                         : strip (drumChan[l]);
+        drumStrip[l] = strip (drumChan[l]);   // every drum (MidTom included) has its own mixer channel
     const Strip sB = strip ("bass"), sC = strip ("chords"), sM = strip ("melody"),
                 sM2 = strip ("melody_2"), sS = strip ("sample"), sBrk = strip ("break");
 
@@ -2071,9 +2067,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     float drumRev[8], drumDel[8];
     for (int l = 0; l < 8; ++l)
     {
-        const bool noChan = (juce::String (drumChan[l]) == "midtom");
-        drumRev[l] = noChan ? 0.0f : sendAmt (drumChan[l], "reverb");
-        drumDel[l] = noChan ? 0.0f : sendAmt (drumChan[l], "delay");
+        drumRev[l] = sendAmt (drumChan[l], "reverb");
+        drumDel[l] = sendAmt (drumChan[l], "delay");
     }
     const float bRev = sendAmt ("bass","reverb"),   bDel = sendAmt ("bass","delay");
     const float cRev = sendAmt ("chords","reverb"), cDel = sendAmt ("chords","delay");
