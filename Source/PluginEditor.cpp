@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.146  2026-12-16"
+#define DL_BUILD "v10.147  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -4002,20 +4002,19 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             int onset = -1;
             for (int k = idx; k >= juce::jmax (0, idx - DigilordAudioProcessor::kRollSteps); --k)
                 if (proc.voiceSeq[av][k].load() >= 0 && proc.voiceLen[av][k].load() > (idx - k)) { onset = k; break; }
-            if (onset == idx)                                 // clicked a note's own onset cell
-            {
-                if (av == 1)
-                {
-                    // BASS: arm a drag-to-lengthen from this onset; a plain click (no drag) cycles
-                    // the accent (blue) / delete on mouse-up instead.
-                    rollPaintPitch = proc.voiceSeq[av][onset].load();
-                    rollDragOnset = onset; paintingRoll = true; rollAccentCand = onset;
-                }
-                else
-                { proc.voiceSeq[av][onset].store (-1); proc.voiceLen[av][onset].store (1); proc.voiceAcc[av][onset].store (0);
-                  paintingRoll = false; rollDragOnset = -1; }
+            if (onset >= 0 && av != 1)                        // MELODY: clicking ANY cell of a note (onset or its
+            {                                                 // sustained tail) removes the whole note
+                proc.voiceSeq[av][onset].store (-1); proc.voiceLen[av][onset].store (1); proc.voiceAcc[av][onset].store (0);
+                paintingRoll = false; rollDragOnset = -1;
             }
-            else                                              // empty OR only covered by a previous note's tail:
+            else if (onset == idx)                            // BASS: clicked a note's own onset cell
+            {
+                // BASS: arm a drag-to-lengthen from this onset; a plain click (no drag) cycles
+                // the accent (blue) / delete on mouse-up instead.
+                rollPaintPitch = proc.voiceSeq[av][onset].load();
+                rollDragOnset = onset; paintingRoll = true; rollAccentCand = onset;
+            }
+            else                                              // empty OR (bass) only covered by a previous note's tail:
             {                                                 // place a new note here (overlap -> SLIDE, like the Max roll)
                 proc.voiceSeq[av][idx].store (pitch); proc.voiceLen[av][idx].store (1); proc.voiceAcc[av][idx].store (0);
                 rollPaintPitch = pitch; rollDragOnset = idx; paintingRoll = true; rollAccentCand = -1;
@@ -4143,8 +4142,10 @@ void DigilordAudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, co
 {
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
-    // scroll the piano-roll pitch view with the mouse wheel (as well as dragging the keyboard)
-    if (! rRollGrid.isEmpty() && ! songView() && rRollGrid.contains (p))
+    // scroll the piano-roll pitch view with the mouse wheel ONLY while the cursor is over the
+    // black/white piano-keys strip (deliberate) - so working in the note grid never scrolls it
+    // out from under you (which also made notes hard to click off)
+    if (! rRollGrid.isEmpty() && ! songView() && rRollGrid.withWidth (26).contains (p))
     {
         const int av = juce::jlimit (0, 4, activeVoice);
         const int d  = (w.deltaY >= 0.0f ? 1 : -1) * juce::jmax (1, juce::roundToInt (std::abs (w.deltaY) * 3.0f));
