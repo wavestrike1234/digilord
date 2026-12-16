@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.133  2026-12-15"
+#define DL_BUILD "v10.134  2026-12-15"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1763,8 +1763,12 @@ void DigilordAudioProcessorEditor::resized()
               placeCtl (drumP ("DENSITY"), dcell);
               if (euclidSel)
               {
-                  auto sw = juce::Rectangle<int> (dcell.getX(), dcell.getBottom() - 4, dcell.getWidth(), 22);
-                  euclidSel->setBounds (sw.withSizeKeepingCentre (juce::jmin (sw.getWidth(), euclidSel->contentWidth()), 16));
+                  // give it the FULL content height (2 rows: NORMAL/EUC) so the top row
+                  // isn't clipped, and seat it just below the DENSITY readout
+                  const int ew = juce::jmin (dcell.getWidth(), euclidSel->contentWidth());
+                  const int eh = euclidSel->contentHeight();
+                  euclidSel->setBounds (juce::Rectangle<int> (ew, eh)
+                      .withCentre ({ dcell.getCentreX(), dcell.getBottom() + eh / 2 }));
               } }
             // col 3: DRIVE (top row, aligned with TUNE/DENSITY)
             placeCtl (byId ("drum_drive"),  slot (C[2], 0, 3));
