@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.144  2026-12-16"
+#define DL_BUILD "v10.145  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1617,16 +1617,20 @@ void DigilordAudioProcessorEditor::resized()
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); melodyPresetBox.setBounds (pr); presetNameBtn[2].setBounds (pr); } }
-        // TUNE: PORTA / TRANSP (top), OCT JUMP / EVERY (centred), TB MODE (bottom, single LED)
+        // TUNE: oscillator OCTAVE (2/4/8/16, 2=high at top) on the right; PORTA/TRANSP,
+        //       OCT JUMP/EVERY and TB MODE stacked at the left (EVERY + TB MODE shrunk to fit)
         { auto bd = panel ("TUNE", 150);
+          auto octCol = bd.removeFromRight (52);           // tall octave selector = room for all 4 LEDs + labels
+          bd.removeFromRight (4);
+          putSel ("melody_range", octCol, "OCT");
           const int rh = bd.getHeight() / 3;
           auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
           { const int cw = top.getWidth() / 2;
             knob   ("melody_glide",     { top.getX(),      top.getY(), cw, top.getHeight() }, "PORTA");
             putSel ("melody_transpose", { top.getX() + cw, top.getY(), cw, top.getHeight() }, "TRANSP"); }
-          { const int cw = 64, gx = mid.getCentreX() - cw;   // OCT JUMP + EVERY centred
-            putSel ("melody_oct_jump",       { gx,      mid.getY(), cw, mid.getHeight() }, "OCT JUMP");
-            knob   ("melody_oct_jump_every", { gx + cw, mid.getY(), cw, mid.getHeight() }, "EVERY"); }
+          { const int cw = mid.getWidth() / 2;
+            putSel ("melody_oct_jump",       { mid.getX(),      mid.getY(), cw, mid.getHeight() }, "OCT JUMP");
+            knob   ("melody_oct_jump_every", { mid.getX() + cw, mid.getY(), cw, mid.getHeight() }, "EVERY"); }
           putSel ("melody_tb_mode", bot, "TB MODE"); }
         // LFO: WAVE / RATE  +  SYNC / TRIGGER (no VIB)
         { auto bd = panel ("LFO", 160); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
@@ -1636,23 +1640,23 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("melody_rate",      c (r1, 1), "RATE");
           putSel ("melody_lfo_sync",  c (r2, 0), "SYNC");
           putSel ("melody_lfo_clock", c (r2, 1), "TRIGGER"); }
-        // VCO (SH-101): MOD / RANGE / PW / PWM / SOURCE  +  SOURCE MIXER row
+        // VCO (SH-101): MOD / PW / PWM / SOURCE  +  SOURCE MIXER row (RANGE moved to TUNE)
         { auto bd = panel ("VCO", 280);
           auto r1 = bd.removeFromTop (bd.getHeight() * 46 / 100);
           rSourceMixer = bd.removeFromTop (12);          // "SOURCE MIXER" sub-heading (paint, left-aligned)
           auto r2 = bd;
-          const int cw = r1.getWidth() / 5;
-          auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
-          knob   ("melody_vib",    c (r1, 0), "MOD");
-          putSel ("melody_range",  c (r1, 1), "RANGE");
-          knob   ("melody_pw",     c (r1, 2), "PW");
-          knob   ("melody_pwm",    c (r1, 3), "PWM");
-          putSel ("melody_pwmsrc", c (r1, 4), "SOURCE");
-          knob   ("melody_pls",    c (r2, 0), "PLS");
-          knob   ("melody_saw",    c (r2, 1), "SAW");
-          knob   ("melody_sub",    c (r2, 2), "SUB");
-          putSel ("melody_suboct", c (r2, 3), "SUB OCT");
-          knob   ("melody_noi",    c (r2, 4), "NOISE"); }
+          { const int cw = r1.getWidth() / 4;
+            knob   ("melody_vib",    { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "MOD");
+            knob   ("melody_pw",     { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "PW");
+            knob   ("melody_pwm",    { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PWM");
+            putSel ("melody_pwmsrc", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "SOURCE"); }
+          { const int cw = r2.getWidth() / 5;
+            auto c = [&] (int k) { return juce::Rectangle<int> (r2.getX() + k * cw, r2.getY(), cw, r2.getHeight()); };
+            knob   ("melody_pls",    c (0), "PLS");
+            knob   ("melody_saw",    c (1), "SAW");
+            knob   ("melody_sub",    c (2), "SUB");
+            putSel ("melody_suboct", c (3), "SUB OCT");
+            knob   ("melody_noi",    c (4), "NOISE"); } }
         // VCF: CUTOFF / RESO / ENV  +  KEYF / VCF MOD
         { auto bd = panel ("VCF", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
