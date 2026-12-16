@@ -1126,6 +1126,13 @@ void DigilordAudioProcessor::generateNotes()
     static const char* gStId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
     const int vlen = juce::jlimit (1, kRollSteps, (int) std::round (getParam (gStId[gv])));
 
+    // MELODY 2 follows its loaded engine so the GENERATE rules track the synth type: the TB engine
+    // lays a 303 acid bassline in the bass register, the SH engine lays a melodic line in the melody
+    // register. (Bass / Melody voices keep the global ACID toggle; Melody 2 is driven by its engine.)
+    const bool mel2TB = (gv == 3 && getParam ("melody_2_engine") > 0.5f);
+    const int  vbase  = (gv == 3) ? (mel2TB ? gbase[1] : gbase[2]) : gbase[gv];
+    const bool useAcid = (gv == 3) ? mel2TB : acid;
+
     // CHORDS + DATABASE mode: lay a real chord progression from the Max CHORDDB (root movement
     // + rhythm), mapped to the detected key/scale, each chord held until the next (voiced to a
     // triad on playback). This is the Max "database algo", not the one-note->chord expansion.
@@ -1164,7 +1171,7 @@ void DigilordAudioProcessor::generateNotes()
     auto degNote = [&] (int deg)
     {
         int o = 0; while (deg < 0) { deg += slen; o -= 12; }
-        return juce::jlimit (0, 127, gbase[gv] + key + sct[deg % slen] + 12 * (deg / slen) + o);
+        return juce::jlimit (0, 127, vbase + key + sct[deg % slen] + 12 * (deg / slen) + o);
     };
 
     // ---- CHORDS (FREE / AUTO): walk a diatonic root progression on beat boundaries and sustain
@@ -1189,7 +1196,7 @@ void DigilordAudioProcessor::generateNotes()
 
     // ---- ACID (Max 303 engine): busy 16th line, mostly the root with sudden octave jumps and a few
     //      scale tones, random ACCENTS, and SLIDES (a tied note into the next step), plus rests. ----
-    if (acid)
+    if (useAcid)
     {
         const float onP = 0.52f + gd * 0.42f;           // DENSITY drives how busy the line is
         int prevDeg = 0;
