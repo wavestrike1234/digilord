@@ -2274,7 +2274,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     sampler.renderBlock (samplerBuf, smp);
 
     // --- per-voice level trims (the voice-panel VCA controls) ---
-    const float chordsLvl = getParam ("chords_vca_level");
+    // CHORDS LEVEL: unity at 12 o'clock (0.5) so there's boost headroom for quiet,
+    // mostly-closed-filter patches. 0 = silence, 0.5 = unity (1.0x), 1.0 = +40% (1.4x).
+    const float chordsKnob = getParam ("chords_vca_level");
+    const float chordsLvl  = chordsKnob <= 0.5f ? chordsKnob * 2.0f
+                                                : 1.0f + (chordsKnob - 0.5f) * 0.8f;
     const float melodyLvl = juce::Decibels::decibelsToGain (juce::jlimit (-70.0f, 6.0f, getParam ("melody_level")));
     const float mel2Lvl   = juce::Decibels::decibelsToGain (juce::jlimit (-70.0f, 6.0f, getParam ("melody_2_level")));
     const float bassLvl   = getParam ("bass_volume");

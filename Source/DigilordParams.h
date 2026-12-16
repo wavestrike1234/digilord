@@ -101,7 +101,7 @@ namespace dlp
         { "chords_vcf_env", "Chords VCF Env", "Chords", "FILTER", "VCF ENV", Slider, 0.0f, 1.0f, 0.0f },
         { "chords_vcf_lfo", "Chords VCF LFO", "Chords", "FILTER", "VCF LFO", Slider, 0.0f, 1.0f, 0.0f },
         { "chords_vcf_kybd", "Chords VCF Kybd", "Chords", "FILTER", "VCF KYBD", Slider, 0.0f, 1.0f, 0.5f },
-        { "chords_vca_level", "Chords VCA Level", "Chords", "AMP", "VCA LEVEL", Slider, 0.0f, 1.0f, 1.0f },
+        { "chords_vca_level", "Chords VCA Level", "Chords", "AMP", "VCA LEVEL", Slider, 0.0f, 1.0f, 0.5f },
         { "chords_attack", "Chords Attack", "Chords", "ENV", "ATTACK", Slider, 0.0f, 1.0f, 0.05f },
         { "chords_decay", "Chords Decay", "Chords", "ENV", "DECAY", Slider, 0.0f, 1.0f, 1.0f },
         { "chords_sustain", "Chords Sustain", "Chords", "ENV", "SUSTAIN", Slider, 0.0f, 1.0f, 1.0f },
