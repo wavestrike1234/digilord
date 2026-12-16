@@ -241,9 +241,10 @@ private:
         juce::Path hub;
         for (int i = 0; i <= 240; ++i)
         {
-            const float a  = ang + (float) i / 240.0f * twoPi;
-            const float t  = 0.5f + 0.5f * std::tanh (2.6f * std::cos (6.0f * a));     // 6 smooth nubs
+            const float th = (float) i / 240.0f * twoPi;                               // local angle
+            const float t  = 0.5f + 0.5f * std::tanh (2.6f * std::cos (6.0f * th));    // 6 smooth nubs (local frame)
             const float rr = (0.14f + 0.10f * t) * r;
+            const float a  = ang + th;                                                 // spin the whole cog with the reel
             const juce::Point<float> p { cx + rr * std::cos (a), cy + rr * std::sin (a) };
             if (i == 0) hub.startNewSubPath (p); else hub.lineTo (p);
         }
