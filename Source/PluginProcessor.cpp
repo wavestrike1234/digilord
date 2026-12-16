@@ -1452,6 +1452,17 @@ void DigilordAudioProcessor::triggerStep (int s)
     const int tOff  = (int) std::round (getParam (tbar[tIdx]));
     uiTransposeIdx.store (tIdx);
 
+    // MASTER KEY transpose: shift the melodic output so the (auto-detected) key moves to the
+    // key chosen on the KEY knob. Without this the knob only re-rooted scale-LOCK and was
+    // overridden by key detection, so it never audibly transposed a pattern with notes in it.
+    int keyTrans = 0;
+    if (detectedKey.load() >= 0)
+    {
+        keyTrans = (int) std::round (getParam ("master_key")) - detectedKey.load();
+        while (keyTrans >  6) keyTrans -= 12;         // move to the NEAREST instance of the target key
+        while (keyTrans < -6) keyTrans += 12;
+    }
+
     // every voice plays its OWN line at its OWN length (selectors only change the view)
     static const char* stepsId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
     auto rollStepFor = [&] (int v) {
@@ -1507,13 +1518,13 @@ void DigilordAudioProcessor::triggerStep (int s)
                 else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // UP/DN
 
                 if (pat == 4)                                                    // CHORD: strike all notes together
-                    for (int h : seq) { const int n = lockToScale (h) + tOff; juno.noteOn (n); arpSounding.push_back (n); }
+                    for (int h : seq) { const int n = lockToScale (h) + tOff + keyTrans; juno.noteOn (n); arpSounding.push_back (n); }
                 else
                 {
                     const int sz = (int) seq.size();
                     const int pick = (pat == 3) ? rng.nextInt (sz)               // RANDOM
                                                 : (arpIndex % sz);               // UP / DOWN / UP-DN
-                    const int n = lockToScale (seq[pick]) + tOff;
+                    const int n = lockToScale (seq[pick]) + tOff + keyTrans;
                     juno.noteOn (n); arpSounding.push_back (n); arpLastNote = n; ++arpIndex;
                 }
             }
@@ -1526,7 +1537,7 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (chordJustTriggered)
         {
             for (int h : seqChord0) juno.noteOff (h); seqChord0.clear();
-            for (int ctn : seqChordNotes) { const int n = ctn + tOff; juno.noteOn (n); seqChord0.push_back (n); }
+            for (int ctn : seqChordNotes) { const int n = ctn + tOff + keyTrans; juno.noteOn (n); seqChord0.push_back (n); }
         }
         else if (seqChordNotes.empty() && ! seqChord0.empty())
         { for (int h : seqChord0) juno.noteOff (h); seqChord0.clear(); }
@@ -1548,7 +1559,7 @@ void DigilordAudioProcessor::triggerStep (int s)
             // melodic voices snap to key FIRST, then the TRANSPOSE adds a raw chromatic
             // semitone shift on top (so a +5 transpose really moves up 5, not snapped away);
             // `extra` is a per-voice chromatic offset (MELODY transpose + octave jump)
-            const int nn = ((v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff)) + extra;
+            const int nn = ((v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff + keyTrans)) + extra;
             const bool accent = voiceAcc[v][st].load() > 0;   // per-step accent (second click on the grid)
             onFn (nn, slide, accent); seqNoteV[v] = nn;
             seqHoldV[v] = juce::jmax (1, voiceLen[v][st].load());
