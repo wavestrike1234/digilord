@@ -1641,8 +1641,8 @@ void DigilordAudioProcessor::triggerStep (int s)
             drumMidiBuf.addEvent (juce::MidiMessage::noteOn  (10, gmNote[lane], (juce::uint8) v127), curTrigOffset);
             drumMidiBuf.addEvent (juce::MidiMessage::noteOff (10, gmNote[lane]), curTrigOffset + 24);
         }
-        if (lane == 0)                               // kick fires the sidechain — only when it's AUDIBLE
-        {
+        if (lane == 0)                               // the KICK STEP TRIGGER fires the sidechain (not the
+        {                                            // kick audio); muting the kick on the mixer defeats it
             static const char* scMix[14] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell",
                                              "break","bass","chords","melody","melody_2","sample" };
             bool anySolo = false;
@@ -2526,14 +2526,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const float restL = drumL[i] - kickL[i], restR = drumR[i] - kickR[i];
         l += restL * gD * gGrpD * gDr; r += restR * gD * gGrpD * gDr;   // non-kick drums + break (ducked)
         l *= gMix * gMaster; r *= gMix * gMaster;   // gMaster = FX gate on the whole mix (TARGET = MASTER)
-        // kick is normally EXEMPT from the sidechain (it punches through). At the top of the
-        // DEPTH range, progressively pull the kick into the duck too (MIX/DRUMS targets), so a
-        // maxed sidechain crushes the WHOLE mix down - not just everything-but-the-kick.
-        const bool  crushKick = (scTarget == 0 || scTarget == 1);
-        const float overCrush = crushKick ? juce::jlimit (0.0f, 1.0f, (scDepth - 0.6f) * 2.5f) : 0.0f;
-        const float kickDuck  = 1.0f - overCrush * duck;
-        l += kickL[i] * gGrpD * gDr * gMaster * kickDuck;
-        r += kickR[i] * gGrpD * gDr * gMaster * kickDuck;
+        // kick is ALWAYS EXEMPT from the sidechain: it punches through clean and un-ducked, no matter
+        // how deep the duck is - at max depth the rest of the mix is crushed to silence while the full
+        // kick is still heard. (The kick STEP triggers the duck - see the trigger code above - but the
+        // kick AUDIO never ducks, and a muted kick fires no duck at all.)
+        l += kickL[i] * gGrpD * gDr * gMaster;
+        r += kickR[i] * gGrpD * gDr * gMaster;
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
