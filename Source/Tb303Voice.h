@@ -52,15 +52,23 @@ namespace dltb303
             lfo1ph = lfo2ph = 0.0; lfo1sh = 0.0f;
             z1 = z2 = z3 = z4 = 0.0f; fbz = 0.0f;
             ohp = ol1 = ol2 = 0.0f;
-            held.clear(); gate = false; curAccent = false;
+            held.clear(); gate = false; curAccent = false; curNote = -1; sliding = false;
         }
 
         void noteOn (int midi, bool accented = false, bool slide = false, bool sustain = false)
         {
-            held.push_back (midi);
+            // Monophonic: track ONE current note instead of an ever-growing held list.
+            // A slide only glides when a note is already sounding; otherwise it retriggers
+            // like a normal note. This guarantees noteOff always closes the gate - a stale
+            // note-off can no longer leave an orphan holding the gate open (the bug that
+            // made drawn/overlapping bass notes sustain forever).
+            const bool glide = slide && gate && curNote >= 0;
+            curNote = midi;
+            held.clear(); held.push_back (midi);
             tbtg = 440.0 * std::pow (2.0, (midi - 69) / 12.0);
             gate = true;
             sustaining = sustain;
+            sliding = glide;
             // ANALOG: pick a fresh per-note detune (xorshift off the S&H state)
             { rngState ^= rngState << 13; rngState ^= rngState >> 17; rngState ^= rngState << 5;
               const float r = (float) (rngState & 0xffffff) / (float) 0x800000 - 1.0f;   // -1..1
@@ -68,7 +76,7 @@ namespace dltb303
             // RR: pick a fresh random stereo position for this note
             { rngState ^= rngState << 13; rngState ^= rngState >> 17; rngState ^= rngState << 5;
               brrp = (float) (rngState & 0xffffff) / (float) 0x1000000 * 2.0f - 1.0f; }  // -1..1
-            if (! slide)                 // normal note: jump pitch, retrigger envelopes + accent
+            if (! glide)                 // normal note: jump pitch, retrigger envelopes + accent
             {
                 tbf = tbtg;
                 tbst = 1;                // amp attack
@@ -82,11 +90,16 @@ namespace dltb303
         void noteOff (int midi)
         {
             held.erase (std::remove (held.begin(), held.end(), midi), held.end());
-            if (held.empty()) { if (! sustaining) { gate = false; if (tbst == 2) tbst = 3; } }  // sustain holds until next note
-            else { tbtg = 440.0 * std::pow (2.0, (held.back() - 69) / 12.0); }
+            // Only the CURRENT note closes the gate; a stale off (e.g. the note we just
+            // slid away from) is ignored so it can't cut a live note, nor leave one hanging.
+            if (midi == curNote)
+            {
+                curNote = -1;
+                if (! sustaining) { gate = false; if (tbst == 2) tbst = 3; }   // sustain holds until next note
+            }
         }
 
-        void allOff() { held.clear(); gate = false; tbst = (tbst == 2) ? 3 : tbst; }
+        void allOff() { held.clear(); gate = false; curNote = -1; sliding = false; tbst = (tbst == 2) ? 3 : tbst; }
 
         void renderBlock (juce::AudioBuffer<float>& stereo, const Params& p)
         {
@@ -106,7 +119,7 @@ namespace dltb303
             for (int i = 0; i < n; ++i)
             {
                 // pitch glide (slides ramp; new notes already jumped in noteOn)
-                tbf += (tbtg - tbf) * ((held.size() > 1) ? slideCoef : 1.0f);
+                tbf += (tbtg - tbf) * (sliding ? slideCoef : 1.0f);
 
                 // amp envelope: snappy attack, long gated decay, short release
                 // (SUSTAIN holds the decay stage flat until the next note)
@@ -267,7 +280,8 @@ namespace dltb303
         float  ohp = 0, ol1 = 0, ol2 = 0;                           // output stage (left)
         float  ohpR = 0, ol1R = 0, ol2R = 0;                        // output stage (right)
         float  ratPreL = 0, ratPreR = 0, ratPostL = 0, ratPostR = 0;  // RAT distortion pre/post filter state
-        bool   gate = false, curAccent = false, sustaining = false;
+        bool   gate = false, curAccent = false, sustaining = false, sliding = false;
+        int    curNote = -1;             // the single currently-held note (monophonic)
         float  brrp = 0.0f, brrs = 0.0f;                            // RR random target + smoothed position
         double lfo1ph = 0.0, lfo2ph = 0.0;    // MOD LFO phases (0..1)
         float  lfo1sh = 0.0f;                 // LFO1 sample & hold value
