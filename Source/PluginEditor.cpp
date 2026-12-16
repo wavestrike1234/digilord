@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.135  2026-12-15"
+#define DL_BUILD "v10.136  2026-12-15"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3167,7 +3167,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         for (int k = -1; k <= 1; ++k)
             g.drawVerticalLine (hr.getCentreX() + k * 3, (float) hr.getY() + 2, (float) hr.getBottom() - 2);
 
-        // ---- per-drum POLYMETER: cassette-purple marker at each lane's loop length ----
+        // ---- per-drum POLYMETER: cassette-purple FILLED cell at each lane's loop
+        //      length (the loop's last step), styled like a trigger light. A full-
+        //      length (32) lane shows nothing - no stray marker at the right edge. ----
         {
             static const char* lenIds2[8] = { "kick_length","snare_length","midtom_length","rim_length",
                                               "clap_length","chat_length","ohat_length","cowbell_length" };
@@ -3177,12 +3179,12 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 int laneLen = kSteps;
                 if (auto* lp = proc.apvts.getRawParameterValue (lenIds2[lane]))
                     laneLen = juce::jlimit (1, kSteps, (int) std::round (lp->load()));
-                const float ly = rGrid.getY() + (float) lane * ch;
-                const float bx = rGrid.getX() + (float) laneLen * cw;
+                if (laneLen >= kSteps) continue;             // full length -> no polymeter marker
+                auto cell = cellRect (lane, laneLen - 1).toFloat();   // the loop's last step
                 g.setColour (polyP.withAlpha (0.30f));
-                g.fillRect (juce::Rectangle<float> (bx - 1.5f, ly + 1.0f, 3.0f, ch - 2.0f));   // soft glow
+                g.fillRoundedRectangle (cell.expanded (0.0f, 1.5f), 2.0f);   // glow
                 g.setColour (polyP);
-                g.drawVerticalLine ((int) bx, ly + 1.0f, ly + ch - 1.0f);                       // crisp loop marker
+                g.fillRoundedRectangle (cell, 1.0f);                        // solid square, like a trigger light
             }
         }
     }
