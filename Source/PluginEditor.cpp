@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.145  2026-12-16"
+#define DL_BUILD "v10.146  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -732,6 +732,25 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("melody_transpose",{ "-12", "0", "+12" });
     mkSel ("melody_oct_jump", { "OFF", "1", "2" });
     if (auto& s = synthSel["melody_oct_jump"]) s->setHideFirst (true);
+
+    // MELODY 2 selectors - mirror BASS (TB engine) and MELODY (SH engine) so the panels reuse
+    mkSel ("melody_2_tb_wave", { "SAW", "SQUARE" });
+    for (const char* tid : { "melody_2_tb_sustain", "melody_2_tb_rr" }) { mkSel (tid, { "OFF", "ON" }); if (auto& s = synthSel[tid]) s->setHideFirst (true); }
+    mkSel ("melody_2_tb_mod", { "OFF", "" });        if (auto& s = synthSel["melody_2_tb_mod"]) s->setHideFirst (true);
+    mkSel ("melody_2_tb_osc", { "OFF", "" });        if (auto& s = synthSel["melody_2_tb_osc"]) s->setHideFirst (true);
+    mkSel ("melody_2_tb_lfo1_sandh", { "SINE", "S&H" });
+    mkSel ("melody_2_tb_oct_jump", { "OFF", "1", "2" });   if (auto& s = synthSel["melody_2_tb_oct_jump"]) s->setHideFirst (true);
+    mkSel ("melody_2_range",    { "16", "8", "4", "2" }, true);
+    mkSel ("melody_2_lfo_wave", { "TRI", "SQR", "S&H", "NOI" });
+    mkSel ("melody_2_lfo_sync", { "HZ", "SYNC" });
+    mkSel ("melody_2_lfo_clock",{ "FREE", "RET" });
+    mkSel ("melody_2_tb_mode",  { "OFF", "" });        if (auto& s = synthSel["melody_2_tb_mode"]) s->setHideFirst (true);
+    mkSel ("melody_2_pwmsrc",   { "MAN", "LFO", "ENV" });
+    mkSel ("melody_2_suboct",   { "-1", "-2", "2P" });
+    mkSel ("melody_2_env_trig", { "GATE + TRIG", "GATE", "LFO" });
+    mkSel ("melody_2_vca",      { "ENV", "GATE" });
+    mkSel ("melody_2_transpose",{ "-12", "0", "+12" });
+    mkSel ("melody_2_oct_jump", { "OFF", "1", "2" });   if (auto& s = synthSel["melody_2_oct_jump"]) s->setHideFirst (true);
     for (int i = 1; i <= 16; ++i) melodyPresetBox.addItem ("PRESET " + juce::String (i), i);
     melodyPresetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
     melodyPresetBox.setColour (juce::ComboBox::textColourId,       dl::ink);
@@ -1231,13 +1250,20 @@ void DigilordAudioProcessorEditor::updateVisibility()
         c->button.setVisible (vis && c->isButton);
     }
     if (euclidSel) euclidSel->setVisible (activeDrum < 8);   // NORMAL/EUC belongs to the drum pages, not SMP
+    const bool m2tbEng = proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f;   // Melody 2 TB engine
     for (auto& kv : synthSel)
-        if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
-                                           || (activeVoice == 1 && kv.first.startsWith ("bass_"))
-                                           || (activeVoice == 2 && kv.first.startsWith ("melody_"))
-                                           || (activeVoice == kSampleVoice && kv.first.startsWith ("sample_"))
-                                           || (activeVoice == kSampleVoice && kv.first == "roll_sample_view")
-                                           || (activeDrum == 8 && kv.first.startsWith ("break_")));
+        if (kv.second)
+        {
+            const bool m2    = kv.first.startsWith ("melody_2_");
+            const bool m2tb  = kv.first.startsWith ("melody_2_tb_");
+            kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
+                                || (activeVoice == 1 && kv.first.startsWith ("bass_"))
+                                || (activeVoice == 2 && kv.first.startsWith ("melody_") && ! m2)
+                                || (activeVoice == 3 && (m2tb ? m2tbEng : (m2 && ! m2tbEng)))   // only the active engine's
+                                || (activeVoice == kSampleVoice && kv.first.startsWith ("sample_"))
+                                || (activeVoice == kSampleVoice && kv.first == "roll_sample_view")
+                                || (activeDrum == 8 && kv.first.startsWith ("break_")));
+        }
     for (auto& kv : synthToggle)
         if (kv.second) kv.second->setVisible ((activeVoice == 0 && kv.first.startsWith ("chords_"))
                                            || (activeVoice == 1 && kv.first.startsWith ("bass_")));
@@ -1678,6 +1704,197 @@ void DigilordAudioProcessorEditor::resized()
         { auto bd = panel ("VCA", 100);
           putSel ("melody_vca",   bd.removeFromTop (half (bd)), "VCA");
           knob   ("melody_level", bd, "LEVEL"); }
+    };
+
+    // SAMPLE voice: sample player treated as a poly SH-101-style synth voice
+    //   HEADER / TUNE / LFO / SAMPLE(SRC) / VCF / ENV / VCA
+    auto layMel2TB = [this] (juce::Rectangle<int> band)
+    {
+        synthCaps.clear();
+        auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
+            auto r = band.removeFromLeft (w);
+            gPanels.push_back ({ r.reduced (1), title });
+            auto bd = r.reduced (4); bd.removeFromTop (12);
+            return bd; };
+        auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 48, lov); return; } };
+        auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
+            auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
+            const int labH = (cap && *cap) ? 11 : 0;
+            const int cwid = juce::jmin (cell.getWidth(), it->second->contentWidth());
+            const int bx = cell.getCentreX() - cwid / 2;    // centre the button+LED block in the cell
+            // caption centred over the full cell (content is centred too), so it sits over the control without clipping
+            if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
+            const int selH = it->second->contentHeight();
+            auto body = juce::Rectangle<int> (bx, cell.getY() + labH + 1, cwid,
+                                              juce::jmin (cell.getHeight() - labH - 1, selH));
+            it->second->setBounds (body); };
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+        auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
+
+        // HEADER: MUTE / SOLO / PRESET dropdown + SAVE
+        { auto bd = panel ("", 112);
+          auto rowM = bd.removeFromTop (24);
+          putBtnLocal ("melody_2_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
+          putBtnLocal ("melody_2_solo", rowM.reduced (2, 1), "SOLO");
+          bd.removeFromTop (6);
+          bd.removeFromTop (11);   // (preset dropdown already shows the name)
+          { auto pr = bd.removeFromTop (22).reduced (2, 0); presetNameBtn[3].setBounds (pr); } }
+        // OSC: WAVE (SAW/SQUARE) + OSC2 PITCH + OCT JUMP/SUSTAIN/RR pattern controls
+        { auto bd = panel ("OSC", 330);
+          // left column: WAVE (upper left); OSC2 on/off + OSC2 PITCH (lower left)
+          auto leftCol = bd.removeFromLeft (112);
+          { int lh = half (leftCol);
+            putSel ("melody_2_tb_wave", leftCol.removeFromTop (lh), "WAVE");
+            auto sw = leftCol.removeFromLeft (46);          // OSC2 on/off button + LED (left)
+            putSel ("melody_2_tb_osc", sw, "OSC 2");
+            knob   ("melody_2_tb_osc2_pitch", leftCol, "PITCH"); } // encoder moved right, just enough room
+          // right area: OCT JUMP + EVERY + PAN on top; SUSTAIN + EVERY + RR below
+          int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 3;
+          putSel ("melody_2_tb_oct_jump",       { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "OCT JUMP");
+          knob   ("melody_2_tb_oct_jump_every", { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "EVERY");
+          knob   ("melody_2_tb_pano",           { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PAN");
+          putSel ("melody_2_tb_sustain",        { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "SUSTAIN");
+          knob   ("melody_2_tb_sustain_every",  { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "EVERY");
+          putSel ("melody_2_tb_rr",             { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "RR"); }
+        // VCF: aligned 3-col grid — CUTOFF + MOD on top; RESO / ENV MOD / DRIVE below
+        { auto bd = panel ("VCF", 170); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 3;
+          knob   ("melody_2_tb_cutoff", { r1.getX(),      r1.getY(), cw, r1.getHeight() }, "CUTOFF");
+          putSel ("melody_2_tb_mod",    { r1.getX() + cw, r1.getY(), cw, r1.getHeight() }, "MOD");
+          knob   ("melody_2_tb_reso",    { r2.getX(),           r2.getY(), cw, r2.getHeight() }, "RESO");
+          knob   ("melody_2_tb_env_mod", { r2.getX() + cw,      r2.getY(), cw, r2.getHeight() }, "ENV MOD");
+          knob   ("melody_2_tb_drive",   { r2.getX() + 2 * cw,  r2.getY(), cw, r2.getHeight() }, "DRIVE"); }
+        // HPF: HPF / HP RES / HP LFO / HP DEPTH (2x2)
+        { auto bd = panel ("HPF", 170); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 2;
+          knob ("melody_2_tb_hpf",      { r1.getX(),      r1.getY(), cw, r1.getHeight() }, "FREQ");
+          knob ("melody_2_tb_hp_res",   { r1.getX() + cw, r1.getY(), cw, r1.getHeight() }, "RES");
+          knob ("melody_2_tb_hp_lfo",   { r2.getX(),      r2.getY(), cw, r2.getHeight() }, "LFO");
+          knob ("melody_2_tb_hp_depth", { r2.getX() + cw, r2.getY(), cw, r2.getHeight() }, "DEPTH"); }
+        // ENV: DECAY / ACCENT / SLIDE stacked in a column
+        { auto bd = panel ("ENV", 90); const int rh = bd.getHeight() / 3;
+          knob ("melody_2_tb_decay",  { bd.getX(), bd.getY(),            bd.getWidth(), rh }, "DECAY");
+          knob ("melody_2_tb_accent", { bd.getX(), bd.getY() + rh,       bd.getWidth(), rh }, "ACCENT");
+          knob ("melody_2_tb_slide",  { bd.getX(), bd.getY() + 2 * rh,   bd.getWidth(), rh }, "SLIDE"); }
+        // MOD: FILTER on top (RATE / AMT / SINE·S&H), RESONANCE at the bottom (RATE / AMT)
+        { auto bd = panel ("MOD", 150);
+          auto topH = bd.removeFromTop (bd.getHeight() / 2); auto botH = bd;
+          { synthCaps.push_back ({ topH.removeFromTop (13), "FILTER" });
+            const int cw = topH.getWidth() / 3;
+            knob   ("melody_2_tb_lfo1_rate",  { topH.getX(),          topH.getY(), cw, topH.getHeight() }, "RATE");
+            knob   ("melody_2_tb_lfo1_amt",   { topH.getX() + cw,     topH.getY(), cw, topH.getHeight() }, "AMT");
+            putSel ("melody_2_tb_lfo1_sandh", { topH.getX() + 2 * cw, topH.getY(), cw, topH.getHeight() }, ""); }
+          { synthCaps.push_back ({ botH.removeFromTop (13), "RESONANCE" });
+            const int cw = botH.getWidth() / 3;
+            knob ("melody_2_tb_lfo2_rate", { botH.getX(),      botH.getY(), cw, botH.getHeight() }, "RATE");
+            knob ("melody_2_tb_lfo2_amt",  { botH.getX() + cw, botH.getY(), cw, botH.getHeight() }, "AMT"); } }
+        // AMP: VOL + OVERDRIVE (guitar-pedal overdrive)
+        { auto bd = panel ("AMP", 86); const int rh = bd.getHeight() / 2;
+          knob ("melody_2_tb_volume",    { bd.getX(), bd.getY(),      bd.getWidth(), rh }, "VOL");
+          knob ("melody_2_tb_overdrive", { bd.getX(), bd.getY() + rh, bd.getWidth(), rh }, "OD"); }
+    };
+
+    // MELODY laid out as a Juno-106: HEADER / LFO / DCO / VCF / ENV / VCA (first pass)
+    auto layMel2SH = [this] (juce::Rectangle<int> band)
+    {
+        synthCaps.clear();
+        auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
+            auto r = band.removeFromLeft (w);
+            gPanels.push_back ({ r.reduced (1), title });
+            auto bd = r.reduced (4); bd.removeFromTop (12);
+            return bd; };
+        auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 46, lov); return; } };
+        auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
+            auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
+            const int labH = (cap && *cap) ? 11 : 0;
+            const int cwid = juce::jmin (cell.getWidth(), it->second->contentWidth());
+            const int bx = cell.getCentreX() - cwid / 2;
+            if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
+            const int selH = it->second->contentHeight();
+            it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, selH) }); };
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+            for (int i = 0; i < ctls.size(); ++i)
+                if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+        auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
+
+        // HEADER
+        { auto bd = panel ("", 112);
+          auto rowM = bd.removeFromTop (24);
+          putBtnLocal ("melody_2_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
+          putBtnLocal ("melody_2_solo", rowM.reduced (2, 1), "SOLO");
+          bd.removeFromTop (6);
+          bd.removeFromTop (11);   // (preset dropdown already shows the name)
+          { auto pr = bd.removeFromTop (22).reduced (2, 0); presetNameBtn[3].setBounds (pr); } }
+        // TUNE: oscillator OCTAVE (2/4/8/16, 2=high at top) on the right; PORTA/TRANSP,
+        //       OCT JUMP/EVERY and TB MODE stacked at the left (EVERY + TB MODE shrunk to fit)
+        { auto bd = panel ("TUNE", 150);
+          auto octCol = bd.removeFromRight (52);           // tall octave selector = room for all 4 LEDs + labels
+          bd.removeFromRight (4);
+          putSel ("melody_2_range", octCol, "OCT");
+          const int rh = bd.getHeight() / 3;
+          auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
+          { const int cw = top.getWidth() / 2;
+            knob   ("melody_2_glide",     { top.getX(),      top.getY(), cw, top.getHeight() }, "PORTA");
+            putSel ("melody_2_transpose", { top.getX() + cw, top.getY(), cw, top.getHeight() }, "TRANSP"); }
+          { const int cw = mid.getWidth() / 2;
+            putSel ("melody_2_oct_jump",       { mid.getX(),      mid.getY(), cw, mid.getHeight() }, "OCT JUMP");
+            knob   ("melody_2_oct_jump_every", { mid.getX() + cw, mid.getY(), cw, mid.getHeight() }, "EVERY"); }
+          putSel ("melody_2_tb_mode", bot, "TB MODE"); }
+        // LFO: WAVE / RATE  +  SYNC / TRIGGER (no VIB)
+        { auto bd = panel ("LFO", 160); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 2;
+          auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
+          putSel ("melody_2_lfo_wave",  c (r1, 0), "WAVE");
+          knob   ("melody_2_rate",      c (r1, 1), "RATE");
+          putSel ("melody_2_lfo_sync",  c (r2, 0), "SYNC");
+          putSel ("melody_2_lfo_clock", c (r2, 1), "TRIGGER"); }
+        // VCO (SH-101): MOD / PW / PWM / SOURCE  +  SOURCE MIXER row (RANGE moved to TUNE)
+        { auto bd = panel ("VCO", 280);
+          auto r1 = bd.removeFromTop (bd.getHeight() * 46 / 100);
+          rSourceMixer = bd.removeFromTop (12);          // "SOURCE MIXER" sub-heading (paint, left-aligned)
+          auto r2 = bd;
+          { const int cw = r1.getWidth() / 4;
+            knob   ("melody_2_vib",    { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "MOD");
+            knob   ("melody_2_pw",     { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "PW");
+            knob   ("melody_2_pwm",    { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PWM");
+            putSel ("melody_2_pwmsrc", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "SOURCE"); }
+          { const int cw = r2.getWidth() / 5;
+            auto c = [&] (int k) { return juce::Rectangle<int> (r2.getX() + k * cw, r2.getY(), cw, r2.getHeight()); };
+            knob   ("melody_2_pls",    c (0), "PLS");
+            knob   ("melody_2_saw",    c (1), "SAW");
+            knob   ("melody_2_sub",    c (2), "SUB");
+            putSel ("melody_2_suboct", c (3), "SUB OCT");
+            knob   ("melody_2_noi",    c (4), "NOISE"); } }
+        // VCF: CUTOFF / RESO / ENV  +  KEYF / VCF MOD
+        { auto bd = panel ("VCF", 150); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 3;
+          auto c = [&] (juce::Rectangle<int> row, int k) { return juce::Rectangle<int> (row.getX() + k * cw, row.getY(), cw, row.getHeight()); };
+          knob   ("melody_2_cutoff",  c (r1, 0), "CUTOFF");
+          knob   ("melody_2_reso",    c (r1, 1), "RESO");
+          knob   ("melody_2_env",     c (r1, 2), "ENV");
+          knob   ("melody_2_keyf",    c (r2, 0), "KEYF");
+          knob   ("melody_2_vcf_mod", c (r2, 1), "VCF MOD"); }
+        // ENV: A D S R  +  TRIGGER (GATE / AUTO / OFF)
+        { auto bd = panel ("ENV", 156); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
+          const int cw = r1.getWidth() / 4;
+          knob ("melody_2_a", { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "A");
+          knob ("melody_2_d", { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "D");
+          knob ("melody_2_s", { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "S");
+          knob ("melody_2_r", { r1.getX() + 3 * cw, r1.getY(), cw, r1.getHeight() }, "R");
+          putSel ("melody_2_env_trig", r2, "TRIGGER"); }
+        // VCA: VCA mode + LEVEL
+        { auto bd = panel ("VCA", 100);
+          putSel ("melody_2_vca",   bd.removeFromTop (half (bd)), "VCA");
+          knob   ("melody_2_level", bd, "LEVEL"); }
     };
 
     // SAMPLE voice: sample player treated as a poly SH-101-style synth voice
@@ -2266,15 +2483,17 @@ void DigilordAudioProcessorEditor::resized()
           layMelody (b);                      // MELODY = Juno-106 arrangement
       else if (activeVoice == kSampleVoice)
           laySample (b);                      // SAMPLE = sample player as a poly SH-101 voice
-      else
-          layVoiceBand (b, { {"HEADER",""}, {"MOD","MODULATOR"}, {"OSC","VCO / SOURCE"},
-                             {"FILTER","VCF"}, {"ENV","ENV"}, {"AMP","VCA"} }); }
-    // MELODY 2: TB/SH engine selector in the first control area (visible only on this voice)
+      else   // MELODY 2: reuse the BASS panel (TB engine) or the MELODY panel (SH engine)
+      {
+          if (proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f) layMel2TB (b);
+          else                                                                    layMel2SH (b);
+      } }
+    // MELODY 2: TB/SH engine selector, in the HEADER below the preset (visible only on this voice)
     if (mel2EngineSel)
     {
         const bool show = (activeVoice == 3);
         mel2EngineSel->setVisible (show);
-        if (show) mel2EngineSel->setBounds (rVoice.getX() + 12, rVoice.getY() + 22, 40, 34);
+        if (show) mel2EngineSel->setBounds (rVoice.getX() + 14, rVoice.getY() + 92, 92, 24);
     }
     // MEL2 has no PRESET slot in its panel body -> put the clickable preset NAME button
     // in the panel title bar (top-right). SAMPLE now has its own PRESET button in the header.
