@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.147  2026-12-16"
+#define DL_BUILD "v10.148  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -729,7 +729,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("melody_suboct",   { "-1", "-2", "2P" });   // -1oct sq / -2oct sq / -2oct 25% pulse
     mkSel ("melody_env_trig", { "GATE + TRIG", "GATE", "LFO" });
     mkSel ("melody_vca",      { "ENV", "GATE" });
-    mkSel ("melody_transpose",{ "-12", "0", "+12" });
+    mkSel ("melody_transpose",{ "-12", "0", "+12" }, true);   // +12 at top, 0 middle, -12 at bottom
     mkSel ("melody_oct_jump", { "OFF", "1", "2" });
     if (auto& s = synthSel["melody_oct_jump"]) s->setHideFirst (true);
 
@@ -1645,15 +1645,16 @@ void DigilordAudioProcessorEditor::resized()
           { auto pr = bd.removeFromTop (22).reduced (2, 0); melodyPresetBox.setBounds (pr); presetNameBtn[2].setBounds (pr); } }
         // TUNE: oscillator OCTAVE (2/4/8/16, 2=high at top) on the right; PORTA/TRANSP,
         //       OCT JUMP/EVERY and TB MODE stacked at the left (EVERY + TB MODE shrunk to fit)
-        { auto bd = panel ("TUNE", 150);
+        { auto bd = panel ("TUNE", 160);
           auto octCol = bd.removeFromRight (52);           // tall octave selector = room for all 4 LEDs + labels
           bd.removeFromRight (4);
           putSel ("melody_range", octCol, "OCT");
           const int rh = bd.getHeight() / 3;
           auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
-          { const int cw = top.getWidth() / 2;
-            knob   ("melody_glide",     { top.getX(),      top.getY(), cw, top.getHeight() }, "PORTA");
-            putSel ("melody_transpose", { top.getX() + cw, top.getY(), cw, top.getHeight() }, "TRANSP"); }
+          { const int tw = 57;                               // TRANSP needs room for "+12"/"-12"
+            const int pw = top.getWidth() - tw;
+            knob   ("melody_glide",     { top.getX(),      top.getY(), pw, top.getHeight() }, "PORTA");
+            putSel ("melody_transpose", { top.getX() + pw, top.getY(), tw, top.getHeight() }, "TRANSP"); }
           { const int cw = mid.getWidth() / 2;
             putSel ("melody_oct_jump",       { mid.getX(),      mid.getY(), cw, mid.getHeight() }, "OCT JUMP");
             knob   ("melody_oct_jump_every", { mid.getX() + cw, mid.getY(), cw, mid.getHeight() }, "EVERY"); }
@@ -1667,7 +1668,7 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("melody_lfo_sync",  c (r2, 0), "SYNC");
           putSel ("melody_lfo_clock", c (r2, 1), "TRIGGER"); }
         // VCO (SH-101): MOD / PW / PWM / SOURCE  +  SOURCE MIXER row (RANGE moved to TUNE)
-        { auto bd = panel ("VCO", 280);
+        { auto bd = panel ("VCO", 270);
           auto r1 = bd.removeFromTop (bd.getHeight() * 46 / 100);
           rSourceMixer = bd.removeFromTop (12);          // "SOURCE MIXER" sub-heading (paint, left-aligned)
           auto r2 = bd;

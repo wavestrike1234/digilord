@@ -92,7 +92,7 @@ public:
         g.drawRoundedRectangle (btn, 2.0f, 0.7f);
 
         // tightly-stacked LED rows just right of the button
-        const float lx = btn.getRight() + 5.0f * kS;
+        const float lx = btn.getRight() + 3.0f * kS;
         float ly = midY - listH * 0.5f;
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f * kS)).boldened());
         for (int i = first; i < n; ++i)
@@ -110,7 +110,7 @@ public:
             g.setColour (juce::Colours::black.withAlpha (0.5f));
             g.drawEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS, 0.6f);
             g.setColour (on ? juce::Colours::white : dl::inkDim);
-            g.drawText (options[i], juce::Rectangle<float> (lx + 10.0f * kS, cyr - rowH * 0.5f, b.getRight() - (lx + 10.0f * kS), rowH),
+            g.drawText (options[i], juce::Rectangle<float> (lx + 8.0f * kS, cyr - rowH * 0.5f, b.getRight() - (lx + 8.0f * kS), rowH),
                         juce::Justification::centredLeft, false);
         }
     }
