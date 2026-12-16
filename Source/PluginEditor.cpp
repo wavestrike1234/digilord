@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.150  2026-12-16"
+#define DL_BUILD "v10.151  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -749,7 +749,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("melody_2_suboct",   { "-1", "-2", "2P" });
     mkSel ("melody_2_env_trig", { "GATE + TRIG", "GATE", "LFO" });
     mkSel ("melody_2_vca",      { "ENV", "GATE" });
-    mkSel ("melody_2_transpose",{ "-12", "0", "+12" });
+    mkSel ("melody_2_transpose",{ "-12", "0", "+12" }, true);   // +12 at top, 0 middle, -12 at bottom (matches Melody)
     mkSel ("melody_2_oct_jump", { "OFF", "1", "2" });   if (auto& s = synthSel["melody_2_oct_jump"]) s->setHideFirst (true);
     for (int i = 1; i <= 16; ++i) melodyPresetBox.addItem ("PRESET " + juce::String (i), i);
     melodyPresetBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.45f));
@@ -1836,9 +1836,10 @@ void DigilordAudioProcessorEditor::resized()
         { auto bd = panel ("TUNE", 112);
           const int rh = bd.getHeight() / 3;
           auto top = bd.removeFromTop (rh); auto mid = bd.removeFromTop (rh); auto bot = bd;
-          { const int cw = top.getWidth() / 2;
-            knob   ("melody_2_glide",     { top.getX(),      top.getY(), cw, top.getHeight() }, "PORTA");
-            putSel ("melody_2_transpose", { top.getX() + cw, top.getY(), cw, top.getHeight() }, "TRANSP"); }
+          { const int tw = 57;                               // TRANSP needs room for "+12"/"-12"
+            const int pw = top.getWidth() - tw;
+            knob   ("melody_2_glide",     { top.getX(),      top.getY(), pw, top.getHeight() }, "PORTA");
+            putSel ("melody_2_transpose", { top.getX() + pw, top.getY(), tw, top.getHeight() }, "TRANSP"); }
           { const int cw = mid.getWidth() / 2;
             putSel ("melody_2_oct_jump",       { mid.getX(),      mid.getY(), cw, mid.getHeight() }, "OCT JUMP");
             knob   ("melody_2_oct_jump_every", { mid.getX() + cw, mid.getY(), cw, mid.getHeight() }, "EVERY"); }
