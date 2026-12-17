@@ -236,7 +236,6 @@ namespace dlp
         { "scratch_lfo_shape", "Scratch LFO Shape", "Scratch", "MISC", "SHAPE", Knob, 0.0f, 1.0f, 0.0f },   // 0 = triangle, 1 = shark fin
         { "scratch_recenter", "Scratch Recenter", "Scratch", "MISC", "RECENTER", Knob, 0.0f, 1.0f, 0.05f },
         { "scratch_lfo_depth", "Scratch LFO Depth", "Scratch", "MISC", "DEPTH", Knob, 0.0f, 1.0f, 0.7f },   // how far the LFO rocks the platter / pitch
-        { "sidechain_attack", "Sidechain Attack", "Sidechain", "ENV", "ATTACK", Knob, 0.0f, 10.0f, 0.0f },      // 0..10: 0 = instant clamp, higher = slower duck onset
         { "sidechain_hold", "Sidechain Hold", "Sidechain", "ENV", "HOLD", Knob, 0.0f, 10.0f, 3.0f },           // 0..10: time the duck stays FULL before releasing
         { "sidechain_release", "Sidechain Release", "Sidechain", "ENV", "RELEASE", Knob, 0.0f, 10.0f, 3.0f },   // 0..10: 0 = snap back, 10 = long release
         { "sidechain_depth", "Sidechain Depth", "Sidechain", "ENV", "DEPTH", Knob, 0.0f, 10.0f, 5.0f },        // 0..10 duck depth (10 = full duck to silence)

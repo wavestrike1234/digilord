@@ -1747,12 +1747,9 @@ void DigilordAudioProcessor::triggerStep (int s)
                                    && (! anySolo || getParam ("mixer_kick_solo") > 0.5f);
             if (kickAudible)
             {
-                const float atk01  = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_attack") * 0.1f);
-                const float hold01 = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_hold")   * 0.1f);
-                scAtkCtr  = (int) (atk01 * 0.08f * (float) sampleRate);    // ATTACK: 0..10 -> 0..80 ms onset
-                scHoldCtr = (int) (hold01 * 0.8f * (float) sampleRate);    // HOLD:   0..10 -> 0..800 ms at full duck
-                if (scAtkCtr <= 0) scEnv = 1.0f;                           // instant clamp when attack is 0
-                else scAtkInc = (1.0f - scEnv) / (float) scAtkCtr;         // otherwise ease up to full from here
+                scEnv = 1.0f;                                              // attack: immediate to the full duck / HOLD level
+                const float hold01 = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_hold") * 0.1f);
+                scHoldCtr = (int) (hold01 * 0.8f * (float) sampleRate);    // HOLD: 0..10 -> 0..800 ms at full duck
             }
         }
     }
@@ -2667,10 +2664,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
         scPeak = juce::jmax (scPeak, duck);
-        // envelope: ATTACK (ramp up) -> HOLD (stay full) -> RELEASE (exponential)
-        if (scAtkCtr > 0)       { --scAtkCtr;  scEnv = juce::jmin (1.0f, scEnv + scAtkInc); }
-        else if (scHoldCtr > 0) { --scHoldCtr; scEnv = 1.0f; }
-        else                    scEnv *= scCoef;
+        // envelope: HOLD at full while the hold counter runs, then RELEASE (exponential)
+        if (scHoldCtr > 0) { --scHoldCtr; scEnv = 1.0f; } else scEnv *= scCoef;
     }
     scReduction.store (scPeak);
 

@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.190  2026-12-17"
+#define DL_BUILD "v10.191  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -866,15 +866,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 tapeBtns[i]->setToggleState (down, juce::dontSendNotification);   // light while held
                 if (down || proc.uiTapeStutter.load() == i + 1) proc.uiTapeStutter.store (down ? (i + 1) : 0);
             };
-        // PLAY = play/stop toggle (play ON by default): lit green = playing; click to STOP (engages the
-        // motor brake / tape-stop slur), click again to play. The separate STOP button is retired.
         tapeBtns[5]->setToggleState (true, juce::dontSendNotification);   // PLAY lit by default
-        tapeBtns[5]->onClick = [this] {
-            const bool playing = tapeBtns[5]->getToggleState();          // new state after the click toggles it
-            proc.uiTapeStopped.store (! playing);                        // stopped when not playing
-            if (playing) { proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0); }
-        };
-        tapeBtns[6]->setVisible (false);   // STOP retired - PLAY now toggles play/stop
+        tapeBtns[5]->onClick = [this] { proc.uiTapeStopped.store (false); proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0);
+                                        tapeBtns[6]->setToggleState (false, juce::dontSendNotification); };
+        // STOP = latch: click engages the motor brake and stays lit; click again (or PLAY) releases
+        tapeBtns[6]->onClick = [this] { proc.uiTapeStopped.store (tapeBtns[6]->getToggleState()); };
         // REV = momentary: engaged + lit only while the mouse is held down
         tapeBtns[7]->onStateChange = [this]
         {
@@ -1030,9 +1026,8 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 10.0)); };
         c.slider.updateText();
     }
-    // SIDECHAIN ATTACK + HOLD + RELEASE + DEPTH read as whole numbers 0..10
-    if (juce::String (dlp::PARAMS[c.def].id) == "sidechain_attack"
-        || juce::String (dlp::PARAMS[c.def].id) == "sidechain_hold"
+    // SIDECHAIN HOLD + RELEASE + DEPTH read as whole numbers 0..10
+    if (juce::String (dlp::PARAMS[c.def].id) == "sidechain_hold"
         || juce::String (dlp::PARAMS[c.def].id) == "sidechain_release"
         || juce::String (dlp::PARAMS[c.def].id) == "sidechain_depth")
     {
@@ -2664,7 +2659,7 @@ void DigilordAudioProcessorEditor::resized()
     }
     // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character
     // knobs and a transport stack at right, VARISPEED/TAPE STOP caption up top.
-    rTape = { 896, top + 856, 404, 290 };   // narrowed (STOP retired) to free room for the sidechain ATTACK/HOLD encoders
+    rTape = { 896, top + 856, 500, 290 };
     gPanels.push_back ({ rTape, scratchSlide > 0.5f ? "VINYL" : "TAPE" });
     {
         // TAPE and SCRATCH content both live inside the tapeSlot clip container (bounds = rTape) and
@@ -2704,10 +2699,10 @@ void DigilordAudioProcessorEditor::resized()
             }
         }
         layoutGroup (group ("Tape"), rightCol, 2);
-        // transport: PLAY (play/stop toggle) + REV - STOP retired
-        const int xbw = xport.getWidth() / 2;
-        tapeBtns[5]->setBounds (juce::Rectangle<int> (xport.getX(),       xport.getY(), xbw, xport.getHeight()).reduced (2, 1));  // PLAY
-        tapeBtns[7]->setBounds (juce::Rectangle<int> (xport.getX() + xbw, xport.getY(), xbw, xport.getHeight()).reduced (2, 1));  // REV
+        const int xbw = xport.getWidth() / 3;        // PLAY / STOP / REV (SYNC removed)
+        for (int i = 0; i < 3; ++i)
+            tapeBtns[5 + i]->setBounds (juce::Rectangle<int> (xport.getX() + i * xbw, xport.getY(),
+                                                             xbw, xport.getHeight()).reduced (2, 1));
 
         // ---- SCRATCH content: turntable on the left; SCRATCH caption, MODE + LEDs, and the crossfader
         //      (A .. B, in the right third) stacked in the right column ----
@@ -2749,7 +2744,7 @@ void DigilordAudioProcessorEditor::resized()
         const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
         tapeDisplay.setVisible (tapeVis);
         for (int i = 0; i < 5; ++i) tapeBtns[i]->setVisible (tapeVis);
-        for (int i = 5; i < 8; ++i) tapeBtns[i]->setVisible (tapeVis && i != 6);   // STOP (6) retired
+        for (int i = 5; i < 8; ++i) tapeBtns[i]->setVisible (tapeVis);
         for (int gi : group ("Tape"))        // tape knobs follow the tape side
         { auto* c = ctls[gi]; c->slider.setVisible (tapeVis); c->label.setVisible (tapeVis);
           if (c->isButton) c->button.setVisible (tapeVis); }
@@ -2767,8 +2762,8 @@ void DigilordAudioProcessorEditor::resized()
         if (scratchLinkSel) scratchLinkSel->setVisible (scrVis);
         scratchToggle.setBounds (rTape.getRight() - 40, rTape.getY() + 4, 32, 18);
     }
-    {   // SIDECHAIN: TARGET dropdown on top, ATTACK / HOLD / RELEASE / DEPTH knobs below
-        juce::Rectangle<int> rSC { 1308, top + 856, 252, 140 };   // widened + moved left into the room freed by the narrower tape
+    {   // SIDECHAIN: TARGET dropdown on top, HOLD / RELEASE / DEPTH knobs below
+        juce::Rectangle<int> rSC { 1400, top + 856, 160, 140 };
         gPanels.push_back ({ rSC, "SIDECHAIN" });
         auto bd = rSC.reduced (8); bd.removeFromTop (16);
         auto trow = bd.removeFromTop (34);
@@ -2776,13 +2771,12 @@ void DigilordAudioProcessorEditor::resized()
         scTargetBox.setBounds (trow.withTrimmedTop (12).reduced (2, 0).withTrimmedBottom (2));
         auto findCtl = [this] (const char* id) -> Ctl* {
             for (auto* c : ctls) if (juce::String (dlp::PARAMS[c->def].id) == id) return c; return nullptr; };
-        const int cw = bd.getWidth() / 4;   // ATTACK | HOLD | RELEASE | DEPTH
-        if (Ctl* a = findCtl ("sidechain_attack"))  placeKnob (*a, { bd.getX(),          bd.getY(), cw, bd.getHeight() }, 30, 42, "ATTACK");
-        if (Ctl* h = findCtl ("sidechain_hold"))    placeKnob (*h, { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, 30, 42, "HOLD");
-        if (Ctl* r = findCtl ("sidechain_release")) placeKnob (*r, { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, 30, 42, "RELEASE");
-        if (Ctl* d = findCtl ("sidechain_depth"))   placeKnob (*d, { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, 30, 42, "DEPTH");
+        const int cw = bd.getWidth() / 3;   // HOLD | RELEASE | DEPTH
+        if (Ctl* h = findCtl ("sidechain_hold"))    placeKnob (*h, { bd.getX(),          bd.getY(), cw, bd.getHeight() }, 28, 40, "HOLD");
+        if (Ctl* r = findCtl ("sidechain_release")) placeKnob (*r, { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, 28, 40, "RELEASE");
+        if (Ctl* d = findCtl ("sidechain_depth"))   placeKnob (*d, { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, 28, 40, "DEPTH");
     }
-    rXfade = { 1308, top + 1000, 252, 146 };   // aligned under the widened SIDECHAIN
+    rXfade = { 1400, top + 1000, 160, 146 };
     gPanels.push_back ({ rXfade, "BREAKDOWN" });
     {
         auto inner = rXfade.reduced (8); inner.removeFromTop (16);
