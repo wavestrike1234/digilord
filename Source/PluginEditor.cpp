@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.191  2026-12-17"
+#define DL_BUILD "v10.192  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1120,7 +1120,7 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         }
         // odd-range "amount" knobs the user wants on 0-10 too (scaled from their real range)
         else if (pid == "chords_hpf" || pid == "fx_reverb_decay"
-              || pid == "fx_tape_feedback" || pid == "fx_gate_length")
+              || pid == "fx_tape_feedback" || pid == "fx_gate_length" || pid == "fx_gate_depth")
         {
             c.slider.textFromValueFunction = [lo, hi] (double v)
             { return juce::String (juce::jlimit (0, 10, (int) std::round (10.0 * (v - lo) / (hi - lo)))); };

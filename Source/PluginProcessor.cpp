@@ -2578,7 +2578,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int    gpatI  = juce::jlimit (0, 13, (int) std::round (getParam ("fx_gate_pattern")));
     const double gsub   = gsubT[gpatI];
     const float  gWidth = juce::jlimit (0.0f, 1.0f, getParam ("fx_gate_length") * 0.1f);   // WIDTH 0..10 -> duty 0..1
-    const float  gDep   = getParam ("fx_gate_depth");
+    const float  gDep   = getParam ("fx_gate_depth") * 0.1f;   // 0..10 encoder -> 0..1 cut amount
     const int    gtsel  = juce::jlimit (0, 2, (int) std::round (getParam ("fx_gate_target")));
 
     for (int i = 0; i < numSamples; ++i)
