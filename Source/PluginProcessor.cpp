@@ -168,6 +168,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     scGainBuf.assign ((size_t) juce::jmax (1, samplesPerBlock), 1.0f);
     scKickL.assign ((size_t) juce::jmax (1, samplesPerBlock), 0.0f);
     scKickR.assign ((size_t) juce::jmax (1, samplesPerBlock), 0.0f);
+    fxGateBuf.assign ((size_t) juce::jmax (1, samplesPerBlock), 1.0f);
     juno.prepare (sr, samplesPerBlock);
     junoBuf.setSize (2, samplesPerBlock);
     sh101.prepare (sr, samplesPerBlock);
@@ -1746,9 +1747,12 @@ void DigilordAudioProcessor::triggerStep (int s)
                                    && (! anySolo || getParam ("mixer_kick_solo") > 0.5f);
             if (kickAudible)
             {
-                scEnv = 1.0f;                                   // attack: immediate to the full duck / HOLD level
-                const float hold01 = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_hold") * 0.1f);
-                scHoldCtr = (int) (hold01 * 0.8f * (float) sampleRate);   // HOLD time: 0..10 -> 0..800 ms at full duck
+                const float atk01  = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_attack") * 0.1f);
+                const float hold01 = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_hold")   * 0.1f);
+                scAtkCtr  = (int) (atk01 * 0.08f * (float) sampleRate);    // ATTACK: 0..10 -> 0..80 ms onset
+                scHoldCtr = (int) (hold01 * 0.8f * (float) sampleRate);    // HOLD:   0..10 -> 0..800 ms at full duck
+                if (scAtkCtr <= 0) scEnv = 1.0f;                           // instant clamp when attack is 0
+                else scAtkInc = (1.0f - scEnv) / (float) scAtkCtr;         // otherwise ease up to full from here
             }
         }
     }
@@ -2637,6 +2641,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             gBs     = (gtsel <= 1) ? gg : 1.0f;                      // bass - gated at Mix(0) + Music(1)
             gDr     = (gtsel == 0) ? gg : 1.0f;                      // drums + break - gated at Mix(0) only
             gMaster = 1.0f;                                          // (Max has no whole-mix gate target)
+            fxGateBuf[(size_t) i] = gg;                              // gate the reverb/delay RETURNS in step (see masterFx)
         }
 
         float l = 0.0f, r = 0.0f;
@@ -2662,8 +2667,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
         scPeak = juce::jmax (scPeak, duck);
-        // envelope: HOLD at full while the hold counter runs, then RELEASE (exponential)
-        if (scHoldCtr > 0) { --scHoldCtr; scEnv = 1.0f; } else scEnv *= scCoef;
+        // envelope: ATTACK (ramp up) -> HOLD (stay full) -> RELEASE (exponential)
+        if (scAtkCtr > 0)       { --scAtkCtr;  scEnv = juce::jmin (1.0f, scEnv + scAtkInc); }
+        else if (scHoldCtr > 0) { --scHoldCtr; scEnv = 1.0f; }
+        else                    scEnv *= scCoef;
     }
     scReduction.store (scPeak);
 
@@ -2707,7 +2714,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     masterFx.process (mainBus, mp, stepSamples, seqRun, revSendL, revSendR, delSendL, delSendR,
                       scMixMode ? scGainBuf.data() : nullptr,
                       scMixMode ? scKickL.data()   : nullptr,
-                      scMixMode ? scKickR.data()   : nullptr);
+                      scMixMode ? scKickR.data()   : nullptr,
+                      fxGateBuf.data());
     uiTapeSpeed.store (masterFx.tapeSpeed());        // drive the cassette reels
     uiReelPhase.store ((float) masterFx.tapeReelPhase());   // actual reel angle (matches the audio)
     uiTapeStutterKick.store (masterFx.tapeStutterKicks());   // reel hitch on each stutter loop

@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.188  2026-12-17"
+#define DL_BUILD "v10.189  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1030,8 +1030,9 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 10.0)); };
         c.slider.updateText();
     }
-    // SIDECHAIN HOLD + RELEASE + DEPTH read as whole numbers 0..10
-    if (juce::String (dlp::PARAMS[c.def].id) == "sidechain_hold"
+    // SIDECHAIN ATTACK + HOLD + RELEASE + DEPTH read as whole numbers 0..10
+    if (juce::String (dlp::PARAMS[c.def].id) == "sidechain_attack"
+        || juce::String (dlp::PARAMS[c.def].id) == "sidechain_hold"
         || juce::String (dlp::PARAMS[c.def].id) == "sidechain_release"
         || juce::String (dlp::PARAMS[c.def].id) == "sidechain_depth")
     {
@@ -2663,7 +2664,7 @@ void DigilordAudioProcessorEditor::resized()
     }
     // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character
     // knobs and a transport stack at right, VARISPEED/TAPE STOP caption up top.
-    rTape = { 896, top + 856, 440, 290 };   // narrowed (STOP retired) to free room for the sidechain HOLD encoder
+    rTape = { 896, top + 856, 404, 290 };   // narrowed (STOP retired) to free room for the sidechain ATTACK/HOLD encoders
     gPanels.push_back ({ rTape, scratchSlide > 0.5f ? "VINYL" : "TAPE" });
     {
         // TAPE and SCRATCH content both live inside the tapeSlot clip container (bounds = rTape) and
@@ -2766,8 +2767,8 @@ void DigilordAudioProcessorEditor::resized()
         if (scratchLinkSel) scratchLinkSel->setVisible (scrVis);
         scratchToggle.setBounds (rTape.getRight() - 40, rTape.getY() + 4, 32, 18);
     }
-    {   // SIDECHAIN: TARGET dropdown on top, HOLD / RELEASE / DEPTH knobs below
-        juce::Rectangle<int> rSC { 1344, top + 856, 216, 140 };   // widened + moved left into the room freed by the narrower tape
+    {   // SIDECHAIN: TARGET dropdown on top, ATTACK / HOLD / RELEASE / DEPTH knobs below
+        juce::Rectangle<int> rSC { 1308, top + 856, 252, 140 };   // widened + moved left into the room freed by the narrower tape
         gPanels.push_back ({ rSC, "SIDECHAIN" });
         auto bd = rSC.reduced (8); bd.removeFromTop (16);
         auto trow = bd.removeFromTop (34);
@@ -2775,12 +2776,13 @@ void DigilordAudioProcessorEditor::resized()
         scTargetBox.setBounds (trow.withTrimmedTop (12).reduced (2, 0).withTrimmedBottom (2));
         auto findCtl = [this] (const char* id) -> Ctl* {
             for (auto* c : ctls) if (juce::String (dlp::PARAMS[c->def].id) == id) return c; return nullptr; };
-        const int cw = bd.getWidth() / 3;   // HOLD | RELEASE | DEPTH
-        if (Ctl* h = findCtl ("sidechain_hold"))    placeKnob (*h, { bd.getX(),          bd.getY(), cw, bd.getHeight() }, 32, 44, "HOLD");
-        if (Ctl* r = findCtl ("sidechain_release")) placeKnob (*r, { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, 32, 44, "RELEASE");
-        if (Ctl* d = findCtl ("sidechain_depth"))   placeKnob (*d, { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, 32, 44, "DEPTH");
+        const int cw = bd.getWidth() / 4;   // ATTACK | HOLD | RELEASE | DEPTH
+        if (Ctl* a = findCtl ("sidechain_attack"))  placeKnob (*a, { bd.getX(),          bd.getY(), cw, bd.getHeight() }, 30, 42, "ATTACK");
+        if (Ctl* h = findCtl ("sidechain_hold"))    placeKnob (*h, { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, 30, 42, "HOLD");
+        if (Ctl* r = findCtl ("sidechain_release")) placeKnob (*r, { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, 30, 42, "RELEASE");
+        if (Ctl* d = findCtl ("sidechain_depth"))   placeKnob (*d, { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, 30, 42, "DEPTH");
     }
-    rXfade = { 1344, top + 1000, 216, 146 };   // aligned under the widened SIDECHAIN
+    rXfade = { 1308, top + 1000, 252, 146 };   // aligned under the widened SIDECHAIN
     gPanels.push_back ({ rXfade, "BREAKDOWN" });
     {
         auto inner = rXfade.reduced (8); inner.removeFromTop (16);

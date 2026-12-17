@@ -43,6 +43,23 @@ int main()
           printf ("SC open      : mix tone level=%.3f (expect ~0.5)\n", std::fabs (b.getSample (0, 100))); }
         return 0;
     }
+    // FX GATE on reverb/delay returns: a closed gate must cut the reverb/delay OUT (set DL_GATETEST=1).
+    if (std::getenv ("DL_GATETEST"))
+    {
+        const int N = 512;
+        std::vector<float> send (N, 0.5f), gclosed (N, 0.0f), gopen (N, 1.0f);
+        auto revOut = [&] (const float* gate) {
+            dlmaster::Engine fx; fx.prepare (48000.0, 512);
+            dlmaster::Params p {}; p.delayOn=false; p.reverbOn=true; p.gateOn=false; p.djFilter=0; p.drive=0;
+            p.stretch=0; p.revLevel=0.8f; p.revSize=0.5f; p.revDecay=0.5f; p.tempo=120;
+            juce::AudioBuffer<float> b (2, N); b.clear();
+            float pk=0; for (int blk=0; blk<8; ++blk) { b.clear();
+                fx.process (b, p, 1000.0, false, send.data(), send.data(), nullptr,nullptr, nullptr,nullptr,nullptr, gate);
+                for (int i=0;i<N;++i) pk=std::max(pk,std::fabs(b.getSample(0,i))); }
+            return pk; };
+        printf ("FX gate: reverb OUT open=%.3f, closed=%.3f (closed should be ~0)\n", revOut (gopen.data()), revOut (gclosed.data()));
+        return 0;
+    }
     // TAPE LATENCY: confirm the cassette is a parallel wet path - dry main audio is undelayed when
     // tape is OFF, and returns to live after a stretch is used (set DL_TAPELAT=1).
     if (std::getenv ("DL_TAPELAT"))

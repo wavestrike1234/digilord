@@ -404,15 +404,10 @@ namespace dlmaster
                 if (reelAng >  twopi) reelAng -= twopi;         // keep bounded (float-precision safe)
                 if (reelAng < -twopi) reelAng += twopi;
 
-                // The audible sample lags the live tape by tdl (varispeed/stop/wow) + the stretch grain
-                // read distance (when engaged). Read the reel angle back from that many samples ago so
-                // the cassette graphic shows the position being HEARD, not the live write head.
-                reelHist[(size_t) reelHistW] = (float) reelAng;
-                const double outLag = juce::jlimit (0.0, (double) (reelHistCap - 2), tdl);   // stretch is an island; reel follows live tape motion
-                int rp = reelHistW - (int) outLag;
-                if (rp < 0) rp += reelHistCap;
-                reelAngOut = reelHist[(size_t) rp];
-                if (++reelHistW >= reelHistCap) reelHistW = 0;
+                // The reel follows the LIVE tape motion (the stretch is now a frozen island, and the
+                // varispeed read-lag used to grow unbounded during a held reverse/stop and freeze the
+                // graphic a few seconds in). So the reels keep winding for as long as the effect is held.
+                reelAngOut = reelAng;
 
                 if (++tapW >= tapCap) tapW = 0;
                 if (! strEng) { if (++strW >= strCap) strW = 0; }   // freeze the stretch write head while engaged
@@ -603,7 +598,8 @@ namespace dlmaster
                       const float* revSendL = nullptr, const float* revSendR = nullptr,
                       const float* delSendL = nullptr, const float* delSendR = nullptr,
                       const float* scGain = nullptr,   // sidechain duck gain per sample (MIX mode), applied pre-tape
-                      const float* scKickL = nullptr, const float* scKickR = nullptr)   // exempt kick, added post-duck
+                      const float* scKickL = nullptr, const float* scKickR = nullptr,   // exempt kick, added post-duck
+                      const float* fxGate = nullptr)   // FX-gate gain per sample, applied to the reverb/delay returns
         {
             const int n = buf.getNumSamples();
             auto* L = buf.getWritePointer (0);
@@ -729,7 +725,8 @@ namespace dlmaster
                     const float dpp = p.pingpong ? 1.0f : 0.0f;
                     dpLs += ((dpp * ppSide       + (1.0f - dpp)) - dpLs) * 0.02f;
                     dpRs += ((dpp * (1.0f-ppSide)+ (1.0f - dpp)) - dpRs) * 0.02f;
-                    l += dout * dpLs; r += dout * dpRs;
+                    const float fg = fxGate ? fxGate[i] : 1.0f;   // FX gate cuts the delay OUTPUT too
+                    l += dout * dpLs * fg; r += dout * dpRs * fg;
                 }
 
                 // WOW / FLUTTER / HISS are applied by the cassette TapeEngine at the very end (Max order)
@@ -752,7 +749,8 @@ namespace dlmaster
                     const float inR = revSendR ? revSendR[i] : (revSendL ? revSendL[i] : R[i]);
                     float wl, wr;
                     reverbTank.process ((inL + inR) * 0.5f, p.revLevel, wl, wr);
-                    L[i] += wl; R[i] += wr;
+                    const float fg = fxGate ? fxGate[i] : 1.0f;   // FX gate cuts the reverb OUTPUT too
+                    L[i] += wl * fg; R[i] += wr * fg;
                 }
             }
 

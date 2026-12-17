@@ -274,7 +274,10 @@ private:
     bool   isStandalone = false;
     float  scEnv       = 0.0f;   // sidechain ducking envelope (audio thread)
     int    scHoldCtr   = 0;      // samples remaining in the HOLD phase (envelope stays full before releasing)
+    int    scAtkCtr    = 0;      // samples remaining in the ATTACK ramp (duck eases to full)
+    float  scAtkInc    = 1.0f;   // per-sample attack increment toward full duck
     std::vector<float> scGainBuf, scKickL, scKickR;   // MIX-mode: per-sample duck gain + exempt kick, applied post-FX (pre-tape)
+    std::vector<float> fxGateBuf;                      // per-sample FX-gate gain, applied to the reverb/delay returns
 
     dljuno::Engine juno;                        // CHORDS voice
     juce::AudioBuffer<float> junoBuf;
