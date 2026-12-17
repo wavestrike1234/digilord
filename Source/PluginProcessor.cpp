@@ -1126,11 +1126,10 @@ void DigilordAudioProcessor::generateNotes()
     static const char* gStId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
     const int vlen = juce::jlimit (1, kRollSteps, (int) std::round (getParam (gStId[gv])));
 
-    // MELODY 2 follows its loaded engine so the GENERATE rules track the synth type: the TB engine
-    // lays a 303 acid bassline in the bass register, the SH engine lays a melodic line in the melody
-    // register. (Bass / Melody voices keep the global ACID toggle; Melody 2 is driven by its engine.)
+    // MELODY 2 follows its loaded engine for the GENERATE STYLE only: the TB engine lays a 303 acid
+    // line, the SH engine a melodic line. It keeps its OWN register (gbase[3]) in both engines, so
+    // swapping to TB does not drop the pattern an octave. (Bass/Melody voices use the global ACID.)
     const bool mel2TB = (gv == 3 && getParam ("melody_2_engine") > 0.5f);
-    const int  vbase  = (gv == 3) ? (mel2TB ? gbase[1] : gbase[2]) : gbase[gv];
     const bool useAcid = (gv == 3) ? mel2TB : acid;
 
     // CHORDS + DATABASE mode: lay a real chord progression from the Max CHORDDB (root movement
@@ -1171,7 +1170,7 @@ void DigilordAudioProcessor::generateNotes()
     auto degNote = [&] (int deg)
     {
         int o = 0; while (deg < 0) { deg += slen; o -= 12; }
-        return juce::jlimit (0, 127, vbase + key + sct[deg % slen] + 12 * (deg / slen) + o);
+        return juce::jlimit (0, 127, gbase[gv] + key + sct[deg % slen] + 12 * (deg / slen) + o);
     };
 
     // ---- CHORDS (FREE / AUTO): walk a diatonic root progression on beat boundaries and sustain
@@ -1378,18 +1377,23 @@ void DigilordAudioProcessor::pasteRollVoice (int v)
     for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (rollClipSeq[s]); voiceLen[v][s].store (juce::jmax (1, rollClipLen[s])); voiceAcc[v][s].store (rollClipAcc[s]); }
 }
 
-// Fill one drum lane with an evenly-distributed Euclidean rhythm.
-// Max drumcalc(): euclidean over d = min(16, NSTEP) steps, e = round(density*d) onsets,
-// repeating across the 32-step grid (matches the Max device exactly).
+// Number of Euclidean onsets a DENSITY encoder (0..1) selects: a clean 1..16 across the knob,
+// so the encoder reads "1-16 onsets per measure" in EUC mode.
+int DigilordAudioProcessor::euclidOnsets (float density01)
+{
+    return juce::jlimit (1, 16, 1 + (int) std::round (juce::jlimit (0.0f, 1.0f, density01) * 15.0f));
+}
+
+// Fill one drum lane with an evenly-distributed Euclidean rhythm over ONE measure (16 steps),
+// repeated identically across both measures of the 32-step grid. The encoder picks 1..16 onsets.
 void DigilordAudioProcessor::fillEuclidLane (int lane, float density)
 {
-    const int nstep = juce::jlimit (1, kSteps, uiDrumPatLen.load());
-    const int d = juce::jmin (16, nstep);
-    const int e = juce::jlimit (0, d, (int) std::round (juce::jlimit (0.0f, 1.0f, density) * d));
+    const int d = 16;                                    // always one measure, both measures identical
+    const int e = euclidOnsets (density);                // 1..16 onsets
     for (int s = 0; s < kSteps; ++s)
     {
         const int f = ((s % d) + d) % d;
-        drumGrid[lane][s].store ((e > 0 && (f * e) % d < e) ? 1 : 0);
+        drumGrid[lane][s].store (((f * e) % d < e) ? 1 : 0);
     }
 }
 

@@ -244,6 +244,7 @@ private:
     float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport
     std::unique_ptr<LedSelector> euclidSel;        // NORMAL / EUC multi-press switch
+    std::unique_ptr<juce::ParameterAttachment> euclidDispAttach;   // re-label density encoders on NORMAL/EUC flip
     juce::OwnedArray<juce::TextButton> kitBtns;    // KIT DS / 9 / 8 / 7 / CUSTOM above the grid
     std::unique_ptr<juce::TextButton> kitEditBtn;  // CUSTOM-kit EDIT: show the sample drop-in screen vs the grid
     std::unique_ptr<juce::ParameterAttachment> kitAttach;

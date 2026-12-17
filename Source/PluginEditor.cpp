@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.154  2026-12-16"
+#define DL_BUILD "v10.155  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -803,6 +803,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         euclidSel = std::make_unique<LedSelector> (*ep, juce::StringArray { "NORMAL", "EUC" });
         addAndMakeVisible (*euclidSel);
+        // re-label the density encoders (0-10 density <-> 1-16 Euclidean onsets) when NORMAL/EUC flips
+        euclidDispAttach = std::make_unique<juce::ParameterAttachment> (*ep,
+            [this] (float) { for (auto* c : ctls)
+                                 if (juce::String (dlp::PARAMS[c->def].id).endsWith ("_density")) c->slider.updateText();
+                             repaint(); });
     }
 
     // KIT DS / 9 / 8 / 7 / CUSTOM selector buttons above the drum grid
@@ -1126,6 +1131,18 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         c.slider.textFromValueFunction = [] (double v) -> juce::String
         { static const char* t[3] = { "MIX", "MUSIC", "SYNTHS" };
           return t[juce::jlimit (0, 2, (int) std::round (v))]; };
+        c.slider.updateText();
+    }
+    // DRUM DENSITY: in EUC mode the encoder reads the Euclidean onset count (1-16 per measure);
+    // in NORMAL mode it reads the 0-10 density.
+    if (juce::String (dlp::PARAMS[c.def].id).endsWith ("_density"))
+    {
+        c.slider.textFromValueFunction = [this] (double v) -> juce::String
+        {
+            if (proc.getParam ("drums_euclid") > 0.5f)
+                return juce::String (DigilordAudioProcessor::euclidOnsets ((float) v * 0.1f));
+            return juce::String (juce::jlimit (0, 10, (int) std::round (v)));
+        };
         c.slider.updateText();
     }
     // Juno ENV encoders (ATTACK/DECAY/SUSTAIN/RELEASE) + VCF ENV read on a 0-10 scale

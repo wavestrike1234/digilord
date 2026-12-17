@@ -222,6 +222,35 @@ int main()
         juce::AudioBuffer<float> buf (2, 256); juce::MidiBuffer midi;
         for (int blk = 0; blk < 10; ++blk) { buf.clear(); proc.processBlock (buf, midi); }
     }
+    if (std::getenv ("DL_EUCTEST"))              // dump the drum Euclidean grid for several densities
+    {
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setp ("drums_euclid", 1.0f);
+        printf ("patLen=%d\n", proc.uiDrumPatLen.load());
+        for (float dens : { 1.0f, 2.0f, 4.0f, 5.0f, 8.0f, 10.0f })   // DENSITY encoder 0..10
+        {
+            for (int l = 0; l < 8; ++l) { static const char* ids[8] = { "kick_density","snare_density","midtom_density","rim_density","clap_density","chat_density","ohat_density","cowbell_density" }; setp (ids[l], dens); }
+            proc.generatePattern();
+            int onsets = 0; for (int s = 0; s < 16; ++s) onsets += proc.drumGrid[0][s].load();
+            printf ("dens=%4.1f  onsets/meas=%2d  M1=", dens, onsets);
+            for (int s = 0;  s < 16; ++s) printf ("%c", proc.drumGrid[0][s].load() ? 'x' : '.');
+            printf ("  M2=");
+            for (int s = 16; s < 32; ++s) printf ("%c", proc.drumGrid[0][s].load() ? 'x' : '.');
+            printf ("\n");
+        }
+        // --- LIVE path: EUC on, select kick, turn its density knob, run processBlock ---
+        juce::AudioBuffer<float> lb (2, 64); juce::MidiBuffer lm;
+        proc.uiActiveDrum.store (0);
+        setp ("snare_density", 0.0f);                      // snare empty to see if EUC toggle fills it
+        for (int l = 0; l < 9; ++l) for (int s = 0; s < 32; ++s) proc.drumGrid[l][s].store (0);  // clear
+        setp ("kick_density", 7.0f);
+        for (int b = 0; b < 4; ++b) { lb.clear(); proc.processBlock (lb, lm); }
+        int kOn = 0, sOn = 0; for (int s = 0; s < 32; ++s) { kOn += proc.drumGrid[0][s].load(); sOn += proc.drumGrid[1][s].load(); }
+        printf ("LIVE after knob-turn: kick onsets=%2d (active lane), snare onsets=%2d (non-active)\n", kOn, sOn);
+        printf ("LIVE kick M1="); for (int s = 0;  s < 16; ++s) printf ("%c", proc.drumGrid[0][s].load() ? 'x' : '.');
+        printf (" M2=");          for (int s = 16; s < 32; ++s) printf ("%c", proc.drumGrid[0][s].load() ? 'x' : '.'); printf ("\n");
+        return 0;
+    }
     if (std::getenv ("DL_M2ENGINE"))             // Melody 2 engine: 0=SH, 1=TB (test only)
         if (auto* p = proc.apvts.getParameter ("melody_2_engine"))
             p->setValueNotifyingHost (atof (std::getenv ("DL_M2ENGINE")) > 0.5 ? 1.0f : 0.0f);

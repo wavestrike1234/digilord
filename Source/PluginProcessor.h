@@ -154,7 +154,8 @@ public:
     void generatePattern();                     // GENERATE: build drum grid + note sequence
     void genBeatDrums();                          // GENERATE drums from the Max beat database (ACID-weighted)
     void generateNotes();                        // generate the viewed voice's melodic line
-    void fillEuclidLane (int lane, float density); // EUC: even pulses across the pattern length
+    static int euclidOnsets (float density01);     // DENSITY encoder 0..1 -> 1..16 Euclidean onsets
+    void fillEuclidLane (int lane, float density); // EUC: even pulses across one measure, both measures
     void fillDensityLane (int lane, float density); // NORMAL: metric-weighted density fill
     // per-synth file presets (TAL-style Save/Load): serialize just one voice's sound params
     juce::String exportVoicePreset (int v) const;   // v: 0 chords,1 bass,2 melody,3 mel2,4 sample
