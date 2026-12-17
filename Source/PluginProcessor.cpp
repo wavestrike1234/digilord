@@ -1120,6 +1120,7 @@ void DigilordAudioProcessor::generateNotes()
     const int   slen = (int) sct.size();
     const int span = (int) std::round (getParam ("generate_notes"));   // 1..12 scale steps
     const int gv = juce::jlimit (0, 4, uiActiveVoice.load());   // generate for the viewed voice
+    uiVoiceKill[gv].store (true);   // audio thread: stop any hanging notes on this voice before the new pattern plays
     const bool chords = (gv == 0);
     // base octave per voice so notes land in that voice's roll window (bass sits lower)
     static const int gbase[5] = { 48, 36, 48, 48, 48 };
@@ -1869,6 +1870,23 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (now && ! genPrev) generatePattern();
         genPrev = now;
     }
+
+    // GENERATE on a melodic voice (set by generateNotes on the UI thread) -> stop any hanging notes on
+    // that voice BEFORE the fresh line plays, so a sustained/slid note can't stick across the regen.
+    for (int v = 0; v < 5; ++v)
+        if (uiVoiceKill[v].exchange (false))
+        {
+            switch (v)
+            {
+                case 0: juno.allOff(); seqChord0.clear(); seqChordNotes.clear();
+                        arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; break;
+                case 1: tb303.allOff();  break;
+                case 2: sh101.allOff();  break;
+                case 3: juno2.allOff(); tb303b.allOff(); break;   // release both Melody 2 engines
+                case 4: sampler.allOff(); break;
+            }
+            seqNoteV[v] = -1; seqHoldV[v] = 0;
+        }
 
     // DENSITY dial fills the SELECTED lane only (per-track, like the Max): EUC -> euclidean,
     // NORMAL -> metric-weighted density. Fills on the density/length change or when EUC is toggled on.

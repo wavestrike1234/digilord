@@ -68,6 +68,7 @@ public:
     std::atomic<bool> uiRun       { false };   // RUN button on the panel
     std::atomic<int>  uiRollShift { 0 };       // SHIFT arrows: +1 / -1 step nudges
     std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
+    std::atomic<bool> uiVoiceKill[5] { };      // set by generateNotes() -> audio thread stops hanging notes on that voice
     std::atomic<int>  uiActiveDrum  { 0 };     // selected drum lane (for per-track EUC)
     std::atomic<bool> uiCustomKit   { false }; // CUSTOM KIT engaged (play dropped samples, silence if empty)
     std::atomic<int>  uiSmpSelSlice { 0 };     // slice currently selected (from the audition pads)
