@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.168  2026-12-16"
+#define DL_BUILD "v10.167  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -895,11 +895,6 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // the cassette reels read the DSP's accumulated tape angle, so they mirror the audio
     tapeDisplay.reelPhaseSource = [this] { return proc.uiReelPhase.load(); };
-
-    // TIME STRETCH encoder -> glitch the cassette (flicker / drift / tear) whenever it is worked
-    if (auto* tsp = proc.apvts.getParameter ("tape_stretch"))
-        tapeStretchAttach = std::make_unique<juce::ParameterAttachment> (*tsp,
-            [this] (float) { tapeDisplay.bumpStretch(); }, nullptr);
 
     setOpaque (true);   // editor fills its bounds -> JUCE skips compositing anything beneath it
     setSize ((int) (kDesignW * 0.75), (int) (kDesignH * 0.75));
