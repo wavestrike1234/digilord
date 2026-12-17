@@ -300,6 +300,7 @@ private:
     juce::String loadedRollSample;              // path currently loaded into the sampler
     juce::String loadedBreakSample;             // path currently loaded into the break slicer
     dlmaster::Engine masterFx;                  // DJ filter / gate / delay / reverb / tape
+    juce::dsp::StateVariableTPTFilter<float> djBusLP, djBusHP;   // DJ filter when SOURCE = DRUMS / SYNTHS (per-bus, pre-FX)
 
     // ---- drum voices: 8 lanes (Kick,Snare,MidTom,Rim,Clap,C.Hat,O.Hat,Cowbell) ----
     struct DrumVoice

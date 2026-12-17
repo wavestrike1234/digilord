@@ -43,6 +43,26 @@ int main()
           printf ("SC open      : mix tone level=%.3f (expect ~0.5)\n", std::fabs (b.getSample (0, 100))); }
         return 0;
     }
+    // DJ filter SOURCE = MIX must filter the WHOLE output incl. reverb (set DL_DJTEST=1).
+    if (std::getenv ("DL_DJTEST"))
+    {
+        const int N = 512;
+        std::vector<float> send (N, 0.5f);
+        auto revLvl = [&] (int djSource, float djf) {
+            dlmaster::Engine fx; fx.prepare (48000.0, 512);
+            dlmaster::Params p {}; p.delayOn=false; p.reverbOn=true; p.gateOn=false; p.drive=0; p.stretch=0;
+            p.revLevel=0.9f; p.revSize=0.5f; p.revDecay=0.6f; p.revTone=0.5f; p.tempo=120;
+            p.djFilter=djf; p.djReso=0.2f; p.djSource=djSource;
+            juce::AudioBuffer<float> b (2, N); float pk=0;
+            for (int blk=0; blk<10; ++blk) { b.clear();
+                fx.process (b, p, 1000.0, false, send.data(), send.data(), nullptr,nullptr);
+                for (int i=0;i<N;++i) pk=std::max(pk,std::fabs(b.getSample(0,i))); }
+            return pk; };
+        // strong HP (+1): MIX should high-pass the (broadband) reverb to near silence; DRUMS leaves it alone
+        printf ("DJ filter +1 HP: reverb out at SOURCE=MIX=%.3f, SOURCE=DRUMS=%.3f (MIX should be << DRUMS)\n",
+                revLvl (2, 1.0f), revLvl (0, 1.0f));
+        return 0;
+    }
     // FX GATE on reverb/delay returns: a closed gate must cut the reverb/delay OUT (set DL_GATETEST=1).
     if (std::getenv ("DL_GATETEST"))
     {

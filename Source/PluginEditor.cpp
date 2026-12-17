@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.193  2026-12-17"
+#define DL_BUILD "v10.194  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -441,6 +441,12 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         mel2EngineSel->onChange = [this] (int) { updateVisibility(); resized(); repaint(); };
         mel2EngineAttach = std::make_unique<juce::ParameterAttachment> (*ep,
             [this] (float) { updateVisibility(); resized(); repaint(); }, nullptr);
+    }
+
+    if (auto* dp = proc.apvts.getParameter ("dj_source"))   // DJ FILTER source: DRUMS / SYNTHS / MIX
+    {
+        djSourceSel = std::make_unique<LedSelector> (*dp, juce::StringArray { "DRUMS", "SYNTHS", "MIX" });
+        addAndMakeVisible (*djSourceSel);
     }
 
     // BOUNCE TIME encoders (per drum + the SMP break): re-label the TIME readout when
@@ -2568,6 +2574,14 @@ void DigilordAudioProcessorEditor::resized()
         presetNameBtn[3].setBounds (rVoice.getRight() - 150, rVoice.getY() + 4, 140, 18);
     rDJ = { 1164, top + 598, 124, 250 };
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);
+    if (djSourceSel)   // SOURCE (DRUMS / SYNTHS / MIX) at the bottom of the DJ panel - knobs unchanged
+    {
+        const int eh = djSourceSel->contentHeight();
+        const int ew = djSourceSel->contentWidth();
+        synthCaps.push_back ({ { rDJ.getX() + 6, rDJ.getBottom() - 16 - eh, rDJ.getWidth() - 12, 11 }, "SOURCE" });
+        djSourceSel->setBounds (juce::Rectangle<int> (ew, eh)
+            .withCentre ({ rDJ.getCentreX(), rDJ.getBottom() - 6 - eh / 2 }));
+    }
     {   // DJ EQ (former TRANSPOSE box): OLED curve + 10 live meters on top, LO/MID/HI knobs below
         rDjEq = { 1294, top + 598, 266, 150 };         // taller - more room for the display + knobs
         gPanels.push_back ({ rDjEq, "DJ EQ" });

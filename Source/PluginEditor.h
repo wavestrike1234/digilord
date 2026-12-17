@@ -265,6 +265,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> tapeSyncAttach;   // refresh TIME text when S/T flips
     std::vector<std::unique_ptr<juce::ParameterAttachment>> bounceSyncAttaches;   // per-drum BOUNCE TIME re-label on SYNC flip
     std::unique_ptr<LedSelector> mel2EngineSel;    // MELODY 2: TB / SH engine select (one button, two LEDs)
+    std::unique_ptr<LedSelector> djSourceSel;      // DJ FILTER: DRUMS / SYNTHS / MIX source select
     std::unique_ptr<juce::ParameterAttachment> mel2EngineAttach;   // relayout when the engine flips
     std::unique_ptr<juce::ParameterAttachment> drumsSoloLink;    // drum group solo -> mixer drum solos
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows

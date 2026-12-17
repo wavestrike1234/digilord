@@ -12,6 +12,7 @@ namespace dlmaster
     {
         // DJ filter
         float djFilter = 0.0f, djReso = 0.2f;        // -1 LP .. +1 HP
+        int   djSource = 2;                          // 0 DRUMS, 1 SYNTHS (filtered pre-FX in the processor), 2 MIX (here, end of chain)
         // gate
         bool  gateOn = false; int gatePattern = 0; float gateLen = 0.5f, gateDepth = 1.0f;
         // delay
@@ -659,9 +660,8 @@ namespace dlmaster
             {
                 float l = L[i], r = R[i];
 
-                // DJ filter
-                if (dj < -0.001f) { l = djLP.processSample (0, l); r = djLP.processSample (1, r); }
-                else if (dj > 0.001f) { l = djHP.processSample (0, l); r = djHP.processSample (1, r); }
+                // (DJ filter is applied at the END of the chain when SOURCE = MIX - see after the tape;
+                //  for SOURCE = DRUMS/SYNTHS it is applied per-bus in the processor, before this stage.)
 
                 // rhythmic gate (Max port): bar-phase pattern, LENGTH duty, DEPTH, smoothed
                 {
@@ -810,6 +810,14 @@ namespace dlmaster
                 bdLP.setResonance (0.4f + p.breakdown * 0.9f);
                 const float g = 1.0f - p.breakdown * 0.35f;                   // gentle level dip
                 for (int i = 0; i < n; ++i) { L[i] = bdLP.processSample (0, L[i]) * g; R[i] = bdLP.processSample (1, R[i]) * g; }
+            }
+
+            // DJ filter on the TOTAL mix at the very END of the chain (SOURCE = MIX): everything -
+            // synths, drums, reverb, delay, tape - passes through it. (DRUMS/SYNTHS filter pre-FX upstream.)
+            if (p.djSource == 2 && std::abs (dj) > 0.001f)
+            {
+                if (dj < 0.0f) for (int i = 0; i < n; ++i) { L[i] = djLP.processSample (0, L[i]); R[i] = djLP.processSample (1, R[i]); }
+                else           for (int i = 0; i < n; ++i) { L[i] = djHP.processSample (0, L[i]); R[i] = djHP.processSample (1, R[i]); }
             }
         }
 

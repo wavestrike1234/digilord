@@ -184,6 +184,9 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     breakSlicer.prepare (sr);
     samplerBuf.setSize (2, samplesPerBlock);
     masterFx.prepare (sr, samplesPerBlock);
+    { juce::dsp::ProcessSpec djs { sr, (juce::uint32) juce::jmax (1, samplesPerBlock), 2 };
+      djBusLP.prepare (djs); djBusLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
+      djBusHP.prepare (djs); djBusHP.setType (juce::dsp::StateVariableTPTFilterType::highpass); }
     setLatencySamples (masterFx.stretchLatency());   // tape time-stretch grain latency
     loadKits();
     for (auto& d : drums) d = {};
@@ -2570,6 +2573,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const bool scMixMode = (scTarget == 0);   // MIX: compress the whole post-FX mix (reverb/delay/drive), kick + tape exempt
     float scPeak = 0.0f;
 
+    // --- DJ filter SOURCE: 0 DRUMS, 1 SYNTHS filter their bus here (pre-FX); 2 MIX filters the whole
+    //     output at the END of the master FX chain (see masterFx). ---
+    const int   djSrc  = juce::jlimit (0, 2, (int) std::round (getParam ("dj_source")));
+    const float djAmt  = getParam ("dj_filter");
+    const float djReso = 0.2f + getParam ("dj_filter_reso") * 1.2f;
+    const bool  djBusOn = (djSrc != 2) && std::abs (djAmt) > 0.001f;   // per-bus filtering active
+    if (djBusOn)
+    {
+        if (djAmt < 0.0f) { djBusLP.setCutoffFrequency (juce::jlimit (30.0f, 20000.0f, 20000.0f * std::pow (0.0012f, -djAmt))); djBusLP.setResonance (djReso); }
+        else              { djBusHP.setCutoffFrequency (juce::jlimit (20.0f, 18000.0f, 20.0f * std::pow (900.0f, djAmt)));     djBusHP.setResonance (djReso); }
+    }
+
     // --- FX GATE: a simple square-wave volume modulator. RATE sets how fast it pulses, WIDTH the
     // duty cycle (0 = always closed/silent .. 10 = squares touching/always open), DEPTH how much the
     // closed phase cuts the volume. TARGET gtsel: 0 = Mix (drums+bass+synths), 1 = Music, 2 = Synths.
@@ -2644,16 +2659,32 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             fxGateBuf[(size_t) i] = gg;                              // gate the reverb/delay RETURNS in step (see masterFx)
         }
 
-        float l = 0.0f, r = 0.0f;
-        l += cl  * gC  * gGrpC  * gSy; r += cr  * gC  * gGrpC  * gSy;  // CHORDS (synth)
-        l += ml  * gM  * gGrpM  * gSy; r += mr  * gM  * gGrpM  * gSy;  // MELODY (synth)
-        l += bl  * gB  * gGrpB  * gBs; r += br  * gB  * gGrpB  * gBs;  // BASS
-        l += n2l * gM2 * gGrpM2 * gSy; r += n2r * gM2 * gGrpM2 * gSy;  // MELODY 2 (synth)
-        l += pl  * gS  * gGrpS  * gSy; r += pr  * gS  * gGrpS  * gSy;  // SAMPLE (synth)
+        // synth bus (everything non-drum) and drum bus kept separate so the DJ filter SOURCE can hit
+        // just one of them before the master FX (SOURCE = MIX filters the whole output later instead).
+        float synL = 0.0f, synR = 0.0f;
+        synL += cl  * gC  * gGrpC  * gSy; synR += cr  * gC  * gGrpC  * gSy;  // CHORDS (synth)
+        synL += ml  * gM  * gGrpM  * gSy; synR += mr  * gM  * gGrpM  * gSy;  // MELODY (synth)
+        synL += bl  * gB  * gGrpB  * gBs; synR += br  * gB  * gGrpB  * gBs;  // BASS
+        synL += n2l * gM2 * gGrpM2 * gSy; synR += n2r * gM2 * gGrpM2 * gSy;  // MELODY 2 (synth)
+        synL += pl  * gS  * gGrpS  * gSy; synR += pr  * gS  * gGrpS  * gSy;  // SAMPLE (synth)
         // DRUMS: the kick is exempt from the sidechain (gD = DRUMS duck, gMix = MIX duck); the rest
         // of the drum bus ducks normally. Both still get the drum group gain + FX gate.
         const float restL = drumL[i] - kickL[i], restR = drumR[i] - kickR[i];
-        l += restL * gD * gGrpD * gDr; r += restR * gD * gGrpD * gDr;   // non-kick drums + break (ducked)
+        float drmL = restL * gD * gGrpD * gDr, drmR = restR * gD * gGrpD * gDr;   // non-kick drums + break (ducked)
+        if (djBusOn)
+        {
+            if (djSrc == 0)        // DRUMS: filter the (non-kick) drum bus
+            {
+                if (djAmt < 0.0f) { drmL = djBusLP.processSample (0, drmL); drmR = djBusLP.processSample (1, drmR); }
+                else              { drmL = djBusHP.processSample (0, drmL); drmR = djBusHP.processSample (1, drmR); }
+            }
+            else if (djSrc == 1)   // SYNTHS: filter the synth bus
+            {
+                if (djAmt < 0.0f) { synL = djBusLP.processSample (0, synL); synR = djBusLP.processSample (1, synR); }
+                else              { synL = djBusHP.processSample (0, synL); synR = djBusHP.processSample (1, synR); }
+            }
+        }
+        float l = synL + drmL, r = synR + drmR;
         l *= gMix * gMaster; r *= gMix * gMaster;   // gMaster = FX gate on the whole mix (TARGET = MASTER)
         // kick is ALWAYS EXEMPT from the sidechain: it punches through clean and un-ducked, no matter how
         // deep the duck is. (The kick STEP triggers the duck; the kick AUDIO never ducks; a muted kick
@@ -2676,6 +2707,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     dlmaster::Params mp;
     mp.djFilter  = getParam ("dj_filter");
     mp.djReso    = getParam ("dj_filter_reso");
+    mp.djSource  = djSrc;
     mp.gateOn    = false;   // FX gate is applied PER-BUS in the mix loop below (Max TARGET routing), not on the master
     mp.delayOn   = getParam ("fx_tape_mute") < 0.5f;   // mute buttons: on when NOT muted
     mp.delayTime = getParam ("fx_tape_time");
