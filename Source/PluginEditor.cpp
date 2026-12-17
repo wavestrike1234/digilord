@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.177  2026-12-17"
+#define DL_BUILD "v10.178  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -435,8 +435,12 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         mel2EngineSel = std::make_unique<LedSelector> (*ep, juce::StringArray { "SH", "TB" });
         addAndMakeVisible (*mel2EngineSel);
+        // Swap the panel when the engine flips. A click relays synchronously via onChange (the bare
+        // ParameterAttachment callback is async and does not reliably relayout); the attachment still
+        // covers host-automation / preset-driven changes.
+        mel2EngineSel->onChange = [this] (int) { updateVisibility(); resized(); repaint(); };
         mel2EngineAttach = std::make_unique<juce::ParameterAttachment> (*ep,
-            [this] (float) { resized(); repaint(); }, nullptr);   // swap the panel when the engine flips
+            [this] (float) { updateVisibility(); resized(); repaint(); }, nullptr);
     }
 
     // BOUNCE TIME encoders (per drum + the SMP break): re-label the TIME readout when

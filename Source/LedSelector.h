@@ -31,6 +31,7 @@ public:
     }
 
     std::function<void (int)> onChange;   // UI-only mode
+    const juce::StringArray& getOptions() const { return options; }   // (test harness: identify a selector)
 
     // draw the LED list bottom-to-top (lowest option at the bottom), e.g. an
     // octave selector where low notes belong at the bottom and high at the top
@@ -60,12 +61,16 @@ public:
         return (int) (31.0f * kS) + (int) ((float) longest * 7.0f * kS) + 3;   // button + LED + widest label
     }
 
-    void mouseDown (const juce::MouseEvent&) override
+    void mouseDown (const juce::MouseEvent&) override { advance(); }
+
+    // Step to the next option, exactly as a click does. Public so a test harness can drive it.
+    void advance()
     {
         if (options.size() < 2) return;
         const int next = (index + 1) % options.size();
-        if (attachment) attachment->setValueAsCompleteGesture ((float) next);
-        else { index = next; if (onChange) onChange (index); repaint(); }
+        if (attachment) { attachment->setValueAsCompleteGesture ((float) next); index = next; repaint(); }
+        else { index = next; repaint(); }
+        if (onChange) onChange (next);   // fire in BOTH modes so the host can react to a click (e.g. relayout)
     }
 
     void paint (juce::Graphics& g) override

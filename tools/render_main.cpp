@@ -1,5 +1,6 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
+#include "../Source/LedSelector.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 
 int main()
@@ -335,6 +336,23 @@ int main()
             p->setValueNotifyingHost (atof (std::getenv ("DL_M2ENGINE")) > 0.5 ? 1.0f : 0.0f);
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
+    if (const char* fv = std::getenv ("DL_M2FLIP"))   // start on one engine, then CLICK the SH/TB selector to flip
+    {
+        const bool toTB = atof (fv) > 0.5;
+        if (auto* p = proc.apvts.getParameter ("melody_2_engine"))
+            { p->setValueNotifyingHost (toTB ? 0.0f : 1.0f); ed->resized(); }   // start on the OTHER engine, lay it out
+        // find the SH/TB LedSelector in the editor tree and send it a real mouse click
+        LedSelector* engSel = nullptr;
+        std::function<void(juce::Component*)> findSel = [&] (juce::Component* c) {
+            for (int i = 0; i < c->getNumChildComponents(); ++i) {
+                auto* ch = c->getChildComponent (i);
+                if (auto* ls = dynamic_cast<LedSelector*> (ch))
+                    if (ls->getOptions().size() == 2 && ls->getOptions()[0] == "SH" && ls->getOptions()[1] == "TB") engSel = ls;
+                findSel (ch);
+            } };
+        findSel (ed.get());
+        if (engSel) engSel->advance();   // same code path as a user click
+    }
     juce::Image img = ed->createComponentSnapshot (ed->getLocalBounds());
     if (std::getenv ("DL_OUTLINE"))
     {
