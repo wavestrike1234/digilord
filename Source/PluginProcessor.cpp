@@ -165,6 +165,9 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     for (int i = 0; i < 128; ++i) { recOnsetStep[i] = -1; recOnsetVoice[i] = 0; recOnsetAbs[i] = 0; }
     for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);
 
+    scGainBuf.assign ((size_t) juce::jmax (1, samplesPerBlock), 1.0f);
+    scKickL.assign ((size_t) juce::jmax (1, samplesPerBlock), 0.0f);
+    scKickR.assign ((size_t) juce::jmax (1, samplesPerBlock), 0.0f);
     juno.prepare (sr, samplesPerBlock);
     junoBuf.setSize (2, samplesPerBlock);
     sh101.prepare (sr, samplesPerBlock);
@@ -2548,12 +2551,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float gGrpD  = grp (dM, dS),  gGrpC = grp (cM, cS), gGrpB = grp (bM, bS),
                 gGrpM  = grp (mM, mS),  gGrpM2 = grp (m2M, m2S), gGrpS = grp (spM, spS);
 
-    // --- sidechain duck ---
-    const float scDepth  = getParam ("sidechain_depth");
-    const float scRelMs  = juce::jlimit (10.0f, 1000.0f, getParam ("sidechain_release"));
-    const float scCoef   = std::exp (-1.0f / (float) (scRelMs * 0.001 * sampleRate));
+    // --- sidechain duck --- kick trigger -> A/R envelope (instant attack, RELEASE recovery) -> volume
+    const float scDepth01 = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_depth")   * 0.1f);   // 0..10 -> 0..1 duck depth
+    const float scRel01   = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_release") * 0.1f);   // 0..10
+    const float scRelMs   = 20.0f * std::pow (250.0f, scRel01);   // 0 -> ~20 ms (snap back), 10 -> ~5 s (holds: only kick)
+    const float scCoef    = std::exp (-1.0f / (float) (scRelMs * 0.001 * sampleRate));
     // TARGET: 0 MIX, 1 DRUMS, 2 BASS, 3 CHORDS, 4 MELODY, 5 MEL2, 6 SAMPLE, 7 SYNTHS
-    const int scTarget = juce::jlimit (0, 7, (int) std::round (getParam ("sidechain_target")));
+    const int  scTarget = juce::jlimit (0, 7, (int) std::round (getParam ("sidechain_target")));
+    const bool scMixMode = (scTarget == 0);   // MIX: compress the whole post-FX mix (reverb/delay/drive), kick + tape exempt
     float scPeak = 0.0f;
 
     // --- FX GATE: a simple square-wave volume modulator. RATE sets how fast it pulses, WIDTH the
@@ -2572,21 +2577,24 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     for (int i = 0; i < numSamples; ++i)
     {
-        const float duck = scDepth * scEnv;
+        const float duck = scDepth01 * scEnv;
         const float d = 1.0f - duck;
         float gC = 1, gM = 1, gB = 1, gM2 = 1, gS = 1, gD = 1, gMix = 1;
-        switch (scTarget)
-        {
-            case 0: gMix = d; break;                                 // MIX (whole output)
-            case 1: gD  = d; break;                                  // DRUMS
-            case 2: gB  = d; break;                                  // BASS
-            case 3: gC  = d; break;                                  // CHORDS
-            case 4: gM  = d; break;                                  // MELODY
-            case 5: gM2 = d; break;                                  // MEL2
-            case 6: gS  = d; break;                                  // SAMPLE
-            case 7: gC = gM = gB = gM2 = gS = d; break;              // SYNTHS
-            default: break;
-        }
+        // MIX mode ducks the FULL post-FX mix later (scGainBuf, applied inside the master FX just before
+        // the tape); the per-bus targets duck their bus here, pre-FX, as before.
+        scGainBuf[(size_t) i] = scMixMode ? d : 1.0f;
+        if (! scMixMode)
+            switch (scTarget)
+            {
+                case 1: gD  = d; break;                              // DRUMS
+                case 2: gB  = d; break;                              // BASS
+                case 3: gC  = d; break;                              // CHORDS
+                case 4: gM  = d; break;                              // MELODY
+                case 5: gM2 = d; break;                              // MEL2
+                case 6: gS  = d; break;                              // SAMPLE
+                case 7: gC = gM = gB = gM2 = gS = d; break;          // SYNTHS
+                default: break;
+            }
 
         // per-instrument stems (post level/pan, pre sidechain + group + master FX)
         const float cl = jL[i] * chordsLvl * sC.gL,  cr = jR[i] * chordsLvl * sC.gR;
@@ -2637,12 +2645,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const float restL = drumL[i] - kickL[i], restR = drumR[i] - kickR[i];
         l += restL * gD * gGrpD * gDr; r += restR * gD * gGrpD * gDr;   // non-kick drums + break (ducked)
         l *= gMix * gMaster; r *= gMix * gMaster;   // gMaster = FX gate on the whole mix (TARGET = MASTER)
-        // kick is ALWAYS EXEMPT from the sidechain: it punches through clean and un-ducked, no matter
-        // how deep the duck is - at max depth the rest of the mix is crushed to silence while the full
-        // kick is still heard. (The kick STEP triggers the duck - see the trigger code above - but the
-        // kick AUDIO never ducks, and a muted kick fires no duck at all.)
-        l += kickL[i] * gGrpD * gDr * gMaster;
-        r += kickR[i] * gGrpD * gDr * gMaster;
+        // kick is ALWAYS EXEMPT from the sidechain: it punches through clean and un-ducked, no matter how
+        // deep the duck is. (The kick STEP triggers the duck; the kick AUDIO never ducks; a muted kick
+        // fires no duck at all.) In MIX mode the duck happens post-FX, so the kick is held out and added
+        // back after the duck (inside the master FX, just before the tape) - otherwise it is added here.
+        const float kOutL = kickL[i] * gGrpD * gDr * gMaster;
+        const float kOutR = kickR[i] * gGrpD * gDr * gMaster;
+        if (scMixMode) { scKickL[(size_t) i] = kOutL; scKickR[(size_t) i] = kOutR; }
+        else           { l += kOutL; r += kOutR; scKickL[(size_t) i] = scKickR[(size_t) i] = 0.0f; }
 
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
@@ -2686,7 +2696,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.drive     = getParam ("master_drive");
     // master FX + volume + soft-clip apply to the MAIN mix bus only (stems stay dry)
     auto mainBus = getBusBuffer (buffer, false, 0);
-    masterFx.process (mainBus, mp, stepSamples, seqRun, revSendL, revSendR, delSendL, delSendR);
+    // MIX-mode sidechain: duck the whole post-FX mix (reverb/delay/drive) just before the tape, kick +
+    // tape exempt. In per-bus mode these are neutral (gain 1, kick already summed) so the FX run normally.
+    masterFx.process (mainBus, mp, stepSamples, seqRun, revSendL, revSendR, delSendL, delSendR,
+                      scMixMode ? scGainBuf.data() : nullptr,
+                      scMixMode ? scKickL.data()   : nullptr,
+                      scMixMode ? scKickR.data()   : nullptr);
     uiTapeSpeed.store (masterFx.tapeSpeed());        // drive the cassette reels
     uiReelPhase.store ((float) masterFx.tapeReelPhase());   // actual reel angle (matches the audio)
     uiTapeStutterKick.store (masterFx.tapeStutterKicks());   // reel hitch on each stutter loop

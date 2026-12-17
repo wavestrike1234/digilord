@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.184  2026-12-17"
+#define DL_BUILD "v10.185  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1024,6 +1024,14 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     {
         c.slider.setRange (0.0, 1.0, 0.1);
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 10.0)); };
+        c.slider.updateText();
+    }
+    // SIDECHAIN RELEASE + DEPTH read as whole numbers 0..10
+    if (juce::String (dlp::PARAMS[c.def].id) == "sidechain_release"
+        || juce::String (dlp::PARAMS[c.def].id) == "sidechain_depth")
+    {
+        c.slider.setRange (0.0, 10.0, 1.0);
+        c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
         c.slider.updateText();
     }
     // MASTER KEY reads the 12 note names; SCALE reads the 5 scale names

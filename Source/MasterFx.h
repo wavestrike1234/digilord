@@ -580,7 +580,9 @@ namespace dlmaster
 
         void process (juce::AudioBuffer<float>& buf, const Params& p, double stepSamples, bool seqRun,
                       const float* revSendL = nullptr, const float* revSendR = nullptr,
-                      const float* delSendL = nullptr, const float* delSendR = nullptr)
+                      const float* delSendL = nullptr, const float* delSendR = nullptr,
+                      const float* scGain = nullptr,   // sidechain duck gain per sample (MIX mode), applied pre-tape
+                      const float* scKickL = nullptr, const float* scKickR = nullptr)   // exempt kick, added post-duck
         {
             const int n = buf.getNumSamples();
             auto* L = buf.getWritePointer (0);
@@ -750,7 +752,19 @@ namespace dlmaster
                 if ((int) tapeWetL.size() < n) { tapeWetL.assign ((size_t) n, 0.0f); tapeWetR.assign ((size_t) n, 0.0f); }
                 float* wL = tapeWetL.data();
                 float* wR = tapeWetR.data();
-                for (int i = 0; i < n; ++i) { wL[i] = L[i]; wR[i] = R[i]; }
+                // SIDECHAIN (MIX mode): duck the full post-FX mix (reverb/delay/drive are already in L/R),
+                // then add the exempt kick. The TAPE is fed from the UN-ducked mix (+kick), so the cassette
+                // buffer we hear while a tape effect is engaged is exempt from the compressor.
+                for (int i = 0; i < n; ++i)
+                {
+                    const float g  = scGain  ? scGain[i]  : 1.0f;
+                    const float kl = scKickL ? scKickL[i] : 0.0f;
+                    const float kr = scKickR ? scKickR[i] : 0.0f;
+                    wL[i] = L[i] + kl;            // tape source: un-ducked full mix + kick
+                    wR[i] = R[i] + kr;
+                    L[i]  = L[i] * g + kl;        // dry path: ducked mix + exempt kick
+                    R[i]  = R[i] * g + kr;
+                }
                 tapeEngine.process (wL, wR, n, p.wow, p.flutter, p.hiss, p.stretch, hold, rev, spd, p.tapeStutter, p.tempo,
                                     p.tapeStopTime, stopping);
 

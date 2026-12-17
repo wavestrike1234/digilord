@@ -273,6 +273,7 @@ private:
     bool   rollClipValid = false;
     bool   isStandalone = false;
     float  scEnv       = 0.0f;   // sidechain ducking envelope (audio thread)
+    std::vector<float> scGainBuf, scKickL, scKickR;   // MIX-mode: per-sample duck gain + exempt kick, applied post-FX (pre-tape)
 
     dljuno::Engine juno;                        // CHORDS voice
     juce::AudioBuffer<float> junoBuf;

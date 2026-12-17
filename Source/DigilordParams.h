@@ -236,8 +236,8 @@ namespace dlp
         { "scratch_lfo_shape", "Scratch LFO Shape", "Scratch", "MISC", "SHAPE", Knob, 0.0f, 1.0f, 0.0f },   // 0 = triangle, 1 = shark fin
         { "scratch_recenter", "Scratch Recenter", "Scratch", "MISC", "RECENTER", Knob, 0.0f, 1.0f, 0.05f },
         { "scratch_lfo_depth", "Scratch LFO Depth", "Scratch", "MISC", "DEPTH", Knob, 0.0f, 1.0f, 0.7f },   // how far the LFO rocks the platter / pitch
-        { "sidechain_release", "Sidechain Release", "Sidechain", "ENV", "RELEASE", Knob, 10.0f, 1000.0f, 300.0f },
-        { "sidechain_depth", "Sidechain Depth", "Sidechain", "ENV", "DEPTH", Knob, 0.0f, 1.0f, 0.5f },
+        { "sidechain_release", "Sidechain Release", "Sidechain", "ENV", "RELEASE", Knob, 0.0f, 10.0f, 5.0f },   // 0..10: 0 = snap back, 10 = long hold (only kick)
+        { "sidechain_depth", "Sidechain Depth", "Sidechain", "ENV", "DEPTH", Knob, 0.0f, 10.0f, 5.0f },        // 0..10 duck depth (10 = full duck to silence)
         { "transpose_speed", "Transpose Speed", "Transpose", "ENV", "SPEED", Knob, 0.0f, 4.0f, 2.0f },
         { "transpose_bar_1", "Transpose Bar 1", "Transpose", "MISC", "BAR 1", Number, -12.0f, 12.0f, 0.0f },
         { "transpose_bar_2", "Transpose Bar 2", "Transpose", "MISC", "BAR 2", Number, -12.0f, 12.0f, 0.0f },

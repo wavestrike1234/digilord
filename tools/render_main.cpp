@@ -22,6 +22,27 @@ int main()
         for (int b = 0; b < 500; ++b) { buf.clear(); e.renderBlock (buf, p, 0.0f); if (b % 50 == 0) printf ("rel b=%d (%.2fs) peak=%.5f\n", b, b*512/48000.0, peak()); }
         return 0;
     }
+    // SIDECHAIN: full-mix duck via masterFx, kick exempt, tape exempt (set DL_SCTEST=1).
+    if (std::getenv ("DL_SCTEST"))
+    {
+        dlmaster::Engine fx; fx.prepare (48000.0, 512);
+        const int N = 512;
+        std::vector<float> gfull (N, 0.0f), gopen (N, 1.0f), kick (N, 0.0f), zero (N, 0.0f);
+        kick[20] = 1.0f;   // exempt kick impulse at sample 20
+        auto mk = [] (float stretch) { dlmaster::Params p {}; p.delayOn=false; p.reverbOn=false; p.gateOn=false;
+            p.djFilter=0; p.drive=0; p.stretch=stretch; p.wow=0; p.flutter=0; p.hiss=0; p.tempo=120; return p; };
+        auto fill = [&] (juce::AudioBuffer<float>& b, float v) { for (int i=0;i<N;++i){ b.setSample(0,i,v); b.setSample(1,i,v);} };
+        // FULL duck (scGain=0), tape OFF: the mix tone is silenced, only the exempt kick remains
+        { juce::AudioBuffer<float> b (2, N); fill (b, 0.5f); auto p = mk (0.0f);
+          fx.process (b, p, 1000.0, false, nullptr,nullptr,nullptr,nullptr, gfull.data(), kick.data(), kick.data());
+          float toneLvl=0, kickLvl=0; for(int i=0;i<N;++i){ if(i!=20) toneLvl=std::max(toneLvl,std::fabs(b.getSample(0,i))); else kickLvl=std::fabs(b.getSample(0,i)); }
+          printf ("SC full duck, tape off: mix tone level=%.3f (expect ~0), kick=%.3f (expect ~1)\n", toneLvl, kickLvl); }
+        // OPEN (scGain=1): the mix tone passes
+        { juce::AudioBuffer<float> b (2, N); fill (b, 0.5f); auto p = mk (0.0f);
+          fx.process (b, p, 1000.0, false, nullptr,nullptr,nullptr,nullptr, gopen.data(), zero.data(), zero.data());
+          printf ("SC open      : mix tone level=%.3f (expect ~0.5)\n", std::fabs (b.getSample (0, 100))); }
+        return 0;
+    }
     // TAPE LATENCY: confirm the cassette is a parallel wet path - dry main audio is undelayed when
     // tape is OFF, and returns to live after a stretch is used (set DL_TAPELAT=1).
     if (std::getenv ("DL_TAPELAT"))
@@ -64,6 +85,18 @@ int main()
                     if (std::fabs (outv) > 1.0f) { const float lagS = (float) ((gStart + i) - (long) outv) / 48000.0f; worstLagS = std::max (worstLagS, lagS); } }
             }
             printf ("C engage     : worst read-lag %.3f s (expect < ~0.3 s - starts at the live edge, not 2 s back)\n", worstLagS);
+        }
+        // E) WOW on (tape always engaged) + stretch used then turned to 0: does normal play return undelayed?
+        {
+            dlmaster::Engine fx2; fx2.prepare (48000.0, 512);
+            juce::AudioBuffer<float> b (2, 512);
+            auto wowP = [&] (float stretch) { auto p = mkP (stretch, false); p.wow = 0.6f; return p; };
+            for (int blk = 0; blk < 60; ++blk) { for (int i=0;i<512;++i){ float s=std::sin(2.0f*3.14159f*220.0f*(blk*512+i)/48000.0f); b.setSample(0,i,s); b.setSample(1,i,s);} auto p = wowP (12.0f); fx2.process (b, p, stepSamp, true); }
+            for (int blk = 0; blk < 15; ++blk) { b.clear(); auto p = wowP (0.0f); fx2.process (b, p, stepSamp, false); }   // stretch to 0, wow still on
+            b.clear(); b.setSample (0, 10, 1.0f); b.setSample (1, 10, 1.0f);
+            auto p = wowP (0.0f); fx2.process (b, p, stepSamp, false);
+            auto pk = peakIdx (b);
+            printf ("E wow+str0   : impulse at %d amp %.3f (expect ~10 - stretch off = no residual delay)\n", pk.first, pk.second);
         }
         // D) knob turned DOWN toward "off" (0 and 1): does normal play stay undelayed?
         for (float knob : { 0.0f, 1.0f, 2.0f, 3.0f })
