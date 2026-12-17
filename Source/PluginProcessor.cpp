@@ -1744,7 +1744,12 @@ void DigilordAudioProcessor::triggerStep (int s)
                                    && getParam ("mixer_kick_mute") < 0.5f
                                    && getParam ("mixer_kick_volume") > 0.001f
                                    && (! anySolo || getParam ("mixer_kick_solo") > 0.5f);
-            if (kickAudible) scEnv = 1.0f;
+            if (kickAudible)
+            {
+                scEnv = 1.0f;                                   // attack: immediate to the full duck / HOLD level
+                const float hold01 = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_hold") * 0.1f);
+                scHoldCtr = (int) (hold01 * 0.8f * (float) sampleRate);   // HOLD time: 0..10 -> 0..800 ms at full duck
+            }
         }
     }
     // SMP / BREAK: play every slice triggered at this step (polyphonic drum grid).
@@ -2657,7 +2662,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (numCh > 0) buffer.getWritePointer (0)[i] += l;
         if (numCh > 1) buffer.getWritePointer (1)[i] += r;
         scPeak = juce::jmax (scPeak, duck);
-        scEnv *= scCoef;
+        // envelope: HOLD at full while the hold counter runs, then RELEASE (exponential)
+        if (scHoldCtr > 0) { --scHoldCtr; scEnv = 1.0f; } else scEnv *= scCoef;
     }
     scReduction.store (scPeak);
 
