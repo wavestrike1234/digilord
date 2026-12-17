@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.182  2026-12-17"
+#define DL_BUILD "v10.183  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2100,17 +2100,18 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (drumP ("TUNE"),   slot (C[0], 0, 3));
             placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
             placeCtl (drumP ("LENGTH"), slot (C[0], 2, 3), "POLYMETER");
-            // col 2: DENSITY (top) / NORMAL-EUC switch just under it / ACCENT (aligned w/ POLYMETER)
+            // col 2: DENSITY (top) + NORMAL-EUC switch paired right beneath it; ACCENT sits in the
+            // bottom row, in line with POLYMETER (see below)
             { auto dcell = slot (C[1], 0, 3);
               placeCtl (drumP ("DENSITY"), dcell);
               if (euclidSel)
               {
-                  // give it the FULL content height (2 rows: NORMAL/EUC) so the top row
-                  // isn't clipped, and seat it just below the DENSITY readout
+                  // give it the FULL content height (2 rows: NORMAL/EUC) so the top row isn't clipped,
+                  // and pull it UP snug under the DENSITY readout so the two read as a pair
                   const int ew = juce::jmin (dcell.getWidth(), euclidSel->contentWidth());
                   const int eh = euclidSel->contentHeight();
                   euclidSel->setBounds (juce::Rectangle<int> (ew, eh)
-                      .withCentre ({ dcell.getCentreX(), dcell.getBottom() + eh / 2 }));
+                      .withCentre ({ dcell.getCentreX(), dcell.getBottom() + 2 }));
               } }
             // col 3: DRIVE (top row, aligned with TUNE/DENSITY)
             placeCtl (byId ("drum_drive"),  slot (C[2], 0, 3));
@@ -2133,8 +2134,8 @@ void DigilordAudioProcessorEditor::resized()
               placeTall (bid ("_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC");
               placeTall (bid ("_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV");
               placeCtl (bid ("_bounce_time"), c4, "TIME");               // bottom = TIME knob
-              // ACCENT in col 2 aligned with the TIME encoder
-              placeCtl (byId ("drum_accent"), { C[1].getX(), c4.getY(), C[1].getWidth(), c4.getHeight() }); }
+              // ACCENT in col 2, bottom row - in line with POLYMETER (col 1, row 3)
+              placeCtl (byId ("drum_accent"), slot (C[1], 2, 3)); }
             // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)
             placeCtl (drumP ("RANDOM PITCH"), slot (C[4], 0, 2), "R.PITCH");
             // col 6: named PATTERN save/load (TAL-style) / CLEAR GRID / UNDO|REDO / GENERATE
