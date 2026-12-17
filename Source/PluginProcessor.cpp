@@ -1803,6 +1803,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 else
                 {
                     voiceSeq[av][rs].store (nn); voiceLen[av][rs].store (1); voiceAcc[av][rs].store (0);
+                    // a new onset truncates any earlier note that was still running into this step, so a
+                    // legato-played line records literally (adjacent notes) instead of overlapping -> slide
+                    for (int d = 1; d < len; ++d)
+                    { const int ps = ((rs - d) % len + len) % len;
+                      if (voiceSeq[av][ps].load() >= 0) { if (voiceLen[av][ps].load() > d) voiceLen[av][ps].store (d); break; } }
                     // remember the onset so note-off can write the held length (sustain)
                     recOnsetStep[nn & 127] = rs; recOnsetVoice[nn & 127] = av; recOnsetAbs[nn & 127] = seqAbs;
                 }
@@ -1825,8 +1830,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 static const char* rStId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
                 const int rv  = juce::jlimit (0, 4, recOnsetVoice[nn & 127]);
                 const int vlen = juce::jlimit (1, kRollSteps, (int) std::round (getParam (rStId[rv])));
-                const int held = juce::jlimit (1, vlen, (int) (seqAbs - recOnsetAbs[nn & 127]) + 1);
-                voiceLen[rv][recOnsetStep[nn & 127]].store (held);
+                const int onset = recOnsetStep[nn & 127];
+                int held = juce::jlimit (1, vlen, (int) (seqAbs - recOnsetAbs[nn & 127]) + 1);
+                // never let a recorded note overlap the NEXT note on the line - that overlap is what the
+                // roll reads as a SLIDE, and holding a note legato shouldn't silently add one. Cap the
+                // length at the gap to the next note so a recorded line never auto-slides.
+                int gap = vlen;
+                for (int d = 1; d <= vlen; ++d) { const int s = (onset + d) % vlen; if (voiceSeq[rv][s].load() >= 0) { gap = d; break; } }
+                voiceLen[rv][onset].store (juce::jmax (1, juce::jmin (held, gap)));
                 recOnsetStep[nn & 127] = -1;
             }
             if (activeVoice == 0 && arpOn)
