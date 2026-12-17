@@ -212,6 +212,8 @@ namespace dlmaster
             tapCap = juce::jmax (4096, (int) (sr * 22.5) + 4);   // Max tmaxl ~ 980000 (22 s)
             strCap = juce::jmax (4096, (int) (sr * 2.2)  + 4);   // stretch buffer ~2 s
             for (int c = 0; c < 2; ++c) { tap[c].assign ((size_t) tapCap, 0.0f); str[c].assign ((size_t) strCap, 0.0f); }
+            reelHistCap = tapCap + strCap;                      // covers the max varispeed + stretch lag
+            reelHist.assign ((size_t) reelHistCap, 0.0f);
             tapW = strW = 0;
             reset();
         }
@@ -224,9 +226,11 @@ namespace dlmaster
             tact = thg = thn1 = thn2 = 0;
             sga = 0; sgb = 1024; saS = sbS = splay = 2048; strm = 0;
             lastTspos = 1.0e9; kicks = 0; reel = 1.0f; reelAng = 0.0; reelTsPrev = 0.0;
+            reelHistW = 0; reelAngOut = 0.0;
+            if (! reelHist.empty()) std::fill (reelHist.begin(), reelHist.end(), 0.0f);
         }
         float reelSpeed()    const { return reel; }    // cassette reel speed (incl. stutter hitch)
-        double reelPhase()   const { return reelAng; } // accumulated reel angle - matches the audio
+        double reelPhase()   const { return reelAngOut; } // reel angle delayed to the OUTPUT - matches what is heard
         int   stutterKicks() const { return kicks; }   // ++ on each stutter-loop restart
 
         void process (float* Lp, float* Rp, int n,
@@ -369,6 +373,17 @@ namespace dlmaster
                 if (reelAng >  twopi) reelAng -= twopi;         // keep bounded (float-precision safe)
                 if (reelAng < -twopi) reelAng += twopi;
 
+                // The audible sample lags the live tape by tdl (varispeed/stop/wow) + the stretch grain
+                // read distance (when engaged). Read the reel angle back from that many samples ago so
+                // the cassette graphic shows the position being HEARD, not the live write head.
+                reelHist[(size_t) reelHistW] = (float) reelAng;
+                const double outLag = juce::jlimit (0.0, (double) (reelHistCap - 2),
+                                                    tdl + strm * 0.5 * (saS + sbS));
+                int rp = reelHistW - (int) outLag;
+                if (rp < 0) rp += reelHistCap;
+                reelAngOut = reelHist[(size_t) rp];
+                if (++reelHistW >= reelHistCap) reelHistW = 0;
+
                 if (++tapW >= tapCap) tapW = 0;
                 if (++strW >= strCap) strW = 0;
             }
@@ -400,6 +415,9 @@ namespace dlmaster
         int kicks = 0; float reel = 1.0f;
         double reelAng = 0.0;        // accumulated reel angle (rad), follows the real tape motion
         double reelTsPrev = 0.0;     // previous stutter read position, for the per-sample slice delta
+        // reel-angle history, read back at the OUTPUT lag so the cassette matches the HEARD audio
+        std::vector<float> reelHist; int reelHistCap = 0, reelHistW = 0;
+        double reelAngOut = 0.0;     // reelAng delayed to the output/read position (what reelPhase returns)
     };
 
     // Dual reverb ported verbatim from the Max device: a 4-line FDN (Hadamard feedback,
