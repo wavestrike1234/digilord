@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.163  2026-12-16"
+#define DL_BUILD "v10.165  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3273,6 +3273,23 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 
         g.setColour (dl::oledBg);
         g.fillRect (rNotes);
+        // shade the WHITE-key rows a touch lighter (dark gray) so you can tell which pitch-line you
+        // are on from across the grid; black-key rows keep the plain OLED background.
+        {
+            const int shadeBase = rollViewBase[av];
+            for (int i = 0; i < lanes; ++i)
+            {
+                const int pitch = shadeBase + (lanes - 1 - i);
+                const int pc = ((pitch % 12) + 12) % 12;
+                const bool white = (pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11);
+                if (white)
+                {
+                    g.setColour (juce::Colours::white.withAlpha (0.085f));
+                    g.fillRect (juce::Rectangle<float> ((float) rNotes.getX(), rNotes.getY() + (float) i * lh,
+                                                        (float) rNotes.getWidth(), lh));
+                }
+            }
+        }
         // horizontal lane lines
         g.setColour (dl::phos.withAlpha (0.16f));
         for (int i = 1; i < lanes; ++i)
