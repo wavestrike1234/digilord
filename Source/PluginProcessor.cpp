@@ -1573,22 +1573,25 @@ void DigilordAudioProcessor::triggerStep (int s)
     }
     // --- BASS / MELODY / MELODY2 / SAMPLE (voices 1..4): each plays its own line,
     //     holding a note for its length before release (long notes drawn in the roll) ---
-    auto playVoice = [&] (int v, auto onFn, auto offFn, int extra = 0)
+    auto playVoice = [&] (int v, auto onFn, auto offFn, int extra = 0, bool noSlide = false)
     {
         const int st  = rollStepFor (v);
         const int raw = voiceSeq[v][st].load();
         if (raw >= 0)
         {
+            // melodic voices snap to key FIRST, then the TRANSPOSE adds a raw chromatic
+            // semitone shift on top (so a +5 transpose really moves up 5, not snapped away);
+            // `extra` is a per-voice chromatic offset (MELODY transpose + octave jump)
+            const int nn = ((v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff + keyTrans)) + extra;
             // SLIDE: an earlier note whose length reaches over this step overlaps it -> legato glide.
             // Hold the previous note open (no noteOff) so the slide is heard (like the Max roll).
             bool slide = false;
             for (int k = st - 1; k >= juce::jmax (0, st - kRollSteps); --k)
                 if (voiceSeq[v][k].load() >= 0) { slide = (voiceLen[v][k].load() > (st - k)); break; }
+            // SH mode (monophonic, no auto-slide): a DIFFERENT overlapping note must RETRIGGER the
+            // envelope, so drop the legato and close the old gate first. A same-pitch overlap still ties.
+            if (noSlide && nn != seqNoteV[v]) slide = false;
             if (! slide && seqNoteV[v] >= 0) offFn (seqNoteV[v]);
-            // melodic voices snap to key FIRST, then the TRANSPOSE adds a raw chromatic
-            // semitone shift on top (so a +5 transpose really moves up 5, not snapped away);
-            // `extra` is a per-voice chromatic offset (MELODY transpose + octave jump)
-            const int nn = ((v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff + keyTrans)) + extra;
             const bool accent = voiceAcc[v][st].load() > 0;   // per-step accent (second click on the grid)
             onFn (nn, slide, accent); seqNoteV[v] = nn;
             seqHoldV[v] = juce::jmax (1, voiceLen[v][st].load());
@@ -1625,11 +1628,16 @@ void DigilordAudioProcessor::triggerStep (int s)
                 melExtra += 12 * moj * (rng.nextBool() ? 1 : -1);                 // random jump up OR down
         }
     }
-    playVoice (2, [&] (int n, bool, bool) { sh101.noteOn (n); },                     [&] (int n) { sh101.noteOff (n); }, melExtra);
+    // MELODY is an SH-101 synth: in SH mode (TB MODE off) it never auto-slides - different overlapping
+    // notes retrigger. (TB MODE affects GENERATE only, so leave legato available when it is on.)
+    const bool melNoSlide = getParam ("melody_tb_mode") < 0.5f;
+    playVoice (2, [&] (int n, bool, bool) { sh101.noteOn (n); },                     [&] (int n) { sh101.noteOff (n); }, melExtra, melNoSlide);
     const bool m2tb = getParam ("melody_2_engine") > 0.5f;   // Melody 2: TB-303 (1) vs SH-101 (0)
+    // Melody 2 on the SH engine (TB MODE off) is monophonic + no auto-slide, exactly like MELODY.
+    const bool mel2NoSlide = ! m2tb && getParam ("melody_2_tb_mode") < 0.5f;
     playVoice (3, [&] (int n, bool slide, bool accent) { if (m2tb) tb303b.noteOn (n, accent, slide, false); else juno2.noteOn (n); },
-                  [&] (int n) { if (m2tb) tb303b.noteOff (n); else juno2.noteOff (n); });
-    playVoice (4, [&] (int n, bool, bool) { sampler.noteOn (n, sampleParams()); },   [&] (int n) { sampler.noteOff (n); });
+                  [&] (int n) { if (m2tb) tb303b.noteOff (n); else juno2.noteOff (n); }, 0, mel2NoSlide);
+    playVoice (4, [&] (int n, bool, bool) { sampler.noteOn (n, sampleParams()); },   [&] (int n) { sampler.noteOff (n); }, 0, true);
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
     static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
