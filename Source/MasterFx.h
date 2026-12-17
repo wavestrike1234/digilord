@@ -349,23 +349,33 @@ namespace dlmaster
                 // output vanishes (strm -> 0), snapping back to the live mix.
                 const bool strEng = strgTgt > 0.5;
                 if (! strEng) { str[0][(size_t) strW] = (float) tol; str[1][(size_t) strW] = (float) tor; }  // record only when OFF
-                if (strEng && ! strPrev) { strAnchor = strW; sp = 0.0; }    // capture: freeze the write head, reset the playhead
+                if (strEng && ! strPrev) { strAnchor = strW; sga = 0.0; sgb = 1024.0; saS = sbS = splay = 0.0; }  // capture + reset grains
                 strPrev = strEng;
                 double sgl = 0.0, sgr = 0.0;
                 if (strEng)
                 {
-                    const double capLen = std::min ((double) (strCap - 4), sampleRate * 1.5);   // frozen capture length
-                    const double rate   = 1.0 / (1.0 + stramt * 0.3);       // <1 => time-stretch (slower); bigger knob = slower
-                    const double half   = capLen * 0.5;
-                    const double spB    = std::fmod (sp + half, capLen);     // 2nd grain, half a loop away (constant-power overlap)
-                    const double dA = std::max (capLen - sp,  1.0);         // distance behind the frozen anchor
-                    const double dB = std::max (capLen - spB, 1.0);
-                    const double wA = 0.5 - 0.5 * std::cos (twopi * sp  / capLen);
-                    const double wB = 0.5 - 0.5 * std::cos (twopi * spB / capLen);
+                    // AKAI S1000 granular time-stretch on the frozen capture. Two 2048-sample grains (50%
+                    // overlap, Hann). Within a grain the read advances at rate 1, so PITCH IS PRESERVED; at
+                    // each grain boundary the source pointer only steps forward by Ha < grain, so grains are
+                    // DUPLICATED to lengthen time (the metallic comb/grain-scan character). Bigger knob =
+                    // more duplication = more stretch (up to ~10x).
+                    const double grainN = 2048.0;
+                    const double capLen = std::min ((double) (strCap - 4), sampleRate * 1.5);
+                    const double factor = 1.0 + stramt * 0.6;               // stretch factor (knob 15 ~ 10x = 1000%)
+                    const double Ha     = 1024.0 / factor;                  // source step per grain boundary (< 1024 => duplicate)
+                    const double wrap   = std::max (capLen - grainN, 1.0);
+                    sga += 1.0; if (sga >= grainN) { sga = 0.0; saS = splay; splay += Ha; if (splay >= wrap) splay -= wrap; }
+                    sgb += 1.0; if (sgb >= grainN) { sgb = 0.0; sbS = splay; splay += Ha; if (splay >= wrap) splay -= wrap; }
+                    const double posA = saS + sga, posB = sbS + sgb;        // forward read within each grain (rate 1 -> pitch kept)
+                    const double dA = std::max (capLen - posA, 1.0);       // distance behind the frozen anchor
+                    const double dB = std::max (capLen - posB, 1.0);
+                    // LINEAR (trapezoidal/triangular) crossfade - as the early Akai hardware did, not a Hann
+                    // window: two offset ramps sum to unity and give the harder, comb-filtered grain character
+                    const double wA = 1.0 - std::fabs (2.0 * sga / grainN - 1.0);
+                    const double wB = 1.0 - std::fabs (2.0 * sgb / grainN - 1.0);
                     sgl = strReadAt (0, strAnchor, dA) * wA + strReadAt (0, strAnchor, dB) * wB;
                     sgr = strReadAt (1, strAnchor, dA) * wA + strReadAt (1, strAnchor, dB) * wB;
                     sgl = std::round (sgl * 2048.0) / 2048.0; sgr = std::round (sgr * 2048.0) / 2048.0;   // 12-bit crunch
-                    sp += rate; if (sp >= capLen) sp -= capLen;              // advance the stretched playhead, loop the capture
                 }
                 strm += (strgTgt - strm) * 0.0015;
                 const double o1 = (tol + thz) * (1.0 - strm) + sgl * strm;

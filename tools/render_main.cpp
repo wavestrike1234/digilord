@@ -78,6 +78,22 @@ int main()
             for (int blk = 0; blk < 20; ++blk) { b.clear(); auto p = mkP (10.0f, false); fx.process (b, p, stepSamp, true); for (int i=0;i<512;++i) out = std::max (out, std::fabs (b.getSample (0, i))); }  // engage with SILENT input
             printf ("C island     : output level %.3f with silent live input (expect > 0 - sound comes from the frozen buffer)\n", out);
         }
+        // F) PITCH PRESERVED: record a 220 Hz tone, engage the stretch, confirm the output is still ~220 Hz
+        //    (granular grain-repeat), not pitched down like a slowed tape.
+        {
+            dlmaster::Engine fx2; fx2.prepare (48000.0, 512);
+            juce::AudioBuffer<float> b (2, 512);
+            for (int blk = 0; blk < 220; ++blk) { for (int i=0;i<512;++i){ float s=std::sin(2.0f*3.14159265f*220.0f*(blk*512+i)/48000.0f); b.setSample(0,i,s); b.setSample(1,i,s);} auto p = mkP (0.0f, false); fx2.process (b, p, stepSamp, true); }
+            std::vector<float> out; out.reserve (40 * 512);
+            for (int blk = 0; blk < 40; ++blk) { b.clear(); auto p = mkP (10.0f, false); fx2.process (b, p, stepSamp, true);
+                if (blk >= 10) for (int i=0;i<512;++i) out.push_back (b.getSample (0, i)); }
+            // autocorrelation: find the lag (40..600) with the strongest periodicity = the pitch period
+            int bestLag = 0; double bestCorr = -1e9;
+            for (int lag = 40; lag < 600; ++lag) { double c=0; for (size_t i=0;i+lag<out.size();++i) c += out[i]*out[i+lag];
+                if (c > bestCorr) { bestCorr = c; bestLag = lag; } }
+            printf ("F pitch      : stretched output ~%.0f Hz (period %d samp) - expect ~220 Hz (pitch preserved)\n",
+                    bestLag ? 48000.0/bestLag : 0.0, bestLag);
+        }
         // E) WOW on (tape always engaged) + stretch used then turned to 0: does normal play return undelayed?
         {
             dlmaster::Engine fx2; fx2.prepare (48000.0, 512);
