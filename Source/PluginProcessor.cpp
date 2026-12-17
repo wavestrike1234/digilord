@@ -562,6 +562,29 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
       int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i) if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
 }
 
+// Fold the LIVE programmed pattern (drum grid, SMP grid, per-voice roll sequences, chord poly)
+// into apvts.state under "liveGrids", so a whole-state save (getStateInformation / exportDeviceState)
+// carries it: these live in atomic arrays, not parameters, so copyState() alone would drop them.
+// Restore is applyBreakdownGrids (apvts.state.getChildWithName ("liveGrids")) - identical layout.
+void DigilordAudioProcessor::foldLivePatternIntoState()
+{
+    auto s = apvts.state.getOrCreateChildWithName ("liveGrids", nullptr);
+    { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
+      s.setProperty ("drumGrid", d, nullptr); }
+    { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
+      s.setProperty ("smpGrid", d, nullptr); }
+    for (int v = 0; v < 5; ++v)
+    {
+        juce::String sq, ln, ac;
+        for (int st = 0; st < kRollSteps; ++st) { if (st) { sq += ','; ln += ','; ac += ','; } sq += juce::String (voiceSeq[v][st].load()); ln += juce::String (voiceLen[v][st].load()); ac += juce::String (voiceAcc[v][st].load()); }
+        s.setProperty ("seq" + juce::String (v), sq, nullptr);
+        s.setProperty ("len" + juce::String (v), ln, nullptr);
+        s.setProperty ("acc" + juce::String (v), ac, nullptr);
+    }
+    { juce::String cp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
+      s.setProperty ("cpoly", cp, nullptr); }
+}
+
 static std::array<int, 9 * 32> dlSnapGrid (std::atomic<int> (&grid)[9][32])
 {
     std::array<int, 9 * 32> snap;
@@ -824,6 +847,7 @@ juce::String DigilordAudioProcessor::exportDeviceState()
           pa += juce::String (songPat[i].load()); ba += juce::String (songBars[i].load()); ti += juce::String (songTimes[i].load()); }
         t.setProperty ("pat", pa, nullptr); t.setProperty ("bars", ba, nullptr); t.setProperty ("times", ti, nullptr);
     }
+    foldLivePatternIntoState();   // fold drum grid + roll sequences in (they are not parameters)
     auto root = std::make_unique<juce::XmlElement> ("DigilordDeviceState");
     if (auto st = apvts.copyState().createXml()) root->addChildElement (st.release());
     // embed CUSTOM-KIT sample audio (raw float32 mono + rate) so a state recalls even if
@@ -867,6 +891,7 @@ bool DigilordAudioProcessor::importDeviceState (const juce::String& text)
               if (i < ba.size()) songBars[i].store (juce::jlimit (1, 8, ba[i].getIntValue()));
               if (i < ti.size()) songTimes[i].store (juce::jlimit (0, 8, ti[i].getIntValue())); }
         }
+        applyBreakdownGrids (apvts.state.getChildWithName ("liveGrids"));   // restore drum grid + roll sequences
     }
     // 2) restore embedded CUSTOM-KIT audio, overriding the path reload where present
     if (auto* samples = root->getChildByName ("embeddedSamples"))
@@ -2737,6 +2762,7 @@ void DigilordAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
           pa += juce::String (songPat[i].load()); ba += juce::String (songBars[i].load()); ti += juce::String (songTimes[i].load()); }
         t.setProperty ("pat", pa, nullptr); t.setProperty ("bars", ba, nullptr); t.setProperty ("times", ti, nullptr);
     }
+    foldLivePatternIntoState();   // fold drum grid + roll sequences in (they are not parameters)
     if (auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -2758,6 +2784,7 @@ void DigilordAudioProcessor::setStateInformation (const void* data, int sizeInBy
               if (i < ba.size()) songBars[i].store (juce::jlimit (1, 8, ba[i].getIntValue()));
               if (i < ti.size()) songTimes[i].store (juce::jlimit (0, 8, ti[i].getIntValue())); }
         }
+        applyBreakdownGrids (apvts.state.getChildWithName ("liveGrids"));   // restore drum grid + roll sequences
         sendChangeMessage();                 // let an open editor refresh custom-kit slots
     }
 }

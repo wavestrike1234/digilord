@@ -167,6 +167,7 @@ public:
     void loadDevicePreset (int slot);           // recall a saved device preset
     void morphBreakdown (float t);              // XFADE: morph all params between the 4 saved scenes (Max morphx)
     void applyBreakdownGrids (const juce::ValueTree& slot);   // switch drum/SMP grids + roll to a scene
+    void foldLivePatternIntoState();                          // write live drumGrid/SMP/roll/chordPoly into apvts.state (for whole-state save)
     int  lastMorphScene = -1;                   // which breakdown scene's grids are currently loaded
 
     // DJ EQ (3-band kill/boost) on the master + 10-band analyzer for the OLED meters

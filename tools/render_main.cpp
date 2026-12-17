@@ -21,6 +21,25 @@ int main()
         for (int b = 0; b < 500; ++b) { buf.clear(); e.renderBlock (buf, p, 0.0f); if (b % 50 == 0) printf ("rel b=%d (%.2fs) peak=%.5f\n", b, b*512/48000.0, peak()); }
         return 0;
     }
+    // WHOLE-STATE round-trip: program a drum cell + a roll note + a param, save the whole state,
+    // wipe everything, restore, and confirm the grid/sequence/param come back (set DL_STATETEST=1).
+    if (std::getenv ("DL_STATETEST"))
+    {
+        if (auto* p = proc.apvts.getParameter ("master_drive")) p->setValueNotifyingHost (p->convertTo0to1 (0.73f));
+        proc.drumGrid[0][4].store (1); proc.drumGrid[2][9].store (1);
+        proc.voiceSeq[2][6].store (64); proc.voiceLen[2][6].store (3);
+        juce::MemoryBlock mb; proc.getStateInformation (mb);
+        // wipe the live pattern + the param
+        for (int l = 0; l < 9; ++l) for (int s = 0; s < DigilordAudioProcessor::kSteps; ++s) proc.drumGrid[l][s].store (0);
+        for (int s = 0; s < DigilordAudioProcessor::kRollSteps; ++s) { proc.voiceSeq[2][s].store (-1); proc.voiceLen[2][s].store (1); }
+        if (auto* p = proc.apvts.getParameter ("master_drive")) p->setValueNotifyingHost (p->convertTo0to1 (0.1f));
+        proc.setStateInformation (mb.getData(), (int) mb.getSize());
+        printf ("DL_STATETEST drum[0][4]=%d drum[2][9]=%d seq[2][6]=%d len[2][6]=%d drive=%.3f\n",
+                proc.drumGrid[0][4].load(), proc.drumGrid[2][9].load(),
+                proc.voiceSeq[2][6].load(), proc.voiceLen[2][6].load(),
+                proc.apvts.getRawParameterValue ("master_drive")->load());
+        return 0;
+    }
     // Optional offline audio smoke-test: run the sequencer on every voice and
     // generate-notes test: fill the viewed voice and count notes (set DL_GENTEST=1, DL_VOICE=<0..4>).
     if (std::getenv ("DL_GENTEST"))
