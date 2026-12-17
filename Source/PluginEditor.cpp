@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.158  2026-12-16"
+#define DL_BUILD "v10.159  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -982,9 +982,11 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     if (label) c.label.setText (label, juce::dontSendNotification);
     styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, boxW), boxH);
     // POLYMETER / length knobs read as whole step counts and snap to integers
-    // (break_gate_length is a 0..1 duty, NOT a step count - handled separately below)
+    // (break_gate_length is a 0..1 duty and fx_gate_length is the 0-10 gate WIDTH -
+    //  neither is a step count, so both keep their own 0-10 range/readout below)
     if (juce::String (dlp::PARAMS[c.def].id).endsWith ("_length")
-        && juce::String (dlp::PARAMS[c.def].id) != "break_gate_length")
+        && juce::String (dlp::PARAMS[c.def].id) != "break_gate_length"
+        && juce::String (dlp::PARAMS[c.def].id) != "fx_gate_length")
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
         c.slider.setRange (1.0, (double) kSteps, 1.0);
