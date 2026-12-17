@@ -1471,11 +1471,13 @@ void DigilordAudioProcessor::triggerStep (int s)
     const int tOff  = (int) std::round (getParam (tbar[tIdx]));
     uiTransposeIdx.store (tIdx);
 
-    // MASTER KEY transpose: shift the melodic output so the (auto-detected) key moves to the
-    // key chosen on the KEY knob. Without this the knob only re-rooted scale-LOCK and was
-    // overridden by key detection, so it never audibly transposed a pattern with notes in it.
+    // MASTER KEY transpose: shift the melodic output so the (auto-detected) key moves to the key
+    // chosen on the KEY knob. This is a LOCK-only feature: it only makes sense while notes are being
+    // snapped to the master key/scale. With LOCK OFF the sequencer plays the written notes LITERALLY -
+    // no key-based transpose (otherwise a drifting auto-detected key would silently change the pitch
+    // of a pattern whose notes never moved).
     int keyTrans = 0;
-    if (detectedKey.load() >= 0)
+    if (getParam ("master_lock") > 0.5f && detectedKey.load() >= 0)
     {
         keyTrans = (int) std::round (getParam ("master_key")) - detectedKey.load();
         while (keyTrans >  6) keyTrans -= 12;         // move to the NEAREST instance of the target key
