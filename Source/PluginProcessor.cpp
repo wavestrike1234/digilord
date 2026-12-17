@@ -1600,6 +1600,9 @@ void DigilordAudioProcessor::triggerStep (int s)
         {
             static const double rateSteps[6] = { 1.0, 2.0, 3.0, 4.0, 8.0, 16.0 };   // 1/16,1/8,1/8.,1/4,1/2,1 bar
             const int ri = juce::jlimit (0, 5, (int) std::round (getParam ("arp_rate")));
+            // Restart on the chord hit: the first note of the arp lands ON the step the chord is triggered
+            // (the "one"), starting from the lowest note (UP), then it climbs at the set rate.
+            if (chordJustTriggered) { arpIndex = 0; arpStepAccum = rateSteps[ri] - 1.0; }
             arpStepAccum += 1.0;
             if (arpStepAccum + 1.0e-6 >= rateSteps[ri])
             {
