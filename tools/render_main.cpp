@@ -251,6 +251,27 @@ int main()
         printf (" M2=");          for (int s = 16; s < 32; ++s) printf ("%c", proc.drumGrid[0][s].load() ? 'x' : '.'); printf ("\n");
         return 0;
     }
+    if (std::getenv ("DL_SLIDETEST"))            // acid + normal bass generate: report slide / accent %
+    {
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        proc.uiActiveVoice.store (1);            // BASS
+        for (int acid = 1; acid >= 0; --acid)
+        {
+            setp ("generate_acid", (float) acid);
+            int slTot = 0, acTot = 0, nTot = 0; const int runs = 20;
+            for (int r = 0; r < runs; ++r)
+            {
+                proc.generateNotes();
+                int n = 0, sl = 0, ac = 0;
+                for (int s = 0; s < 32; ++s) if (proc.voiceSeq[1][s].load() >= 0)
+                { ++n; if (proc.voiceLen[1][s].load() > 1) ++sl; if (proc.voiceAcc[1][s].load() > 0) ++ac; }
+                nTot += n; slTot += sl; acTot += ac;
+            }
+            printf ("%s: avg notes=%.1f  slides=%.1f%%  accents=%.1f%%\n", acid ? "ACID  " : "NORMAL",
+                    (double) nTot / runs, 100.0 * slTot / nTot, 100.0 * acTot / nTot);
+        }
+        return 0;
+    }
     if (std::getenv ("DL_GATEWIDTH"))            // dump fx_gate_length value across the encoder travel
     {
         auto* p = proc.apvts.getParameter ("fx_gate_length");

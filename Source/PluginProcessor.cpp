@@ -1213,30 +1213,14 @@ void DigilordAudioProcessor::generateNotes()
             else if (r < 0.94f) deg = 2 % juce::jmax (1, slen);  // third-ish
             else                deg = prevDeg + (rng.nextBool() ? 1 : -1);  // chromatic-ish passing run
             deg = juce::jlimit (-slen, 2 * slen, deg);
-            voiceSeq[gv][s].store (degNote (deg));
-            if (rng.nextFloat() < 0.25f) voiceAcc[gv][s].store (1);           // ~1/4 accented
+            voiceSeq[gv][s].store (degNote (deg));         // slides + accents added by the rbass25 pass below
             prevDeg = deg;
-            // SLIDE: ~1/4 of notes glide into an OVERLAPPING note on the next step. The note
-            // ties over s+1 (voiceLen 2) AND a fresh note is placed there, so playVoice sees the
-            // overlap and glides (a real 303 slide) instead of just a held note.
-            if (s + 1 < vlen && rng.nextFloat() < 0.25f)
-            {
-                voiceLen[gv][s].store (2);
-                const float r2 = rng.nextFloat();
-                int tdeg = (deg == 0) ? (r2 < 0.55f ? slen : (4 % juce::jmax (1, slen)))
-                                      : (r2 < 0.55f ? 0    : deg + (rng.nextBool() ? 1 : -1));
-                tdeg = juce::jlimit (-slen, 2 * slen, tdeg);
-                ++s;
-                voiceSeq[gv][s].store (degNote (tdeg));
-                if (rng.nextFloat() < 0.25f) voiceAcc[gv][s].store (1);
-                prevDeg = tdeg;
-            }
         }
-        return;
     }
 
     // ---- NORMAL (melodic engine): a scale random-walk bounded by the NOTES range, stepwise motion
     //      with the odd leap, longer notes and sparse accents - a musical line, not a squelch. ----
+    else
     {
         const int   range = juce::jlimit (1, 2 * slen, span);     // NOTES = how many scale steps wide
         const float onP   = 0.34f + gd * 0.5f;
@@ -1255,20 +1239,41 @@ void DigilordAudioProcessor::generateNotes()
             else if (r < 0.96f) mv = -3;
             else                mv =  0;
             deg = juce::jlimit (0, range, deg + mv);
-            voiceSeq[gv][s].store (degNote (deg));
-            if (rng.nextFloat() < 0.25f) voiceAcc[gv][s].store (1);                            // ~1/4 accented
-            // SLIDE: ~1/4 of notes glide into an OVERLAPPING note on the next step (real slide)
-            if (s + 1 < vlen && rng.nextFloat() < 0.25f)
-            {
-                voiceLen[gv][s].store (2);
-                int mv2  = (rng.nextBool() ? 1 : -1) * (1 + rng.nextInt (2));
-                int tdeg = juce::jlimit (0, range, deg + mv2);
-                if (tdeg == deg) tdeg = juce::jlimit (0, range, deg + 1);
-                ++s;
-                voiceSeq[gv][s].store (degNote (tdeg));
-                if (rng.nextFloat() < 0.25f) voiceAcc[gv][s].store (1);
-                deg = tdeg;
-            }
+            voiceSeq[gv][s].store (degNote (deg));         // slides + accents added by the rbass25 pass below
+        }
+    }
+
+    // ---- rbass25 (Max port): the SLIDE / ACCENT pass. First clamp every note's length to its gap
+    //      to the next note (no stray overlaps), then make EXACTLY ~25% of the notes slides (length =
+    //      gap+1, only where the gap is short) and ~25% accents (weighted toward downbeats). This is
+    //      what keeps slides at ~1/4 overall instead of a per-step coin-flip that stacks up. ----
+    {
+        std::vector<int> on;
+        for (int s = 0; s < vlen; ++s) if (voiceSeq[gv][s].load() >= 0) on.push_back (s);
+        const int n = (int) on.size();
+        if (n > 0)
+        {
+            auto gapAt = [&] (int idx)
+            { const int s = on[(size_t) idx]; int g = vlen;
+              for (int j = 0; j < n; ++j) { const int d = ((on[(size_t) j] - s) % vlen + vlen) % vlen; if (d > 0 && d < g) g = d; }
+              return g; };
+            for (int idx = 0; idx < n; ++idx)
+            { const int g = gapAt (idx); auto& L = voiceLen[gv][on[(size_t) idx]];
+              L.store (juce::jmax (1, juce::jmin (L.load(), g))); voiceAcc[gv][on[(size_t) idx]].store (0); }
+
+            const int q = (int) std::round (n * 0.25);
+            // SLIDES: only notes whose gap to the next is short (< 8 steps); shuffle, take q
+            std::vector<int> cand;
+            for (int idx = 0; idx < n; ++idx) if (gapAt (idx) < 8) cand.push_back (idx);
+            for (int i = (int) cand.size() - 1; i > 0; --i) std::swap (cand[(size_t) i], cand[(size_t) rng.nextInt (i + 1)]);
+            for (int k = 0; k < (int) cand.size() && k < q; ++k)
+                voiceLen[gv][on[(size_t) cand[(size_t) k]]].store (gapAt (cand[(size_t) k]) + 1);   // overlap -> slide
+            // ACCENTS: weight = downbeat bonus + random; take the top q
+            std::vector<std::pair<float,int>> wk;
+            for (int idx = 0; idx < n; ++idx)
+                wk.push_back ({ 0.5f * ((on[(size_t) idx] % 4) == 0 ? 1.0f : 0.0f) + rng.nextFloat(), idx });
+            std::sort (wk.begin(), wk.end(), [] (const auto& a, const auto& b) { return a.first > b.first; });
+            for (int k = 0; k < q && k < n; ++k) voiceAcc[gv][on[(size_t) wk[(size_t) k].second]].store (1);
         }
     }
 }
