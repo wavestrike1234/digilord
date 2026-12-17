@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.171  2026-12-17"
+#define DL_BUILD "v10.172  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1006,6 +1006,20 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         || juce::String (dlp::PARAMS[c.def].id) == "melody_2_tb_hp_lfo")
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " Hz"; };
+        c.slider.updateText();
+    }
+    // GENERATE NOTES is a whole number of scale steps (1..12) - snap + integer readout
+    if (juce::String (dlp::PARAMS[c.def].id) == "generate_notes")
+    {
+        c.slider.setRange (1.0, 12.0, 1.0);
+        c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
+        c.slider.updateText();
+    }
+    // GENERATE DENSITY reads as a whole number 0..10 (snaps in tenths of the 0..1 value)
+    if (juce::String (dlp::PARAMS[c.def].id) == "generate_dens")
+    {
+        c.slider.setRange (0.0, 1.0, 0.1);
+        c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 10.0)); };
         c.slider.updateText();
     }
     // MASTER KEY reads the 12 note names; SCALE reads the 5 scale names
