@@ -161,6 +161,11 @@ public:
     // per-synth file presets (TAL-style Save/Load): serialize just one voice's sound params
     juce::String exportVoicePreset (int v) const;   // v: 0 chords,1 bass,2 melody,3 mel2,4 sample
     bool         importVoicePreset (int v, const juce::String& xml);
+    // MELODY 2 reuses the BASS (TB) and MELODY (SH) engines, so it shares their preset pools.
+    // Export/import a preset with its parameter prefix remapped between engines (bass_<->melody_2_tb_,
+    // melody_<->melody_2_), so a Bass/Melody preset loads onto Melody 2 and vice versa.
+    juce::String exportVoicePresetMapped (const juce::String& fromPfx, const juce::String& asPfx) const;
+    bool         importVoicePresetMapped (const juce::String& filePfx, const juce::String& toPfx, const juce::String& xml);
     void         applyDefaultPresets();             // on fresh instance: load each voice/drums "Default.*" preset from disk
     static bool  paramBelongsToVoice (int v, const juce::String& id);
     void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot (0..3)

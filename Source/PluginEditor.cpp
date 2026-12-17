@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.183  2026-12-17"
+#define DL_BUILD "v10.184  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -4385,6 +4385,10 @@ static juce::String dlExportFor (DigilordAudioProcessor& proc, int v)
     if (v == 5) return proc.exportDrumPatternFile();
     if (v == 6) return proc.exportRollPattern();
     if (v == 7) return proc.exportDeviceState();
+    // MELODY 2 writes into the pool of the engine it is running (TB -> Bass, SH -> Melody)
+    if (v == 3) return (proc.getParam ("melody_2_engine") > 0.5f)
+                     ? proc.exportVoicePresetMapped ("melody_2_tb_", "bass_")
+                     : proc.exportVoicePresetMapped ("melody_2_", "melody_");
     return proc.exportVoicePreset (v);
 }
 static bool dlImportFor (DigilordAudioProcessor& proc, int v, const juce::String& t)
@@ -4392,11 +4396,17 @@ static bool dlImportFor (DigilordAudioProcessor& proc, int v, const juce::String
     if (v == 5) return proc.importDrumPatternFile (t);
     if (v == 6) return proc.importRollPattern (t);
     if (v == 7) return proc.importDeviceState (t);
+    // MELODY 2 loads from the pool of the engine it is running, remapping the prefix onto its params
+    if (v == 3) return (proc.getParam ("melody_2_engine") > 0.5f)
+                     ? proc.importVoicePresetMapped ("bass_", "melody_2_tb_", t)
+                     : proc.importVoicePresetMapped ("melody_", "melody_2_", t);
     return proc.importVoicePreset (v, t);
 }
 
 juce::File DigilordAudioProcessorEditor::voicePresetsDir (int v)
 {
+    // MELODY 2 shares the preset pool of whichever engine it is running: TB -> Bass, SH -> Melody
+    if (v == 3) v = (proc.getParam ("melody_2_engine") > 0.5f) ? 1 : 2;
     static const char* vn[8] = { "Chords", "Bass", "Melody", "Melody2", "Sample", "Drums", "Roll", "States" };
     auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                  .getChildFile ("DIGILORD").getChildFile ("Presets").getChildFile (vn[juce::jlimit (0, 7, v)]);

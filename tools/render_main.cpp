@@ -76,6 +76,30 @@ int main()
         }
         return 0;
     }
+    // MELODY 2 shared preset pools: a Bass preset must map onto melody_2_tb_*, a Melody preset onto
+    // melody_2_* (set DL_MEL2PRESET=1).
+    if (std::getenv ("DL_MEL2PRESET"))
+    {
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        auto getp = [&] (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); };
+        // TB: author a bass sound, export as a Bass preset, map-load onto melody 2's TB engine
+        setp ("bass_cutoff", 0.71f); setp ("bass_reso", 0.42f);
+        const juce::String bassP = proc.exportVoicePreset (1);
+        setp ("melody_2_tb_cutoff", 0.0f); setp ("melody_2_tb_reso", 0.0f);
+        proc.importVoicePresetMapped ("bass_", "melody_2_tb_", bassP);
+        printf ("TB : bass_cutoff=%.2f -> melody_2_tb_cutoff=%.2f | bass_reso=%.2f -> melody_2_tb_reso=%.2f\n",
+                getp ("bass_cutoff"), getp ("melody_2_tb_cutoff"), getp ("bass_reso"), getp ("melody_2_tb_reso"));
+        // SH: author a melody sound, export as a Melody preset, map-load onto melody 2's SH engine
+        setp ("melody_cutoff", 0.33f); setp ("melody_reso", 0.55f);
+        const juce::String melP = proc.exportVoicePreset (2);
+        setp ("melody_2_cutoff", 0.0f); setp ("melody_2_reso", 0.0f);
+        proc.importVoicePresetMapped ("melody_", "melody_2_", melP);
+        printf ("SH : melody_cutoff=%.2f -> melody_2_cutoff=%.2f | melody_reso=%.2f -> melody_2_reso=%.2f\n",
+                getp ("melody_cutoff"), getp ("melody_2_cutoff"), getp ("melody_reso"), getp ("melody_2_reso"));
+        // and that TB synth params did NOT leak into the SH load
+        printf ("SH leak check: melody_2_tb_cutoff still=%.2f (should be unchanged by the SH load)\n", getp ("melody_2_tb_cutoff"));
+        return 0;
+    }
     // WHOLE-STATE round-trip: program a drum cell + a roll note + a param, save the whole state,
     // wipe everything, restore, and confirm the grid/sequence/param come back (set DL_STATETEST=1).
     if (std::getenv ("DL_STATETEST"))

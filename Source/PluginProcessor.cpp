@@ -503,6 +503,43 @@ bool DigilordAudioProcessor::importVoicePreset (int v, const juce::String& text)
     return true;
 }
 
+juce::String DigilordAudioProcessor::exportVoicePresetMapped (const juce::String& fromPfx, const juce::String& asPfx) const
+{
+    juce::XmlElement xml ("DigilordVoicePreset");
+    for (const auto& d : dlp::PARAMS)
+    {
+        const juce::String id (d.id);
+        if (! id.startsWith (fromPfx)) continue;
+        // SH export (fromPfx "melody_2_") must not pull in the TB-303 synth params
+        if (fromPfx == "melody_2_" && id.startsWith ("melody_2_tb_")) continue;
+        if (id.endsWith ("_preset") || id.endsWith ("_preset_store") || id.endsWith ("_steps")
+            || id.endsWith ("_mute") || id.endsWith ("_solo")
+            || id == "melody_2_engine" || id == "melody_2_voice") continue;   // plumbing, not sound
+        const juce::String outId = asPfx + id.substring (fromPfx.length());
+        if (auto* rv = apvts.getRawParameterValue (id)) xml.setAttribute (outId, (double) rv->load());
+    }
+    return xml.toString();
+}
+
+bool DigilordAudioProcessor::importVoicePresetMapped (const juce::String& filePfx, const juce::String& toPfx, const juce::String& text)
+{
+    auto xml = juce::parseXML (text);
+    if (xml == nullptr || ! xml->hasTagName ("DigilordVoicePreset")) return false;
+    for (int i = 0; i < xml->getNumAttributes(); ++i)
+    {
+        const juce::String id = xml->getAttributeName (i);
+        if (! id.startsWith (filePfx)) continue;
+        if (id.endsWith ("_mute") || id.endsWith ("_solo")) continue;
+        const juce::String dst = toPfx + id.substring (filePfx.length());
+        if (auto* p = apvts.getParameter (dst))
+        {
+            const float val = (float) xml->getDoubleAttribute (id);
+            p->setValueNotifyingHost (p->convertTo0to1 (val));
+        }
+    }
+    return true;
+}
+
 void DigilordAudioProcessor::saveDevicePreset (int slot)
 {
     auto tree = apvts.state.getOrCreateChildWithName ("devicePresets", nullptr);
