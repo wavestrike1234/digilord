@@ -242,7 +242,10 @@ namespace dlmaster
             const double tmaxl = (double) (tapCap - 64);
             auto nz = [this] { return (double) rng.nextFloat() * 2.0 - 1.0; };
             const double stramt  = juce::jlimit (0.0, 15.0, (double) stretchKnob);  // S1000 amount
-            const double strgTgt = (std::abs (stretchKnob - 2.0f) > 0.12f) ? 1.0 : 0.0;   // knob 2 = dry
+            // DRY unless the knob is turned UP past its neutral detent (2). The whole lower range (0..2)
+            // is OFF - so turning the knob down disengages the stretch and normal play passes through
+            // live and undelayed. Stretch amount grows above 2.
+            const double strgTgt = (stretchKnob > 2.12f) ? 1.0 : 0.0;
             static const double sub[6] = { 0, 4, 2, 1, 0.5, 0.25 };
 
             for (int i = 0; i < n; ++i)
@@ -753,7 +756,7 @@ namespace dlmaster
 
                 // engaged = anything the cassette does to the sound (stretch off its "dry" detent at knob 2,
                 // tape-stop/drag/reverse, a held stutter, or wow/flutter/hiss dialled in). Otherwise -> dry.
-                const bool stretchOn = std::abs (p.stretch - 2.0f) > 0.12f;
+                const bool stretchOn = p.stretch > 2.12f;   // dry across the whole lower range (0..2) - see strgTgt
                 const bool tapeOn = hold || rev || (p.tapeStutter > 0) || stretchOn
                                     || p.wow > 0.001f || p.flutter > 0.001f || p.hiss > 0.001f;
                 const float mixTarget = tapeOn ? 1.0f : 0.0f;

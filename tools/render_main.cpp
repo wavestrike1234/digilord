@@ -65,6 +65,15 @@ int main()
             }
             printf ("C engage     : worst read-lag %.3f s (expect < ~0.3 s - starts at the live edge, not 2 s back)\n", worstLagS);
         }
+        // D) knob turned DOWN toward "off" (0 and 1): does normal play stay undelayed?
+        for (float knob : { 0.0f, 1.0f, 2.0f, 3.0f })
+        {
+            dlmaster::Engine fx2; fx2.prepare (48000.0, 512);
+            juce::AudioBuffer<float> b (2, 512);
+            for (int blk = 0; blk < 20; ++blk) { b.clear(); if (blk==19){b.setSample(0,10,1.0f);b.setSample(1,10,1.0f);} auto p = mkP (knob, false); fx2.process (b, p, stepSamp, true); }
+            auto pk = peakIdx (b);
+            printf ("D knob=%.0f    : impulse at %d amp %.3f (%s)\n", knob, pk.first, pk.second, (pk.first==10 && pk.second>0.9f) ? "DRY/undelayed" : "ENGAGED/delayed");
+        }
         return 0;
     }
     // WHOLE-STATE round-trip: program a drum cell + a roll note + a param, save the whole state,
