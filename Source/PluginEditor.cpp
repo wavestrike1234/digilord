@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.156  2026-12-16"
+#define DL_BUILD "v10.157  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -489,9 +489,10 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         if (id == "fx_gate_pattern")
         {
             c->slider.textFromValueFunction = [] (double v) -> juce::String
-            {   // square-wave RATE (pulses/bar) from gsubT {1,2,4,8,16,3,6,12,24}
-                static const char* lab[9] = { "1/1","1/2","1/4","1/8","1/16","1/2T","1/4T","1/8T","1/16T" };
-                return lab[juce::jlimit (0, 8, (int) std::round (v))];
+            {   // square-wave RATE, slowest -> fastest (straight + dotted + triplet)
+                static const char* lab[14] = { "1/1","1/2.","1/2","1/4.","1/2T","1/4","1/8.","1/4T",
+                                               "1/8","1/16.","1/8T","1/16","1/16T","1/32" };
+                return lab[juce::jlimit (0, 13, (int) std::round (v))];
             };
             c->slider.updateText();
         }
@@ -1085,8 +1086,9 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     if (juce::String (dlp::PARAMS[c.def].id) == "fx_gate_pattern")
     {
         c.slider.textFromValueFunction = [] (double v) -> juce::String
-        { static const char* d[9] = { "1/1","1/2","1/4","1/8","1/16","1/2T","1/4T","1/8T","1/16T" };
-          return d[juce::jlimit (0, 8, (int) std::round (v))]; };
+        { static const char* d[14] = { "1/1","1/2.","1/2","1/4.","1/2T","1/4","1/8.","1/4T",
+                                        "1/8","1/16.","1/8T","1/16","1/16T","1/32" };
+          return d[juce::jlimit (0, 13, (int) std::round (v))]; };
         c.slider.updateText();
     }
     // CHORDS LFO RATE: clock division when SYNC is on, otherwise integer Hz

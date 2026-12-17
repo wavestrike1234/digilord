@@ -220,7 +220,7 @@ namespace dlp
         { "fx_tape_feedback", "FX Tape Feedback", "FX", "MISC", "TAPE FEEDBACK", Knob, 0.0f, 1.1f, 0.45f },
         { "fx_tape_age", "FX Tape Age", "FX", "ENV", "TAPE AGE", Knob, 0.0f, 1.0f, 0.3f },
         { "fx_tape_level", "FX Tape Level", "FX", "AMP", "TAPE LEVEL", Knob, 0.0f, 1.0f, 0.6f },
-        { "fx_gate_pattern", "FX Gate Pattern", "FX", "MISC", "GATE PATTERN", Knob, 0.0f, 8.0f, 3.0f },
+        { "fx_gate_pattern", "FX Gate Rate", "FX", "MISC", "GATE RATE", Knob, 0.0f, 13.0f, 11.0f },
         { "fx_gate_length", "FX Gate Width", "FX", "MISC", "GATE WIDTH", Knob, 0.0f, 10.0f, 5.0f },
         { "fx_gate_depth", "FX Gate Depth", "FX", "ENV", "GATE DEPTH", Knob, 0.0f, 1.0f, 1.0f },
         { "fx_gate_target", "FX Gate Target", "FX", "MISC", "GATE TARGET", Knob, 0.0f, 2.0f, 2.0f },

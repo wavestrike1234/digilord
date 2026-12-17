@@ -2445,9 +2445,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // --- FX GATE: a simple square-wave volume modulator. RATE sets how fast it pulses, WIDTH the
     // duty cycle (0 = always closed/silent .. 10 = squares touching/always open), DEPTH how much the
     // closed phase cuts the volume. TARGET gtsel: 0 = Mix (drums+bass+synths), 1 = Music, 2 = Synths.
-    static const double gsubT[9] = { 1, 2, 4, 8, 16, 3, 6, 12, 24 };   // pulses/bar: 1/1,1/2,1/4,1/8,1/16,1/2T,1/4T,1/8T,1/16T
+    // pulses/bar, slowest -> fastest, straight + dotted(.) + triplet(T):
+    // 1/1, 1/2., 1/2, 1/4., 1/2T, 1/4, 1/8., 1/4T, 1/8, 1/16., 1/8T, 1/16, 1/16T, 1/32
+    static const double gsubT[14] = { 1.0, 4.0/3.0, 2.0, 8.0/3.0, 3.0, 4.0, 16.0/3.0, 6.0,
+                                      8.0, 32.0/3.0, 12.0, 16.0, 24.0, 32.0 };
     const bool   gateOn = getParam ("fx_gate_mute") > 0.5f;
-    const int    gpatI  = juce::jlimit (0, 8, (int) std::round (getParam ("fx_gate_pattern")));
+    const int    gpatI  = juce::jlimit (0, 13, (int) std::round (getParam ("fx_gate_pattern")));
     const double gsub   = gsubT[gpatI];
     const float  gWidth = juce::jlimit (0.0f, 1.0f, getParam ("fx_gate_length") * 0.1f);   // WIDTH 0..10 -> duty 0..1
     const float  gDep   = getParam ("fx_gate_depth");
