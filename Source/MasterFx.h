@@ -224,7 +224,7 @@ namespace dlmaster
             tdg = tdn = tdn2 = tdf = tdf2 = tdt = tdz = 0; tdgn = 1;
             tf1L = tf2L = tf1R = tf2R = thpL = thpR = tgr = tdh1 = tdh2 = 0;
             tact = thg = thn1 = thn2 = 0;
-            sga = 0; sgb = 1024; saS = sbS = splay = 2048; strm = 0; strPrev = false;
+            sga = 0; sgb = 1024; saS = sbS = splay = 2048; strm = 0; strPrev = false; strAnchor = 0; sp = 0.0;
             lastTspos = 1.0e9; kicks = 0; reel = 1.0f; reelAng = 0.0; reelTsPrev = 0.0;
             reelHistW = 0; reelAngOut = 0.0;
             if (! reelHist.empty()) std::fill (reelHist.begin(), reelHist.end(), 0.0f);
@@ -242,10 +242,9 @@ namespace dlmaster
             const double tmaxl = (double) (tapCap - 64);
             auto nz = [this] { return (double) rng.nextFloat() * 2.0 - 1.0; };
             const double stramt  = juce::jlimit (0.0, 15.0, (double) stretchKnob);  // S1000 amount
-            // DRY unless the knob is turned UP past its neutral detent (2). The whole lower range (0..2)
-            // is OFF - so turning the knob down disengages the stretch and normal play passes through
-            // live and undelayed. Stretch amount grows above 2.
-            const double strgTgt = (stretchKnob > 2.12f) ? 1.0 : 0.0;
+            // OFF at knob 0 (completely disconnected: no capture, no read, no latency). Turn the knob up
+            // to engage the frozen-buffer stretch; amount grows with the knob.
+            const double strgTgt = (stretchKnob > 0.5f) ? 1.0 : 0.0;
             static const double sub[6] = { 0, 4, 2, 1, 0.5, 0.25 };
 
             for (int i = 0; i < n; ++i)
@@ -340,24 +339,34 @@ namespace dlmaster
                 thn1 += (nz() - thn1) * 0.45; thn2 += (thn1 - thn2) * 0.02;
                 const double thz = (thn1 - thn2) * hiss * hiss * 0.05 * thg;
 
-                // ---- S950/S1000 granular STRETCH ----
-                // The str[] buffer is ALWAYS written, so it is a rolling 2 s recording of the mix. The grain
-                // read-point (splay) only steps forward WHILE the stretch is engaged, so when disengaged it
-                // parks at the live edge (2048) instead of freewheeling out to 2 s. On the engage edge we
-                // snap splay back to the live edge, so the stretch always begins at the current moment and
-                // stretches forward from there - it stretches the buffer recording alone, nothing jumps.
-                str[0][(size_t) strW] = (float) tol; str[1][(size_t) strW] = (float) tor;
-                const bool strEng = strgTgt > 0.5;                    // stretch knob off its dry detent
-                if (strEng && ! strPrev) { splay = 2048.0; saS = sbS = 2048.0; sga = 0; sgb = 1024; }  // start from live
+                // ---- S950/S1000 granular STRETCH: a FROZEN-BUFFER ISLAND ----
+                // While the stretch is OFF, str[] is a rolling ~1.5 s recording of the mix (so there is
+                // always fresh material to capture) and the stretch contributes NOTHING - it is completely
+                // disconnected, no read, no latency. The MOMENT it engages we FREEZE the buffer (stop
+                // writing) and play that captured recording back, time-stretched and looping, from its own
+                // playhead. Nothing is added to the buffer while engaged, and the live mix is never touched -
+                // the effect sits on an island. On disengage the buffer resumes recording and the stretch
+                // output vanishes (strm -> 0), snapping back to the live mix.
+                const bool strEng = strgTgt > 0.5;
+                if (! strEng) { str[0][(size_t) strW] = (float) tol; str[1][(size_t) strW] = (float) tor; }  // record only when OFF
+                if (strEng && ! strPrev) { strAnchor = strW; sp = 0.0; }    // capture: freeze the write head, reset the playhead
                 strPrev = strEng;
-                const double strStep = strEng ? 1024.0 * (stramt / (stramt + 1.0)) : 0.0;   // frozen read-point when off
-                sga += 1; if (sga >= 2048) { sga = 0; saS = splay; splay += strStep; if (splay > 92000.0) splay = 2048.0; }
-                sgb += 1; if (sgb >= 2048) { sgb = 0; sbS = splay; splay += strStep; if (splay > 92000.0) splay = 2048.0; }
-                const double swa = 0.5 - 0.5 * std::cos (twopi * sga / 2048.0);
-                const double swb = 0.5 - 0.5 * std::cos (twopi * sgb / 2048.0);
-                double sgl = (double) strRead (0, std::max (saS, 1.0)) * swa + (double) strRead (0, std::max (sbS, 1.0)) * swb;
-                double sgr = (double) strRead (1, std::max (saS, 1.0)) * swa + (double) strRead (1, std::max (sbS, 1.0)) * swb;
-                sgl = std::round (sgl * 2048.0) / 2048.0; sgr = std::round (sgr * 2048.0) / 2048.0;   // 12-bit crunch
+                double sgl = 0.0, sgr = 0.0;
+                if (strEng)
+                {
+                    const double capLen = std::min ((double) (strCap - 4), sampleRate * 1.5);   // frozen capture length
+                    const double rate   = 1.0 / (1.0 + stramt * 0.3);       // <1 => time-stretch (slower); bigger knob = slower
+                    const double half   = capLen * 0.5;
+                    const double spB    = std::fmod (sp + half, capLen);     // 2nd grain, half a loop away (constant-power overlap)
+                    const double dA = std::max (capLen - sp,  1.0);         // distance behind the frozen anchor
+                    const double dB = std::max (capLen - spB, 1.0);
+                    const double wA = 0.5 - 0.5 * std::cos (twopi * sp  / capLen);
+                    const double wB = 0.5 - 0.5 * std::cos (twopi * spB / capLen);
+                    sgl = strReadAt (0, strAnchor, dA) * wA + strReadAt (0, strAnchor, dB) * wB;
+                    sgr = strReadAt (1, strAnchor, dA) * wA + strReadAt (1, strAnchor, dB) * wB;
+                    sgl = std::round (sgl * 2048.0) / 2048.0; sgr = std::round (sgr * 2048.0) / 2048.0;   // 12-bit crunch
+                    sp += rate; if (sp >= capLen) sp -= capLen;              // advance the stretched playhead, loop the capture
+                }
                 strm += (strgTgt - strm) * 0.0015;
                 const double o1 = (tol + thz) * (1.0 - strm) + sgl * strm;
                 const double o2 = (tor + thz * 0.9 + (nz() * 0.1) * thz) * (1.0 - strm) + sgr * strm;
@@ -389,15 +398,14 @@ namespace dlmaster
                 // read distance (when engaged). Read the reel angle back from that many samples ago so
                 // the cassette graphic shows the position being HEARD, not the live write head.
                 reelHist[(size_t) reelHistW] = (float) reelAng;
-                const double outLag = juce::jlimit (0.0, (double) (reelHistCap - 2),
-                                                    tdl + strm * 0.5 * (saS + sbS));
+                const double outLag = juce::jlimit (0.0, (double) (reelHistCap - 2), tdl);   // stretch is an island; reel follows live tape motion
                 int rp = reelHistW - (int) outLag;
                 if (rp < 0) rp += reelHistCap;
                 reelAngOut = reelHist[(size_t) rp];
                 if (++reelHistW >= reelHistCap) reelHistW = 0;
 
                 if (++tapW >= tapCap) tapW = 0;
-                if (++strW >= strCap) strW = 0;
+                if (! strEng) { if (++strW >= strCap) strW = 0; }   // freeze the stretch write head while engaged
             }
         }
 
@@ -408,9 +416,10 @@ namespace dlmaster
             int i0 = (int) rp; float fr = (float) (rp - i0); int i1 = i0 + 1; if (i1 >= tapCap) i1 = 0;
             return tap[(size_t) ch][(size_t) i0] + (tap[(size_t) ch][(size_t) i1] - tap[(size_t) ch][(size_t) i0]) * fr;
         }
-        inline float strRead (int ch, double d)
+        inline float strRead (int ch, double d) { return strReadAt (ch, strW, d); }
+        inline float strReadAt (int ch, int ref, double d)   // read d samples behind a fixed anchor (frozen buffer)
         {
-            double rp = (double) strW - d; rp -= std::floor (rp / strCap) * strCap;
+            double rp = (double) ref - d; rp -= std::floor (rp / strCap) * strCap;
             int i0 = (int) rp; float fr = (float) (rp - i0); int i1 = i0 + 1; if (i1 >= strCap) i1 = 0;
             return str[(size_t) ch][(size_t) i0] + (str[(size_t) ch][(size_t) i1] - str[(size_t) ch][(size_t) i0]) * fr;
         }
@@ -424,7 +433,9 @@ namespace dlmaster
         double tf1L = 0, tf2L = 0, tf1R = 0, tf2R = 0, thpL = 0, thpR = 0, tgr = 0, tdh1 = 0, tdh2 = 0;
         double tact = 0, thg = 0, thn1 = 0, thn2 = 0;
         double sga = 0, sgb = 1024, saS = 2048, sbS = 2048, splay = 2048, strm = 0, lastTspos = 1.0e9;
-        bool strPrev = false;   // stretch engaged last sample? (to start stretching from the live moment)
+        bool strPrev = false;   // stretch engaged last sample? (edge-detect the capture)
+        int  strAnchor = 0;     // frozen write position captured when the stretch engaged
+        double sp = 0.0;        // stretch playhead within the frozen capture (samples)
         int kicks = 0; float reel = 1.0f;
         double reelAng = 0.0;        // accumulated reel angle (rad), follows the real tape motion
         double reelTsPrev = 0.0;     // previous stutter read position, for the per-sample slice delta
@@ -770,7 +781,7 @@ namespace dlmaster
 
                 // engaged = anything the cassette does to the sound (stretch off its "dry" detent at knob 2,
                 // tape-stop/drag/reverse, a held stutter, or wow/flutter/hiss dialled in). Otherwise -> dry.
-                const bool stretchOn = p.stretch > 2.12f;   // dry across the whole lower range (0..2) - see strgTgt
+                const bool stretchOn = p.stretch > 0.5f;   // off at knob 0 (disconnected) - see strgTgt
                 const bool tapeOn = hold || rev || (p.tapeStutter > 0) || stretchOn
                                     || p.wow > 0.001f || p.flutter > 0.001f || p.hiss > 0.001f;
                 const float mixTarget = tapeOn ? 1.0f : 0.0f;

@@ -272,7 +272,7 @@ namespace dlp
         { "tape_wow", "Tape Wow", "Tape", "MISC", "WOW", Knob, 0.0f, 1.0f, 0.0f },
         { "tape_flutter", "Tape Flutter", "Tape", "MISC", "FLUTTER", Knob, 0.0f, 1.0f, 0.0f },
         { "tape_hiss", "Tape Hiss", "Tape", "MISC", "HISS", Knob, 0.0f, 1.0f, 0.0f },
-        { "tape_stretch", "Tape Stretch", "Tape", "ENV", "TIME\nSTRETCH", Knob, 0.0f, 15.0f, 2.0f },
+        { "tape_stretch", "Tape Stretch", "Tape", "ENV", "TIME\nSTRETCH", Knob, 0.0f, 15.0f, 0.0f },   // 0 = OFF (disconnected); turn up to engage the frozen-buffer stretch
         { "run", "Run", "Run", "MISC", "RUN", Button, 0.0f, 1.0f, 1.0f },
         { "drums_euclid", "Drums Euclid", "Drums", "MISC", "EUCLID", Button, 0.0f, 1.0f, 0.0f },
         { "drums_midi_out", "Drums MIDI Out", "Drums", "MISC", "MIDI OUT", Button, 0.0f, 1.0f, 0.0f },

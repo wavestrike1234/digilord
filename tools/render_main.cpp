@@ -62,29 +62,21 @@ int main()
         { juce::AudioBuffer<float> b (2, 512); b.clear(); b.setSample (0, 10, 1.0f); b.setSample (1, 10, 1.0f);
           auto p = mkP (2.0f, false); fx.process (b, p, stepSamp, false);
           auto pk = peakIdx (b); printf ("A tape OFF   : impulse at %d amp %.3f (expect 10, ~1.0)\n", pk.first, pk.second); }
-        // B) engage a big stretch for a while, then turn it OFF and let the crossfade settle
+        // B) engage a big stretch for a while, then turn it OFF (knob 0) and confirm the main returns live
         { juce::AudioBuffer<float> b (2, 512);
           for (int blk = 0; blk < 40; ++blk) { for (int i = 0; i < 512; ++i) { float s = std::sin (2.0f*3.14159f*220.0f*(blk*512+i)/48000.0f); b.setSample(0,i,s); b.setSample(1,i,s);} auto p = mkP (12.0f, false); fx.process (b, p, stepSamp, true); }
-          for (int blk = 0; blk < 10; ++blk) { b.clear(); auto p = mkP (2.0f, false); fx.process (b, p, stepSamp, false); }   // stretch OFF, settle
+          for (int blk = 0; blk < 10; ++blk) { b.clear(); auto p = mkP (0.0f, false); fx.process (b, p, stepSamp, false); }   // stretch OFF (0), settle
           b.clear(); b.setSample (0, 10, 1.0f); b.setSample (1, 10, 1.0f);
-          auto p = mkP (2.0f, false); fx.process (b, p, stepSamp, false);
+          auto p = mkP (0.0f, false); fx.process (b, p, stepSamp, false);
           auto pk = peakIdx (b); printf ("B after use  : impulse at %d amp %.3f (expect 10, ~1.0 - returned to live)\n", pk.first, pk.second); }
-        // C) with stretch OFF for a long time (splay used to freewheel to ~2 s), ENGAGE and check the
-        //    stretched output starts near the LIVE edge. Feed a slow integer ramp = global sample index;
-        //    the output value reveals how far back the grain read-point is.
+        // C) frozen island: record a tone into the buffer with the stretch OFF, then ENGAGE and confirm the
+        //    island PRODUCES SOUND from the frozen capture (the live input is silent while engaged).
         {
-            long g = 0; auto fill = [&] (juce::AudioBuffer<float>& b) { for (int i = 0; i < b.getNumSamples(); ++i, ++g) { b.setSample (0, i, (float) g); b.setSample (1, i, (float) g); } };
             juce::AudioBuffer<float> b (2, 512);
-            for (int blk = 0; blk < 150; ++blk) { fill (b); auto p = mkP (2.0f, false); fx.process (b, p, stepSamp, false); }   // ~1.6 s dry
-            // engage stretch; let the dry->wet crossfade settle while measuring the read-lag
-            float worstLagS = 0.0f;
-            for (int blk = 0; blk < 30; ++blk)
-            {
-                const long gStart = g; fill (b); auto p = mkP (12.0f, false); fx.process (b, p, stepSamp, true);
-                for (int i = 0; i < 512; ++i) { const float outv = b.getSample (0, i);
-                    if (std::fabs (outv) > 1.0f) { const float lagS = (float) ((gStart + i) - (long) outv) / 48000.0f; worstLagS = std::max (worstLagS, lagS); } }
-            }
-            printf ("C engage     : worst read-lag %.3f s (expect < ~0.3 s - starts at the live edge, not 2 s back)\n", worstLagS);
+            for (int blk = 0; blk < 200; ++blk) { for (int i=0;i<512;++i){ float s=std::sin(2.0f*3.14159f*220.0f*(blk*512+i)/48000.0f); b.setSample(0,i,s); b.setSample(1,i,s);} auto p = mkP (0.0f, false); fx.process (b, p, stepSamp, true); }   // ~2 s recorded, stretch OFF
+            float out = 0.0f;
+            for (int blk = 0; blk < 20; ++blk) { b.clear(); auto p = mkP (10.0f, false); fx.process (b, p, stepSamp, true); for (int i=0;i<512;++i) out = std::max (out, std::fabs (b.getSample (0, i))); }  // engage with SILENT input
+            printf ("C island     : output level %.3f with silent live input (expect > 0 - sound comes from the frozen buffer)\n", out);
         }
         // E) WOW on (tape always engaged) + stretch used then turned to 0: does normal play return undelayed?
         {
