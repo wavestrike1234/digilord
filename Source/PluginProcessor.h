@@ -100,7 +100,7 @@ public:
     int  recOnsetVoice[128];
     std::atomic<bool>  uiTapeStopped { false }; // TAPE STOP engaged (varispeed pulldown to a halt)
     std::atomic<bool>  uiTapeRev     { false }; // TAPE REV
-    std::atomic<float> uiTapeStopTime { 0.5f }; // stop/spin-up time (seconds)
+    std::atomic<float> uiTapeStopTime { 2.0f }; // stop/spin-up time (seconds) - long 4x slur so the tape audibly winds down to a halt
     std::atomic<int>   uiTapeStutter { 0 };     // stutter subdivision (0 off..5 = 1/16)
     std::atomic<bool>  uiTapeDragging { false }; // dragging the cassette (varispeed)
     std::atomic<float> uiTapeDragSpeed { 1.0f }; // target speed while dragging (1 = live, 0 = stopped)

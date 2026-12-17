@@ -23,7 +23,7 @@ namespace dlmaster
         // tape
         float wow = 0.0f, flutter = 0.0f, hiss = 0.0f, analog = 0.0f, stretch = 2.0f;
         // tape transport (varispeed / tape stop)
-        bool  tapeStop = false, tapeRev = false; float tapeStopTime = 0.5f;
+        bool  tapeStop = false, tapeRev = false; float tapeStopTime = 2.0f;
         int   tapeStutter = 0; double tempo = 120.0;   // stutter subdivision (0 off..5 = 1/16)
         bool  tapeDragging = false; float tapeDragSpeed = 1.0f;   // cassette varispeed drag
         // BREAKDOWN crossfader (0 = full, 1 = filtered/dropped)
