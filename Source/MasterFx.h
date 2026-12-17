@@ -560,6 +560,9 @@ namespace dlmaster
             bdLP.prepare (spec); bdLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
             wowDelay.prepare (spec); wowDelay.setMaximumDelayInSamples ((int) (sr * 0.05) + 4);
             fbL = fbR = dLpL = dLpR = 0.0f; gatePhase = 0.0; wowPhase = flutPhase = 0.0; dModPhase = 0.0;
+            tapeWetL.assign ((size_t) juce::jmax (1, block), 0.0f);
+            tapeWetR.assign ((size_t) juce::jmax (1, block), 0.0f);
+            tapeMixSm = 0.0f;
         }
 
         void process (juce::AudioBuffer<float>& buf, const Params& p, double stepSamples, bool seqRun,
@@ -719,13 +722,38 @@ namespace dlmaster
 
             // Cassette TAPE (verbatim Max port): varispeed / tape-stop / reverse, stutter + space-echo wear,
             // wow + flutter, worn-tape coloration, hiss and the S950/S1000 granular time-stretch.
+            //
+            // PARALLEL WET PATH: the cassette NEVER delays the dry main audio. The engine always runs on a
+            // COPY of the mix (so its buffer/reels stay fed and "run behind the scenes"), producing a WET
+            // signal that carries the varispeed/stretch/stutter read-lag. We only crossfade the output to
+            // that wet signal while a cassette effect is engaged; the moment every effect is off we return
+            // to the LIVE dry mix - instantly, undelayed, untouched. (No PDC: the dry path has zero latency.)
             {
                 const bool  hold = p.tapeStop || p.tapeDragging;   // held = pulled to a speed (stop = speed 0)
                 const bool  rev  = p.tapeRev;
                 const float spd  = p.tapeDragging ? p.tapeDragSpeed : 0.0f;
                 const bool  stopping = p.tapeStop && ! p.tapeDragging;   // braking to a halt -> slur
-                tapeEngine.process (L, R, n, p.wow, p.flutter, p.hiss, p.stretch, hold, rev, spd, p.tapeStutter, p.tempo,
+
+                if ((int) tapeWetL.size() < n) { tapeWetL.assign ((size_t) n, 0.0f); tapeWetR.assign ((size_t) n, 0.0f); }
+                float* wL = tapeWetL.data();
+                float* wR = tapeWetR.data();
+                for (int i = 0; i < n; ++i) { wL[i] = L[i]; wR[i] = R[i]; }
+                tapeEngine.process (wL, wR, n, p.wow, p.flutter, p.hiss, p.stretch, hold, rev, spd, p.tapeStutter, p.tempo,
                                     p.tapeStopTime, stopping);
+
+                // engaged = anything the cassette does to the sound (stretch off its "dry" detent at knob 2,
+                // tape-stop/drag/reverse, a held stutter, or wow/flutter/hiss dialled in). Otherwise -> dry.
+                const bool stretchOn = std::abs (p.stretch - 2.0f) > 0.12f;
+                const bool tapeOn = hold || rev || (p.tapeStutter > 0) || stretchOn
+                                    || p.wow > 0.001f || p.flutter > 0.001f || p.hiss > 0.001f;
+                const float mixTarget = tapeOn ? 1.0f : 0.0f;
+                const float mixCoef = 1.0f - std::exp (-1.0f / (float) (sampleRate * 0.008));   // ~8 ms crossfade
+                for (int i = 0; i < n; ++i)
+                {
+                    tapeMixSm += (mixTarget - tapeMixSm) * mixCoef;
+                    L[i] = L[i] * (1.0f - tapeMixSm) + wL[i] * tapeMixSm;
+                    R[i] = R[i] * (1.0f - tapeMixSm) + wR[i] * tapeMixSm;
+                }
             }
 
             // BREAKDOWN: filter the mix down and dip the level as the crossfader rises
@@ -753,6 +781,8 @@ namespace dlmaster
         juce::Random rng;
         TapeStretch tapeStretch;
         TapeEngine  tapeEngine;
+        std::vector<float> tapeWetL, tapeWetR;   // scratch: cassette WET path (parallel, never delays dry)
+        float tapeMixSm = 0.0f;                  // smoothed dry->wet crossfade (0 = live dry, 1 = full tape)
     public:
         float tapeSpeed()      const { return tapeEngine.reelSpeed(); }     // cassette reel speed
         double tapeReelPhase() const { return tapeEngine.reelPhase(); }    // accumulated reel angle (matches audio)

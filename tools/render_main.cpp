@@ -22,6 +22,34 @@ int main()
         for (int b = 0; b < 500; ++b) { buf.clear(); e.renderBlock (buf, p, 0.0f); if (b % 50 == 0) printf ("rel b=%d (%.2fs) peak=%.5f\n", b, b*512/48000.0, peak()); }
         return 0;
     }
+    // TAPE LATENCY: confirm the cassette is a parallel wet path - dry main audio is undelayed when
+    // tape is OFF, and returns to live after a stretch is used (set DL_TAPELAT=1).
+    if (std::getenv ("DL_TAPELAT"))
+    {
+        dlmaster::Engine fx; fx.prepare (48000.0, 512);
+        const double stepSamp = 48000.0 * 60.0 / 120.0 / 4.0;
+        auto mkP = [] (float stretch, bool stop) {
+            dlmaster::Params p {};
+            p.delayOn = false; p.reverbOn = false; p.gateOn = false; p.djFilter = 0.0f; p.drive = 0.0f;
+            p.stretch = stretch; p.wow = 0.0f; p.flutter = 0.0f; p.hiss = 0.0f;
+            p.tapeStop = stop; p.tapeDragging = false; p.tapeRev = false; p.tapeStutter = 0;
+            p.tempo = 120.0; p.ppqStart = 0.0; p.ppqPerSample = 0.0; return p; };
+        auto peakIdx = [] (juce::AudioBuffer<float>& b) { int mi = -1; float mv = 1e-4f;
+            for (int i = 0; i < b.getNumSamples(); ++i) if (std::fabs (b.getSample (0, i)) > mv) { mv = std::fabs (b.getSample (0, i)); mi = i; }
+            return std::pair<int,float> (mi, mv); };
+        // A) tape neutral: an impulse at sample 10 must come out at sample 10, amplitude ~1
+        { juce::AudioBuffer<float> b (2, 512); b.clear(); b.setSample (0, 10, 1.0f); b.setSample (1, 10, 1.0f);
+          auto p = mkP (2.0f, false); fx.process (b, p, stepSamp, false);
+          auto pk = peakIdx (b); printf ("A tape OFF   : impulse at %d amp %.3f (expect 10, ~1.0)\n", pk.first, pk.second); }
+        // B) engage a big stretch for a while, then turn it OFF and let the crossfade settle
+        { juce::AudioBuffer<float> b (2, 512);
+          for (int blk = 0; blk < 40; ++blk) { for (int i = 0; i < 512; ++i) { float s = std::sin (2.0f*3.14159f*220.0f*(blk*512+i)/48000.0f); b.setSample(0,i,s); b.setSample(1,i,s);} auto p = mkP (12.0f, false); fx.process (b, p, stepSamp, true); }
+          for (int blk = 0; blk < 10; ++blk) { b.clear(); auto p = mkP (2.0f, false); fx.process (b, p, stepSamp, false); }   // stretch OFF, settle
+          b.clear(); b.setSample (0, 10, 1.0f); b.setSample (1, 10, 1.0f);
+          auto p = mkP (2.0f, false); fx.process (b, p, stepSamp, false);
+          auto pk = peakIdx (b); printf ("B after use  : impulse at %d amp %.3f (expect 10, ~1.0 - returned to live)\n", pk.first, pk.second); }
+        return 0;
+    }
     // WHOLE-STATE round-trip: program a drum cell + a roll note + a param, save the whole state,
     // wipe everything, restore, and confirm the grid/sequence/param come back (set DL_STATETEST=1).
     if (std::getenv ("DL_STATETEST"))
