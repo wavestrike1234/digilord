@@ -174,6 +174,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     m2EnginePrev = getParam ("melody_2_engine") > 0.5f;
     tb303Buf.setSize (2, samplesPerBlock);
     juno2.prepare (sr, samplesPerBlock);
+    juno2.mono = true;                      // MELODY 2 SH is monophonic, exactly like MELODY
     juno2Buf.setSize (2, samplesPerBlock);
     sampler.prepare (sr, samplesPerBlock);
     breakSlicer.prepare (sr);

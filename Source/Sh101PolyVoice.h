@@ -17,6 +17,7 @@ namespace dlsh101poly
         bool     gated[kVoices];
         unsigned age[kVoices];
         unsigned ageCtr = 0;
+        bool     mono = false;    // MELODY 2 SH runs monophonic (voice 0 only): each note cuts + retriggers
         juce::AudioBuffer<float> vb;
 
         void prepare (double sr, int blockSize)
@@ -38,6 +39,15 @@ namespace dlsh101poly
 
         void noteOn (int n)
         {
+            if (mono)
+            {
+                // monophonic: always voice 0. The mono engine's noteOn sets the new target pitch and
+                // retriggers its envelope (unless legato), so the previous note is cut and there is no
+                // slide unless portamento is dialed in. Overlapping notes can't stack.
+                note[0] = n; gated[0] = true; age[0] = ++ageCtr;
+                v[0].noteOn (n);
+                return;
+            }
             const int i = alloc();
             note[i] = n; gated[i] = true; age[i] = ++ageCtr;
             v[i].noteOn (n);
@@ -45,6 +55,11 @@ namespace dlsh101poly
 
         void noteOff (int n)
         {
+            if (mono)
+            {
+                if (gated[0] && note[0] == n) { v[0].noteOff (n); gated[0] = false; }
+                return;
+            }
             for (int i = 0; i < kVoices; ++i)
                 if (gated[i] && note[i] == n) { v[i].noteOff (n); gated[i] = false; }
         }
@@ -56,7 +71,8 @@ namespace dlsh101poly
             const int ns = out.getNumSamples();
             out.clear();
             if (vb.getNumSamples() < ns) vb.setSize (2, ns, false, false, true);
-            for (int i = 0; i < kVoices; ++i)
+            const int vn = mono ? 1 : kVoices;      // mono: only voice 0 sounds
+            for (int i = 0; i < vn; ++i)
             {
                 vb.setSize (2, ns, false, false, true); vb.clear();
                 v[i].renderBlock (vb, p, unused);

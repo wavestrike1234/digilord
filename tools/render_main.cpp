@@ -285,6 +285,22 @@ int main()
             printf ("MELODY TB %s: slides=%.1f%%  accents=%.1f%%\n", tb ? "ON " : "OFF",
                     100.0 * slTot / nTot, 100.0 * acTot / nTot);
         }
+        // MELODY 2: SH engine (tb_mode off) must be clean; TB engine gets slides/accents
+        proc.uiActiveVoice.store (3);
+        for (int eng = 0; eng <= 1; ++eng)
+        {
+            setp ("melody_2_engine", (float) eng);
+            setp ("melody_2_tb_mode", 0.0f);
+            int slTot = 0, acTot = 0, nTot = 0; const int runs = 20;
+            for (int r = 0; r < runs; ++r)
+            {
+                proc.generateNotes();
+                for (int s = 0; s < 32; ++s) if (proc.voiceSeq[3][s].load() >= 0)
+                { ++nTot; if (proc.voiceLen[3][s].load() > 1) ++slTot; if (proc.voiceAcc[3][s].load() > 0) ++acTot; }
+            }
+            printf ("MELODY2 %s: slides=%.1f%%  accents=%.1f%%\n", eng ? "TB" : "SH",
+                    100.0 * slTot / nTot, 100.0 * acTot / nTot);
+        }
         return 0;
     }
     if (std::getenv ("DL_GATEWIDTH"))            // dump fx_gate_length value across the encoder travel
