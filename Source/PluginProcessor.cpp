@@ -2442,14 +2442,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int scTarget = juce::jlimit (0, 7, (int) std::round (getParam ("sidechain_target")));
     float scPeak = 0.0f;
 
-    // --- FX rhythmic GATE (verbatim Max port) with per-bus TARGET routing ---
-    // gsub = steps/bar per pattern; gstep = which steps are open; gtg = duty+depth; smoothed.
-    // TARGET gtsel (Max "Mix/Music/Synths"): 0 = Mix (drums+bass+synths), 1 = Music (bass+synths), 2 = Synths.
-    static const double gsubT[9] = { 4, 2, 4, 4, 4, 3, 6, 6, 6 };
+    // --- FX GATE: a simple square-wave volume modulator. RATE sets how fast it pulses, WIDTH the
+    // duty cycle (0 = always closed/silent .. 10 = squares touching/always open), DEPTH how much the
+    // closed phase cuts the volume. TARGET gtsel: 0 = Mix (drums+bass+synths), 1 = Music, 2 = Synths.
+    static const double gsubT[9] = { 1, 2, 4, 8, 16, 3, 6, 12, 24 };   // pulses/bar: 1/1,1/2,1/4,1/8,1/16,1/2T,1/4T,1/8T,1/16T
     const bool   gateOn = getParam ("fx_gate_mute") > 0.5f;
     const int    gpatI  = juce::jlimit (0, 8, (int) std::round (getParam ("fx_gate_pattern")));
     const double gsub   = gsubT[gpatI];
-    const float  gLen   = getParam ("fx_gate_length");
+    const float  gWidth = juce::jlimit (0.0f, 1.0f, getParam ("fx_gate_length") * 0.1f);   // WIDTH 0..10 -> duty 0..1
     const float  gDep   = getParam ("fx_gate_depth");
     const int    gtsel  = juce::jlimit (0, 2, (int) std::round (getParam ("fx_gate_target")));
 
@@ -2496,20 +2496,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             const double gBeatPos = ppqStart + (double) i * ppqPerSample;
             const double gBarPh = gBeatPos * 0.25 - std::floor (gBeatPos * 0.25);   // 0..1 per 4/4 bar
             const double gpos = gBarPh * gsub;
-            const long   gidx = (long) std::floor (gpos);
-            const float  gfr  = (float) (gpos - gidx);
-            const long   gtri = gidx - (long) std::floor (gidx / 3.0) * 3;
-            float gstep = 1.0f;
-            switch (gpatI)
-            {
-                case 2: gstep = (gidx != 1); break;
-                case 3: gstep = (gidx != 2); break;
-                case 4: gstep = (gidx == 0 || gidx == 3); break;
-                case 7: gstep = (gtri != 1); break;
-                case 8: gstep = (gtri != 2); break;
-                default: gstep = 1.0f; break;
-            }
-            const float gtg = 1.0f - gDep * ((gfr >= gLen || gstep < 0.5f) ? 1.0f : 0.0f);
+            const float  gfr  = (float) (gpos - std::floor (gpos));          // 0..1 within each pulse
+            // square wave: OPEN for the first WIDTH fraction of each pulse, CLOSED (cut by DEPTH) after
+            const float gtg = (gfr < gWidth) ? 1.0f : (1.0f - gDep);
             fxGateSm += (gtg - fxGateSm) * 0.0045f;
             const float gg = gateOn ? fxGateSm : 1.0f;
             // TARGET (Max enum: 0=Mix, 1=Music, 2=Synths). The synths ALWAYS gate; the bass joins

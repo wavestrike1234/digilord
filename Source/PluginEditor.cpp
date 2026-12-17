@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.155  2026-12-16"
+#define DL_BUILD "v10.156  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -489,10 +489,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         if (id == "fx_gate_pattern")
         {
             c->slider.textFromValueFunction = [] (double v) -> juce::String
-            {   // steps/bar from the Max gsub table {4,2,4,4,4,3,6,6,6}; letters = pattern
-                // variants that share a division (skip a step). 4/bar=1/4, 2=1/2, 3=1/2T, 6=1/4T
-                static const char* lab[9] = { "1/4","1/2","1/4 A","1/4 B","1/4 C",
-                                              "1/2T","1/4T","1/4T A","1/4T B" };
+            {   // square-wave RATE (pulses/bar) from gsubT {1,2,4,8,16,3,6,12,24}
+                static const char* lab[9] = { "1/1","1/2","1/4","1/8","1/16","1/2T","1/4T","1/8T","1/16T" };
                 return lab[juce::jlimit (0, 8, (int) std::round (v))];
             };
             c->slider.updateText();
@@ -1087,7 +1085,7 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     if (juce::String (dlp::PARAMS[c.def].id) == "fx_gate_pattern")
     {
         c.slider.textFromValueFunction = [] (double v) -> juce::String
-        { static const char* d[9] = { "1 bar","1/2","1/4","1/4.","1/8","1/8.","1/16","1/16.","1/32" };
+        { static const char* d[9] = { "1/1","1/2","1/4","1/8","1/16","1/2T","1/4T","1/8T","1/16T" };
           return d[juce::jlimit (0, 8, (int) std::round (v))]; };
         c.slider.updateText();
     }
@@ -2487,7 +2485,7 @@ void DigilordAudioProcessorEditor::resized()
           auto left = sec.removeFromLeft (34);         // match REVERB/DELAY -> ON aligns with M column
           mBtn (fid ("fx_gate_mute"),
                 juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 12, 30, 24), "ON");
-          encRow (sec.reduced (2, 2), { {"fx_gate_pattern","PATT"}, {"fx_gate_length","LEN"},
+          encRow (sec.reduced (2, 2), { {"fx_gate_pattern","RATE"}, {"fx_gate_length","WIDTH"},
                                         {"fx_gate_depth","DEPTH"}, {"fx_gate_target","TARGET"} }); }
     }
 
