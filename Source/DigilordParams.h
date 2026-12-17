@@ -223,7 +223,7 @@ namespace dlp
         { "fx_gate_pattern", "FX Gate Rate", "FX", "MISC", "GATE RATE", Knob, 0.0f, 13.0f, 11.0f },
         { "fx_gate_length", "FX Gate Width", "FX", "MISC", "GATE WIDTH", Knob, 0.0f, 10.0f, 5.0f },
         { "fx_gate_depth", "FX Gate Depth", "FX", "ENV", "GATE DEPTH", Knob, 0.0f, 1.0f, 1.0f },
-        { "fx_gate_target", "FX Gate Target", "FX", "MISC", "GATE TARGET", Knob, 0.0f, 2.0f, 2.0f },
+        { "fx_gate_target", "FX Gate Target", "FX", "MISC", "GATE TARGET", Knob, 0.0f, 2.0f, 0.0f },
         { "fx_ping_pong", "FX Ping Pong", "FX", "MISC", "PING PONG", Button, 0.0f, 1.0f, 0.0f },
         { "fx_gate_mute", "FX Gate Mute", "FX", "HEADER", "GATE MUTE", Button, 0.0f, 1.0f, 0.0f },
         { "sidechain_target", "Sidechain Target", "Sidechain", "MISC", "TARGET", Choice, 0.0f, 7.0f, 0.0f },

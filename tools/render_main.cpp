@@ -251,6 +251,14 @@ int main()
         printf (" M2=");          for (int s = 16; s < 32; ++s) printf ("%c", proc.drumGrid[0][s].load() ? 'x' : '.'); printf ("\n");
         return 0;
     }
+    if (std::getenv ("DL_GATEWIDTH"))            // dump fx_gate_length value across the encoder travel
+    {
+        auto* p = proc.apvts.getParameter ("fx_gate_length");
+        const auto& rng = dynamic_cast<juce::AudioParameterFloat*> (p)->getNormalisableRange();
+        for (double norm : { 0.0, 0.1, 0.25, 0.4, 0.5, 0.75, 1.0 })
+            printf ("encoder %4.0f%% -> value %5.2f\n", norm * 100.0, (double) rng.convertFrom0to1 ((float) norm));
+        return 0;
+    }
     if (std::getenv ("DL_M2ENGINE"))             // Melody 2 engine: 0=SH, 1=TB (test only)
         if (auto* p = proc.apvts.getParameter ("melody_2_engine"))
             p->setValueNotifyingHost (atof (std::getenv ("DL_M2ENGINE")) > 0.5 ? 1.0f : 0.0f);
