@@ -1133,6 +1133,11 @@ void DigilordAudioProcessor::generateNotes()
     // swapping to TB does not drop the pattern an octave. (Bass/Melody voices use the global ACID.)
     const bool mel2TB = (gv == 3 && getParam ("melody_2_engine") > 0.5f);
     const bool useAcid = (gv == 3) ? mel2TB : acid;
+    // TB generation pass (slides + accents, Max tbgen): BASS is always a 303; MELODY only in TB MODE;
+    // MELODY 2 on the TB engine or with its TB MODE on. Otherwise the line is clean - no overlaps/accents.
+    const bool tbPass = (gv == 1)
+                      || (gv == 2 && getParam ("melody_tb_mode")   > 0.5f)
+                      || (gv == 3 && (mel2TB || getParam ("melody_2_tb_mode") > 0.5f));
 
     // CHORDS + DATABASE mode: lay a real chord progression from the Max CHORDDB (root movement
     // + rhythm), mapped to the detected key/scale, each chord held until the next (voiced to a
@@ -1244,10 +1249,11 @@ void DigilordAudioProcessor::generateNotes()
         }
     }
 
-    // ---- rbass25 (Max port): the SLIDE / ACCENT pass. First clamp every note's length to its gap
-    //      to the next note (no stray overlaps), then make EXACTLY ~25% of the notes slides (length =
-    //      gap+1, only where the gap is short) and ~25% accents (weighted toward downbeats). This is
-    //      what keeps slides at ~1/4 overall instead of a per-step coin-flip that stacks up. ----
+    // ---- rbass25 / tbgen (Max port): the SLIDE / ACCENT pass. First clamp every note's length to its
+    //      gap to the next note (no stray overlaps), then make EXACTLY ~25% of the notes slides (length
+    //      = gap+1, only where the gap is short) and ~25% accents (weighted toward downbeats). Runs only
+    //      when tbPass is set - a plain MELODY line stays clean (no overlaps, no accents). ----
+    if (tbPass)
     {
         std::vector<int> on;
         for (int s = 0; s < vlen; ++s) if (voiceSeq[gv][s].load() >= 0) on.push_back (s);
@@ -2045,7 +2051,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     sp.tempo   = (float) uiTempo.load();
     sp.vca     = (int) std::round (getParam ("melody_vca"));        // 0 ENV, 1 GATE
     sp.envTrig = (int) std::round (getParam ("melody_env_trig"));   // 0 GATE+TRIG, 1 GATE, 2 LFO
-    sp.tbMode  = getParam ("melody_tb_mode") > 0.5f;
+    sp.tbMode  = false;   // MELODY keeps its OWN SH-101 envelope + portamento; TB MODE only affects GENERATE
 
     // --- BASS voice -> TB-303 engine ---
     dltb303::Params bp;
@@ -2100,7 +2106,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     jp2.tempo   = (float) uiTempo.load();
     jp2.vca     = (int) std::round (getParam ("melody_2_vca"));
     jp2.envTrig = (int) std::round (getParam ("melody_2_env_trig"));
-    jp2.tbMode  = getParam ("melody_2_tb_mode") > 0.5f;
+    jp2.tbMode  = false;   // MELODY 2 SH engine keeps its own SH envelope + portamento (TB MODE = GENERATE only)
 
     // ===== mixer channel strips (vol / pan / mute / solo) =====
     // channel order matches the UI: Kick,Rim,Snare,Clap,C.Hat,O.Hat,Cowbell,Break,Bass,Chords,Melody,Melody2,Sample

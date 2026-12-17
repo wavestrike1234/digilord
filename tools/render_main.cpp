@@ -267,8 +267,23 @@ int main()
                 { ++n; if (proc.voiceLen[1][s].load() > 1) ++sl; if (proc.voiceAcc[1][s].load() > 0) ++ac; }
                 nTot += n; slTot += sl; acTot += ac;
             }
-            printf ("%s: avg notes=%.1f  slides=%.1f%%  accents=%.1f%%\n", acid ? "ACID  " : "NORMAL",
+            printf ("BASS %s: avg notes=%.1f  slides=%.1f%%  accents=%.1f%%\n", acid ? "ACID  " : "NORMAL",
                     (double) nTot / runs, 100.0 * slTot / nTot, 100.0 * acTot / nTot);
+        }
+        // MELODY: TB MODE off -> clean (no slides/accents); on -> ~25%
+        proc.uiActiveVoice.store (2);
+        for (int tb = 0; tb <= 1; ++tb)
+        {
+            setp ("melody_tb_mode", (float) tb);
+            int slTot = 0, acTot = 0, nTot = 0; const int runs = 20;
+            for (int r = 0; r < runs; ++r)
+            {
+                proc.generateNotes();
+                for (int s = 0; s < 32; ++s) if (proc.voiceSeq[2][s].load() >= 0)
+                { ++nTot; if (proc.voiceLen[2][s].load() > 1) ++slTot; if (proc.voiceAcc[2][s].load() > 0) ++acTot; }
+            }
+            printf ("MELODY TB %s: slides=%.1f%%  accents=%.1f%%\n", tb ? "ON " : "OFF",
+                    100.0 * slTot / nTot, 100.0 * acTot / nTot);
         }
         return 0;
     }
