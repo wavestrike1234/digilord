@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.166  2026-12-16"
+#define DL_BUILD "v10.167  2026-12-16"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -999,6 +999,13 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         c.slider.textFromValueFunction = [] (double v) {
             static const char* d[5] = { "1/8", "1/4", "1/2", "1 BAR", "2 BAR" };
             return juce::String (d[juce::jlimit (0, 4, (int) std::round (v))]); };
+        c.slider.updateText();
+    }
+    // HP-filter LFO rate reads in Hz (0..30)
+    if (juce::String (dlp::PARAMS[c.def].id) == "bass_hp_lfo"
+        || juce::String (dlp::PARAMS[c.def].id) == "melody_2_tb_hp_lfo")
+    {
+        c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " Hz"; };
         c.slider.updateText();
     }
     // MASTER KEY reads the 12 note names; SCALE reads the 5 scale names

@@ -357,7 +357,7 @@ namespace dlp
         { "melody_2_tb_volume", "Melody 2 TB Volume", "Melody 2", "AMP", "VOL", Knob, 0.0f, 1.0f, 0.5f },
         { "melody_2_tb_hpf", "Melody 2 TB HPF", "Melody 2", "FILTER", "HPF", Knob, 0.0f, 1.0f, 0.0f },
         { "melody_2_tb_hp_res", "Melody 2 TB HP Res", "Melody 2", "FILTER", "HP RES", Knob, 0.0f, 1.0f, 0.0f },
-        { "melody_2_tb_hp_lfo", "Melody 2 TB HP LFO", "Melody 2", "FILTER", "HP LFO", Knob, 0.0f, 1.0f, 0.0f },
+        { "melody_2_tb_hp_lfo", "Melody 2 TB HP LFO", "Melody 2", "FILTER", "HP LFO", Knob, 0.0f, 30.0f, 0.0f },
         { "melody_2_tb_hp_depth", "Melody 2 TB HP Depth", "Melody 2", "FILTER", "HP DEPTH", Knob, 0.0f, 1.0f, 0.0f },
         { "mixer_cowbell_solo", "Mixer Cowbell Solo", "Mixer", "HEADER", "COWBELL SOLO", Button, 0.0f, 1.0f, 0.0f },
         { "mixer_cowbell_delay", "Mixer Cowbell Delay", "Mixer", "ENV", "COWBELL DELAY", Knob, 0.0f, 1.0f, 0.0f },
@@ -459,7 +459,7 @@ namespace dlp
         { "xfade", "Xfade", "Xfade", "AMP", "XFADE", Knob, 0.0f, 1.0f, 0.0f },   // BREAKDOWN filter/fade
         { "bass_hpf", "Bass HPF", "Bass", "FILTER", "HPF", Knob, 0.0f, 1.0f, 0.0f },
         { "bass_hp_res", "Bass HP Res", "Bass", "FILTER", "HP RES", Knob, 0.0f, 1.0f, 0.0f },
-        { "bass_hp_lfo", "Bass HP LFO", "Bass", "FILTER", "HP LFO", Knob, 0.0f, 1.0f, 0.0f },
+        { "bass_hp_lfo", "Bass HP LFO", "Bass", "FILTER", "HP LFO", Knob, 0.0f, 30.0f, 0.0f },
         { "bass_hp_depth", "Bass HP Depth", "Bass", "FILTER", "HP DEPTH", Knob, 0.0f, 1.0f, 0.0f },
         { "midtom_on", "MidTom On", "MidTom", "MISC", "ON", Button, 0.0f, 1.0f, 1.0f },
         { "midtom_density", "MidTom Density", "MidTom", "ENV", "DENSITY", Knob, 0.0f, 10.0f, 4.0f },

@@ -2350,14 +2350,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         const float hpf   = juce::jlimit (0.0f, 1.0f, getParam ("bass_hpf"));
         const float hpres = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_res"));
-        const float hplfo = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_lfo"));
+        const float hplfo = juce::jlimit (0.0f, 30.0f, getParam ("bass_hp_lfo"));   // LFO rate in Hz (0..30)
         const float hpdep = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_depth"));
         const double sr = sampleRate;
         float* bl = tb303Buf.getWritePointer (0);
         float* br = tb303Buf.getWritePointer (1);
         for (int i = 0; i < numSamples; ++i)
         {
-            bHpLph = std::fmod (bHpLph + (float) ((hplfo * 5.4) / sr), 1.0f);   // 40% slower LFO (was *9.0) - meant as a very slow modulation
+            bHpLph = std::fmod (bHpLph + (float) (hplfo / sr), 1.0f);   // LFO frequency = hplfo Hz
             const float hppos = juce::jlimit (0.0f, 1.0f, hpf + std::sin (juce::MathConstants<float>::twoPi * bHpLph) * hpdep * 0.5f * (hplfo > 0.001f ? 1.0f : 0.0f));
             const float hpamt = juce::jlimit (0.0f, 1.0f, (hppos - 0.02f) * 25.0f);
             const float hpfc  = 20.0f * std::pow (500.0f, hppos);
@@ -2407,14 +2407,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             const float hpf   = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hpf"));
             const float hpres = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hp_res"));
-            const float hplfo = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hp_lfo"));
+            const float hplfo = juce::jlimit (0.0f, 30.0f, getParam ("melody_2_tb_hp_lfo"));   // LFO rate in Hz (0..30)
             const float hpdep = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hp_depth"));
             const float vol   = getParam ("melody_2_tb_volume");
             const double sr = sampleRate;
             float* bl = juno2Buf.getWritePointer (0); float* br = juno2Buf.getWritePointer (1);
             for (int i = 0; i < numSamples; ++i)
             {
-                b2HpLph = std::fmod (b2HpLph + (float) ((hplfo * 5.4) / sr), 1.0f);
+                b2HpLph = std::fmod (b2HpLph + (float) (hplfo / sr), 1.0f);   // LFO frequency = hplfo Hz
                 const float hppos = juce::jlimit (0.0f, 1.0f, hpf + std::sin (juce::MathConstants<float>::twoPi * b2HpLph) * hpdep * 0.5f * (hplfo > 0.001f ? 1.0f : 0.0f));
                 const float hpamt = juce::jlimit (0.0f, 1.0f, (hppos - 0.02f) * 25.0f);
                 const float hpfc  = 20.0f * std::pow (500.0f, hppos);
