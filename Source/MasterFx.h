@@ -224,7 +224,7 @@ namespace dlmaster
             tdg = tdn = tdn2 = tdf = tdf2 = tdt = tdz = 0; tdgn = 1;
             tf1L = tf2L = tf1R = tf2R = thpL = thpR = tgr = tdh1 = tdh2 = 0;
             tact = thg = thn1 = thn2 = 0;
-            sga = 0; sgb = 1024; saS = sbS = splay = 2048; strm = 0;
+            sga = 0; sgb = 1024; saS = sbS = splay = 2048; strm = 0; strPrev = false;
             lastTspos = 1.0e9; kicks = 0; reel = 1.0f; reelAng = 0.0; reelTsPrev = 0.0;
             reelHistW = 0; reelAngOut = 0.0;
             if (! reelHist.empty()) std::fill (reelHist.begin(), reelHist.end(), 0.0f);
@@ -338,9 +338,18 @@ namespace dlmaster
                 const double thz = (thn1 - thn2) * hiss * hiss * 0.05 * thg;
 
                 // ---- S950/S1000 granular STRETCH ----
+                // The str[] buffer is ALWAYS written, so it is a rolling 2 s recording of the mix. The grain
+                // read-point (splay) only steps forward WHILE the stretch is engaged, so when disengaged it
+                // parks at the live edge (2048) instead of freewheeling out to 2 s. On the engage edge we
+                // snap splay back to the live edge, so the stretch always begins at the current moment and
+                // stretches forward from there - it stretches the buffer recording alone, nothing jumps.
                 str[0][(size_t) strW] = (float) tol; str[1][(size_t) strW] = (float) tor;
-                sga += 1; if (sga >= 2048) { sga = 0; saS = splay; splay += 1024.0 * (stramt / (stramt + 1.0)); if (splay > 92000.0) splay = 2048.0; }
-                sgb += 1; if (sgb >= 2048) { sgb = 0; sbS = splay; splay += 1024.0 * (stramt / (stramt + 1.0)); if (splay > 92000.0) splay = 2048.0; }
+                const bool strEng = strgTgt > 0.5;                    // stretch knob off its dry detent
+                if (strEng && ! strPrev) { splay = 2048.0; saS = sbS = 2048.0; sga = 0; sgb = 1024; }  // start from live
+                strPrev = strEng;
+                const double strStep = strEng ? 1024.0 * (stramt / (stramt + 1.0)) : 0.0;   // frozen read-point when off
+                sga += 1; if (sga >= 2048) { sga = 0; saS = splay; splay += strStep; if (splay > 92000.0) splay = 2048.0; }
+                sgb += 1; if (sgb >= 2048) { sgb = 0; sbS = splay; splay += strStep; if (splay > 92000.0) splay = 2048.0; }
                 const double swa = 0.5 - 0.5 * std::cos (twopi * sga / 2048.0);
                 const double swb = 0.5 - 0.5 * std::cos (twopi * sgb / 2048.0);
                 double sgl = (double) strRead (0, std::max (saS, 1.0)) * swa + (double) strRead (0, std::max (sbS, 1.0)) * swb;
@@ -412,6 +421,7 @@ namespace dlmaster
         double tf1L = 0, tf2L = 0, tf1R = 0, tf2R = 0, thpL = 0, thpR = 0, tgr = 0, tdh1 = 0, tdh2 = 0;
         double tact = 0, thg = 0, thn1 = 0, thn2 = 0;
         double sga = 0, sgb = 1024, saS = 2048, sbS = 2048, splay = 2048, strm = 0, lastTspos = 1.0e9;
+        bool strPrev = false;   // stretch engaged last sample? (to start stretching from the live moment)
         int kicks = 0; float reel = 1.0f;
         double reelAng = 0.0;        // accumulated reel angle (rad), follows the real tape motion
         double reelTsPrev = 0.0;     // previous stutter read position, for the per-sample slice delta

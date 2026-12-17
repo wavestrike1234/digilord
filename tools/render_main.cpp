@@ -48,6 +48,23 @@ int main()
           b.clear(); b.setSample (0, 10, 1.0f); b.setSample (1, 10, 1.0f);
           auto p = mkP (2.0f, false); fx.process (b, p, stepSamp, false);
           auto pk = peakIdx (b); printf ("B after use  : impulse at %d amp %.3f (expect 10, ~1.0 - returned to live)\n", pk.first, pk.second); }
+        // C) with stretch OFF for a long time (splay used to freewheel to ~2 s), ENGAGE and check the
+        //    stretched output starts near the LIVE edge. Feed a slow integer ramp = global sample index;
+        //    the output value reveals how far back the grain read-point is.
+        {
+            long g = 0; auto fill = [&] (juce::AudioBuffer<float>& b) { for (int i = 0; i < b.getNumSamples(); ++i, ++g) { b.setSample (0, i, (float) g); b.setSample (1, i, (float) g); } };
+            juce::AudioBuffer<float> b (2, 512);
+            for (int blk = 0; blk < 150; ++blk) { fill (b); auto p = mkP (2.0f, false); fx.process (b, p, stepSamp, false); }   // ~1.6 s dry
+            // engage stretch; let the dry->wet crossfade settle while measuring the read-lag
+            float worstLagS = 0.0f;
+            for (int blk = 0; blk < 30; ++blk)
+            {
+                const long gStart = g; fill (b); auto p = mkP (12.0f, false); fx.process (b, p, stepSamp, true);
+                for (int i = 0; i < 512; ++i) { const float outv = b.getSample (0, i);
+                    if (std::fabs (outv) > 1.0f) { const float lagS = (float) ((gStart + i) - (long) outv) / 48000.0f; worstLagS = std::max (worstLagS, lagS); } }
+            }
+            printf ("C engage     : worst read-lag %.3f s (expect < ~0.3 s - starts at the live edge, not 2 s back)\n", worstLagS);
+        }
         return 0;
     }
     // WHOLE-STATE round-trip: program a drum cell + a roll note + a param, save the whole state,
