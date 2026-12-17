@@ -45,6 +45,9 @@ public:
     void mouseUp (const juce::MouseEvent&) override { if (onDragRelease) onDragRelease(); }
     void setSidechain (float v) { if (std::abs (v - scLevel) > 0.008f) { scLevel = v; repaint(); } }
     void setEffectActive (bool a) { if (a != fxActive) { fxActive = a; repaint(); } }
+    // TIME-STRETCH animation: call this whenever the stretch encoder is worked. The cassette then
+    // flickers, drifts and tears like a signal losing lock on an oscilloscope, then fades back.
+    void bumpStretch () { stretchFx = 1.0f; }
 
     void paint (juce::Graphics& g) override
     {
@@ -62,6 +65,24 @@ public:
         g.fillRoundedRectangle (scr, 4.0f);
 
         const juce::Colour ph = fxActive ? juce::Colour (0xffb266ff) : dl::phos;   // purple when an effect is active
+
+        // TIME-STRETCH visual: drift the whole cassette like a scope losing lock + flicker/fade it
+        const float fx = stretchFx;
+        bool fxLayer = false;
+        if (fx > 0.01f)
+        {
+            g.saveState();
+            const float cx = scr.getCentreX(), cy = scr.getCentreY();
+            const float dx = std::sin ((float) fxClock * 13.0f) * scr.getWidth()  * 0.05f * fx;
+            const float dy = std::sin ((float) fxClock *  7.3f) * scr.getHeight() * 0.03f * fx;
+            const float sx = 1.0f + std::sin ((float) fxClock * 23.0f) * 0.06f * fx;
+            g.addTransform (juce::AffineTransform::translation (-cx, -cy)
+                                .scaled (sx, 1.0f)
+                                .translated (cx + dx, cy + dy));
+            const float flick = 1.0f - fx * (0.25f + 0.55f * rng.nextFloat());   // per-frame flicker + fade
+            g.beginTransparencyLayer (juce::jlimit (0.12f, 1.0f, flick));
+            fxLayer = true;
+        }
 
         // ===== COMPACT CASSETTE (fractions relative to the shell, aspect ~1.72) =====
         auto shell = scr.reduced (scr.getWidth() * 0.02f, scr.getHeight() * 0.03f);
@@ -169,6 +190,32 @@ public:
             g.drawEllipse (px (fp.x) - sr, py (fp.y) - sr, sr * 2.0f, sr * 2.0f, 1.3f);
             g.drawEllipse (px (fp.x) - si, py (fp.y) - si, si * 2.0f, si * 2.0f, 0.9f);
         }
+
+        if (fxLayer) { g.endTransparencyLayer(); g.restoreState(); }
+        if (fx > 0.01f)
+        {
+            // disintegration: scattered phosphor sparks, denser as the effect peaks
+            g.setColour (ph.withAlpha (0.5f * fx));
+            const int sparks = (int) (fx * 70.0f);
+            for (int i = 0; i < sparks; ++i)
+            {
+                const float rx = scr.getX() + rng.nextFloat() * scr.getWidth();
+                const float ry = scr.getY() + rng.nextFloat() * scr.getHeight();
+                const float sz = 0.6f + rng.nextFloat() * 1.6f;
+                g.fillRect (rx, ry, sz, sz);
+            }
+            // oscilloscope sweep: one bright beam sweeping vertically + a few torn scanlines
+            const float beamY = scr.getY() + scr.getHeight() * (0.5f + 0.5f * std::sin ((float) fxClock * 2.3f));
+            g.setColour (ph.withAlpha (0.55f * fx));
+            g.fillRect (scr.getX(), beamY, scr.getWidth(), 1.3f * fx + 0.4f);
+            for (int k = 0; k < 3; ++k)
+            {
+                const float ty  = scr.getY() + rng.nextFloat() * scr.getHeight();
+                const float off = std::sin ((float) fxClock * 17.0f + (float) k) * scr.getWidth() * 0.12f * fx;
+                g.setColour (ph.withAlpha (0.30f * fx));
+                g.fillRect (scr.getX() + off, ty, scr.getWidth(), 0.8f);
+            }
+        }
     }
 
 private:
@@ -264,6 +311,9 @@ private:
             phase  = a;
             phaseR = a;        // both reels share the tape angle (move together through stutter/stop)
         }
+        fxClock += 1.0 / 60.0;                         // free-running clock for the stretch animation
+        if (stretchFx > 0.0001f) stretchFx *= 0.93f;   // decay back to the clean cassette (~0.4s tail)
+        else                     stretchFx = 0.0f;
         repaint();
     }
 
@@ -272,6 +322,9 @@ private:
     float phaseR { 0.0f };     // right-reel angle
     bool  running { false };
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
+    float stretchFx { 0.0f };  // TIME-STRETCH animation activity (0..1), bumped by the encoder, decays
+    double fxClock { 0.0 };     // free-running clock for the stretch animation
+    juce::Random rng;          // per-frame flicker / spark / tear randomness
     float dragStartY { 0.0f }; // cassette varispeed drag anchor
     bool  fxActive { false };  // purple tint when any tape effect is engaged
 
