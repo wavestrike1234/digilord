@@ -670,7 +670,8 @@ juce::String DigilordAudioProcessor::exportDrumPatternFile() const
     for (const auto& d : dlp::PARAMS)
     {
         const juce::String id (d.id);
-        if (! id.startsWith ("drums_")) continue;
+        // global drum params + each lane's R.PITCH (saved WITH the pattern, per request)
+        if (! (id.startsWith ("drums_") || id.endsWith ("_random_pitch"))) continue;
         if (id == "drums_preset" || id == "drums_preset_store") continue;
         if (auto* rv = apvts.getRawParameterValue (id)) xml.setAttribute (id, (double) rv->load());
     }
@@ -719,7 +720,7 @@ bool DigilordAudioProcessor::importDrumPatternFile (const juce::String& text)
     for (int i = 0; i < xml->getNumAttributes(); ++i)
     {
         const juce::String id = xml->getAttributeName (i);
-        if (! (id.startsWith ("drums_") || id.startsWith ("break_"))) continue;
+        if (! (id.startsWith ("drums_") || id.startsWith ("break_") || id.endsWith ("_random_pitch"))) continue;
         if (auto* p = apvts.getParameter (id))
             p->setValueNotifyingHost (p->convertTo0to1 ((float) xml->getDoubleAttribute (id)));
     }
