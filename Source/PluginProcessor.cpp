@@ -1277,12 +1277,16 @@ void DigilordAudioProcessor::generateNotes()
     //      scale tones, random ACCENTS, and SLIDES (a tied note into the next step), plus rests. ----
     if (useAcid)
     {
-        const float onP = 0.52f + gd * 0.42f;           // DENSITY drives how busy the line is
+        // BASS acid line is a busy stream of 16ths by rule: 90% of steps sound (10% rests), flat -
+        // no downbeat weighting. Other acid voices still follow the DENSITY knob.
+        const bool  bassAcid = (gv == 1);
+        const float onP = bassAcid ? 0.90f : (0.52f + gd * 0.42f);
         int prevDeg = 0;
         for (int s = 0; s < vlen; ++s)
         {
             const bool downbeat = (s % 4) == 0;
-            if (rng.nextFloat() > onP + (downbeat ? 0.15f : 0.0f)) continue;   // rest
+            const float bonus = bassAcid ? 0.0f : (downbeat ? 0.15f : 0.0f);
+            if (rng.nextFloat() > onP + bonus) continue;   // rest
             const float r = rng.nextFloat();
             int deg;
             if      (r < 0.50f) deg = 0;                          // root (the acid anchor)
@@ -1341,19 +1345,23 @@ void DigilordAudioProcessor::generateNotes()
             { const int g = gapAt (idx); auto& L = voiceLen[gv][on[(size_t) idx]];
               L.store (juce::jmax (1, juce::jmin (L.load(), g))); voiceAcc[gv][on[(size_t) idx]].store (0); }
 
-            const int q = (int) std::round (n * 0.25);
-            // SLIDES: only notes whose gap to the next is short (< 8 steps); shuffle, take q
+            // BASS in acid mode has its own ratios by rule: 10% slides, 30% accents. Other TB
+            // voices (MELODY / MEL 2 in TB mode) keep the ~25% / ~25% feel.
+            const bool  bassAcid = (gv == 1) && useAcid;
+            const int   qSlide = (int) std::round (n * (bassAcid ? 0.10 : 0.25));
+            const int   qAcc   = (int) std::round (n * (bassAcid ? 0.30 : 0.25));
+            // SLIDES: only notes whose gap to the next is short (< 8 steps); shuffle, take qSlide
             std::vector<int> cand;
             for (int idx = 0; idx < n; ++idx) if (gapAt (idx) < 8) cand.push_back (idx);
             for (int i = (int) cand.size() - 1; i > 0; --i) std::swap (cand[(size_t) i], cand[(size_t) rng.nextInt (i + 1)]);
-            for (int k = 0; k < (int) cand.size() && k < q; ++k)
+            for (int k = 0; k < (int) cand.size() && k < qSlide; ++k)
                 voiceLen[gv][on[(size_t) cand[(size_t) k]]].store (gapAt (cand[(size_t) k]) + 1);   // overlap -> slide
-            // ACCENTS: weight = downbeat bonus + random; take the top q
+            // ACCENTS: weight = downbeat bonus + random; take the top qAcc
             std::vector<std::pair<float,int>> wk;
             for (int idx = 0; idx < n; ++idx)
                 wk.push_back ({ 0.5f * ((on[(size_t) idx] % 4) == 0 ? 1.0f : 0.0f) + rng.nextFloat(), idx });
             std::sort (wk.begin(), wk.end(), [] (const auto& a, const auto& b) { return a.first > b.first; });
-            for (int k = 0; k < q && k < n; ++k) voiceAcc[gv][on[(size_t) wk[(size_t) k].second]].store (1);
+            for (int k = 0; k < qAcc && k < n; ++k) voiceAcc[gv][on[(size_t) wk[(size_t) k].second]].store (1);
         }
     }
 }

@@ -70,6 +70,35 @@ int main()
         printf ("C major melody + Am chords -> %s %s\n", kN[juce::jlimit(0,11,proc.detectedKey.load())], kS[juce::jlimit(0,4,proc.detectedScale.load())]);
         return 0;
     }
+    // BASS ACID generator ratios: ~90% 16ths, ~10% slides, ~30% accents (set DL_BASSGEN=1).
+    if (std::getenv ("DL_BASSGEN"))
+    {
+        using P = DigilordAudioProcessor;
+        proc.uiActiveVoice.store (1);                                   // BASS voice
+        if (auto* a = proc.apvts.getParameter ("generate_acid")) a->setValueNotifyingHost (1.0f);
+        const int vlen = juce::jlimit (1, P::kRollSteps, (int) std::round (proc.apvts.getRawParameterValue ("bass_steps")->load()));
+        long onSum = 0, slideSum = 0, accSum = 0; const int runs = 60;
+        for (int t = 0; t < runs; ++t)
+        {
+            proc.generateNotes();
+            std::vector<int> on; for (int s = 0; s < vlen; ++s) if (proc.voiceSeq[1][s].load() >= 0) on.push_back (s);
+            onSum += (long) on.size();
+            for (size_t i = 0; i < on.size(); ++i)
+            {
+                const int s = on[i];
+                const int nextS = (i + 1 < on.size() ? on[i + 1] : s + vlen);
+                const int gap = nextS - s;
+                if (proc.voiceLen[1][s].load() > gap) ++slideSum;        // tied into next = slide
+                if (proc.voiceAcc[1][s].load() > 0)  ++accSum;
+            }
+        }
+        const double onPct    = 100.0 * onSum / (double) (runs * vlen);
+        const double slidePct = 100.0 * slideSum / (double) onSum;
+        const double accPct    = 100.0 * accSum / (double) onSum;
+        printf ("BASS acid over %d runs (vlen=%d): fill=%.1f%% (want ~90), slides=%.1f%% of notes (want ~10), accents=%.1f%% of notes (want ~30)\n",
+                runs, vlen, onPct, slidePct, accPct);
+        return 0;
+    }
     // CHORD GENERATOR: the Markov generator must make NEW progressions, not replay a stored one
     // from the corpus (set DL_CHORDGEN=1).
     if (std::getenv ("DL_CHORDGEN"))
