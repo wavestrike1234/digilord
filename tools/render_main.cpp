@@ -58,9 +58,9 @@ int main()
                 fx.process (b, p, 1000.0, false, send.data(), send.data(), nullptr,nullptr);
                 for (int i=0;i<N;++i) pk=std::max(pk,std::fabs(b.getSample(0,i))); }
             return pk; };
-        // strong HP (+1): MIX should high-pass the (broadband) reverb to near silence; DRUMS leaves it alone
-        printf ("DJ filter +1 HP: reverb out at SOURCE=MIX=%.3f, SOURCE=DRUMS=%.3f (MIX should be << DRUMS)\n",
-                revLvl (2, 1.0f), revLvl (0, 1.0f));
+        // strong HP (+1): MIX and SYNTHS should high-pass the (broadband) reverb to near silence; DRUMS leaves it alone
+        printf ("DJ filter +1 HP reverb out: SOURCE=MIX=%.3f, SOURCE=SYNTHS=%.3f, SOURCE=DRUMS=%.3f (MIX & SYNTHS << DRUMS)\n",
+                revLvl (2, 1.0f), revLvl (1, 1.0f), revLvl (0, 1.0f));
         return 0;
     }
     // FX GATE on reverb/delay returns: a closed gate must cut the reverb/delay OUT (set DL_GATETEST=1).

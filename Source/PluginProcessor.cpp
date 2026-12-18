@@ -184,7 +184,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     breakSlicer.prepare (sr);
     samplerBuf.setSize (2, samplesPerBlock);
     masterFx.prepare (sr, samplesPerBlock);
-    { juce::dsp::ProcessSpec djs { sr, (juce::uint32) juce::jmax (1, samplesPerBlock), 2 };
+    { juce::dsp::ProcessSpec djs { sr, (juce::uint32) juce::jmax (1, samplesPerBlock), 4 };   // ch 0/1 bus, ch 2/3 kick
       djBusLP.prepare (djs); djBusLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
       djBusHP.prepare (djs); djBusHP.setType (juce::dsp::StateVariableTPTFilterType::highpass); }
     setLatencySamples (masterFx.stretchLatency());   // tape time-stretch grain latency
@@ -2579,8 +2579,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // --- DJ filter SOURCE: 0 DRUMS, 1 SYNTHS filter their bus here (pre-FX); 2 MIX filters the whole
     //     output at the END of the master FX chain (see masterFx). ---
     const int   djSrc  = juce::jlimit (0, 2, (int) std::round (getParam ("dj_source")));
-    const float djAmt  = getParam ("dj_filter");
-    const float djReso = 0.2f + getParam ("dj_filter_reso") * 1.2f;
+    const float djAmt  = (getParam ("dj_filter") - 5.0f) * 0.2f;        // 0..10 (5 = off) -> -1 LP .. +1 HP
+    const float djReso = 0.2f + getParam ("dj_filter_reso") * 0.1f * 1.2f;   // 0..10 -> resonance
     const bool  djBusOn = (djSrc != 2) && std::abs (djAmt) > 0.001f;   // per-bus filtering active
     if (djBusOn)
     {
@@ -2693,8 +2693,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // deep the duck is. (The kick STEP triggers the duck; the kick AUDIO never ducks; a muted kick
         // fires no duck at all.) In MIX mode the duck happens post-FX, so the kick is held out and added
         // back after the duck (inside the master FX, just before the tape) - otherwise it is added here.
-        const float kOutL = kickL[i] * gGrpD * gDr * gMaster;
-        const float kOutR = kickR[i] * gGrpD * gDr * gMaster;
+        float kOutL = kickL[i] * gGrpD * gDr * gMaster;
+        float kOutR = kickR[i] * gGrpD * gDr * gMaster;
+        if (djBusOn && djSrc == 0)   // DRUMS source filters the KICK too (own filter channels 2/3)
+        {
+            if (djAmt < 0.0f) { kOutL = djBusLP.processSample (2, kOutL); kOutR = djBusLP.processSample (3, kOutR); }
+            else              { kOutL = djBusHP.processSample (2, kOutL); kOutR = djBusHP.processSample (3, kOutR); }
+        }
         if (scMixMode) { scKickL[(size_t) i] = kOutL; scKickR[(size_t) i] = kOutR; }
         else           { l += kOutL; r += kOutR; scKickL[(size_t) i] = scKickR[(size_t) i] = 0.0f; }
 
@@ -2708,8 +2713,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // ===== master bus FX: DJ filter / gate / delay / reverb / tape / drive =====
     dlmaster::Params mp;
-    mp.djFilter  = getParam ("dj_filter");
-    mp.djReso    = getParam ("dj_filter_reso");
+    mp.djFilter  = (getParam ("dj_filter") - 5.0f) * 0.2f;   // 0..10 (5 = off) -> -1 LP .. +1 HP
+    mp.djReso    = getParam ("dj_filter_reso") * 0.1f;        // 0..10 -> 0..1
     mp.djSource  = djSrc;
     mp.gateOn    = false;   // FX gate is applied PER-BUS in the mix loop below (Max TARGET routing), not on the master
     mp.delayOn   = getParam ("fx_tape_mute") < 0.5f;   // mute buttons: on when NOT muted

@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.196  2026-12-17"
+#define DL_BUILD "v10.197  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -443,11 +443,6 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             [this] (float) { updateVisibility(); resized(); repaint(); }, nullptr);
     }
 
-    if (auto* dp = proc.apvts.getParameter ("dj_source"))   // DJ FILTER source: DRUMS / SYNTHS / MIX
-    {
-        djSourceSel = std::make_unique<LedSelector> (*dp, juce::StringArray { "DRUMS", "SYNTHS", "MIX" });
-        addAndMakeVisible (*djSourceSel);
-    }
 
     // BOUNCE TIME encoders (per drum + the SMP break): re-label the TIME readout when
     // that voice's BOUNCE SYNC flips. The text function itself is (re)installed per layout
@@ -1016,6 +1011,22 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         || juce::String (dlp::PARAMS[c.def].id) == "melody_2_tb_hp_lfo")
     {
         c.slider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " Hz"; };   // decimal Hz (0.1 .. 10.0)
+        c.slider.updateText();
+    }
+    // DJ FILTER + RES read as whole numbers 0..10
+    if (juce::String (dlp::PARAMS[c.def].id) == "dj_filter"
+        || juce::String (dlp::PARAMS[c.def].id) == "dj_filter_reso")
+    {
+        c.slider.setRange (0.0, 10.0, 1.0);
+        c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
+        c.slider.updateText();
+    }
+    // DJ SOURCE reads DRUMS / SYNTHS / MIX (the encoder itself selects the source)
+    if (juce::String (dlp::PARAMS[c.def].id) == "dj_source")
+    {
+        c.slider.setRange (0.0, 2.0, 1.0);
+        c.slider.textFromValueFunction = [] (double v) -> juce::String
+        { static const char* s[3] = { "DRUMS", "SYNTHS", "MIX" }; return s[juce::jlimit (0, 2, (int) std::round (v))]; };
         c.slider.updateText();
     }
     // GENERATE NOTES is a whole number of scale steps (1..12) - snap + integer readout
@@ -2573,15 +2584,7 @@ void DigilordAudioProcessorEditor::resized()
     if (activeVoice == 3)
         presetNameBtn[3].setBounds (rVoice.getRight() - 150, rVoice.getY() + 4, 140, 18);
     rDJ = { 1164, top + 598, 124, 250 };
-    layBox ("DJ FILTER", rDJ, group ("DJ"), 1);
-    if (djSourceSel)   // SOURCE (DRUMS / SYNTHS / MIX) at the bottom of the DJ panel - knobs unchanged
-    {
-        const int eh = djSourceSel->contentHeight();
-        const int ew = djSourceSel->contentWidth();
-        synthCaps.push_back ({ { rDJ.getX() + 6, rDJ.getBottom() - 16 - eh, rDJ.getWidth() - 12, 11 }, "SOURCE" });
-        djSourceSel->setBounds (juce::Rectangle<int> (ew, eh)
-            .withCentre ({ rDJ.getCentreX(), rDJ.getBottom() - 6 - eh / 2 }));
-    }
+    layBox ("DJ FILTER", rDJ, group ("DJ"), 1);   // FILTER / RES / SOURCE knobs (SOURCE auto-laid as the 3rd)
     {   // DJ EQ (former TRANSPOSE box): OLED curve + 10 live meters on top, LO/MID/HI knobs below
         rDjEq = { 1294, top + 598, 266, 150 };         // taller - more room for the display + knobs
         gPanels.push_back ({ rDjEq, "DJ EQ" });

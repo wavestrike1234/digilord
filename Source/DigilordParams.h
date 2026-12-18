@@ -8,8 +8,8 @@ namespace dlp
     struct Def { const char* id; const char* name; const char* section; const char* group; const char* label; Kind kind; float mn, mx, def; };
 
     static const Def PARAMS[] = {
-        { "dj_filter", "DJ Filter", "DJ", "FILTER", "FILTER", Knob, -1.0f, 1.0f, 0.0f },
-        { "dj_filter_reso", "DJ Filter Reso", "DJ", "FILTER", "FILTER RESO", Knob, 0.0f, 1.0f, 0.2f },
+        { "dj_filter", "DJ Filter", "DJ", "FILTER", "FILTER", Knob, 0.0f, 10.0f, 5.0f },   // 0..10 integer: 0 full LP, 5 off, 10 full HP
+        { "dj_filter_reso", "DJ Filter Reso", "DJ", "FILTER", "RES", Knob, 0.0f, 10.0f, 5.0f },   // 0..10 integer resonance
         { "dj_source", "DJ Source", "DJ", "FILTER", "SOURCE", Choice, 0.0f, 2.0f, 2.0f },   // 0 DRUMS, 1 SYNTHS, 2 MIX (whole mix, end of chain)
         // DJ EQ: 3-band kill/boost (0 = flat, -1 = full kill, +1 = boost)
         { "dj_eq_lo",  "DJ EQ Low",  "DJEQ", "EQ", "LO",  Knob, -1.0f, 1.0f, 0.0f },

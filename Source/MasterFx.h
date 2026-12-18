@@ -583,6 +583,9 @@ namespace dlmaster
             juce::dsp::ProcessSpec spec { sr, (juce::uint32) juce::jmax (1, block), 2 };
             djLP.prepare (spec); djLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
             djHP.prepare (spec); djHP.setType (juce::dsp::StateVariableTPTFilterType::highpass);
+            juce::dsp::ProcessSpec fxspec { sr, (juce::uint32) juce::jmax (1, block), 3 };   // ch0 delay, ch1/2 reverb L/R
+            djFxLP.prepare (fxspec); djFxLP.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
+            djFxHP.prepare (fxspec); djFxHP.setType (juce::dsp::StateVariableTPTFilterType::highpass);
             delayL.prepare (spec); delayR.prepare (spec);
             delayL.setMaximumDelayInSamples ((int) (sr * 3.5) + 4);
             delayR.setMaximumDelayInSamples ((int) (sr * 2.0) + 4);
@@ -614,14 +617,14 @@ namespace dlmaster
                 if (dj < 0.0f)
                 {
                     const float fc = 20000.0f * std::pow (0.0012f, -dj);     // 20k down to ~24Hz
-                    djLP.setCutoffFrequency (juce::jlimit (30.0f, 20000.0f, fc));
-                    djLP.setResonance (reso);
+                    djLP.setCutoffFrequency (juce::jlimit (30.0f, 20000.0f, fc));   djLP.setResonance (reso);
+                    djFxLP.setCutoffFrequency (juce::jlimit (30.0f, 20000.0f, fc)); djFxLP.setResonance (reso);
                 }
                 else
                 {
                     const float fc = 20.0f * std::pow (900.0f, dj);          // 20Hz up to ~18k
-                    djHP.setCutoffFrequency (juce::jlimit (20.0f, 18000.0f, fc));
-                    djHP.setResonance (reso);
+                    djHP.setCutoffFrequency (juce::jlimit (20.0f, 18000.0f, fc));   djHP.setResonance (reso);
+                    djFxHP.setCutoffFrequency (juce::jlimit (20.0f, 18000.0f, fc)); djFxHP.setResonance (reso);
                 }
             }
 
@@ -726,7 +729,10 @@ namespace dlmaster
                     dpLs += ((dpp * ppSide       + (1.0f - dpp)) - dpLs) * 0.02f;
                     dpRs += ((dpp * (1.0f-ppSide)+ (1.0f - dpp)) - dpRs) * 0.02f;
                     const float fg = fxGate ? fxGate[i] : 1.0f;   // FX gate cuts the delay OUTPUT too
-                    l += dout * dpLs * fg; r += dout * dpRs * fg;
+                    float doutF = dout;                            // SOURCE = SYNTHS: DJ filter the delay return too
+                    if (p.djSource == 1 && dj < -0.001f) doutF = djFxLP.processSample (0, dout);
+                    else if (p.djSource == 1 && dj > 0.001f) doutF = djFxHP.processSample (0, dout);
+                    l += doutF * dpLs * fg; r += doutF * dpRs * fg;
                 }
 
                 // WOW / FLUTTER / HISS are applied by the cassette TapeEngine at the very end (Max order)
@@ -750,6 +756,8 @@ namespace dlmaster
                     float wl, wr;
                     reverbTank.process ((inL + inR) * 0.5f, p.revLevel, wl, wr);
                     const float fg = fxGate ? fxGate[i] : 1.0f;   // FX gate cuts the reverb OUTPUT too
+                    if (p.djSource == 1 && dj < -0.001f) { wl = djFxLP.processSample (1, wl); wr = djFxLP.processSample (2, wr); }   // SYNTHS: filter the reverb return
+                    else if (p.djSource == 1 && dj > 0.001f) { wl = djFxHP.processSample (1, wl); wr = djFxHP.processSample (2, wr); }
                     L[i] += wl * fg; R[i] += wr * fg;
                 }
             }
@@ -830,6 +838,7 @@ namespace dlmaster
         float  dDropCt = 0.0f, ppSide = 0.0f, dpLs = 1.0f, dpRs = 1.0f;
         float  gSm = 1.0f;     // smoothed gate gain
         juce::dsp::StateVariableTPTFilter<float> djLP, djHP, wowLP, bdLP;
+        juce::dsp::StateVariableTPTFilter<float> djFxLP, djFxHP;   // DJ filter on reverb+delay returns when SOURCE = SYNTHS
         juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayL { 96000 }, delayR { 96000 }, wowDelay { 4096 };
         ReverbTank reverbTank;
         juce::Random rng;
