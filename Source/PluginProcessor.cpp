@@ -1601,15 +1601,18 @@ void DigilordAudioProcessor::triggerStep (int s)
         { for (int h : arpSounding) juno.noteOff (h); arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
         else
         {
-            static const double rateSteps[6] = { 1.0, 2.0, 3.0, 4.0, 8.0, 16.0 };   // 1/16,1/8,1/8.,1/4,1/2,1 bar
+            // rate as a number of 16th-steps (slow -> fast): 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16
+            static const double rateSteps[6] = { 8.0, 4.0, 8.0 / 3.0, 2.0, 4.0 / 3.0, 1.0 };
             const int ri = juce::jlimit (0, 5, (int) std::round (getParam ("arp_rate")));
-            // Restart on the chord hit: the first note of the arp lands ON the step the chord is triggered
-            // (the "one"), starting from the lowest note (UP), then it climbs at the set rate.
-            if (chordJustTriggered) { arpIndex = 0; arpStepAccum = rateSteps[ri] - 1.0; }
-            arpStepAccum += 1.0;
-            if (arpStepAccum + 1.0e-6 >= rateSteps[ri])
+            const double rs = rateSteps[ri];
+            // Anchor the arp to the MEASURE grid via the absolute step counter: it fires on steps 0, rs,
+            // 2*rs ... so at 1/4 it lands on the 1st, 5th, 9th, 13th notes - not the end of each window.
+            const bool boundary = ((long long) std::floor ((double) seqAbs / rs)
+                                 != (long long) std::floor (((double) seqAbs - 1.0) / rs));
+            // Restart the note sequence on the chord hit so the lowest note (UP) lands on the chord.
+            if (chordJustTriggered) arpIndex = 0;
+            if (boundary || chordJustTriggered)
             {
-                arpStepAccum -= rateSteps[ri];
                 for (int h : arpSounding) juno.noteOff (h);       // release the previous arp note(s)
                 arpSounding.clear();
 

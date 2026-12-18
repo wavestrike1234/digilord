@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.194  2026-12-17"
+#define DL_BUILD "v10.195  2026-12-17"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1164,7 +1164,7 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     if (juce::String (dlp::PARAMS[c.def].id) == "arp_rate")
     {
         c.slider.textFromValueFunction = [] (double v) -> juce::String
-        { static const char* d[6] = { "1/16", "1/8", "1/8.", "1/4", "1/2", "1 bar" };
+        { static const char* d[6] = { "1/2", "1/4", "1/4T", "1/8", "1/8T", "1/16" };   // slow (left) -> fast (right)
           return d[juce::jlimit (0, 5, (int) std::round (v))]; };
         c.slider.updateText();
     }
