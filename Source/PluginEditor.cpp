@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.199  2026-12-18"
+#define DL_BUILD "v10.200  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3350,7 +3350,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 const bool white = (pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11);
                 if (white)
                 {
-                    g.setColour (juce::Colours::white.withAlpha (0.085f));
+                    g.setColour (juce::Colour (0xff3a3f47).withAlpha (0.80f));   // same light gray as the drum-grid downbeat cells
                     g.fillRect (juce::Rectangle<float> ((float) rNotes.getX(), rNotes.getY() + (float) i * lh,
                                                         (float) rNotes.getWidth(), lh));
                 }
@@ -3738,10 +3738,11 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
         return;
     }
 
-    // ---- GRID: slice step-grid. The `div` rows always FILL the grid area (row height = area / div),
-    //      so changing DIV re-sizes the rows instead of shrinking the grid. Shown even with no sample. ----
+    // ---- GRID: slice step-grid. ALWAYS 8 rows of fixed height, whatever DIV is (DIV only re-slices the
+    //      sample / the audition pads). The grid fills the full area. Shown even with no sample. ----
+    const int   gridRows = 8;
     const float cw = (float) main.getWidth() / (float) kSteps;
-    const float rh = (float) main.getHeight() / (float) div;
+    const float rh = (float) main.getHeight() / (float) gridRows;
     const float gh = (float) main.getHeight();               // grid always fills the full area
     if (proc.running.load())
     { const int cur = proc.currentStep.load();
@@ -3750,11 +3751,11 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
     for (int s = 0; s <= kSteps; ++s)
     { g.setColour (smpGridLine.withAlpha ((s % 4 == 0) ? 0.95f : 0.45f));
       g.drawVerticalLine (main.getX() + (int) ((float) s * cw), (float) main.getY(), main.getY() + gh); }
-    for (int r = 0; r <= div; ++r)
+    for (int r = 0; r <= gridRows; ++r)
     { g.setColour (smpGridLine.withAlpha (0.7f));
       g.drawHorizontalLine (main.getY() + (int) ((float) r * rh), (float) main.getX(), (float) main.getRight()); }
     g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
-    for (int r = 0; r < div; ++r)
+    for (int r = 0; r < gridRows; ++r)
     {
         const float ry = main.getY() + r * rh;
         g.setColour (dl::ink.withAlpha (0.5f));
