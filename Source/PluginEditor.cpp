@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.197  2026-12-18"
+#define DL_BUILD "v10.198  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3734,11 +3734,11 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
         return;
     }
 
-    // ---- GRID: slice step-grid. Row height is FIXED (main height / max slices) so turning DIV only
-    //      adds/removes rows - it never stretches the grid. Top-aligned; shown even with no sample. ----
+    // ---- GRID: slice step-grid. The `div` rows always FILL the grid area (row height = area / div),
+    //      so changing DIV re-sizes the rows instead of shrinking the grid. Shown even with no sample. ----
     const float cw = (float) main.getWidth() / (float) kSteps;
-    const float rh = (float) main.getHeight() / (float) DigilordAudioProcessor::kSmpSlices;
-    const float gh = rh * (float) div;                       // actual grid height for `div` rows
+    const float rh = (float) main.getHeight() / (float) div;
+    const float gh = (float) main.getHeight();               // grid always fills the full area
     if (proc.running.load())
     { const int cur = proc.currentStep.load();
       g.setColour (dl::orange.withAlpha (0.20f));
