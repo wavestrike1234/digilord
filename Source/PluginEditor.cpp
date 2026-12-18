@@ -3204,12 +3204,16 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (dl::border);              g.drawRoundedRectangle (kb, 4.0f, 1.0f);
         static const char* kN[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
         static const char* kS[5]  = { "PENTA","PHRYG","DORIAN","MAJOR","MINOR" };
-        const int kk = juce::jlimit (0, 11, proc.effectiveKey());
-        const int ks = juce::jlimit (0, 4,  proc.effectiveScale());
-        const bool det = proc.detectedKey.load() >= 0;
+        // LOCK on: show the chosen MASTER key/scale (the lock target). LOCK off: show what was DETECTED.
+        const bool locked = proc.apvts.getRawParameterValue ("master_lock")->load() > 0.5f;
+        const int kk = locked ? juce::jlimit (0, 11, (int) std::round (proc.apvts.getRawParameterValue ("master_key")->load()))
+                              : juce::jlimit (0, 11, proc.effectiveKey());
+        const int ks = locked ? juce::jlimit (0, 4,  (int) std::round (proc.apvts.getRawParameterValue ("master_scale")->load()))
+                              : juce::jlimit (0, 4,  proc.effectiveScale());
+        const bool det = ! locked && proc.detectedKey.load() >= 0;
         g.setColour (juce::Colours::white.withAlpha (0.85f));   // white so the caption is readable
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
-        g.drawText (det ? "KEY / SCALE (DET)" : "KEY / SCALE", kb.removeFromTop (9.0f), juce::Justification::centred, false);
+        g.drawText (locked ? "KEY / SCALE (LOCK)" : (det ? "KEY / SCALE (DET)" : "KEY / SCALE"), kb.removeFromTop (9.0f), juce::Justification::centred, false);
         g.setColour (juce::Colours::white);                     // white detected key + scale
         g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
         g.drawText (juce::String (kN[kk]) + "  " + kS[ks], kb, juce::Justification::centred, false);

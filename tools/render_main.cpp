@@ -43,6 +43,22 @@ int main()
           printf ("SC open      : mix tone level=%.3f (expect ~0.5)\n", std::fabs (b.getSample (0, 100))); }
         return 0;
     }
+    // KEY DETECTION: entering a C major scale should read as C MAJOR, not a mode (set DL_KEYTEST=1).
+    if (std::getenv ("DL_KEYTEST"))
+    {
+        static const char* kS[5] = { "PENTA","PHRYG","DORIAN","MAJOR","MINOR" };
+        static const char* kN[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+        auto detect = [&] (std::vector<int> pcs) {
+            for (int v=0;v<4;++v) for (int s=0;s<DigilordAudioProcessor::kRollSteps;++s) proc.voiceSeq[v][s].store(-1);
+            for (size_t i=0;i<pcs.size();++i) proc.voiceSeq[2][i].store(60 + pcs[i]);
+            proc.updateKeyDetection();
+            int k=proc.detectedKey.load(), sc=proc.detectedScale.load();
+            return std::string(k<0?"(none)":(std::string(kN[k])+" "+kS[juce::jlimit(0,4,sc)])); };
+        printf ("C major {0,2,4,5,7,9,11} -> %s (want C MAJOR)\n", detect({0,2,4,5,7,9,11}).c_str());
+        printf ("A natural minor {9,11,0,2,4,5,7} -> %s (want A MINOR)\n", detect({9,11,0,2,4,5,7}).c_str());
+        printf ("A phrygian {9,10,0,2,4,5,7} -> %s\n", detect({9,10,0,2,4,5,7}).c_str());
+        return 0;
+    }
     // DJ filter SOURCE = MIX must filter the WHOLE output incl. reverb (set DL_DJTEST=1).
     if (std::getenv ("DL_DJTEST"))
     {

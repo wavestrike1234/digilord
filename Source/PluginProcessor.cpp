@@ -9,7 +9,7 @@
 #include <vector>
 
 // Master key/scale table, ported verbatim from the Max device (SCALES, variable length):
-// 0 minor pentatonic, 1 phrygian, 2 dorian, 3 aeolian (natural minor), 4 major.
+// 0 minor pentatonic, 1 phrygian, 2 dorian, 3 major, 4 natural minor (matches the SCALE labels).
 static const std::vector<int> kDlScales[5] = {
     { 0, 3, 5, 7, 10 },            // 0 minor pentatonic
     { 0, 1, 3, 5, 7, 8, 10 },      // 1 phrygian
@@ -1361,13 +1361,18 @@ void DigilordAudioProcessor::generateNotes()
 void DigilordAudioProcessor::updateKeyDetection()
 {
     int pc[12] = { 0 }; int distinct = 0;
+    int firstPC = -1, firstStep = 1 << 30;        // the first note entered is the most likely tonic
     for (int v = 0; v < 4; ++v)                 // chords/bass/melody/mel2 (sample is not pitched here)
         for (int s = 0; s < kRollSteps; ++s)
-        { const int n = voiceSeq[v][s].load(); if (n >= 0) pc[(((n % 12) + 12) % 12)]++; }
+        { const int n = voiceSeq[v][s].load(); if (n >= 0) { const int p = (((n % 12) + 12) % 12); pc[p]++;
+            if (s < firstStep) { firstStep = s; firstPC = p; } } }
     for (int i = 0; i < 12; ++i) if (pc[i] > 0) ++distinct;
     if (distinct < 3) { detectedKey = -1; detectedScale = -1; return; }   // too few notes to tell
 
-    int bestKey = 0, bestScale = 1, bestScore = -1000000;
+    // A plain diatonic scale fits ALL of its modes equally (C major = D dorian = A minor...), so the
+    // note set alone is ambiguous. Break the tie toward the common reading: prefer major / natural minor
+    // over the exotic modes, and treat the FIRST note the user entered as the tonic.
+    int bestKey = 0, bestScale = 3, bestScore = -1000000;
     for (int sc = 0; sc < 5; ++sc)
     {
         bool tmpl[12];
@@ -1377,6 +1382,8 @@ void DigilordAudioProcessor::updateKeyDetection()
             for (int d : kDlScales[sc]) tmpl[(key + d) % 12] = true;
             int score = pc[key] * 2;                                      // tonic emphasis
             for (int i = 0; i < 12; ++i) if (pc[i] > 0) score += tmpl[i] ? pc[i] : -pc[i] * 2;
+            if (sc == 3 || sc == 4) score += 1;                           // prefer MAJOR / natural MINOR
+            if (key == firstPC)     score += 3;                           // the first note is the likely tonic
             if (score > bestScore) { bestScore = score; bestKey = key; bestScale = sc; }
         }
     }
