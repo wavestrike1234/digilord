@@ -1,4 +1,7 @@
 #include "../Source/PluginProcessor.h"
+#include "../Source/ChordDb.h"
+#include "../Source/ChordMarkov.h"
+#include <set>
 #include "../Source/PluginEditor.h"
 #include "../Source/LedSelector.h"
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -65,6 +68,36 @@ int main()
         proc.voiceSeq[0][0].store(60+9); proc.voiceSeq[0][1].store(60+0); proc.voiceSeq[0][2].store(60+4);   // chords Am-ish
         proc.updateKeyDetection();
         printf ("C major melody + Am chords -> %s %s\n", kN[juce::jlimit(0,11,proc.detectedKey.load())], kS[juce::jlimit(0,4,proc.detectedScale.load())]);
+        return 0;
+    }
+    // CHORD GENERATOR: the Markov generator must make NEW progressions, not replay a stored one
+    // from the corpus (set DL_CHORDGEN=1).
+    if (std::getenv ("DL_CHORDGEN"))
+    {
+        juce::Random rng (12345);
+        auto sig = [] (const std::vector<dlchorddb::Chord>& p) {
+            std::string s; for (auto& c : p) { s += std::to_string (c.pos) + ":"; for (int n : c.notes) s += std::to_string (n) + ","; s += ";"; } return s; };
+        // signatures of every stored progression (quality+root reduced, position-relative) for a fair compare
+        auto norm = [] (std::vector<dlchorddb::Chord> p) {
+            for (auto& c : p) { int r=0; auto q=dlchordmarkov::qualityOf(c.notes,r); c.notes=q; } return p; };
+        std::vector<std::string> corpus; for (auto& p : dlchorddb::kProgs) corpus.push_back (sig (norm (p)));
+        int dupes = 0, total = 40; std::set<std::string> seen;
+        for (int t = 0; t < total; ++t)
+        {
+            auto g = dlchordmarkov::generate (rng, 64);
+            auto gs = sig (norm (g));
+            seen.insert (gs);
+            for (auto& cs : corpus) if (gs == cs) { ++dupes; break; }
+            if (t < 3)
+            {
+                printf ("gen %d (%d chords): ", t, (int) g.size());
+                for (int i = 0; i < (int) g.size() && i < 8; ++i)
+                { printf ("@%d{", g[i].pos); for (int n : g[i].notes) printf ("%d ", n); printf ("} "); }
+                printf ("\n");
+            }
+        }
+        printf ("CHORDGEN: %d/%d matched a stored progression; %d distinct of %d generated\n",
+                dupes, total, (int) seen.size(), total);
         return 0;
     }
     // DJ filter SOURCE = MIX must filter the WHOLE output incl. reverb (set DL_DJTEST=1).

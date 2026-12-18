@@ -4,6 +4,7 @@
 #include "BinaryData.h"
 #include "BeatDB.h"
 #include "ChordDb.h"
+#include "ChordMarkov.h"
 #include "StyleProfile.h"
 #include <algorithm>
 #include <vector>
@@ -1209,15 +1210,17 @@ void DigilordAudioProcessor::generateNotes()
                       || (gv == 2 && getParam ("melody_tb_mode")   > 0.5f)
                       || (gv == 3 && (mel2TB || getParam ("melody_2_tb_mode") > 0.5f));
 
-    // CHORDS + DATABASE mode: lay a real chord progression from the Max CHORDDB (root movement
-    // + rhythm), mapped to the detected key/scale, each chord held until the next (voiced to a
-    // triad on playback). This is the Max "database algo", not the one-note->chord expansion.
+    // CHORDS + DATABASE mode: SYNTHESISE a new progression with the Markov model built from the
+    // chord corpus (ChordMarkov.h) - chord-colour transitions, root movement and rhythm are drawn
+    // from the corpus statistics and recombined, so it plays in the corpus's style WITHOUT ever
+    // replaying a stored progression verbatim. Mapped to the detected key/scale, each chord held
+    // until the next (voiced to a triad on playback).
     if (chords && getParam ("chords_auto_chord") > 1.5f && ! dlchorddb::kProgs.empty())
     {
         for (int s = 0; s < kRollSteps; ++s)
         { voiceSeq[0][s].store (-1); voiceLen[0][s].store (1); voiceAcc[0][s].store (0);
           for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1); }
-        const auto& prog = dlchorddb::kProgs[rng.nextInt ((int) dlchorddb::kProgs.size())];
+        const auto prog = dlchordmarkov::generate (rng, vlen);
         const int base = gbase[0] + key;
         int lastOnset = -1;
         for (const auto& ev : prog)
