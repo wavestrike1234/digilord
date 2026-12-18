@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.200  2026-12-18"
+#define DL_BUILD "v10.201  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1013,12 +1013,11 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         c.slider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " Hz"; };   // decimal Hz (0.1 .. 10.0)
         c.slider.updateText();
     }
-    // DJ FILTER + RES read as whole numbers 0..10
+    // DJ FILTER + RES: SMOOTH 0..10 (continuous sweep, like a synth filter), read to one decimal
     if (juce::String (dlp::PARAMS[c.def].id) == "dj_filter"
         || juce::String (dlp::PARAMS[c.def].id) == "dj_filter_reso")
     {
-        c.slider.setRange (0.0, 10.0, 1.0);
-        c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
+        c.slider.textFromValueFunction = [] (double v) { return juce::String (v, 1); };
         c.slider.updateText();
     }
     // DJ SOURCE reads DRUMS / SYNTHS / MIX (the encoder itself selects the source)
