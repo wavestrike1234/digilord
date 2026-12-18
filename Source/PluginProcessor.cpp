@@ -1277,16 +1277,32 @@ void DigilordAudioProcessor::generateNotes()
     //      scale tones, random ACCENTS, and SLIDES (a tied note into the next step), plus rests. ----
     if (useAcid)
     {
-        // BASS acid line is a busy stream of 16ths by rule: 90% of steps sound (10% rests), flat -
-        // no downbeat weighting. Other acid voices still follow the DENSITY knob.
-        const bool  bassAcid = (gv == 1);
-        const float onP = bassAcid ? 0.90f : (0.52f + gd * 0.42f);
+        const bool bassAcid = (gv == 1);
+        // BASS acid: DENSITY (0..1, shown 0..10) sets the EXACT note count per 16-step measure -
+        // 0 -> none, 10 -> all 16, 5 -> 8 - spread evenly across the measure (starts on the
+        // downbeat). Other acid voices keep the probabilistic DENSITY feel.
+        std::vector<char> onMask;
+        if (bassAcid)
+        {
+            onMask.assign ((size_t) vlen, 0);
+            for (int m0 = 0; m0 < vlen; m0 += 16)
+            {
+                const int mlen = juce::jmin (16, vlen - m0);
+                const int k    = (int) std::round (gd * mlen);            // notes this measure
+                for (int j = 0; j < k; ++j)
+                {
+                    const int step = m0 + (int) ((long long) j * mlen / k);   // even spread
+                    if (step < vlen) onMask[(size_t) step] = 1;
+                }
+            }
+        }
+        const float onP = 0.52f + gd * 0.42f;
         int prevDeg = 0;
         for (int s = 0; s < vlen; ++s)
         {
             const bool downbeat = (s % 4) == 0;
-            const float bonus = bassAcid ? 0.0f : (downbeat ? 0.15f : 0.0f);
-            if (rng.nextFloat() > onP + bonus) continue;   // rest
+            if (bassAcid) { if (! onMask[(size_t) s]) continue; }         // density mask decides onsets
+            else if (rng.nextFloat() > onP + (downbeat ? 0.15f : 0.0f)) continue;   // rest
             const float r = rng.nextFloat();
             int deg;
             if      (r < 0.50f) deg = 0;                          // root (the acid anchor)
