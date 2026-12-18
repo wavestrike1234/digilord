@@ -1360,18 +1360,36 @@ void DigilordAudioProcessor::generateNotes()
 // so the readout shows it and GENERATE / lock follow what the user played (Max-style).
 void DigilordAudioProcessor::updateKeyDetection()
 {
-    int pc[12] = { 0 }; int distinct = 0;
-    int firstPC = -1, firstStep = 1 << 30;        // the first note entered is the most likely tonic
-    for (int v = 0; v < 4; ++v)                 // chords/bass/melody/mel2 (sample is not pitched here)
-        for (int s = 0; s < kRollSteps; ++s)
-        { const int n = voiceSeq[v][s].load(); if (n >= 0) { const int p = (((n % 12) + 12) % 12); pc[p]++;
-            if (s < firstStep) { firstStep = s; firstPC = p; } } }
-    for (int i = 0; i < 12; ++i) if (pc[i] > 0) ++distinct;
+    int cnt[12] = { 0 };                           // how often each pitch class is played (tonic emphasis)
+    int firstPC = -1, firstStep = 1 << 30;         // first note entered  -> likely tonic
+    int lastPC  = -1, lastStep  = -1;              // last note entered   -> scales usually resolve to the tonic
+    int lowPC   = -1, lowPitch  = 1 << 30;         // lowest note (bass)  -> likely the root
+    // Detect from the VOICE the readout sits over (the active sequencer), so a C major line in MELODY
+    // reads as C major - the other voices (e.g. the default chords riff) don't pull the result around.
+    // If that voice is too sparse (or isn't pitched), fall back to all pitched voices.
+    auto gather = [&] (int vLo, int vHi)
+    {
+        for (int i = 0; i < 12; ++i) cnt[i] = 0;
+        firstPC = lastPC = lowPC = -1; firstStep = 1 << 30; lastStep = -1; lowPitch = 1 << 30;
+        int d = 0;
+        for (int v = vLo; v < vHi; ++v)
+            for (int s = 0; s < kRollSteps; ++s)
+            { const int n = voiceSeq[v][s].load(); if (n >= 0)
+                { const int p = (((n % 12) + 12) % 12); if (cnt[p] == 0) ++d; cnt[p]++;
+                  if (s < firstStep) { firstStep = s; firstPC = p; }
+                  if (s > lastStep)  { lastStep  = s; lastPC  = p; }
+                  if (n < lowPitch)  { lowPitch  = n; lowPC   = p; } } }
+        return d;
+    };
+    const int av = juce::jlimit (0, 4, uiActiveVoice.load());
+    int distinct = (av <= 3) ? gather (av, av + 1) : 0;          // pitched active voice -> that voice alone
+    if (distinct < 3) distinct = gather (0, 4);                  // else all pitched voices (chords/bass/melody/mel2)
     if (distinct < 3) { detectedKey = -1; detectedScale = -1; return; }   // too few notes to tell
 
-    // A plain diatonic scale fits ALL of its modes equally (C major = D dorian = A minor...), so the
-    // note set alone is ambiguous. Break the tie toward the common reading: prefer major / natural minor
-    // over the exotic modes, and treat the FIRST note the user entered as the tonic.
+    // A plain diatonic scale fits ALL of its modes equally (C major = D dorian = A minor...), so the note
+    // set alone is ambiguous. Resolve it the way a musician hears it: strongly prefer major / natural
+    // minor over the exotic modes, and pick the tonic from the first / last / lowest notes played. Scale
+    // membership is scored by PRESENCE (not note count) so a repeated bassline can't skew the scale.
     int bestKey = 0, bestScale = 3, bestScore = -1000000;
     for (int sc = 0; sc < 5; ++sc)
     {
@@ -1380,10 +1398,13 @@ void DigilordAudioProcessor::updateKeyDetection()
         {
             for (int i = 0; i < 12; ++i) tmpl[i] = false;
             for (int d : kDlScales[sc]) tmpl[(key + d) % 12] = true;
-            int score = pc[key] * 2;                                      // tonic emphasis
-            for (int i = 0; i < 12; ++i) if (pc[i] > 0) score += tmpl[i] ? pc[i] : -pc[i] * 2;
-            if (sc == 3 || sc == 4) score += 1;                           // prefer MAJOR / natural MINOR
-            if (key == firstPC)     score += 3;                           // the first note is the likely tonic
+            int score = 0;
+            for (int i = 0; i < 12; ++i) if (cnt[i] > 0) score += tmpl[i] ? 2 : -3;   // presence in/out of scale
+            if (tmpl[key])          score += 2;                           // tonic belongs to the scale
+            if (sc == 3 || sc == 4) score += 3;                           // strongly prefer MAJOR / natural MINOR
+            if (key == firstPC)     score += 3;                           // first note  = likely tonic
+            if (key == lastPC)      score += 2;                           // last note   = likely tonic
+            if (key == lowPC)       score += 2;                           // lowest note = likely root
             if (score > bestScore) { bestScore = score; bestKey = key; bestScale = sc; }
         }
     }

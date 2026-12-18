@@ -92,8 +92,12 @@ public:
     std::atomic<int>   detectedKey   { -1 };    // -1 = not enough notes, fall back to the master knobs
     std::atomic<int>   detectedScale { -1 };
     void updateKeyDetection();
-    int  effectiveKey()   const { int d = detectedKey.load();   return d >= 0 ? d : (int) std::round (apvts.getRawParameterValue ("master_key")->load()); }
-    int  effectiveScale() const { int d = detectedScale.load(); return d >= 0 ? d : juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load())); }
+    // LOCK on -> the chosen MASTER key/scale drives generate / lock / readout. LOCK off -> the key/scale
+    // detected from the notes (falling back to master when there are too few to tell).
+    int  effectiveKey()   const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return (int) std::round (apvts.getRawParameterValue ("master_key")->load());
+                                  int d = detectedKey.load();   return d >= 0 ? d : (int) std::round (apvts.getRawParameterValue ("master_key")->load()); }
+    int  effectiveScale() const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load()));
+                                  int d = detectedScale.load(); return d >= 0 ? d : juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load())); }
     // live-record note tracking (to capture sustained length on note-off)
     long recOnsetAbs[128]  = { 0 };
     int  recOnsetStep[128];

@@ -48,6 +48,7 @@ int main()
     {
         static const char* kS[5] = { "PENTA","PHRYG","DORIAN","MAJOR","MINOR" };
         static const char* kN[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+        proc.uiActiveVoice.store (2);   // MELODY voice is the one being viewed/played
         auto detect = [&] (std::vector<int> pcs) {
             for (int v=0;v<4;++v) for (int s=0;s<DigilordAudioProcessor::kRollSteps;++s) proc.voiceSeq[v][s].store(-1);
             for (size_t i=0;i<pcs.size();++i) proc.voiceSeq[2][i].store(60 + pcs[i]);
@@ -57,6 +58,13 @@ int main()
         printf ("C major {0,2,4,5,7,9,11} -> %s (want C MAJOR)\n", detect({0,2,4,5,7,9,11}).c_str());
         printf ("A natural minor {9,11,0,2,4,5,7} -> %s (want A MINOR)\n", detect({9,11,0,2,4,5,7}).c_str());
         printf ("A phrygian {9,10,0,2,4,5,7} -> %s\n", detect({9,10,0,2,4,5,7}).c_str());
+        printf ("C major DESCENDING {11,9,7,5,4,2,0} -> %s (want C MAJOR)\n", detect({11,9,7,5,4,2,0}).c_str());
+        // C major in melody but CHORDS voice also holds some notes (pollution)
+        for (int v=0;v<4;++v) for (int s=0;s<DigilordAudioProcessor::kRollSteps;++s) proc.voiceSeq[v][s].store(-1);
+        { int cmaj[7]={0,2,4,5,7,9,11}; for (int i=0;i<7;++i) proc.voiceSeq[2][i].store(60+cmaj[i]); }
+        proc.voiceSeq[0][0].store(60+9); proc.voiceSeq[0][1].store(60+0); proc.voiceSeq[0][2].store(60+4);   // chords Am-ish
+        proc.updateKeyDetection();
+        printf ("C major melody + Am chords -> %s %s\n", kN[juce::jlimit(0,11,proc.detectedKey.load())], kS[juce::jlimit(0,4,proc.detectedScale.load())]);
         return 0;
     }
     // DJ filter SOURCE = MIX must filter the WHOLE output incl. reverb (set DL_DJTEST=1).
