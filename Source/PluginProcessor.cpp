@@ -2446,7 +2446,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         const float hpf   = juce::jlimit (0.0f, 1.0f, getParam ("bass_hpf"));
         const float hpres = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_res"));
-        const float hplfo = juce::jlimit (0.0f, 30.0f, getParam ("bass_hp_lfo"));   // LFO rate in Hz (0..30)
+        const float hplfo = juce::jlimit (0.1f, 10.0f, getParam ("bass_hp_lfo"));   // LFO rate in Hz (0.1..10)
         const float hpdep = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_depth"));
         const double sr = sampleRate;
         float* bl = tb303Buf.getWritePointer (0);
@@ -2503,7 +2503,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             const float hpf   = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hpf"));
             const float hpres = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hp_res"));
-            const float hplfo = juce::jlimit (0.0f, 30.0f, getParam ("melody_2_tb_hp_lfo"));   // LFO rate in Hz (0..30)
+            const float hplfo = juce::jlimit (0.1f, 10.0f, getParam ("melody_2_tb_hp_lfo"));   // LFO rate in Hz (0.1..10)
             const float hpdep = juce::jlimit (0.0f, 1.0f, getParam ("melody_2_tb_hp_depth"));
             const float vol   = getParam ("melody_2_tb_volume");
             const double sr = sampleRate;
