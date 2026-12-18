@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.202  2026-12-18"
+#define DL_BUILD "v10.203  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1326,7 +1326,11 @@ void DigilordAudioProcessorEditor::updateVisibility()
         // MELODY 2 shares voice 3 between two engines (SH = melody_2_*, TB = melody_2_tb_*).
         // Show only the loaded engine's knobs/buttons so the other engine's controls don't linger
         // at their stale positions when swapping. (LENGTH box is common to both, leave it alone.)
-        if (activeVoice == 3 && cid.startsWith ("melody_2_") && ! cid.endsWith ("_steps"))
+        // MUTE / SOLO / ENGINE / VOICE belong to the voice, not to either engine, so they stay
+        // visible in both engines (both layouts place them under the SH-side ids).
+        if (activeVoice == 3 && cid.startsWith ("melody_2_") && ! cid.endsWith ("_steps")
+            && cid != "melody_2_mute" && cid != "melody_2_solo"
+            && cid != "melody_2_engine" && cid != "melody_2_voice")
         {
             const bool tbEng = proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f;
             vis = vis && (cid.startsWith ("melody_2_tb_") ? tbEng : ! tbEng);
@@ -2578,10 +2582,14 @@ void DigilordAudioProcessorEditor::resized()
         mel2EngineSel->setVisible (show);
         if (show) mel2EngineSel->setBounds (rVoice.getX() + 14, rVoice.getY() + 92, 92, 24);
     }
-    // MEL2 has no PRESET slot in its panel body -> put the clickable preset NAME button
-    // in the panel title bar (top-right). SAMPLE now has its own PRESET button in the header.
+    // MEL2 PRESET name button: a clear bar in the header column, directly under the SH/TB engine
+    // selector (click -> Save / Load / Save-as-Default menu, same as every other voice). It used to
+    // sit faint in the title bar overlapping a panel label, which read as "no save preset".
     if (activeVoice == 3)
-        presetNameBtn[3].setBounds (rVoice.getRight() - 150, rVoice.getY() + 4, 140, 18);
+    {
+        synthCaps.push_back ({ { rVoice.getX() + 14, rVoice.getY() + 120, 92, 11 }, "PRESET" });
+        presetNameBtn[3].setBounds (rVoice.getX() + 14, rVoice.getY() + 132, 92, 22);
+    }
     rDJ = { 1164, top + 598, 124, 250 };
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);   // FILTER / RES / SOURCE knobs (SOURCE auto-laid as the 3rd)
     {   // DJ EQ (former TRANSPOSE box): OLED curve + 10 live meters on top, LO/MID/HI knobs below
