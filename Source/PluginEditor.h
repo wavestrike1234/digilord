@@ -184,7 +184,9 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> xfadeAttach;
     std::unique_ptr<juce::ParameterAttachment> xfadeMorphAttach;   // XFADE crossfader -> morph between scenes
 
-    juce::OwnedArray<juce::TextButton> voiceSel;   // CHORDS / BASS / MELODY / MEL 2
+    juce::OwnedArray<juce::TextButton> voiceSel;   // CHORDS / BASS / MELODY / MEL 2 (legacy, hidden)
+    juce::Slider voiceKnob;                         // rotary encoder: selects the active piano-roll voice
+    juce::Label  voiceKnobCap;                       // "VOICE" caption over the encoder
     juce::OwnedArray<juce::TextButton> drumSel;     // KICK / RIM / ... / COWB
     juce::TextButton runButton { "RUN" };
     juce::TextButton mutesOffBtn { "MUTES OFF" };   // momentary: clears every mixer MUTE (flashes red)

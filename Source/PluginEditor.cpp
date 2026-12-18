@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.203  2026-12-18"
+#define DL_BUILD "v10.204  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -158,9 +158,27 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         b->setClickingTogglesState (false);
         b->setColour (juce::TextButton::buttonColourId, dl::blue);
         b->onClick = [this, i] { activeVoice = i; proc.uiActiveVoice.store (i); bindRollLenKnob(); updateVisibility(); resized(); repaint(); };
-        addAndMakeVisible (b);
+        addChildComponent (b);               // legacy buttons kept for colour logic, no longer shown
         voiceSel.add (b);
     }
+    // VOICE encoder: one rotary that selects the active piano-roll voice (replaces the button row).
+    voiceKnob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+    voiceKnob.setRange (0.0, (double) (kNumVoices - 1), 1.0);
+    voiceKnob.setValue ((double) activeVoice, juce::dontSendNotification);
+    styleValueBox (voiceKnob, 64, 13);
+    voiceKnob.textFromValueFunction = [] (double v) {
+        return juce::String (kVoiceLabel[juce::jlimit (0, kNumVoices - 1, (int) std::round (v))]); };
+    voiceKnob.updateText();
+    voiceKnob.onValueChange = [this] {
+        const int i = juce::jlimit (0, kNumVoices - 1, (int) std::round (voiceKnob.getValue()));
+        if (i == activeVoice) return;
+        activeVoice = i; proc.uiActiveVoice.store (i); bindRollLenKnob(); updateVisibility(); resized(); repaint(); };
+    addAndMakeVisible (voiceKnob);
+    voiceKnobCap.setText ("VOICE", juce::dontSendNotification);
+    voiceKnobCap.setJustificationType (juce::Justification::centred);
+    voiceKnobCap.setColour (juce::Label::textColourId, dl::ink);
+    voiceKnobCap.setInterceptsMouseClicks (false, false);
+    addAndMakeVisible (voiceKnobCap);
     // drum selector (8 drums + a SAMPLE row)
     for (int i = 0; i < 9; ++i)
     {
@@ -2349,14 +2367,12 @@ void DigilordAudioProcessorEditor::resized()
         auto genCol = inner.removeFromRight (230);
         inner.removeFromRight (12);                 // gutter between grid and GENERATE
         rGenerate = genCol;
-        auto selR = inner.removeFromTop (24);
-        const int bw = 72, gp = 10;       // just wider than the longest label (CHORDS/MELODY/SAMPLE), equal size
-        const int selX0 = selR.getX() + 176;   // start over the grid (past the 168px left column + 8px gutter)
-        for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setBounds (selX0 + i * (bw + gp), selR.getY(), bw, 22);
-        // KEY / SCALE readout box, top-right of the grid (drawn in paint; shows the detected key+scale)
-        rKeyScale = { selR.getRight() - 116, selR.getY(), 116, 22 };
-        // (SAMPLE GRID/EDIT selector now lives in the SAMPLE synth band's EDIT control)
-        inner.removeFromTop (4);
+        // The old voice-button row + KEY/SCALE readout are gone: voice selection now lives on the
+        // VOICE encoder at the top of the left column, and the grid reclaims this whole top strip
+        // so the note rows run taller. The key/scale detected from the notes drives the MASTER
+        // section (shown there), not a readout here.
+        rKeyScale = {};
+        for (int i = 0; i < kNumVoices; ++i) voiceSel[i]->setVisible (false);
 
         auto rid = [this] (const char* id) -> int {
             for (int i = 0; i < ctls.size(); ++i)
@@ -2401,13 +2417,24 @@ void DigilordAudioProcessorEditor::resized()
         auto leftCol = inner.removeFromLeft (168);
         inner.removeFromLeft (8);
 
+        // VOICE encoder (under the PIANO ROLL title): one rotary selecting CHORDS / BASS / MELODY /
+        // MEL 2 / SAMPLE. Replaces the old row of voice buttons above the grid.
+        { auto row = leftCol.removeFromTop (50);
+          voiceKnobCap.setBounds (row.getX(), row.getY(), row.getWidth(), 11);
+          // wide enough that the voice name (CHORDS/MELODY/SAMPLE) in the value box isn't clipped;
+          // the rotary draws in the upper area, the name sits in the text box below it
+          voiceKnob.setBounds (juce::Rectangle<int> (0, 0, 84, 38).withCentre ({ row.getCentreX(), row.getY() + 11 + 19 }));
+          voiceKnob.setValue ((double) activeVoice, juce::dontSendNotification);
+          voiceKnob.updateText(); }
+        leftCol.removeFromTop (5);
+
         // CLEAR / COPY / PASTE
         { auto crow = leftCol.removeFromTop (26);
           const int cbw = crow.getWidth() / 3;
           putBtn (rid ("roll_clear"), { crow.getX(),             crow.getY(), cbw, crow.getHeight() }, "CLEAR");
           putBtn (rid ("roll_copy"),  { crow.getX() + cbw,       crow.getY(), cbw, crow.getHeight() }, "COPY");
           putBtn (rid ("roll_paste"), { crow.getX() + 2 * cbw,   crow.getY(), cbw, crow.getHeight() }, "PASTE"); }
-        leftCol.removeFromTop (8);
+        leftCol.removeFromTop (5);
 
         // ROLL PATTERN name button (TAL-style: click -> Save/Load/browse the piano-roll notes).
         // Song-mode controls (SONG MODE / SAVE / pattern select) now live in the top bar.
@@ -2415,7 +2442,7 @@ void DigilordAudioProcessorEditor::resized()
           const int bw = juce::jmin (row.getWidth(), 118);   // narrower - the full-column button was too wide
           rollCaps.push_back ({ { row.getX(), row.getY(), bw, 11 }, "ROLL PATTERN" });
           presetNameBtn[kRollPreset].setBounds (row.getX(), row.getY() + 12, bw, 22); }
-        leftCol.removeFromTop (8);
+        leftCol.removeFromTop (5);
 
         // SHIFT (arrows) + PAGE (1/2) — captions aligned on one row, controls below
         { auto row = leftCol.removeFromTop (42);
@@ -4282,9 +4309,23 @@ void DigilordAudioProcessorEditor::timerCallback()
           base = juce::jlimit (0, 127 - kRollLanes, base);
           if (base != rollViewBase[av]) { rollViewBase[av] = base; repaintDesign (rRollGrid); }
       } }
-    // keep the KEY/SCALE readout live as notes are entered/detected
-    { const int ks = proc.detectedKey.load() * 8 + proc.effectiveKey() * 100 + proc.effectiveScale();
-      if (ks != lastKeyScaleShown) { lastKeyScaleShown = ks; repaintDesign (rKeyScale); } }
+    // KEY DETECTION -> MASTER: while key-lock is OFF, mirror the key+scale detected from the notes
+    // into the MASTER key/scale params, so the master section reads (e.g.) C MAJOR as you play it.
+    // The user then flips key-lock ON (which freezes these) and GENERATE/other parts follow master.
+    if (proc.apvts.getRawParameterValue ("master_lock")->load() < 0.5f)
+    {
+        const int dk = proc.detectedKey.load();
+        const int ds = proc.detectedScale.load();
+        if (dk >= 0 && ds >= 0)
+        {
+            if (auto* pk = proc.apvts.getParameter ("master_key"))
+                if ((int) std::round (proc.apvts.getRawParameterValue ("master_key")->load()) != dk)
+                    pk->setValueNotifyingHost (pk->convertTo0to1 ((float) dk));
+            if (auto* ps = proc.apvts.getParameter ("master_scale"))
+                if ((int) std::round (proc.apvts.getRawParameterValue ("master_scale")->load()) != ds)
+                    ps->setValueNotifyingHost (ps->convertTo0to1 ((float) ds));
+        }
+    }
     // keep the CHORD MODE readout live
     { const int cm = (int) std::round (proc.apvts.getRawParameterValue ("chords_auto_chord")->load());
       if (cm != lastChordMode) { lastChordMode = cm; repaintDesign (rChordMode); } }
