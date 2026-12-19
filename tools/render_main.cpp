@@ -68,6 +68,19 @@ int main()
         proc.voiceSeq[0][0].store(60+9); proc.voiceSeq[0][1].store(60+0); proc.voiceSeq[0][2].store(60+4);   // chords Am-ish
         proc.updateKeyDetection();
         printf ("C major melody + Am chords -> %s %s\n", kN[juce::jlimit(0,11,proc.detectedKey.load())], kS[juce::jlimit(0,4,proc.detectedScale.load())]);
+        // REGRESSION: switching INST SEL (uiActiveVoice) must NOT change the detected key - it is
+        // read from the MELODY track only. Same notes as above; flip the viewed voice and re-detect.
+        proc.uiActiveVoice.store (2); proc.updateKeyDetection();
+        const int km = proc.detectedKey.load(), sm = proc.detectedScale.load();
+        proc.uiActiveVoice.store (0); proc.updateKeyDetection();   // select CHORDS
+        const int kc = proc.detectedKey.load(), sc2 = proc.detectedScale.load();
+        proc.uiActiveVoice.store (1); proc.updateKeyDetection();   // select BASS
+        const int kb = proc.detectedKey.load(), sb = proc.detectedScale.load();
+        printf ("INST SEL melody=%s%s chords=%s%s bass=%s%s -> %s\n",
+                kN[juce::jlimit(0,11,km)], kS[juce::jlimit(0,4,sm)],
+                kN[juce::jlimit(0,11,kc)], kS[juce::jlimit(0,4,sc2)],
+                kN[juce::jlimit(0,11,kb)], kS[juce::jlimit(0,4,sb)],
+                (km==kc && km==kb && sm==sc2 && sm==sb) ? "UNCHANGED (pass)" : "CHANGED (FAIL)");
         return 0;
     }
     // BASS ACID generator ratios: ~90% 16ths, ~10% slides, ~30% accents (set DL_BASSGEN=1).

@@ -1391,9 +1391,9 @@ void DigilordAudioProcessor::updateKeyDetection()
     int firstPC = -1, firstStep = 1 << 30;         // first note entered  -> likely tonic
     int lastPC  = -1, lastStep  = -1;              // last note entered   -> scales usually resolve to the tonic
     int lowPC   = -1, lowPitch  = 1 << 30;         // lowest note (bass)  -> likely the root
-    // Detect from the VOICE the readout sits over (the active sequencer), so a C major line in MELODY
-    // reads as C major - the other voices (e.g. the default chords riff) don't pull the result around.
-    // If that voice is too sparse (or isn't pitched), fall back to all pitched voices.
+    // The key ALWAYS comes from the MELODY track: you define a melody, and bass / chords / etc. are
+    // generated to fit it. Detecting from the melody alone (never the active/viewed voice) means that
+    // merely switching INST SEL cannot change the key, and the default chords riff can't pull it around.
     auto gather = [&] (int vLo, int vHi)
     {
         for (int i = 0; i < 12; ++i) cnt[i] = 0;
@@ -1408,10 +1408,9 @@ void DigilordAudioProcessor::updateKeyDetection()
                   if (n < lowPitch)  { lowPitch  = n; lowPC   = p; } } }
         return d;
     };
-    const int av = juce::jlimit (0, 4, uiActiveVoice.load());
-    int distinct = (av <= 3) ? gather (av, av + 1) : 0;          // pitched active voice -> that voice alone
-    if (distinct < 3) distinct = gather (0, 4);                  // else all pitched voices (chords/bass/melody/mel2)
-    if (distinct < 3) { detectedKey = -1; detectedScale = -1; return; }   // too few notes to tell
+    constexpr int kMelodyVoice = 2;                              // MELODY track is the key source
+    const int distinct = gather (kMelodyVoice, kMelodyVoice + 1);
+    if (distinct < 3) { detectedKey = -1; detectedScale = -1; return; }   // no melody yet -> no detection
 
     // A plain diatonic scale fits ALL of its modes equally (C major = D dorian = A minor...), so the note
     // set alone is ambiguous. Resolve it the way a musician hears it: strongly prefer major / natural

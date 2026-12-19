@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.207  2026-12-18"
+#define DL_BUILD "v10.208  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -174,7 +174,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         if (i == activeVoice) return;
         activeVoice = i; proc.uiActiveVoice.store (i); bindRollLenKnob(); updateVisibility(); resized(); repaint(); };
     addAndMakeVisible (voiceKnob);
-    voiceKnobCap.setText ("VOICE", juce::dontSendNotification);
+    voiceKnobCap.setText ("INST SEL", juce::dontSendNotification);
     voiceKnobCap.setJustificationType (juce::Justification::centred);
     voiceKnobCap.setColour (juce::Label::textColourId, dl::ink);
     voiceKnobCap.setInterceptsMouseClicks (false, false);
@@ -4309,9 +4309,11 @@ void DigilordAudioProcessorEditor::timerCallback()
           base = juce::jlimit (0, 127 - kRollLanes, base);
           if (base != rollViewBase[av]) { rollViewBase[av] = base; repaintDesign (rRollGrid); }
       } }
-    // KEY DETECTION -> MASTER: while key-lock is OFF, mirror the key+scale detected from the notes
-    // into the MASTER key/scale params, so the master section reads (e.g.) C MAJOR as you play it.
-    // The user then flips key-lock ON (which freezes these) and GENERATE/other parts follow master.
+    // KEY DETECTION -> MASTER: the key is detected from the MELODY track (see updateKeyDetection).
+    // While key-lock is OFF, mirror that detected key+scale into the MASTER key/scale so the master
+    // section reads (e.g.) C MAJOR as you define the melody; then the user flips key-lock ON (freezing
+    // it) and GENERATE lays bass / chords / etc. to fit. Because detection follows only the melody,
+    // switching INST SEL to another instrument does NOT change the key.
     if (proc.apvts.getRawParameterValue ("master_lock")->load() < 0.5f)
     {
         const int dk = proc.detectedKey.load();
