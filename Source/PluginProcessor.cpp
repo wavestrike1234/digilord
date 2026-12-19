@@ -1746,13 +1746,15 @@ void DigilordAudioProcessor::triggerStep (int s)
     }
     playVoice (1, [&] (int n, bool slide, bool accent)
     {
-        // 303 note gate: a normal note holds ~50% of a 16th step (tempo-scaled) then releases. A note
-        // that is slid/tied FROM (its length overlaps the next note) or a SUSTAIN step holds the gate
-        // open (legato) - pass 0 so the engine doesn't auto-close it.
-        const int st = rollStepFor (1);
+        // 303 note gate. A note holds the gate for its DRAWN length and closes 50% into its final
+        // step (so a 1-step note = a 32nd-note gate, a 4-step note sustains ~3.5 steps), tempo-scaled.
+        // A note that is slid/tied FROM (its length overlaps the NEXT note) or a SUSTAIN step holds
+        // the gate open with no auto-close (legato), so the next note glides out of it.
+        const int st  = rollStepFor (1);
+        const int len = juce::jmax (1, voiceLen[1][st].load());
         int d = 1; for (; st + d < kRollSteps; ++d) if (voiceSeq[1][st + d].load() >= 0) break;
-        const bool slidFrom = (st + d < kRollSteps) && (voiceLen[1][st].load() > d);
-        const float gateSamples = (slidFrom || bassSustain) ? 0.0f : 0.5f * (float) stepSamples;
+        const bool slidFrom = (st + d < kRollSteps) && (len > d);     // length overlaps the next note -> tie/slide
+        const float gateSamples = (slidFrom || bassSustain) ? 0.0f : ((float) len - 0.5f) * (float) stepSamples;
         tb303.noteOn (n, accent, slide, bassSustain, gateSamples);
     }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
     // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (randomly +/-1 or +/-2 oct every N)

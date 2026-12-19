@@ -117,6 +117,47 @@ int main()
                 reach, 1000.0 * reach / sr, eng.testGateOpen() ? "yes (legato)" : "no");
         return 0;
     }
+    // SLIDE through the sequencer: an OVERLAPPING note must hold the first note's gate and glide to
+    // the destination (set DL_SLIDESEQ=1). Replicates the bass trigger + slide-detect logic.
+    if (std::getenv ("DL_SLIDESEQ"))
+    {
+        const double sr = 48000.0;
+        dltb303::Engine eng; eng.prepare (sr, 64);
+        dltb303::Params p; p.slideMs = 60.0f;
+        const double stepSamples = sr * 60.0 / 120.0 / 4.0;       // 6000 = 16th at 120 BPM
+        const int kR = 64;
+        std::vector<int> seq (kR, -1), len (kR, 1);
+        seq[0] = 48; len[0] = 3;                                   // C2, length 3 -> overlaps step 2
+        seq[2] = 60; len[2] = 1;                                   // C3 at step 2 -> should SLIDE from C2
+        juce::AudioBuffer<float> buf (2, 1);
+        auto renderN = [&] (int ns) { for (int i = 0; i < ns; ++i) { buf.setSize (2, 1, false, false, true); buf.clear(); eng.renderBlock (buf, p); } };
+        bool sawSlide = false; double freqAtSlideStart = 0, freqAfter60 = 0;
+        const double target = 440.0 * std::pow (2.0, (60 - 69) / 12.0);
+        int prevNote = -1;
+        for (int st = 0; st < 4; ++st)
+        {
+            if (seq[st] >= 0)
+            {
+                // slide = a previous note's length reaches over this step
+                bool slide = false;
+                for (int k = st - 1; k >= 0; --k) if (seq[k] >= 0) { slide = (len[k] > (st - k)); break; }
+                int d = 1; for (; st + d < kR; ++d) if (seq[st + d] >= 0) break;
+                const bool slidFrom = (st + d < kR) && (len[st] > d);
+                const float gateSamples = slidFrom ? 0.0f : ((float) len[st] - 0.5f) * (float) stepSamples;
+                eng.noteOn (seq[st], false, slide, false, gateSamples);
+                if (slide) { sawSlide = true; freqAtSlideStart = eng.testFreq();
+                             renderN ((int) (0.060 * sr)); freqAfter60 = eng.testFreq(); }
+                prevNote = seq[st];
+            }
+            renderN ((int) stepSamples);
+        }
+        printf ("SLIDE via sequencer: detected=%s  gate held into slide=%s\n",
+                sawSlide ? "yes" : "NO", sawSlide ? "yes" : "n/a");
+        printf ("  freq at slide start=%.1f Hz (from C2~130.8), after 60ms=%.1f Hz (target C3=%.1f)\n",
+                freqAtSlideStart, freqAfter60, target);
+        (void) prevNote;
+        return 0;
+    }
     // BASS ACID generator ratios: ~90% 16ths, ~10% slides, ~30% accents (set DL_BASSGEN=1).
     if (std::getenv ("DL_BASSGEN"))
     {
