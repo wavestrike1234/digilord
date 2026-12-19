@@ -117,6 +117,25 @@ int main()
                 reach, 1000.0 * reach / sr, eng.testGateOpen() ? "yes (legato)" : "no");
         return 0;
     }
+    // DRUM PATTERN remembers the chosen KIT (index + CUSTOM flag) across save/load (set DL_KITSAVE=1).
+    if (std::getenv ("DL_KITSAVE"))
+    {
+        auto setKit = [&] (int k) { if (auto* p = proc.apvts.getParameter ("drum_kit")) p->setValueNotifyingHost (p->convertTo0to1 ((float) k)); };
+        auto getKit = [&] { return (int) std::round (proc.apvts.getRawParameterValue ("drum_kit")->load()); };
+        // case A: kit index 2, not custom
+        setKit (2); proc.uiCustomKit.store (false);
+        const juce::String a = proc.exportDrumPatternFile();
+        setKit (0); proc.uiCustomKit.store (true);                 // scramble
+        proc.importDrumPatternFile (a);
+        printf ("saved kit=2,custom=0 -> restored kit=%d custom=%d\n", getKit(), proc.uiCustomKit.load() ? 1 : 0);
+        // case B: custom kit active
+        setKit (1); proc.uiCustomKit.store (true);
+        const juce::String b = proc.exportDrumPatternFile();
+        setKit (3); proc.uiCustomKit.store (false);
+        proc.importDrumPatternFile (b);
+        printf ("saved kit=1,custom=1 -> restored kit=%d custom=%d\n", getKit(), proc.uiCustomKit.load() ? 1 : 0);
+        return 0;
+    }
     // SLIDE through the sequencer: an OVERLAPPING note must hold the first note's gate and glide to
     // the destination (set DL_SLIDESEQ=1). Replicates the bass trigger + slide-detect logic.
     if (std::getenv ("DL_SLIDESEQ"))

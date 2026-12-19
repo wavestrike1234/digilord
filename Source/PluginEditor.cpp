@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.213  2026-12-18"
+#define DL_BUILD "v10.214  2026-12-19"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1421,6 +1421,11 @@ void DigilordAudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcast
 {
     loadCustomKit();                 // host restored project state
     rollSampler.setPath (proc.getRollSample());
+    // a drum-pattern load (or host state restore) may change the chosen KIT: mirror the CUSTOM
+    // flag back into the editor so the KIT buttons and grid/EDIT view follow it.
+    const bool ck = proc.uiCustomKit.load();
+    if (ck != customKit) { customKit = ck; if (! ck) customKitEdit = false; updateKitButtons(); resized(); repaint(); }
+    else updateKitButtons();
 }
 
 //==============================================================================

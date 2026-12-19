@@ -740,10 +740,13 @@ juce::String DigilordAudioProcessor::exportDrumPatternFile() const
     {
         const juce::String id (d.id);
         // global drum params + each lane's R.PITCH (saved WITH the pattern, per request)
-        if (! (id.startsWith ("drums_") || id.endsWith ("_random_pitch"))) continue;
+        if (! (id.startsWith ("drums_") || id == "drum_kit" || id.endsWith ("_random_pitch"))) continue;
         if (id == "drums_preset" || id == "drums_preset_store") continue;
         if (auto* rv = apvts.getRawParameterValue (id)) xml.setAttribute (id, (double) rv->load());
     }
+    // remember the chosen KIT with the pattern: the drum_kit index (DS/9/8/7) above, plus whether the
+    // CUSTOM drop-in kit is active (its samples are embedded below under <customKit>).
+    xml.setAttribute ("customKit", uiCustomKit.load() ? 1 : 0);
     // also save the SMP grid + break params so the pattern recalls its sliced-sample programming
     {
         juce::String smpg;
@@ -789,10 +792,12 @@ bool DigilordAudioProcessor::importDrumPatternFile (const juce::String& text)
     for (int i = 0; i < xml->getNumAttributes(); ++i)
     {
         const juce::String id = xml->getAttributeName (i);
-        if (! (id.startsWith ("drums_") || id.startsWith ("break_") || id.endsWith ("_random_pitch"))) continue;
+        if (! (id.startsWith ("drums_") || id.startsWith ("break_") || id == "drum_kit" || id.endsWith ("_random_pitch"))) continue;
         if (auto* p = apvts.getParameter (id))
             p->setValueNotifyingHost (p->convertTo0to1 ((float) xml->getDoubleAttribute (id)));
     }
+    // restore the chosen KIT (CUSTOM flag; the drum_kit index was restored in the loop above)
+    uiCustomKit.store (xml->getIntAttribute ("customKit", uiCustomKit.load() ? 1 : 0) != 0);
     // SMP grid
     { const juce::String smpg = xml->getStringAttribute ("smpGrid");
       if (smpg.length() >= kSmpSlices * kSteps)
