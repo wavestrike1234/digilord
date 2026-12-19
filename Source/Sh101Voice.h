@@ -71,6 +71,10 @@ namespace dlsh101
         float  anNoteCents = 0.0f;                    // ANALOG per-note detune, picked at trigger
         // TB MODE (303-style) parallel envelope path
         int    mtbst = 0; float mtbae = 0.0f, mtbfe = 0.0f, mtbsw = 0.0f; bool mtbacn = false, mtbtie = false, mlgPrev = false;
+        // TB MODE note gate + fixed-time slide, mirroring the Bass (tb303) engine
+        int    mtbGateCtr = -1;    // samples until the ~50% note gate auto-closes (-1 = held: tie/slide)
+        int    mtbSlideCtr = 0;    // samples left in the fixed ~60 ms portamento ramp
+        double mtbSlideMul = 1.0;  // per-sample frequency multiplier during a TB slide (linear in pitch)
 
         juce::ADSR env;
         juce::dsp::StateVariableTPTFilter<float> f1, f2;
@@ -93,7 +97,10 @@ namespace dlsh101
         bool justTriggered = false;               // consumed by renderBlock for LFO retrigger
         bool tiePending = false;                  // this note overlapped a held one (legato) -> TB slide
 
-        void noteOn (int n)
+        // gateSamples: in TB MODE, how long the note's amp gate stays open before it auto-closes
+        // (the ~50% 303 note gate, tempo-scaled). 0 = HOLD until noteOff (ties/slides/legato). Ignored
+        // outside TB MODE, where the SH-101 ADSR + portamento run as before.
+        void noteOn (int n, float gateSamples = 0.0f)
         {
             tiePending = gate;                    // gate already open -> overlapping/legato note
             held.erase (std::remove (held.begin(), held.end(), n), held.end());
@@ -108,16 +115,29 @@ namespace dlsh101
             // the very first note so it doesn't swoop up from 0 Hz.
             if (curFreq <= 0.0) curFreq = targetFreq;
             gate = true;
+            // TB MODE (303-style) note gate + fixed ~60 ms legato slide - same behaviour as the Bass:
+            mtbGateCtr = (gateSamples > 0.0f) ? (int) gateSamples : -1;
+            if (tiePending)                        // overlapping note -> glide to the new pitch in 60 ms
+            {
+                mtbSlideCtr = std::max (1, (int) (0.060f * (float) sr));
+                mtbSlideMul = std::pow (targetFreq / std::max (1.0, curFreq), 1.0 / (double) mtbSlideCtr);
+                if (mtbGateCtr >= 0) mtbGateCtr = std::max (mtbGateCtr, mtbSlideCtr);
+            }
+            else mtbSlideCtr = 0;
         }
 
         void noteOff (int n)
         {
             held.erase (std::remove (held.begin(), held.end(), n), held.end());
-            if (held.empty()) { gate = false; if (mstg != 0) mstg = 4; }   // -> release
+            if (held.empty()) { gate = false; mtbGateCtr = -1; if (mstg != 0) mstg = 4; }   // -> release
             else              { targetFreq = midiToHz (held.back()); curNote = held.back(); }
         }
 
-        void allOff() { held.clear(); gate = false; if (mstg != 0) mstg = 4; }
+        void allOff() { held.clear(); gate = false; mtbGateCtr = -1; if (mstg != 0) mstg = 4; }
+
+        // --- test-only introspection (render harness: verify TB-mode gate/slide) ---
+        double testFreq()     const { return curFreq; }
+        bool   testGateOpen() const { return gate; }
 
         float rangeMul (int r) const
         {
@@ -181,10 +201,10 @@ namespace dlsh101
             }
             if (mlgPrev && ! gate && mtbst != 0) mtbst = 3;   // gate dropped -> TB release
             mlgPrev = gate;
-            // glide: SH-101 portamento; in TB MODE overlapping notes slide ~22ms, others jump
-            float glideCoef = (p.glide <= 0.0001f) ? 1.0f
+            // glide: SH-101 portamento (non-TB). In TB MODE the pitch instead glides over a fixed
+            // ~60 ms (linear in pitch) on overlapping/legato notes and jumps otherwise - see below.
+            const float glideCoef = (p.glide <= 0.0001f) ? 1.0f
                               : 1.0f - std::exp (-1.0f / std::max (1.0f, p.glide * p.glide * (float) sr * 4.0f + 1.0f));
-            if (tbon) glideCoef = mtbtie ? (1.0f - std::exp (-1.0f / (0.022f * (float) sr))) : 1.0f;
             // SH-101 ADSR times (per the spec)
             const float tA = p.atk * 6.7f + 0.0025f, tD = p.dec * 4.7f + 0.0052f, tR = p.rel * 4.7f + 0.0014f;
 
@@ -209,10 +229,18 @@ namespace dlsh101
                     const float tbdt = mtbacn ? 0.18f : (0.15f + p.dec * p.dec * 2.6f);
                     mtbfe *= std::exp (-4.0f / (tbdt * (float) sr));
                     mtbsw *= std::exp (-1.0f / (0.12f * (float) sr));
+                    // ~50% note gate (tempo-scaled, passed as gateSamples): a normal note releases;
+                    // a tie/slide note has mtbGateCtr < 0 and holds until noteOff.
+                    if (mtbGateCtr > 0 && --mtbGateCtr == 0) { gate = false; if (mtbst == 2) mtbst = 3; }
                 }
                 if (mstg == 0 && mtbst == 0 && ! gate) { L[i] = 0.0f; if (R != L) R[i] = 0.0f; continue; }
 
-                curFreq += (targetFreq - curFreq) * glideCoef;
+                if (tbon)   // TB MODE: fixed ~60 ms linear-in-pitch slide on ties, jump otherwise
+                {
+                    if (mtbtie && mtbSlideCtr > 0) { curFreq *= mtbSlideMul; if (--mtbSlideCtr == 0) curFreq = targetFreq; }
+                    else curFreq = targetFreq;
+                }
+                else curFreq += (targetFreq - curFreq) * glideCoef;   // SH-101 portamento
                 const float lfoV = lfo (p);
                 if (p.envTrig == 2 && gate && lfoWrapped) mstg = 1;   // ENV TRIG = LFO: retrig env each LFO cycle
                 const double f  = curFreq * (double) rangeMul (p.range)

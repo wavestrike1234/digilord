@@ -1369,8 +1369,9 @@ void DigilordAudioProcessor::generateNotes()
             // BASS in acid mode has its own ratios by rule: 10% slides, 30% accents. Other TB
             // voices (MELODY / MEL 2 in TB mode) keep the ~25% / ~25% feel.
             const bool  bassAcid = (gv == 1) && useAcid;
-            const int   qSlide = (int) std::round (n * (bassAcid ? 0.10 : 0.25));
-            const int   qAcc   = (int) std::round (n * (bassAcid ? 0.30 : 0.25));
+            const bool  melTb    = (gv == 2);   // melody tbPass runs only in TB MODE: 10% slides, no accents
+            const int   qSlide = (int) std::round (n * ((bassAcid || melTb) ? 0.10 : 0.25));
+            const int   qAcc   = (int) std::round (n * (melTb ? 0.0 : (bassAcid ? 0.30 : 0.25)));
             // SLIDES: only notes whose gap to the next is short (< 8 steps); shuffle, take qSlide
             std::vector<int> cand;
             for (int idx = 0; idx < n; ++idx) if (gapAt (idx) < 8) cand.push_back (idx);
@@ -1776,8 +1777,23 @@ void DigilordAudioProcessor::triggerStep (int s)
     }
     // MELODY is an SH-101 synth: in SH mode (TB MODE off) it never auto-slides - different overlapping
     // notes retrigger. (TB MODE affects GENERATE only, so leave legato available when it is on.)
-    const bool melNoSlide = getParam ("melody_tb_mode") < 0.5f;
-    playVoice (2, [&] (int n, bool, bool) { sh101.noteOn (n); },                     [&] (int n) { sh101.noteOff (n); }, melExtra, melNoSlide);
+    const bool melTbMode  = getParam ("melody_tb_mode") > 0.5f;
+    const bool melNoSlide = ! melTbMode;   // SH mode: overlaps retrigger; TB mode: overlaps slide (legato)
+    playVoice (2, [&] (int n, bool, bool)
+    {
+        if (melTbMode)
+        {
+            // TB MODE note gate (same as the Bass): hold for the drawn length, release 50% into the
+            // final step; a tie/slide (length overlaps the next note) holds open so the next note glides.
+            const int st  = rollStepFor (2);
+            const int len = juce::jmax (1, voiceLen[2][st].load());
+            int d = 1; for (; st + d < kRollSteps; ++d) if (voiceSeq[2][st + d].load() >= 0) break;
+            const bool slidFrom = (st + d < kRollSteps) && (len > d);
+            const float gateSamples = slidFrom ? 0.0f : ((float) len - 0.5f) * (float) stepSamples;
+            sh101.noteOn (n, gateSamples);
+        }
+        else sh101.noteOn (n);
+    }, [&] (int n) { sh101.noteOff (n); }, melExtra, melNoSlide);
     const bool m2tb = getParam ("melody_2_engine") > 0.5f;   // Melody 2: TB-303 (1) vs SH-101 (0)
     // Melody 2 on the SH engine (TB MODE off) is monophonic + no auto-slide, exactly like MELODY.
     const bool mel2NoSlide = ! m2tb && getParam ("melody_2_tb_mode") < 0.5f;
@@ -2211,7 +2227,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     sp.tempo   = (float) uiTempo.load();
     sp.vca     = (int) std::round (getParam ("melody_vca"));        // 0 ENV, 1 GATE
     sp.envTrig = (int) std::round (getParam ("melody_env_trig"));   // 0 GATE+TRIG, 1 GATE, 2 LFO
-    sp.tbMode  = false;   // MELODY keeps its OWN SH-101 envelope + portamento; TB MODE only affects GENERATE
+    sp.tbMode  = getParam ("melody_tb_mode") > 0.5f;   // TB MODE: 303-style envelope + slide replaces the SH env/portamento
 
     // --- BASS voice -> TB-303 engine ---
     dltb303::Params bp;

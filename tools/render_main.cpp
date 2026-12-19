@@ -2,6 +2,7 @@
 #include "../Source/ChordDb.h"
 #include "../Source/ChordMarkov.h"
 #include "../Source/Tb303Voice.h"
+#include "../Source/Sh101Voice.h"
 #include <set>
 #include "../Source/PluginEditor.h"
 #include "../Source/LedSelector.h"
@@ -115,6 +116,30 @@ int main()
         { step1(); if (! eng.testSliding() || std::abs (eng.testFreq() - target) < target * 0.002) { reach = i + 1; break; } }
         printf ("SLIDE: reached target in %d samples = %.1f ms (want ~60 ms); gate still open = %s\n",
                 reach, 1000.0 * reach / sr, eng.testGateOpen() ? "yes (legato)" : "no");
+        return 0;
+    }
+    // MELODY TB MODE: the SH-101 engine, with TB MODE on, must gate ~50% of a step and slide 60 ms
+    // on a tie (set DL_MELTB=1) - the same TB behaviour as the Bass.
+    if (std::getenv ("DL_MELTB"))
+    {
+        const double sr = 48000.0;
+        dlsh101::Engine eng; eng.prepare (sr, 64);
+        dlsh101::Params p; p.tbMode = true; p.glide = 0.0f;
+        juce::AudioBuffer<float> buf (1, 1);
+        auto step1 = [&] { buf.clear(); eng.renderBlock (buf, p, 0.0f); };
+        step1();
+        const double stepSamples = sr * 60.0 / 120.0 / 4.0;      // 6000 = 16th at 120 BPM
+        // GATE: 1-step note -> 50% gate
+        eng.noteOn (60, 0.5f * (float) stepSamples);
+        int closeAt = -1; for (int i = 0; i < (int) stepSamples * 2; ++i) { step1(); if (! eng.testGateOpen()) { closeAt = i + 1; break; } }
+        printf ("MEL TB gate: closed at %.1f ms (want ~62.5)\n", 1000.0 * closeAt / sr);
+        // SLIDE: held note then a tie (overlap) -> 60 ms glide
+        eng.allOff(); eng.noteOn (48, 0.0f);               // held
+        for (int i = 0; i < 3000; ++i) step1();
+        eng.noteOn (60, 0.0f);                              // overlap (gate still open) -> tie -> slide
+        const double target = 440.0 * std::pow (2.0, (60 - 69) / 12.0);
+        int reach = -1; for (int i = 0; i < (int) (sr * 0.2); ++i) { step1(); if (std::abs (eng.testFreq() - target) < target * 0.003) { reach = i + 1; break; } }
+        printf ("MEL TB slide: reached target in %.1f ms (want ~60); gate open=%s\n", 1000.0 * reach / sr, eng.testGateOpen() ? "yes" : "no");
         return 0;
     }
     // DRUM PATTERN remembers the chosen KIT (index + CUSTOM flag) across save/load (set DL_KITSAVE=1).
