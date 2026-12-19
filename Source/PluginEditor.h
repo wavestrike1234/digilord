@@ -387,6 +387,8 @@ private:
     static constexpr int kSteps = 32;                      // 2 measures across the grid
     int  rollViewBase[5] = { 40, 28, 40, 40, 40 };         // per-voice low note of the roll view (keyboard-drag scroll)
     bool draggingRollPitch = false;                        // dragging the keyboard strip to scroll pitch
+    bool auditioningKey = false;                           // holding a piano key to audition the active voice
+    int  rollNoteAtY (int y) const;                        // note under a Y position in the keyboard strip/notes
     int  rollPitchBase0 = 40; float rollPitchDragY0 = 0.0f;
     int lastStep = -1;
     bool lastRollRunning = false;   // running->stopped edge, to clear the roll playhead

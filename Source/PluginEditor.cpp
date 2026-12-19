@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.215  2026-12-19"
+#define DL_BUILD "v10.216  2026-12-19"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3857,6 +3857,16 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::rollNotesRect() const
     return rRollGrid.isEmpty() ? juce::Rectangle<int>() : rRollGrid.withTrimmedLeft (26);
 }
 
+int DigilordAudioProcessorEditor::rollNoteAtY (int y) const
+{
+    auto rn = rollNotesRect();
+    if (rn.isEmpty()) return -1;
+    const float lh = (float) rn.getHeight() / (float) kRollLanes;
+    const int lane = juce::jlimit (0, kRollLanes - 1, (int) ((y - rn.getY()) / lh));
+    const int note = rollViewBase[juce::jlimit (0, 4, activeVoice)] + (kRollLanes - 1 - lane);
+    return juce::jlimit (0, 127, note);
+}
+
 // ---- SONG MODE geometry + paint ----
 bool DigilordAudioProcessorEditor::songView() const { return proc.uiSongView.load() != 0; }
 
@@ -4127,12 +4137,12 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         repaintDesign (rRollGrid);
         return;
     }
-    // piano-roll keyboard strip (left of the notes): click-drag up/down to scroll the pitch view (like the Max)
+    // piano-roll keyboard strip (left of the notes): click/hold a key to AUDITION the active voice's
+    // sound (drag up/down to glide across keys). Pitch-view scrolling is on two-finger/wheel anywhere.
     if (! rRollGrid.isEmpty() && rRollGrid.withWidth (26).contains (p))
     {
-        draggingRollPitch = true;
-        rollPitchBase0  = rollViewBase[juce::jlimit (0, 4, activeVoice)];
-        rollPitchDragY0 = (float) p.y;
+        const int note = rollNoteAtY (p.y);
+        if (note >= 0) { auditioningKey = true; proc.uiAuditionNote.store (note); }
         return;
     }
     // piano roll: click a cell to place / clear a note, drag to paint
@@ -4219,6 +4229,8 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 {
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
+
+    if (auditioningKey) { const int nn = rollNoteAtY (p.y); if (nn >= 0) proc.uiAuditionNote.store (nn); return; }  // glide across keys
 
     if (rollMarquee) { rollMarqB = p; repaintDesign (rRollGrid); return; }   // ARROW: rubber-band select box
 
@@ -4355,6 +4367,7 @@ void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
         }
         rollAccentCand = -1;
     }
+    if (auditioningKey) { auditioningKey = false; proc.uiAuditionNote.store (-1); }   // release the auditioned key
     draggingLen = false; paintingGrid = false; smpBrushing = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
     draggingRollPitch = false; songDragCell = -1; sampleDragHandle = -1;
 }

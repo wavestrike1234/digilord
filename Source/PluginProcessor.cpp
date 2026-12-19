@@ -1593,6 +1593,36 @@ void DigilordAudioProcessor::advanceStep()
     triggerStep (step);
 }
 
+void DigilordAudioProcessor::serviceAudition()
+{
+    // Clicking a piano key sets uiAuditionNote to that note (-1 on release). Trigger the ACTIVE
+    // voice's synth so the key auditions its actual sound; the note is held (sustained) until release.
+    const int an = uiAuditionNote.load();
+    if (an == lastAuditionNote) return;
+    const int v   = juce::jlimit (0, 4, uiActiveVoice.load());
+    const bool m2tb = getParam ("melody_2_engine") > 0.5f;
+    auto nOff = [&] (int nn)
+    {
+        if (nn < 0) return;
+        switch (v) { case 0: juno.noteOff (nn); break; case 1: tb303.noteOff (nn); break;
+                     case 2: sh101.noteOff (nn); break;
+                     case 3: if (m2tb) tb303b.noteOff (nn); else juno2.noteOff (nn); break;
+                     case 4: sampler.noteOff (nn); break; }
+    };
+    auto nOn = [&] (int nn)
+    {
+        if (nn < 0) return;
+        switch (v) { case 0: juno.noteOn (nn); break;
+                     case 1: tb303.noteOn (nn, false, false, true, 0.0f); break;   // sustain -> hold while key down
+                     case 2: sh101.noteOn (nn, 0.0f); break;                        // gateSamples 0 -> hold
+                     case 3: if (m2tb) tb303b.noteOn (nn, false, false, true, 0.0f); else juno2.noteOn (nn); break;
+                     case 4: sampler.noteOn (nn, sampleParams()); break; }
+    };
+    nOff (lastAuditionNote);
+    nOn (an);
+    lastAuditionNote = an;
+}
+
 void DigilordAudioProcessor::triggerStep (int s)
 {
     step = s;
@@ -2519,6 +2549,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         uiSmpLoopPos.store (smpPos);
     }
     else uiSmpLoopPos.store (-1.0f);     // hide the cursor when stopped
+
+    serviceAudition();   // piano-key audition on the active voice (play/stop before rendering)
 
     // --- synth voices into their stereo buffers ---
     junoBuf.setSize (2, numSamples, false, false, true);  junoBuf.clear();

@@ -73,6 +73,7 @@ public:
     std::atomic<bool> uiCustomKit   { false }; // CUSTOM KIT engaged (play dropped samples, silence if empty)
     std::atomic<int>  uiSmpSelSlice { 0 };     // slice currently selected (from the audition pads)
     std::atomic<int>  uiSmpAudition { -1 };    // one-shot: audition this slice now, then reset to -1
+    std::atomic<int>  uiAuditionNote { -1 };   // play this note on the ACTIVE voice (piano-key click); -1 = note off
     std::atomic<float> uiSmpLoopPos { -1.0f }; // SMP playback position 0..1 (-1 silent) for the waveform cursor
     std::atomic<float> uiTempo      { 120.0f };// tempo the sequencer is running at (host-linked); shown on the panel
     std::atomic<int>   uiHostSync   { 0 };     // 1 = following the host transport (Ableton), 0 = standalone clock
@@ -229,6 +230,8 @@ public:
 private:
     void advanceStep();
     void triggerStep (int s);
+    void serviceAudition();                 // play/stop the piano-key audition note on the active voice
+    int  lastAuditionNote = -1;             // audio-thread: note currently held by the audition
     long lastAbsStep = -1;                        // host-synced 16th-note index last fired
     bool seqRunPrev = false;                      // was the sequencer running last block (for stop-edge detection)
     bool m2EnginePrev = false;                     // Melody 2 engine last block (release both on a TB<->SH flip)
