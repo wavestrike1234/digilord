@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.208  2026-12-18"
+#define DL_BUILD "v10.209  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3361,7 +3361,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     // piano-roll grid — OLED screen with a keyboard strip at the left edge
     else if (! rRollGrid.isEmpty())
     {
-        const int   lanes = kRollLanes;                 // 12 semitones (one octave)
+        const int   lanes = kRollLanes;                 // ~1.7 octaves of semitone lanes (scrollable)
         auto full   = rRollGrid;
         auto rKeys  = full.removeFromLeft (26);          // keyboard strip
         auto rNotes = full;                              // note area to the right of the keys
@@ -3473,9 +3473,16 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.fillRect (kr.reduced (0.0f, 0.5f));
             g.setColour (dl::border.withAlpha (0.5f));
             g.drawHorizontalLine ((int) kr.getY(), (float) rKeys.getX(), (float) rKeys.getRight());
-            if (semi == 0)   // label the C
-            { g.setColour (dl::ink); g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)));
-              g.drawText ("C", kr.reduced (2.0f), juce::Justification::centredRight, false); }
+            if (semi == 0)   // C key: big BLACK note+octave label, e.g. C3 (MIDI 60 = C3 -> oct = midi/12 - 2)
+            {
+                const int midi = vbase + (kRollLanes - 1 - i);
+                const int oct  = midi / 12 - 2;
+                auto kb = kr.reduced (1.0f);                               // stay inside the key border
+                const float fh = juce::jmin (kb.getHeight(), kb.getWidth() * 0.78f);  // as large as fits "C#"
+                g.setColour (juce::Colours::black);
+                g.setFont (juce::Font (juce::FontOptions().withHeight (fh)));
+                g.drawText ("C" + juce::String (oct), kb, juce::Justification::centred, false);
+            }
         }
         g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rNotes, 1);
