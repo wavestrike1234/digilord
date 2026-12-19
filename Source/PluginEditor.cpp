@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.210  2026-12-18"
+#define DL_BUILD "v10.211  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3477,10 +3477,13 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             {
                 const int midi = vbase + (kRollLanes - 1 - i);
                 const int oct  = midi / 12 - 2;
-                auto kb = kr.reduced (1.0f);                               // stay inside the key border
-                const float fh = juce::jmin (kb.getHeight(), kb.getWidth() * 0.78f);  // as large as fits "C#"
+                auto kb = kr.reduced (0.5f);                               // use nearly the whole key
+                // big + bold: glyphs almost touch the key's top and bottom border (height-driven,
+                // capped so "C3" still fits the key width)
+                const float fh = juce::jmin (kb.getHeight() * 1.45f, kb.getWidth() * 0.72f);
+                juce::Font f (juce::FontOptions().withHeight (fh)); f.setBold (true);
                 g.setColour (juce::Colours::black);
-                g.setFont (juce::Font (juce::FontOptions().withHeight (fh)));
+                g.setFont (f);
                 g.drawText ("C" + juce::String (oct), kb, juce::Justification::centred, false);
             }
         }
