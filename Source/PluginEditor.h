@@ -15,6 +15,7 @@
 #include "ArpPatternLeds.h"
 #include "LedToggle.h"
 #include <vector>
+#include <set>
 #include <memory>
 #include <map>
 #include <functional>
@@ -102,6 +103,7 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp   (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed (const juce::KeyPress&) override;
     juce::Rectangle<int> gridHandleRect() const;     // draggable step-length handle (grid upper-right)
     juce::Rectangle<int> rollNotesRect() const;      // piano-roll note area (right of the keyboard keys)
     juce::Rectangle<int> rollHandleRect() const;     // piano-roll length handle
@@ -120,6 +122,39 @@ public:
     int  rollPaintPitch = -1;     // pitch (or -1) being painted across the roll
     int  rollDragOnset = -1;      // step index of the note being length-dragged (-1 = none)
     int  rollAccentCand = -1;     // BASS onset clicked; accent on click-release unless a drag lengthens it
+    // ---- piano-roll edit tool (PENCIL draw vs ARROW select) + selection ----
+    // small toggle that draws a pencil icon (ON = pencil/draw mode, OFF = arrow/select mode)
+    struct PencilButton : juce::Button
+    {
+        PencilButton() : juce::Button ("pencil") {}
+        void paintButton (juce::Graphics& g, bool over, bool /*down*/) override
+        {
+            auto r = getLocalBounds().toFloat();
+            const bool on = getToggleState();
+            g.setColour (on ? juce::Colour (0xffff8a3d) : juce::Colour (0xff2b2f36));
+            g.fillRoundedRectangle (r, 3.0f);
+            g.setColour (juce::Colour (0xff6a6f78));
+            g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
+            auto b = r.reduced (r.getWidth() * 0.22f, r.getHeight() * 0.22f);
+            const juce::Colour ink = on ? juce::Colours::black : juce::Colour (0xffd8dadf);
+            juce::Point<float> lo (b.getX(), b.getBottom()), hi (b.getRight(), b.getY());
+            const float along = 0.78f;
+            juce::Point<float> neck (lo.x + (hi.x - lo.x) * along, lo.y + (hi.y - lo.y) * along);
+            g.setColour (ink);
+            g.drawLine ({ lo, neck }, juce::jmax (2.0f, b.getWidth() * 0.26f));
+            juce::Path tip; tip.addTriangle (neck.x - b.getWidth() * 0.12f, neck.y + b.getHeight() * 0.12f,
+                                             neck.x + b.getWidth() * 0.12f, neck.y - b.getHeight() * 0.12f, hi.x, hi.y);
+            g.fillPath (tip);
+            if (over) { g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRoundedRectangle (r, 3.0f); }
+        }
+    };
+    PencilButton pencilBtn;       // to the right of INST SEL: toggles pencil(draw)/arrow(select)
+    bool rollPencil = true;       // true = pencil (draw notes), false = arrow (marquee select)
+    std::set<int> rollSel;        // selected note onset indices on the current voice (drawn purple)
+    bool rollMarquee = false;     // currently dragging a selection box
+    juce::Point<int> rollMarqA, rollMarqB;   // marquee corners (design coords)
+    void moveSelectedNotes (int dStep, int dPitch);   // arrow-key nudge
+    void deleteSelectedNotes();
     // ---- SMP / BREAK slicer page ----
     bool onSmpPage() const { return activeDrum == 8 && ! customKit && ! sampleMode; }
     juce::Rectangle<int> smpPadsArea() const;        // the 16 audition pads strip

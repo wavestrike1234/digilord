@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.212  2026-12-18"
+#define DL_BUILD "v10.213  2026-12-18"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -179,6 +179,14 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     voiceKnobCap.setColour (juce::Label::textColourId, dl::ink);
     voiceKnobCap.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (voiceKnobCap);
+    // PENCIL / ARROW tool toggle (to the right of INST SEL). Pressed = pencil (draw notes);
+    // released = arrow (marquee-select, keyboard edit). The icon is drawn in the button's paint.
+    pencilBtn.setClickingTogglesState (true);
+    pencilBtn.setToggleState (rollPencil, juce::dontSendNotification);
+    pencilBtn.onClick = [this] { rollPencil = pencilBtn.getToggleState(); if (! rollPencil) grabKeyboardFocus(); repaintDesign (rRollGrid); };
+    pencilBtn.setWantsKeyboardFocus (false);
+    addAndMakeVisible (pencilBtn);
+    setWantsKeyboardFocus (true);   // so the roll can take Delete / arrow-key edits in ARROW mode
     // drum selector (8 drums + a SAMPLE row)
     for (int i = 0; i < 9; ++i)
     {
@@ -2419,11 +2427,14 @@ void DigilordAudioProcessorEditor::resized()
 
         // VOICE encoder (under the PIANO ROLL title): one rotary selecting CHORDS / BASS / MELODY /
         // MEL 2 / SAMPLE. Replaces the old row of voice buttons above the grid.
-        { auto row = leftCol.removeFromTop (50);
+        { auto row = leftCol.removeFromTop (62);
           voiceKnobCap.setBounds (row.getX(), row.getY(), row.getWidth(), 11);
-          // wide enough that the voice name (CHORDS/MELODY/SAMPLE) in the value box isn't clipped;
-          // the rotary draws in the upper area, the name sits in the text box below it
-          voiceKnob.setBounds (juce::Rectangle<int> (0, 0, 84, 38).withCentre ({ row.getCentreX(), row.getY() + 11 + 19 }));
+          auto body = row.withTrimmedTop (12);                        // 50 tall
+          // bigger INST SEL encoder on the left, PENCIL/arrow tool button to its right
+          const int knobW = 104, pencW = 26, gp = 8;
+          const int grpX = body.getX() + juce::jmax (0, (body.getWidth() - (knobW + gp + pencW)) / 2);
+          voiceKnob.setBounds (grpX, body.getY(), knobW, body.getHeight());
+          pencilBtn.setBounds (grpX + knobW + gp, body.getCentreY() - pencW / 2, pencW, pencW);
           voiceKnob.setValue ((double) activeVoice, juce::dontSendNotification);
           voiceKnob.updateText(); }
         leftCol.removeFromTop (5);
@@ -2460,12 +2471,12 @@ void DigilordAudioProcessorEditor::resized()
         // RIGHT (under PAGE 1/2). LENGTH = selected voice's STEPS (1..64). PAGE FOLLOW = a
         // small square button + LED; on = view auto-follows the playhead, off = view holds
         // the selected page (both pages still play) for easier sequence entry.
-        { auto row = leftCol.removeFromTop (64);
+        { auto row = leftCol.removeFromTop (52);
           auto le = row.removeFromLeft (80);                 // LENGTH column (under SHIFT)
           auto pf = row;                                      // PAGE FOLLOW column (under PAGE)
           rollLenCap.setBounds (le.getX(), le.getY(), le.getWidth(), 11);
-          rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, 46, 48)
-                                   .withCentre ({ le.getCentreX(), le.getY() + 11 + 21 }));
+          rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, 40, 40)
+                                   .withCentre ({ le.getCentreX(), le.getY() + 11 + 18 }));
           rollCaps.push_back ({ { pf.getX(), pf.getY(), pf.getWidth(), 11 }, "PAGE FOLLOW" });
           if (pageFollowSel)
           {
@@ -3428,10 +3439,13 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             if (lane < 0 || lane >= lanes) continue;            // off the visible range (scroll to see it)
             auto cell = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
                                                 rNotes.getY() + (float) lane * lh, w, lh).reduced (2.0f);
-            // BASS accented steps (second click) render blue; everything else orange
+            // BASS accented steps (second click) render blue; selected (ARROW mode) render purple;
+            // everything else orange
             const bool accented = (av == 1) && proc.voiceAcc[av][off + s].load() > 0;
-            const juce::Colour glow = accented ? juce::Colour (0xff2f6be0) : dl::orange;
-            const juce::Colour body = accented ? juce::Colour (0xff5a93ff) : dl::orangeLit;
+            const bool selected = rollSel.count (off + s) > 0;
+            juce::Colour glow = accented ? juce::Colour (0xff2f6be0) : dl::orange;
+            juce::Colour body = accented ? juce::Colour (0xff5a93ff) : dl::orangeLit;
+            if (selected) { glow = juce::Colour (0xff8a3df0); body = juce::Colour (0xffb06bff); }
             g.setColour (glow.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
             g.setColour (body); g.fillRoundedRectangle (cell, 2.0f);
 
@@ -3503,6 +3517,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 g.fillRect (juce::Rectangle<float> (cx, (float) rNotes.getY(), sw, (float) rNotes.getHeight())
                                 .getIntersection (rNotes.toFloat()));
             }
+        }
+        // ARROW-mode marquee selection box
+        if (rollMarquee)
+        {
+            juce::Rectangle<int> box (juce::Point<int> (juce::jmin (rollMarqA.x, rollMarqB.x), juce::jmin (rollMarqA.y, rollMarqB.y)),
+                                      juce::Point<int> (juce::jmax (rollMarqA.x, rollMarqB.x), juce::jmax (rollMarqA.y, rollMarqB.y)));
+            box = box.getIntersection (rNotes);
+            g.setColour (juce::Colour (0xffb06bff).withAlpha (0.18f)); g.fillRect (box);
+            g.setColour (juce::Colour (0xffb06bff).withAlpha (0.90f)); g.drawRect (box, 1);
         }
     }
 
@@ -4111,6 +4134,18 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     auto rn = rollNotesRect();
     if (! rn.isEmpty() && rn.contains (p))
     {
+        // Any click in the grid clears the purple selection. In ARROW mode a drag then rubber-bands
+        // a selection box instead of drawing.
+        const bool hadSel = ! rollSel.empty();
+        rollSel.clear();
+        if (! rollPencil)
+        {
+            rollMarquee = true; rollMarqA = p; rollMarqB = p;
+            grabKeyboardFocus();
+            repaintDesign (rRollGrid);
+            return;
+        }
+        if (hadSel) repaintDesign (rRollGrid);
         const float sw = (float) rn.getWidth() / (float) kSteps;
         const float lh = (float) rn.getHeight() / (float) kRollLanes;
         const int step = (int) ((p.x - rn.getX()) / sw);
@@ -4179,6 +4214,8 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 {
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
+
+    if (rollMarquee) { rollMarqB = p; repaintDesign (rRollGrid); return; }   // ARROW: rubber-band select box
 
     if (sampleDragHandle >= 0 && ! rRollGrid.isEmpty())    // SAMPLE EDIT: drag a waveform handle
     {
@@ -4273,6 +4310,34 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 
 void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 {
+    // ARROW marquee released: select every note whose onset cell falls inside the box (purple).
+    if (rollMarquee)
+    {
+        rollMarquee = false;
+        auto rn = rollNotesRect();
+        if (! rn.isEmpty())
+        {
+            const juce::Rectangle<int> box (juce::Point<int> (juce::jmin (rollMarqA.x, rollMarqB.x), juce::jmin (rollMarqA.y, rollMarqB.y)),
+                                            juce::Point<int> (juce::jmax (rollMarqA.x, rollMarqB.x), juce::jmax (rollMarqA.y, rollMarqB.y)));
+            const float sw = (float) rn.getWidth() / (float) kSteps;
+            const float lh = (float) rn.getHeight() / (float) kRollLanes;
+            const int av = juce::jlimit (0, 4, activeVoice);
+            const int off = rollPageOffset();
+            for (int s = 0; s < kSteps; ++s)
+            {
+                const int idx = off + s;
+                const int n = proc.voiceSeq[av][idx].load();
+                if (n < 0) continue;
+                const int lane = (kRollLanes - 1) - (n - rollViewBase[av]);
+                if (lane < 0 || lane >= kRollLanes) continue;
+                juce::Rectangle<int> cell ((int) (rn.getX() + s * sw), (int) (rn.getY() + lane * lh),
+                                           juce::jmax (1, (int) sw), juce::jmax (1, (int) lh));
+                if (box.intersects (cell)) rollSel.insert (idx);
+            }
+        }
+        repaintDesign (rRollGrid);
+        return;
+    }
     // BASS onset clicked without a lengthen-drag: cycle note -> accent (blue) -> delete
     if (rollAccentCand >= 0)
     {
@@ -4289,14 +4354,65 @@ void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
     draggingRollPitch = false; songDragCell = -1; sampleDragHandle = -1;
 }
 
+bool DigilordAudioProcessorEditor::keyPressed (const juce::KeyPress& k)
+{
+    // ARROW-mode edits on the purple selection: Delete removes, arrow keys nudge step/pitch.
+    if (rollSel.empty()) return false;
+    if (k == juce::KeyPress::deleteKey || k == juce::KeyPress::backspaceKey) { deleteSelectedNotes(); return true; }
+    if (k == juce::KeyPress::leftKey)  { moveSelectedNotes (-1,  0); return true; }
+    if (k == juce::KeyPress::rightKey) { moveSelectedNotes (+1,  0); return true; }
+    if (k == juce::KeyPress::upKey)    { moveSelectedNotes ( 0, +1); return true; }
+    if (k == juce::KeyPress::downKey)  { moveSelectedNotes ( 0, -1); return true; }
+    return false;
+}
+
+void DigilordAudioProcessorEditor::deleteSelectedNotes()
+{
+    const int av = juce::jlimit (0, 4, activeVoice);
+    for (int idx : rollSel)
+        if (idx >= 0 && idx < DigilordAudioProcessor::kRollSteps)
+        { proc.voiceSeq[av][idx].store (-1); proc.voiceLen[av][idx].store (1); proc.voiceAcc[av][idx].store (0); }
+    rollSel.clear();
+    repaintDesign (rRollGrid);
+}
+
+void DigilordAudioProcessorEditor::moveSelectedNotes (int dStep, int dPitch)
+{
+    const int av = juce::jlimit (0, 4, activeVoice);
+    const int R  = DigilordAudioProcessor::kRollSteps;
+    struct N { int idx, pitch, len, acc; };
+    std::vector<N> notes;
+    for (int idx : rollSel)
+        if (idx >= 0 && idx < R && proc.voiceSeq[av][idx].load() >= 0)
+            notes.push_back ({ idx, proc.voiceSeq[av][idx].load(), proc.voiceLen[av][idx].load(), proc.voiceAcc[av][idx].load() });
+    if (notes.empty()) return;
+    for (auto& nn : notes)                                   // block the whole move if any note would leave range
+    {
+        const int ns = nn.idx + dStep, np = nn.pitch + dPitch;
+        if (ns < 0 || ns >= R || np < 0 || np > 127) return;
+    }
+    for (auto& nn : notes) { proc.voiceSeq[av][nn.idx].store (-1); proc.voiceLen[av][nn.idx].store (1); proc.voiceAcc[av][nn.idx].store (0); }
+    std::set<int> moved;
+    for (auto& nn : notes)
+    {
+        const int ni = nn.idx + dStep;
+        proc.voiceSeq[av][ni].store (nn.pitch + dPitch);
+        proc.voiceLen[av][ni].store (nn.len);
+        proc.voiceAcc[av][ni].store (nn.acc);
+        moved.insert (ni);
+    }
+    rollSel.swap (moved);
+    repaintDesign (rRollGrid);
+}
+
 void DigilordAudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
-    // scroll the piano-roll pitch view with the mouse wheel ONLY while the cursor is over the
-    // black/white piano-keys strip (deliberate) - so working in the note grid never scrolls it
-    // out from under you (which also made notes hard to click off)
-    if (! rRollGrid.isEmpty() && ! songView() && rRollGrid.withWidth (26).contains (p))
+    // two-finger / wheel scroll of the piano-roll pitch view works ANYWHERE over the roll (not just
+    // the keyboard strip). Scrolling is a distinct gesture from a click-drag edit, so it won't fight
+    // note editing.
+    if (! rRollGrid.isEmpty() && ! songView() && rRollGrid.contains (p))
     {
         const int av = juce::jlimit (0, 4, activeVoice);
         const int d  = (w.deltaY >= 0.0f ? 1 : -1) * juce::jmax (1, juce::roundToInt (std::abs (w.deltaY) * 3.0f));
