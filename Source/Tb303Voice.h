@@ -53,9 +53,13 @@ namespace dltb303
             z1 = z2 = z3 = z4 = 0.0f; fbz = 0.0f;
             ohp = ol1 = ol2 = 0.0f;
             held.clear(); gate = false; curAccent = false; curNote = -1; sliding = false;
+            gateCtr = -1; slideCtr = 0; slideMul = 1.0;
         }
 
-        void noteOn (int midi, bool accented = false, bool slide = false, bool sustain = false)
+        // gateSamples: how long the note's amp gate stays open before it auto-closes (the ~50%
+        // 303 note gate, scaled with tempo). Pass 0 to HOLD the gate until the next noteOff -
+        // used for ties / slides (legato) and SUSTAIN steps.
+        void noteOn (int midi, bool accented = false, bool slide = false, bool sustain = false, float gateSamples = 0.0f)
         {
             // Monophonic: track ONE current note instead of an ever-growing held list.
             // A slide only glides when a note is already sounding; otherwise it retriggers
@@ -69,6 +73,19 @@ namespace dltb303
             gate = true;
             sustaining = sustain;
             sliding = glide;
+            // GATE length: a normal 303 note holds ~50% of a step then releases (gateSamples); ties /
+            // slides / sustain pass 0 and hold until the next note closes them.
+            gateCtr = (gateSamples > 0.0f) ? (int) gateSamples : -1;
+            // SLIDE: fixed-time portamento - glide to the target pitch in exactly slideMs (~60 ms),
+            // linear in pitch (constant semitones/sec), independent of tempo. Hold the gate at least
+            // that long so the glide always completes as one legato note.
+            if (glide)
+            {
+                slideCtr = std::max (1, (int) (curSlideMs * 0.001f * (float) sampleRate));
+                slideMul = std::pow (tbtg / std::max (1.0e-6, tbf), 1.0 / (double) slideCtr);
+                if (gateCtr >= 0) gateCtr = std::max (gateCtr, slideCtr);
+            }
+            else slideCtr = 0;
             // ANALOG: pick a fresh per-note detune (xorshift off the S&H state)
             { rngState ^= rngState << 13; rngState ^= rngState >> 17; rngState ^= rngState << 5;
               const float r = (float) (rngState & 0xffffff) / (float) 0x800000 - 1.0f;   // -1..1
@@ -95,11 +112,17 @@ namespace dltb303
             if (midi == curNote)
             {
                 curNote = -1;
+                gateCtr = -1;
                 if (! sustaining) { gate = false; if (tbst == 2) tbst = 3; }   // sustain holds until next note
             }
         }
 
-        void allOff() { held.clear(); gate = false; curNote = -1; sliding = false; tbst = (tbst == 2) ? 3 : tbst; }
+        void allOff() { held.clear(); gate = false; curNote = -1; sliding = false; gateCtr = -1; tbst = (tbst == 2) ? 3 : tbst; }
+
+        // --- test-only introspection (used by the render harness to verify gate/slide timing) ---
+        double testFreq()     const { return tbf; }
+        bool   testGateOpen() const { return gate; }
+        bool   testSliding()  const { return sliding; }
 
         void renderBlock (juce::AudioBuffer<float>& stereo, const Params& p)
         {
@@ -108,18 +131,28 @@ namespace dltb303
             auto* R = stereo.getNumChannels() > 1 ? stereo.getWritePointer (1) : L;
             const double sr = sampleRate;
             pendingAnalogAmt = p.analogAmt;   // ANALOG: remember amount so the next noteOn can scale its detune
+            curSlideMs = p.slideMs;           // mirror glide time so noteOn can size the 60 ms ramp
             const double anMul = std::pow (2.0, (double) (anNoteCents + p.analogDrift) / 1200.0);  // ANALOG pitch offset
             const float  hpc = 1.0f - std::exp (-6.2831853f * 140.0f / (float) sr);   // feedback HP
             const float  ohpC = 1.0f - std::exp (-6.2831853f * 100.0f / (float) sr);  // output coupling HP
             const float  olC  = 1.0f - std::exp (-6.2831853f * 7000.0f / (float) sr); // top roll-off
-            const float  slideCoef = 1.0f - std::exp (-1.0f / std::max (1.0f, p.slideMs * 0.001f * 0.35f * (float) sr));
             const float  ratPreC  = 1.0f - std::exp (-6.2831853f * 500.0f  / (float) sr);   // RAT pre-emphasis split (~500 Hz)
             const float  ratPostC = 1.0f - std::exp (-6.2831853f * 3500.0f / (float) sr);   // RAT FILTER tone (~3.5 kHz)
 
             for (int i = 0; i < n; ++i)
             {
-                // pitch glide (slides ramp; new notes already jumped in noteOn)
-                tbf += (tbtg - tbf) * (sliding ? slideCoef : 1.0f);
+                // pitch glide: fixed-time ~60 ms portamento, linear in pitch. A normal note already
+                // jumped to tbtg in noteOn and just holds there.
+                if (sliding)
+                {
+                    if (slideCtr > 0) { tbf *= slideMul; if (--slideCtr == 0) { tbf = tbtg; sliding = false; } }
+                    else { tbf = tbtg; sliding = false; }
+                }
+                else tbf = tbtg;
+
+                // GATE auto-close: the ~50% 303 note gate. Held notes (ties/slides/sustain) have
+                // gateCtr < 0 and are closed by the sequencer's noteOff instead.
+                if (gateCtr > 0 && --gateCtr == 0) { gate = false; if (tbst == 2) tbst = 3; }
 
                 // amp envelope: snappy attack, long gated decay, short release
                 // (SUSTAIN holds the decay stage flat until the next note)
@@ -281,6 +314,10 @@ namespace dltb303
         float  ohpR = 0, ol1R = 0, ol2R = 0;                        // output stage (right)
         float  ratPreL = 0, ratPreR = 0, ratPostL = 0, ratPostR = 0;  // RAT distortion pre/post filter state
         bool   gate = false, curAccent = false, sustaining = false, sliding = false;
+        int    gateCtr = -1;             // samples until the 50% note-gate auto-closes (-1 = held: tie/slide/sustain)
+        int    slideCtr = 0;             // samples left in the fixed-time (60 ms) portamento ramp
+        double slideMul = 1.0;           // per-sample frequency multiplier during a slide (linear in pitch)
+        float  curSlideMs = 60.0f;       // glide time in ms, mirrored from Params each block
         int    curNote = -1;             // the single currently-held note (monophonic)
         float  brrp = 0.0f, brrs = 0.0f;                            // RR random target + smoothed position
         double lfo1ph = 0.0, lfo2ph = 0.0;    // MOD LFO phases (0..1)

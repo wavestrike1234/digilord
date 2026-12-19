@@ -1744,7 +1744,17 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (bsOn        && (bassOctCount % bsEvery)  == 0) bassSustain = true;
         }
     }
-    playVoice (1, [&] (int n, bool slide, bool accent) { tb303.noteOn (n, accent, slide, bassSustain); }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
+    playVoice (1, [&] (int n, bool slide, bool accent)
+    {
+        // 303 note gate: a normal note holds ~50% of a 16th step (tempo-scaled) then releases. A note
+        // that is slid/tied FROM (its length overlaps the next note) or a SUSTAIN step holds the gate
+        // open (legato) - pass 0 so the engine doesn't auto-close it.
+        const int st = rollStepFor (1);
+        int d = 1; for (; st + d < kRollSteps; ++d) if (voiceSeq[1][st + d].load() >= 0) break;
+        const bool slidFrom = (st + d < kRollSteps) && (voiceLen[1][st].load() > d);
+        const float gateSamples = (slidFrom || bassSustain) ? 0.0f : 0.5f * (float) stepSamples;
+        tb303.noteOn (n, accent, slide, bassSustain, gateSamples);
+    }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
     // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (randomly +/-1 or +/-2 oct every N)
     int melExtra = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;
     {

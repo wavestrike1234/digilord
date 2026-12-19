@@ -1,6 +1,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/ChordDb.h"
 #include "../Source/ChordMarkov.h"
+#include "../Source/Tb303Voice.h"
 #include <set>
 #include "../Source/PluginEditor.h"
 #include "../Source/LedSelector.h"
@@ -81,6 +82,39 @@ int main()
                 kN[juce::jlimit(0,11,kc)], kS[juce::jlimit(0,4,sc2)],
                 kN[juce::jlimit(0,11,kb)], kS[juce::jlimit(0,4,sb)],
                 (km==kc && km==kb && sm==sc2 && sm==sb) ? "UNCHANGED (pass)" : "CHANGED (FAIL)");
+        return 0;
+    }
+    // TB-303 gate + slide calibration: normal note gates ~50% of a step; slide glides in exactly
+    // ~60 ms, independent of tempo (set DL_TB303=1).
+    if (std::getenv ("DL_TB303"))
+    {
+        const double sr = 48000.0;
+        dltb303::Engine eng; eng.prepare (sr, 64);
+        dltb303::Params p; p.slideMs = 60.0f;
+        juce::AudioBuffer<float> buf (2, 1);
+        auto step1 = [&] { buf.clear(); eng.renderBlock (buf, p); };
+        step1();   // one block so curSlideMs picks up p.slideMs
+
+        // GATE: 125 ms step (a 16th at 120 BPM) -> 50% gate = 62.5 ms. Measure when the gate closes.
+        const double stepSamples = sr * 60.0 / 120.0 / 4.0;      // 16th-note at 120 BPM
+        const float gateSamp = 0.5f * (float) stepSamples;
+        eng.noteOn (60, false, false, false, gateSamp);
+        int closeAt = -1;
+        for (int i = 0; i < (int) stepSamples * 2; ++i) { step1(); if (! eng.testGateOpen()) { closeAt = i + 1; break; } }
+        printf ("GATE: closed at %d samples = %.1f ms (want %.1f ms, 50%% of a %.1f ms step)\n",
+                closeAt, 1000.0 * closeAt / sr, 1000.0 * gateSamp / sr, 1000.0 * stepSamples / sr);
+
+        // SLIDE: play C2 (held), then slide to C3; measure how long tbf takes to reach the target.
+        eng.allOff();
+        eng.noteOn (48, false, false, false, 0.0f);             // held (gate stays open)
+        for (int i = 0; i < 2000; ++i) step1();                 // let pitch settle at C2
+        const double target = 440.0 * std::pow (2.0, (60 - 69) / 12.0);
+        eng.noteOn (60, false, true, false, 0.0f);              // slide up to C3 (legato)
+        int reach = -1;
+        for (int i = 0; i < (int) (sr * 0.2); ++i)
+        { step1(); if (! eng.testSliding() || std::abs (eng.testFreq() - target) < target * 0.002) { reach = i + 1; break; } }
+        printf ("SLIDE: reached target in %d samples = %.1f ms (want ~60 ms); gate still open = %s\n",
+                reach, 1000.0 * reach / sr, eng.testGateOpen() ? "yes (legato)" : "no");
         return 0;
     }
     // BASS ACID generator ratios: ~90% 16ths, ~10% slides, ~30% accents (set DL_BASSGEN=1).
