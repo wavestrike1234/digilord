@@ -1724,13 +1724,13 @@ void DigilordAudioProcessor::triggerStep (int s)
     // snapped to the master key/scale. With LOCK OFF the sequencer plays the written notes LITERALLY -
     // no key-based transpose (otherwise a drifting auto-detected key would silently change the pitch
     // of a pattern whose notes never moved).
-    int keyTrans = 0;
-    if (getParam ("master_lock") > 0.5f && detectedKey.load() >= 0)
-    {
-        keyTrans = (int) std::round (getParam ("master_key")) - detectedKey.load();
-        while (keyTrans >  6) keyTrans -= 12;         // move to the NEAREST instance of the target key
-        while (keyTrans < -6) keyTrans += 12;
-    }
+    // IMPORTANT: no playhead-time transpose. GENERATE already writes every voice's notes in the
+    // effective (master, when locked) key, and lockToScale keeps them in the master scale. The old
+    // code transposed the whole sequence by (master_key - live detectedKey); because detectedKey is
+    // re-derived from the MELODY every block, regenerating the melody changed it and silently shifted
+    // EVERY voice (so the bass drifted key when you regenerated a melody, and each new melody came out
+    // in a different key). The notes are already in key, so this stays 0.
+    const int keyTrans = 0;
 
     // every voice plays its OWN line at its OWN length (selectors only change the view)
     static const char* stepsId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };

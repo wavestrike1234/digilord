@@ -146,6 +146,25 @@ int main()
         printf ("MEL TB slide: reached target in %.1f ms (want ~60); gate open=%s\n", 1000.0 * reach / sr, eng.testGateOpen() ? "yes" : "no");
         return 0;
     }
+    // KEY LOCK: with lock ON, regenerating a melody keeps every voice in the master scale and does
+    // NOT disturb the bass (DL_LOCKTEST=1).
+    if (std::getenv ("DL_LOCKTEST"))
+    {
+        using P = DigilordAudioProcessor;
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setp ("master_lock", 1.0f); setp ("master_key", 5.0f); setp ("master_scale", 4.0f);   // F minor, locked
+        setp ("generate_notes", 12.0f); setp ("generate_dens", 1.0f);
+        // F natural minor pitch classes: F G Ab Bb C Db Eb = 5,7,8,10,0,1,3
+        std::set<int> scalePc = {5,7,8,10,0,1,3};
+        auto inScale = [&] (int v) { int bad=0,tot=0; for (int s=0;s<64;++s){ int n=proc.voiceSeq[v][s].load(); if(n>=0){++tot; if(!scalePc.count(n%12))++bad;} } return std::make_pair(tot,bad); };
+        proc.uiActiveVoice.store (1); proc.generateNotes();
+        std::vector<int> bass0; for (int s=0;s<64;++s) bass0.push_back (proc.voiceSeq[1][s].load());
+        proc.uiActiveVoice.store (2);
+        for (int t=0;t<3;++t){ proc.generateNotes(); auto [tot,bad]=inScale(2); printf("melody gen %d: %d notes, %d out-of-scale\n",t,tot,bad); }
+        std::vector<int> bass1; for (int s=0;s<64;++s) bass1.push_back (proc.voiceSeq[1][s].load());
+        printf ("bass unchanged after 3 melody regens: %s\n", (bass0==bass1) ? "YES" : "NO");
+        return 0;
+    }
     // GENERATE controls: DENSITY scales note count, NOTES limits the pitch palette (DL_GENCTL=1).
     if (std::getenv ("DL_GENCTL"))
     {
