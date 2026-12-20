@@ -1,23 +1,22 @@
 #pragma once
-// MelodyMarkov - melodic lines that actually sound like the uploaded melody MIDI database.
+// MelodyMarkov - "phrase mosaic" melody generation.
 //
-// Melodies live in their CONTOUR, not in absolute pitches: they move mostly stepwise, turn around,
-// stay inside a limited range, and repeat little shapes. An absolute pitch model (what the bass uses)
-// throws that away and "jumps all over". So this model is built on INTERVALS:
-//   * every transition is an interval (semitones) from the previous note, learned from the corpus,
-//     conditioned on the two previous intervals (order-2 -> order-1 -> marginal). The corpus is
-//     overwhelmingly small intervals, so the generated line is stepwise like the source.
-//   * the pitch is clamped to the corpus's observed RANGE, and an interval that would leave the range
-//     is reflected back in - so the line wanders like a melody but never runs away.
-//   * onsets follow a per-16th-step rhythm template taken from the corpus, and note lengths come from
-//     the corpus duration histogram.
-//   * starting pitch is sampled from where corpus melodies actually begin.
-// The database drives ~75% of interval choices; ~25% falls back to the (still corpus-derived, still
-// mostly-stepwise) marginal, so it is varied without becoming random. generateNotes() snaps the
-// result to the current key/scale, so everything stays diatonic.
+// A Markov chain (even an order-2 interval one) only captures LOCAL statistics: every note is
+// individually plausible but the line has no memory of a tune, so it wanders and sounds random.
+// Melodies live in their PHRASES and in the repetition of them, which note-by-note models destroy.
+//
+// So this does not generate notes - it generates PHRASES, reusing the actual melodic fragments from
+// the uploaded MIDI. Build time: every corpus melody is octave-folded to a central register and cut
+// into phrases at its rests; each phrase keeps its notes intact (rhythm bound to pitch). Generation:
+// lay real phrases end to end - start on a phrase that opened a corpus melody, then either REPEAT the
+// current phrase (motifs recur - the single biggest "this is a tune" cue), follow the phrase that
+// actually came next in the corpus, or jump to another phrase whose first note sits near the last
+// note just played (a smooth join). Each phrase is octave-shifted so it continues in register. The
+// result is built entirely from real fragments of the source - so you hear the source - while the
+// ORDER, the cross-file recombination and the octave moves make every full line new (never a verbatim
+// copy of one file). generateNotes() adds the key and snaps to scale.
 #include <vector>
 #include <map>
-#include <array>
 #include <cmath>
 #include <juce_core/juce_core.h>
 #include "MelodyDb.h"
@@ -25,19 +24,17 @@
 namespace dlmelodymarkov
 {
     static constexpr int kBar = 16, kNone = -999;
-    static constexpr double kDbInfluence = 0.75;
-    inline int clampOff (int o) { return juce::jlimit (-24, 24, o); }
-    inline int clampIv  (int d) { return juce::jlimit (-12, 12, d); }
+    inline int clampOff (int o) { return juce::jlimit (-30, 30, o); }
+
+    struct PNote  { int rel, off, dur; };                       // rel = steps from phrase start
+    struct Phrase { std::vector<PNote> notes; int span, startOff, endOff; std::vector<int> succ; };
 
     struct Model
     {
-        int lo = -5, hi = 14;                            // melodic range (offset from C3 = 48)
-        std::vector<std::pair<int,double>>  startW;      // where melodies begin
-        std::map<int, std::map<int,double>> iv1;         // prevIv -> iv
-        std::map<int, std::map<int,double>> iv2;         // (prevPrevIv, prevIv) -> iv
-        std::map<int,double>                ivM;         // marginal interval distribution
-        std::array<double,kBar>             onsetP {};   // onset probability per 16th position
-        std::vector<std::pair<int,double>>  durW;        // note-length histogram
+        std::vector<Phrase> phrases;
+        std::vector<int>    starters;                           // phrases that open a corpus melody
+        std::vector<std::pair<int,double>> gapW;                // silences between consecutive phrases
+        int lo = -12, hi = 12;
         bool ok = false;
     };
 
@@ -45,99 +42,107 @@ namespace dlmelodymarkov
 
     inline const Model& model()
     {
-        static Model m = []
+        static Model q = []
         {
-            Model q;
-            int lo = 1 << 30, hi = -(1 << 30), nfiles = 0, nbars = 0;
-            std::array<int,kBar> onsetCnt {};
+            Model m;
+            int lo = 1 << 30, hi = -(1 << 30);
             for (const auto& seq : dlmelodydb::seqs())
             {
-                std::map<int,std::array<int,2>> bystep;          // step -> (pitch, dur), monophonic
+                std::map<int,std::array<int,2>> bystep;         // step -> (pitch, dur), monophonic
                 for (const auto& e : seq) { auto it = bystep.find (e.step); if (it == bystep.end() || e.pitch > it->second[0]) bystep[e.step] = { e.pitch, e.dur }; }
                 if (bystep.empty()) continue;
-                ++nfiles; nbars += bystep.rbegin()->first / kBar + 1;    // how many bars this file spans
-                // octave-fold: the MIDI's absolute octave is arbitrary (only contour matters), so centre
-                // every file's mean pitch near C3 - keeps all generated lines in one musical register.
+                // octave-fold the whole file to a central register (absolute octave is arbitrary)
                 double mean = 0.0; for (const auto& kv : bystep) mean += kv.second[0] - 48; mean /= (double) bystep.size();
                 const int octShift = -(int) std::lround (mean / 12.0) * 12;
-                bool first = true; int prevOff = 0, ivA = kNone, ivB = kNone;
-                for (const auto& kv : bystep)
+
+                std::vector<std::array<int,3>> notes;           // (step, off, dur)
+                for (const auto& kv : bystep) { const int off = clampOff (kv.second[0] - 48 + octShift); notes.push_back ({ kv.first, off, juce::jlimit (1, 8, kv.second[1]) }); lo = juce::jmin (lo, off); hi = juce::jmax (hi, off); }
+
+                // cut into phrases at rests (>= 2 empty steps after a note) or when a phrase gets long
+                int fileFirstPhrase = (int) m.phrases.size();
+                int pStart = 0; int prevPhraseEnd = kNone;
+                auto flush = [&] (int from, int to)             // notes[from..to) -> one phrase
                 {
-                    const int off = clampOff (kv.second[0] - 48 + octShift), dur = kv.second[1];
-                    lo = juce::jmin (lo, off); hi = juce::jmax (hi, off);
-                    onsetCnt[(size_t) (kv.first % kBar)]++;
-                    bump (q.durW, juce::jlimit (1, 8, dur));
-                    if (first) { bump (q.startW, off); first = false; }
-                    else
-                    {
-                        const int iv = clampIv (off - prevOff);
-                        q.ivM[iv] += 1.0;
-                        if (ivB != kNone)               q.iv1[ivB][iv] += 1.0;
-                        if (ivA != kNone && ivB != kNone) q.iv2[(ivA + 12) * 25 + (ivB + 12)][iv] += 1.0;
-                        ivA = ivB; ivB = iv;
-                    }
-                    prevOff = off;
+                    if (to <= from) return;
+                    Phrase ph; const int base = notes[(size_t) from][0];
+                    for (int i = from; i < to; ++i) ph.notes.push_back ({ notes[(size_t) i][0] - base, notes[(size_t) i][1], notes[(size_t) i][2] });
+                    ph.span     = (notes[(size_t)(to-1)][0] - base) + notes[(size_t)(to-1)][2];
+                    ph.startOff = ph.notes.front().off; ph.endOff = ph.notes.back().off;
+                    const int gidx = (int) m.phrases.size();
+                    if (from == 0) m.starters.push_back (gidx);  // opens the file
+                    else { m.phrases.back().succ.push_back (gidx);               // follows the previous phrase
+                           if (prevPhraseEnd != kNone) bump (m.gapW, juce::jlimit (0, 8, base - prevPhraseEnd)); }
+                    prevPhraseEnd = notes[(size_t)(to-1)][0] + notes[(size_t)(to-1)][2];
+                    m.phrases.push_back (std::move (ph));
+                };
+                for (int i = 1; i < (int) notes.size(); ++i)
+                {
+                    const int sil  = notes[(size_t) i][0] - (notes[(size_t)(i-1)][0] + notes[(size_t)(i-1)][2]);
+                    const int span = notes[(size_t) i][0] - notes[(size_t) pStart][0];
+                    // split only at a real break (>= a quarter rest) or once a phrase runs long, so
+                    // multi-note motifs stay whole instead of fragmenting into single notes
+                    if (sil >= 4 || span >= 24) { flush (pStart, i); pStart = i; }
                 }
+                flush (pStart, (int) notes.size());
+                juce::ignoreUnused (fileFirstPhrase);
             }
-            if (nfiles > 0)
-            {
-                q.lo = lo; q.hi = hi;
-                const int denom = juce::jmax (1, nbars);
-                for (int p = 0; p < kBar; ++p) q.onsetP[(size_t) p] = juce::jlimit (0.04, 0.92, (double) onsetCnt[(size_t) p] / denom);
-            }
-            if (q.durW.empty())   q.durW = { {1,4.0},{2,2.0} };
-            if (q.startW.empty()) q.startW = { {0,1.0} };
-            if (q.ivM.empty())    q.ivM = { {0,1.0},{1,2.0},{-1,2.0},{2,1.0},{-2,1.0} };
-            q.ok = (nfiles > 0);
-            return q;
+            if (! m.phrases.empty()) { m.lo = lo; m.hi = hi; m.ok = true; }
+            if (m.starters.empty()) for (int i = 0; i < (int) m.phrases.size(); ++i) m.starters.push_back (i);
+            if (m.gapW.empty()) m.gapW = { {0,3.0},{1,2.0},{2,1.0} };
+            return m;
         }();
-        return m;
+        return q;
     }
 
-    inline int pick (const std::map<int,double>& m, juce::Random& rng, double temp = 1.0)
-    {
-        if (m.empty()) return kNone;
-        double tot = 0.0; std::vector<std::pair<int,double>> w;
-        for (auto& e : m) { const double x = std::pow (e.second, 1.0 / temp); w.push_back ({ e.first, x }); tot += x; }
-        double r = rng.nextDouble() * tot;
-        for (auto& e : w) { r -= e.second; if (r <= 0.0) return e.first; }
-        return w.back().first;
-    }
     inline int pickPair (const std::vector<std::pair<int,double>>& h, juce::Random& rng)
     { double s = 0; for (auto& e : h) s += e.second; if (s <= 0) return 0; double r = rng.nextDouble() * s; for (auto& e : h) { r -= e.second; if (r <= 0) return e.first; } return h.back().first; }
 
     struct Note { int step, offset, dur, accent; };
 
-    // Generate a NEW melodic line (~vlen 16ths). `offset` is semitones from C3 (48); generateNotes
-    // adds the key and snaps to scale.
+    // Generate a NEW melodic line (~vlen 16ths) from real corpus phrases. `offset` is semitones from
+    // C3 (48); generateNotes adds the key and snaps to scale.
     inline std::vector<Note> generate (juce::Random& rng, int vlen)
     {
         const Model& m = model();
         std::vector<Note> out;
         if (! m.ok || vlen <= 0) return out;
-        int off = juce::jlimit (m.lo, m.hi, pickPair (m.startW, rng));
-        int ivA = kNone, ivB = kNone; bool placed = false;
-        for (int s = 0; s < vlen; ++s)
+
+        int idx = m.starters[(size_t) rng.nextInt ((int) m.starters.size())];
+        int cursor = 0, prevEnd = kNone, prevIdx = -1, safety = 0;
+        while (cursor < vlen && safety++ < 256)
         {
-            if (rng.nextDouble() > m.onsetP[(size_t) (s % kBar)]) continue;          // rest (corpus rhythm)
-            if (! placed) placed = true;                                             // first note keeps the sampled start
+            const Phrase& ph = m.phrases[(size_t) idx];
+            int shift = 0;                                               // octave-align to the previous phrase
+            if (prevEnd != kNone) { while (ph.startOff + shift - prevEnd >  7) shift -= 12; while (prevEnd - (ph.startOff + shift) >  7) shift += 12; }
+            if (rng.nextFloat() < 0.12f) shift += (rng.nextBool() ? 12 : -12);   // occasional octave leap for lift
+            for (const auto& n : ph.notes)
+            {
+                const int s = cursor + n.rel; if (s >= vlen) break;
+                out.push_back ({ s, juce::jlimit (m.lo - 2, m.hi + 2, n.off + shift), n.dur, 0 });
+            }
+            prevEnd = juce::jlimit (m.lo - 2, m.hi + 2, ph.endOff + shift);
+            cursor += juce::jmax (1, ph.span) + juce::jmin (2, pickPair (m.gapW, rng));   // keep the line flowing
+
+            // choose the next phrase: repeat (motif), follow the corpus, or a smooth cross-file join
+            const float r = rng.nextFloat();
+            prevIdx = idx;
+            if (r < 0.34f) { /* repeat current phrase -> recurring motif */ }
+            else if (! ph.succ.empty() && r < 0.62f) idx = ph.succ[(size_t) rng.nextInt ((int) ph.succ.size())];
             else
             {
-                int iv = kNone;
-                if (rng.nextDouble() < kDbInfluence)                                 // 75% conditioned on recent contour
-                {
-                    if (ivA != kNone && ivB != kNone) { auto it = m.iv2.find ((ivA + 12) * 25 + (ivB + 12)); if (it != m.iv2.end() && it->second.size() >= 2) iv = pick (it->second, rng); }
-                    if (iv == kNone && ivB != kNone)  { auto it = m.iv1.find (ivB);                           if (it != m.iv1.end() && it->second.size() >= 2) iv = pick (it->second, rng); }
-                }
-                if (iv == kNone) iv = pick (m.ivM, rng, 1.1);                         // 25% (or fallback): corpus marginal
-                if (iv == kNone) iv = 0;
-                int cand = off + iv;
-                if (cand > m.hi || cand < m.lo) { iv = -iv; cand = off + iv; }        // reflect back into range
-                off = juce::jlimit (m.lo - 1, m.hi + 1, cand);
-                ivA = ivB; ivB = iv;
+                // pick a phrase whose first note sits near the note we just ended on (melodic join),
+                // avoiding an immediate exact repeat so the line keeps moving
+                double tot = 0.0; std::vector<std::pair<int,double>> w;
+                for (int i = 0; i < (int) m.phrases.size(); ++i)
+                { if (i == prevIdx) continue; const double d = std::abs (m.phrases[(size_t) i].startOff - prevEnd); const double wt = 1.0 / (1.0 + d); w.push_back ({ i, wt }); tot += wt; }
+                double x = rng.nextDouble() * tot; idx = prevIdx;
+                for (auto& e : w) { x -= e.second; if (x <= 0) { idx = e.first; break; } }
             }
-            out.push_back ({ s, off, pickPair (m.durW, rng), 0 });
         }
-        return out;
+        std::sort (out.begin(), out.end(), [] (const Note& a, const Note& b) { return a.step < b.step; });
+        // one note per step (phrases can abut); keep the later phrase's note on a clash
+        std::vector<Note> dedup;
+        for (auto& n : out) { if (! dedup.empty() && dedup.back().step == n.step) dedup.back() = n; else dedup.push_back (n); }
+        return dedup;
     }
 }

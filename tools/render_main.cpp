@@ -254,17 +254,29 @@ int main()
           printf ("  notes %2d -> %d distinct pc\n", nn, (int) pcs.size()); }
         return 0;
     }
-    // MELODY MARKOV: generated melodies must be NEW and varied (DL_MELMK=1).
+    // MELODY phrase-mosaic: lines must be GROUNDED in the corpus (most interval trigrams come from
+    // real phrases) yet NEW (no verbatim copy of a file) and varied (DL_MELMK=1).
     if (std::getenv ("DL_MELMK"))
     {
         juce::Random rng (555);
         auto sig = [] (const std::vector<dlmelodymarkov::Note>& v) { std::string s; for (auto& n : v) s += std::to_string (n.step) + ":" + std::to_string (n.offset) + ";"; return s; };
-        std::set<std::string> corpus;
-        for (auto& seq : dlmelodydb::seqs()) { std::vector<dlmelodymarkov::Note> v; for (auto& e : seq) v.push_back ({ e.step, dlmelodymarkov::clampOff (e.pitch - 48), e.dur }); corpus.insert (sig (v)); }
-        int dupes=0, total=50; std::set<std::string> seen;
+        // corpus signatures (verbatim check) + corpus interval-trigram set (grounding check)
+        std::set<std::string> corpus, corpusTri;
+        auto triKey = [] (int a, int b) { return std::to_string (a) + "," + std::to_string (b); };
+        for (auto& seq : dlmelodydb::seqs())
+        {
+            std::map<int,int> bystep; for (auto& e : seq){ auto it=bystep.find(e.step); if(it==bystep.end()||e.pitch>it->second) bystep[e.step]=e.pitch; }
+            std::vector<dlmelodymarkov::Note> v; std::vector<int> offs;
+            for (auto& kv : bystep){ v.push_back({kv.first, dlmelodymarkov::clampOff(kv.second-48), 1, 0}); offs.push_back(kv.second); }
+            corpus.insert (sig (v));
+            for (int i=2;i<(int)offs.size();++i) corpusTri.insert (triKey (offs[i-1]-offs[i-2], offs[i]-offs[i-1]));
+        }
+        int dupes=0, total=50; std::set<std::string> seen; long triHit=0, triTot=0;
         for (int t=0;t<total;++t){ auto g=dlmelodymarkov::generate(rng,64); auto gs=sig(g); seen.insert(gs); if(corpus.count(gs))++dupes;
-            if(t<2){ printf("mel %d (%d notes): ",t,(int)g.size()); for(int i=0;i<(int)g.size()&&i<12;++i) printf("@%d%+d ",g[i].step,g[i].offset); printf("\n"); } }
-        printf ("MELMK: %d/%d matched a corpus line; %d distinct of %d\n", dupes, total, (int)seen.size(), total);
+            for (int i=2;i<(int)g.size();++i){ ++triTot; if (corpusTri.count (triKey (g[i-1].offset-g[i-2].offset, g[i].offset-g[i-1].offset))) ++triHit; }
+            if(t<2){ printf("mel %d (%d notes): ",t,(int)g.size()); for(int i=0;i<(int)g.size()&&i<14;++i) printf("@%d%+d ",g[i].step,g[i].offset); printf("\n"); } }
+        printf ("MELMK: %d/%d verbatim; %d distinct; grounding %.0f%% of interval trigrams are from the corpus\n",
+                dupes, total, (int)seen.size(), triTot? 100.0*triHit/triTot : 0.0);
         return 0;
     }
     // BASS MARKOV: generated basslines must be NEW (not a corpus sequence) and varied (DL_BASSMK=1).
