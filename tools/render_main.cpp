@@ -246,7 +246,14 @@ int main()
         { setp ("generate_dens", d / 10.0f); proc.generateNotes();
           int n = 0; for (int s = 0; s < vlen; ++s) if (proc.voiceSeq[2][s].load() >= 0) ++n;
           printf ("  dens %2d -> %d notes\n", d, n); }
-        setp ("generate_dens", 1.0f);
+        // DENS OFF: the knob is bypassed, every MIDI note position is kept whatever the knob says
+        setp ("generate_dens_on", 0.0f);
+        printf ("DENS OFF -> note count (should ignore the knob):\n");
+        for (int d : { 0, 5, 10 })
+        { setp ("generate_dens", d / 10.0f); proc.generateNotes();
+          int n = 0; for (int s = 0; s < vlen; ++s) if (proc.voiceSeq[2][s].load() >= 0) ++n;
+          printf ("  knob %2d -> %d notes\n", d, n); }
+        setp ("generate_dens_on", 1.0f); setp ("generate_dens", 1.0f);
         printf ("NOTES -> distinct pitch classes:\n");
         for (int nn : { 1, 3, 6, 12 })
         { setp ("generate_notes", (float) nn); proc.generateNotes();

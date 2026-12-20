@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.229  2026-12-20"
+#define DL_BUILD "v10.230  2026-12-20"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1308,6 +1308,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
         if (cid == "drum_edit")    vis = false;            // removed — had no function
         if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
+        if (cid == "generate_dens_on") vis = true;         // DENS ON/OFF toggle under the DENSITY knob
         if (cid.startsWith ("arp_step") || cid.startsWith ("arp_repeat")) vis = false;  // -> ArpPatternLeds
         if (cid == "chords_arp" || cid == "chords_auto_chord") vis = true;   // ARP ON + AUTO CHORD buttons
         if (cid == "chords_arp_pattern") vis = false;              // -> ARP pattern dropdown
@@ -2517,7 +2518,11 @@ void DigilordAudioProcessorEditor::resized()
         { auto ir = gL.removeFromTop (40).reduced (8, 8); const int bw2 = (ir.getWidth() - 6) / 2;
           genOnce.setBounds    (ir.getX(),             ir.getY(), bw2, ir.getHeight());
           genLoopInf.setBounds (ir.getX() + bw2 + 6,   ir.getY(), bw2, ir.getHeight()); }
-        encBox (rid ("generate_dens"), gL.removeFromTop (70), "DENSITY");
+        { auto dcell = gL.removeFromTop (70);
+          auto tcell = dcell.removeFromBottom (16);            // DENS ON/OFF toggle tucked under the knob
+          encBox (rid ("generate_dens"), dcell, "DENSITY");
+          const int di = rid ("generate_dens_on");
+          if (di >= 0) ctls[di]->button.setBounds (tcell.reduced (6, 1)); }
         // right column: NORMAL/ACID, NOTES
         if (genModeSel) genModeSel->setBounds (gR.removeFromTop (40).reduced (6, 4));
         encBox (rid ("generate_notes"), gR.removeFromTop (70), "NOTES");

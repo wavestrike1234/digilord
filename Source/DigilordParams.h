@@ -426,6 +426,7 @@ namespace dlp
         { "melody_lfo_clock", "Melody LFO Clock", "Melody", "MOD", "LFO CLOCK", Choice, 0.0f, 1.0f, 0.0f },
         { "melody_2_lfo_clock", "Melody 2 LFO Clock", "Melody 2", "MOD", "LFO CLOCK", Choice, 0.0f, 1.0f, 0.0f },
         { "generate_acid", "Generate Acid", "Generate", "ENV", "ACID", Button, 0.0f, 1.0f, 1.0f },
+        { "generate_dens_on", "Generate Density On", "Generate", "ENV", "DENS", Button, 0.0f, 1.0f, 1.0f },
         { "generate_arrange", "Generate Arrange", "Generate", "OSC", "ARRANGE", Button, 0.0f, 1.0f, 0.0f },
         { "bass_lfo1_sandh", "Bass LFO1 S&H", "Bass", "MOD", "LFO1 S&H", Choice, 0.0f, 1.0f, 1.0f },
         { "melody_preset", "Melody Preset", "Melody", "HEADER", "PRESET", Choice, 0.0f, 15.0f, 0.0f },

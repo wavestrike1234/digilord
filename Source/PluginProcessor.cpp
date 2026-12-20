@@ -1249,6 +1249,10 @@ void DigilordAudioProcessor::generateNotes()
                 { int cp = chordPoly[s][k].load(); if (cp >= 0) chordPoly[s][k].store (juce::jlimit (0, 127, foldPc (cp))); }
             }
         }
+        // DENSITY ON/OFF: when OFF, the DENSITY knob is bypassed entirely and every generated note is
+        // kept, so the line sits exactly on the MIDI's note positions / spacing (the melody rhythm is
+        // taken from one corpus file, so turning density off plays that file's rhythm note-for-note).
+        if (getParam ("generate_dens_on") <= 0.5f) return;
         const int n = (int) on.size();               // DENSITY: keep round(gd*n) notes, evenly spaced
         const int keep = juce::jlimit (0, n, (int) std::round ((double) gd * n));
         if (keep < n)
