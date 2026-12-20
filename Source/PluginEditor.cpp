@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.230  2026-12-20"
+#define DL_BUILD "v10.231  2026-12-20"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -622,6 +622,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         genModeSel = std::make_unique<LedSelector> (*pa, juce::StringArray { "NORMAL", "ACID" });
         addAndMakeVisible (*genModeSel);
+    }
+    // GENERATE: DENSITY on/off selector (button + 2 LEDs: OFF / ON). OFF plays the MIDI's exact
+    // note positions; ON lets the DENSITY knob thin the line.
+    if (auto* pd = proc.apvts.getParameter ("generate_dens_on"))
+    {
+        genDensSel = std::make_unique<LedSelector> (*pd, juce::StringArray { "OFF", "ON" });
+        addAndMakeVisible (*genDensSel);
     }
     // GENERATE: play-once (1) / loop (infinity) buttons, driving generate_loop
     genLoopInf.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x221E));  // infinity
@@ -1308,7 +1315,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
         if (cid == "drum_edit")    vis = false;            // removed — had no function
         if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
-        if (cid == "generate_dens_on") vis = true;         // DENS ON/OFF toggle under the DENSITY knob
+        if (cid == "generate_dens_on") vis = false;        // -> DENS OFF/ON LED selector
         if (cid.startsWith ("arp_step") || cid.startsWith ("arp_repeat")) vis = false;  // -> ArpPatternLeds
         if (cid == "chords_arp" || cid == "chords_auto_chord") vis = true;   // ARP ON + AUTO CHORD buttons
         if (cid == "chords_arp_pattern") vis = false;              // -> ARP pattern dropdown
@@ -2518,14 +2525,17 @@ void DigilordAudioProcessorEditor::resized()
         { auto ir = gL.removeFromTop (40).reduced (8, 8); const int bw2 = (ir.getWidth() - 6) / 2;
           genOnce.setBounds    (ir.getX(),             ir.getY(), bw2, ir.getHeight());
           genLoopInf.setBounds (ir.getX() + bw2 + 6,   ir.getY(), bw2, ir.getHeight()); }
-        { auto dcell = gL.removeFromTop (70);
-          auto tcell = dcell.removeFromBottom (16);            // DENS ON/OFF toggle tucked under the knob
-          encBox (rid ("generate_dens"), dcell, "DENSITY");
-          const int di = rid ("generate_dens_on");
-          if (di >= 0) ctls[di]->button.setBounds (tcell.reduced (6, 1)); }
-        // right column: NORMAL/ACID, NOTES
+        // right column row 1: NORMAL/ACID
         if (genModeSel) genModeSel->setBounds (gR.removeFromTop (40).reduced (6, 4));
-        encBox (rid ("generate_notes"), gR.removeFromTop (70), "NOTES");
+        // row 2 spans the full width: DENS on/off selector | DENSITY knob | NOTES knob
+        { auto rowL = gL.removeFromTop (70); gR.removeFromTop (70);
+          juce::Rectangle<int> row (gL.getX(), rowL.getY(), gR.getRight() - gL.getX(), 70);
+          auto densCell = row.removeFromLeft (74);                         // DENS 2-LED selector (caption above)
+          rDensCap = { densCell.getX(), densCell.getY() + 6, densCell.getWidth(), 11 };
+          if (genDensSel) genDensSel->setBounds (densCell.withTrimmedTop (16).reduced (6, 6));
+          auto densKnob = row.removeFromLeft (row.getWidth() / 2);
+          encBox (rid ("generate_dens"),  densKnob, "DENSITY");
+          encBox (rid ("generate_notes"), row,      "NOTES"); }
         // CHORD MODE knob (same knob size as DENSITY/NOTES) centred across both columns, with a
         // FREE/AUTO/DB readout drawn in paint() below it (narrow, centred box)
         { auto acRow = gL.removeFromTop (56); gR.removeFromTop (56);
@@ -3133,6 +3143,12 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
         g.drawText ("GENERATE", rGenerate.getX(), rGenerate.getY(), rGenerate.getWidth(), 15,
                     juce::Justification::centred, false);
+        if (! rDensCap.isEmpty())                        // "DENS" caption above the OFF/ON selector
+        {
+            g.setColour (dl::ink);
+            g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+            g.drawText ("DENS", rDensCap, juce::Justification::centred, false);
+        }
     }
 
     // voice switch-selector captions — same font as the knob labels

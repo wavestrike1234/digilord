@@ -313,6 +313,8 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> rollLenAttach;
     void bindRollLenKnob();                          // (re)attach the LENGTH knob to the active voice
     std::unique_ptr<LedSelector> genModeSel;         // GENERATE: NORMAL / ACID selector
+    std::unique_ptr<LedSelector> genDensSel;         // GENERATE: DENS OFF / ON selector (2 LEDs)
+    juce::Rectangle<int> rDensCap;                   // "DENS" caption drawn above the DENS selector
     juce::TextButton genOnce { "1" }, genLoopInf;    // GENERATE: play-once / loop (1 / infinity)
     std::unique_ptr<juce::ParameterAttachment> genLoopAttach;
     std::unique_ptr<LedSelector> revTypeSel;         // FX REVERB: SPRING / PLATE selector
