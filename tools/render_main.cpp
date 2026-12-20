@@ -189,6 +189,28 @@ int main()
         printf ("MELODY untouched by bass gen: %s\n", melOk?"YES":"NO");
         return 0;
     }
+    // ACID MELODY: starts from the uploaded-melody corpus (so the tune is audible), then applies the
+    // 303 rules - busy density, pedal-root pulses, octave bounces (DL_MELACID=1).
+    if (std::getenv ("DL_MELACID"))
+    {
+        using P = DigilordAudioProcessor;
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setp ("master_lock", 1.0f); setp ("master_key", 0.0f); setp ("master_scale", 4.0f);   // C minor
+        setp ("generate_notes", 12.0f); setp ("generate_dens", 1.0f); setp ("generate_acid", 1.0f);
+        proc.uiActiveVoice.store (2);
+        const int vlen = juce::jlimit (1, P::kRollSteps, (int) std::round (proc.apvts.getRawParameterValue ("melody_steps")->load()));
+        int sum=0, step0rest=0, iters=20;
+        for (int t=0; t<iters; ++t)
+        {
+            proc.generateNotes();
+            int n=0, root=0, acc=0; std::set<int> pcs;
+            for (int s=0;s<vlen;++s){ int p=proc.voiceSeq[2][s].load(); if(p>=0){++n; pcs.insert(p%12); if(p%12==0)++root; if(proc.voiceAcc[2][s].load())++acc;} }
+            sum += n; if (proc.voiceSeq[2][0].load()<0) ++step0rest;
+            if (t<2) printf ("acid mel %d: %d notes/%d steps, %d root, %d distinct pc, %d accents\n", t, n, vlen, root, (int)pcs.size(), acc);
+        }
+        printf ("ACID MELODY: avg density %.0f%%, step-1 rest %d/%d runs\n", 100.0*sum/(iters*vlen), step0rest, iters);
+        return 0;
+    }
     // GENERATE controls: DENSITY scales note count, NOTES limits the pitch palette (DL_GENCTL=1).
     if (std::getenv ("DL_GENCTL"))
     {

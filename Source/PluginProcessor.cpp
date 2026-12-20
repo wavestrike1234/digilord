@@ -1368,6 +1368,48 @@ void DigilordAudioProcessor::generateNotes()
     }
     // ---- ACID (Max 303 engine): busy 16th line, mostly the root with sudden octave jumps and a few
     //      scale tones, random ACCENTS, and SLIDES (a tied note into the next step), plus rests. ----
+    else if (useAcid && gv == 2)
+    {
+        // ---- ACID MELODY: keep the UPLOADED melody audible, then apply the TB-303 acid rules on top.
+        //      Start from the melody-corpus line (its contour/phrases), then: bounce ~30% of notes an
+        //      octave (keeps the pitch class, so you still hear the tune), dodge the bar downbeat ~half
+        //      the time, and fill the gaps with syncopated pedal-root pulses to a busy 16th density.
+        //      Accents cluster and favour the high notes. ----
+        const int base = gbase[2] + key;
+        for (int s = 0; s < vlen; ++s) { voiceSeq[2][s].store (-1); voiceLen[2][s].store (1); voiceAcc[2][s].store (0); }
+        const auto line = dlmelodymarkov::generate (rng, vlen);
+        for (const auto& nn : line)
+            if (nn.step >= 0 && nn.step < vlen) voiceSeq[2][nn.step].store (juce::jlimit (0, 127, lockToScale (base + nn.offset)));
+        // octave bounce on the melody notes (pitch class kept -> melody stays recognisable)
+        for (int s = 0; s < vlen; ++s)
+        { const int n = voiceSeq[2][s].load(); if (n >= 0 && rng.nextFloat() < 0.30f) voiceSeq[2][s].store (juce::jlimit (0, 127, n + (rng.nextFloat() < 0.70f ? 12 : -12))); }
+        // dodge step 1: let the kick punch through, enter on step 2/3
+        if (rng.nextFloat() < 0.5f) voiceSeq[2][0].store (-1);
+        // syncopated fills -> high, hypnotic 16th density, weighted off the beat. A fill is either a
+        // pedal-root pulse (the acid anchor) or an octave echo of the nearest melody note (keeps that
+        // note's pitch class, so the tune still drives the line).
+        int lastN = base;
+        for (int s = 0; s < vlen; ++s)
+        {
+            const int cur = voiceSeq[2][s].load();
+            if (cur >= 0) { lastN = cur; continue; }
+            const float pfill = ((s % 4) == 0) ? 0.22f : 0.52f;          // more fills on the 'e' and 'a'
+            if (rng.nextFloat() < pfill)
+            {
+                const float u = rng.nextFloat();
+                const int add = (u < 0.45f) ? base                               // pedal root
+                              : (u < 0.78f) ? lastN + (rng.nextBool() ? 12 : -12) // octave echo of the melody
+                              :               base + 12;                          // octave-up root stab
+                voiceSeq[2][s].store (juce::jlimit (0, 127, lockToScale (add)));
+            }
+        }
+        // accents: cluster (charge the filter) and bark at the top of the phrase
+        bool prevAcc = false;
+        for (int s = 0; s < vlen; ++s)
+        { const int n = voiceSeq[2][s].load(); if (n < 0) { prevAcc = false; continue; }
+          const float pa = 0.18f + (prevAcc ? 0.42f : 0.0f) + ((n >= base + 10) ? 0.25f : 0.0f);
+          const bool acc = rng.nextFloat() < pa; voiceAcc[2][s].store (acc ? 1 : 0); prevAcc = acc; }
+    }
     else if (useAcid)
     {
         const bool bassAcid = false;   // bass no longer reaches this path (handled above)
