@@ -26,14 +26,18 @@ namespace dlmelodymarkov
     static constexpr int kBar = 16, kNone = -999;
     inline int clampOff (int o) { return juce::jlimit (-30, 30, o); }
 
+    static constexpr int kClamp = 12;                           // notes stay within +/-12 semis of baseline
+
     struct PNote  { int rel, off, dur; };                       // rel = steps from phrase start
     struct Phrase { std::vector<PNote> notes; int span, startOff, endOff; std::vector<int> succ; };
+    struct Rhythm { std::vector<std::pair<int,int>> ons; int span; };   // (step,dur) of one corpus file + bar span
 
     struct Model
     {
         std::vector<Phrase> phrases;
         std::vector<int>    starters;                           // phrases that open a corpus melody
         std::vector<std::pair<int,double>> gapW;                // silences between consecutive phrases
+        std::vector<Rhythm> rhythms;                            // each corpus file's timing/spacing, intact
         int lo = -12, hi = 12;
         bool ok = false;
     };
@@ -57,6 +61,10 @@ namespace dlmelodymarkov
 
                 std::vector<std::array<int,3>> notes;           // (step, off, dur)
                 for (const auto& kv : bystep) { const int off = clampOff (kv.second[0] - 48 + octShift); notes.push_back ({ kv.first, off, juce::jlimit (1, 8, kv.second[1]) }); lo = juce::jmin (lo, off); hi = juce::jmax (hi, off); }
+
+                // keep this file's RHYTHM (onset steps + durations) intact, as one reusable skeleton
+                { Rhythm rh; int maxEnd = 0; for (const auto& n : notes) { rh.ons.push_back ({ n[0], n[2] }); maxEnd = juce::jmax (maxEnd, n[0] + n[2]); }
+                  rh.span = ((juce::jmax (1, maxEnd) - 1) / kBar + 1) * kBar; m.rhythms.push_back (std::move (rh)); }
 
                 // cut into phrases at rests (>= 2 empty steps after a note) or when a phrase gets long
                 int fileFirstPhrase = (int) m.phrases.size();
@@ -99,66 +107,69 @@ namespace dlmelodymarkov
 
     struct Note { int step, offset, dur, accent; };
 
-    // Generate a NEW melodic line (~vlen 16ths) from real corpus phrases. `offset` is semitones from
-    // C3 (48); generateNotes adds the key and snaps to scale.
-    inline std::vector<Note> generate (juce::Random& rng, int vlen)
+    // Build a GROUNDED pitch stream (>= want notes) by walking real corpus phrase contours - octave-
+    // aligned between phrases, with the anti-verbatim cap (no more than 3 corpus notes in a row; the
+    // 4th is nudged a step to a nearby tone). Only the pitch ORDER is produced here; rhythm is applied
+    // separately from a single chosen file.
+    inline std::vector<int> pitchStream (const Model& m, juce::Random& rng, int want)
     {
-        const Model& m = model();
-        std::vector<Note> out;
-        if (! m.ok || vlen <= 0) return out;
-
+        std::vector<int> ps;
         int idx = m.starters[(size_t) rng.nextInt ((int) m.starters.size())];
-        int cursor = 0, prevEnd = kNone, prevIdx = -1, safety = 0;
-        int run = 0, lastOff = kNone;      // consecutive verbatim-from-corpus notes placed so far
-        while (cursor < vlen && safety++ < 256)
+        int prevEnd = kNone, prevIdx = -1, run = 0, lastOff = kNone, safety = 0;
+        while ((int) ps.size() < want && safety++ < 512)
         {
             const Phrase& ph = m.phrases[(size_t) idx];
-            int shift = 0;                                               // octave-align to the previous phrase
-            if (prevEnd != kNone) { while (ph.startOff + shift - prevEnd >  7) shift -= 12; while (prevEnd - (ph.startOff + shift) >  7) shift += 12; }
-            if (rng.nextFloat() < 0.12f) shift += (rng.nextBool() ? 12 : -12);   // occasional octave leap for lift
+            int shift = 0;
+            if (prevEnd != kNone) { while (ph.startOff + shift - prevEnd > 7) shift -= 12; while (prevEnd - (ph.startOff + shift) > 7) shift += 12; }
             for (const auto& n : ph.notes)
             {
-                const int s = cursor + n.rel; if (s >= vlen) break;
-                int off = juce::jlimit (m.lo - 2, m.hi + 2, n.off + shift);
-                // anti-verbatim rule: never let more than 3 corpus notes play in a row. On the 4th,
-                // move it a step from the previous note (same melodic direction) - a nearby scale tone,
-                // so the fragment stays recognisable and there is no wild swing. lockToScale makes it
-                // diatonic. This breaks the literal copy that long sequences would otherwise reveal.
-                if (++run >= 4 && lastOff != kNone)
-                {
-                    const int orig = off;
-                    const int dir  = (off > lastOff) ? 1 : (off < lastOff ? -1 : (rng.nextBool() ? 1 : -1));
-                    int cand = lastOff + dir * 2;                       // a whole step on from the previous note
-                    if (cand == orig) cand = lastOff - dir * 2;         // force a real change (the other neighbour)
-                    off = juce::jlimit (m.lo - 2, m.hi + 2, cand);
-                    run = 0;
-                }
-                out.push_back ({ s, off, n.dur, 0 });
-                lastOff = off;
+                int off = n.off + shift;
+                if (++run >= 4 && lastOff != kNone)                      // anti-verbatim: break runs of 4
+                { const int orig = off; const int dir = (off > lastOff) ? 1 : (off < lastOff ? -1 : (rng.nextBool() ? 1 : -1));
+                  int cand = lastOff + dir * 2; if (cand == orig) cand = lastOff - dir * 2; off = cand; run = 0; }
+                ps.push_back (off); lastOff = off;
             }
-            prevEnd = (lastOff != kNone) ? lastOff : juce::jlimit (m.lo - 2, m.hi + 2, ph.endOff + shift);
-            cursor += juce::jmax (1, ph.span) + juce::jmin (2, pickPair (m.gapW, rng));   // keep the line flowing
-
-            // choose the next phrase: repeat (motif), follow the corpus, or a smooth cross-file join
-            const float r = rng.nextFloat();
-            prevIdx = idx;
-            if (r < 0.34f) { /* repeat current phrase -> recurring motif */ }
+            prevEnd = lastOff;
+            const float r = rng.nextFloat(); prevIdx = idx;
+            if (r < 0.34f) { /* repeat phrase -> recurring motif */ }
             else if (! ph.succ.empty() && r < 0.62f) idx = ph.succ[(size_t) rng.nextInt ((int) ph.succ.size())];
             else
             {
-                // pick a phrase whose first note sits near the note we just ended on (melodic join),
-                // avoiding an immediate exact repeat so the line keeps moving
                 double tot = 0.0; std::vector<std::pair<int,double>> w;
-                for (int i = 0; i < (int) m.phrases.size(); ++i)
-                { if (i == prevIdx) continue; const double d = std::abs (m.phrases[(size_t) i].startOff - prevEnd); const double wt = 1.0 / (1.0 + d); w.push_back ({ i, wt }); tot += wt; }
+                for (int i = 0; i < (int) m.phrases.size(); ++i) { if (i == prevIdx) continue; const double d = std::abs (m.phrases[(size_t) i].startOff - prevEnd); const double wt = 1.0 / (1.0 + d); w.push_back ({ i, wt }); tot += wt; }
                 double x = rng.nextDouble() * tot; idx = prevIdx;
                 for (auto& e : w) { x -= e.second; if (x <= 0) { idx = e.first; break; } }
             }
         }
-        std::sort (out.begin(), out.end(), [] (const Note& a, const Note& b) { return a.step < b.step; });
-        // one note per step (phrases can abut); keep the later phrase's note on a clash
-        std::vector<Note> dedup;
-        for (auto& n : out) { if (! dedup.empty() && dedup.back().step == n.step) dedup.back() = n; else dedup.push_back (n); }
-        return dedup;
+        if (ps.empty()) ps.push_back (0);
+        return ps;
+    }
+
+    // Generate a NEW melodic line: the TIMING and note spacing come from ONE randomly chosen corpus
+    // MIDI (its rhythm kept intact, tiled to fill vlen); the PITCHES are freshly generated from the
+    // corpus contour. Every note is octave-folded to within +/-12 semitones of the C3 baseline, so
+    // nothing drops super low. `offset` is semitones from C3 (48); generateNotes adds key + snaps.
+    inline std::vector<Note> generate (juce::Random& rng, int vlen)
+    {
+        const Model& m = model();
+        std::vector<Note> out;
+        if (! m.ok || vlen <= 0 || m.rhythms.empty()) return out;
+
+        const Rhythm& rh = m.rhythms[(size_t) rng.nextInt ((int) m.rhythms.size())];   // one random file's rhythm
+        if (rh.ons.empty()) return out;
+        const int span = juce::jmax (kBar, rh.span);
+        const std::vector<int> ps = pitchStream (m, rng, vlen + (int) rh.ons.size());
+
+        int pi = 0;
+        for (int b = 0; b < vlen; b += span)
+            for (const auto& o : rh.ons)
+            {
+                const int s = b + o.first; if (s >= vlen) break;
+                int off = ps[(size_t) (pi++ % (int) ps.size())];
+                while (off < -kClamp) off += 12;                        // force low notes up an octave
+                while (off >  kClamp) off -= 12;                        // force high notes down an octave
+                out.push_back ({ s, off, o.second, 0 });
+            }
+        return out;
     }
 }

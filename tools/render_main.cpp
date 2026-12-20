@@ -273,13 +273,14 @@ int main()
             for (int i=2;i<(int)offs.size();++i) corpusTri.insert  (triKey  (offs[i-1]-offs[i-2], offs[i]-offs[i-1]));
             for (int i=3;i<(int)offs.size();++i) corpusQuad.insert (quadKey (offs[i-2]-offs[i-3], offs[i-1]-offs[i-2], offs[i]-offs[i-1]));
         }
-        int dupes=0, total=50; std::set<std::string> seen; long triHit=0, triTot=0, quadHit=0, quadTot=0;
+        int dupes=0, total=50; std::set<std::string> seen; long triHit=0, triTot=0, quadHit=0, quadTot=0; int maxAbs=0;
         for (int t=0;t<total;++t){ auto g=dlmelodymarkov::generate(rng,64); auto gs=sig(g); seen.insert(gs); if(corpus.count(gs))++dupes;
+            for (auto& n : g) maxAbs = std::max (maxAbs, std::abs (n.offset));
             for (int i=2;i<(int)g.size();++i){ ++triTot;  if (corpusTri.count  (triKey  (g[i-1].offset-g[i-2].offset, g[i].offset-g[i-1].offset))) ++triHit; }
             for (int i=3;i<(int)g.size();++i){ ++quadTot; if (corpusQuad.count (quadKey (g[i-2].offset-g[i-3].offset, g[i-1].offset-g[i-2].offset, g[i].offset-g[i-1].offset))) ++quadHit; }
             if(t<2){ printf("mel %d (%d notes): ",t,(int)g.size()); for(int i=0;i<(int)g.size()&&i<14;++i) printf("@%d%+d ",g[i].step,g[i].offset); printf("\n"); } }
-        printf ("MELMK: %d/%d verbatim; %d distinct; 3-note grounding %.0f%% (fragments kept); 4-note verbatim %.0f%% (long copies broken)\n",
-                dupes, total, (int)seen.size(), triTot? 100.0*triHit/triTot : 0.0, quadTot? 100.0*quadHit/quadTot : 0.0);
+        printf ("MELMK: %d/%d verbatim; %d distinct; 3-note grounding %.0f%%; 4-note verbatim %.0f%%; max |offset| %d (<=12 clamp)\n",
+                dupes, total, (int)seen.size(), triTot? 100.0*triHit/triTot : 0.0, quadTot? 100.0*quadHit/quadTot : 0.0, maxAbs);
         return 0;
     }
     // BASS MARKOV: generated basslines must be NEW (not a corpus sequence) and varied (DL_BASSMK=1).
