@@ -1262,6 +1262,49 @@ void DigilordAudioProcessor::generateNotes()
         }
     };
 
+    // ---- HIERARCHICAL HARMONY LOCK: when the CHORDS voice has content, make the bass and melody lock
+    //      to it (chords first, then bass pulls its root from the active chord keeping its octave-jump
+    //      habits, then the melody favours chord tones on strong beats). Does nothing if no chords. ----
+    auto harmonyLock = [&] (int v)
+    {
+        std::vector<int>      rootPc ((size_t) vlen, -1);     // active chord root pitch-class per step
+        std::vector<uint16_t> tonePc ((size_t) vlen, 0);      // active chord tones as a pc bitmask
+        int curRoot = -1; uint16_t curTones = 0; bool any = false;
+        for (int s = 0; s < vlen; ++s)
+        {
+            const int r = voiceSeq[0][s].load();
+            if (r >= 0)
+            {
+                any = true; curRoot = ((r % 12) + 12) % 12; curTones = (uint16_t) (1u << curRoot);
+                for (int k = 0; k < kChordPoly; ++k) { const int cp = chordPoly[s][k].load(); if (cp >= 0) curTones |= (uint16_t) (1u << (((cp % 12) + 12) % 12)); }
+            }
+            rootPc[(size_t) s] = curRoot; tonePc[(size_t) s] = curTones;
+        }
+        if (! any) return;                                    // no chords -> generate standalone
+        const int tonicPc = ((key % 12) + 12) % 12;
+        for (int s = 0; s < vlen; ++s)
+        {
+            const int nn = voiceSeq[v][s].load(); if (nn < 0 || rootPc[(size_t) s] < 0) continue;
+            const int pc = ((nn % 12) + 12) % 12;
+            if (v == 1)                                       // BASS: follow the chord root, keeping the riff's
+            {                                                 // shape + octave-jump habits (re-centre tonic->root)
+                const int delta = ((rootPc[(size_t) s] - tonicPc + 18) % 12) - 6;   // nearest signed shift
+                if (delta != 0) voiceSeq[1][s].store (juce::jlimit (0, 127, nn + delta));
+            }
+            else if (v == 2)                                  // MELODY: strong beats favour chord tones
+            {
+                if ((s % 4) == 0 && tonePc[(size_t) s] && ! (tonePc[(size_t) s] & (uint16_t) (1u << pc)))
+                {
+                    int best = nn;
+                    for (int d = 1; d <= 6; ++d)
+                    { if (tonePc[(size_t) s] & (uint16_t) (1u << (((pc - d) % 12 + 12) % 12))) { best = nn - d; break; }
+                      if (tonePc[(size_t) s] & (uint16_t) (1u << (((pc + d) % 12 + 12) % 12))) { best = nn + d; break; } }
+                    voiceSeq[2][s].store (juce::jlimit (0, 127, best));   // chord tone is harmony, not re-scaled
+                }
+            }
+        }
+    };
+
     // CHORDS + DATABASE mode: SYNTHESISE a new progression with the Markov model built from the
     // chord corpus (ChordMarkov.h) - chord-colour transitions, root movement and rhythm are drawn
     // from the corpus statistics and recombined, so it plays in the corpus's style WITHOUT ever
@@ -1427,6 +1470,8 @@ void DigilordAudioProcessor::generateNotes()
     }
 
     applyNotesDensity (gv);   // NOTES palette + DENSITY thinning for every melodic voice
+
+    if (gv == 1 || gv == 2) harmonyLock (gv);   // chords -> bass root -> melody chord-tones (no-op if no chords)
 
     // ---- rbass25 / tbgen (Max port): the SLIDE / ACCENT pass. First clamp every note's length to its
     //      gap to the next note (no stray overlaps), then make EXACTLY ~25% of the notes slides (length

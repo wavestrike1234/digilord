@@ -165,6 +165,40 @@ int main()
         printf ("bass unchanged after 3 melody regens: %s\n", (bass0==bass1) ? "YES" : "NO");
         return 0;
     }
+    // HARMONY LOCK: with a chord progression present, bass roots follow the chord and melody
+    // strong beats land on chord tones (DL_HARMLOCK=1).
+    if (std::getenv ("DL_HARMLOCK"))
+    {
+        using P = DigilordAudioProcessor;
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setp ("master_lock", 1.0f); setp ("master_key", 5.0f); setp ("master_scale", 4.0f);   // F minor, locked
+        setp ("generate_notes", 12.0f); setp ("generate_dens", 1.0f);
+        // Progression: Fm (root 5), Db (1), Eb (3), Cm (0) - one chord per 16 steps.
+        const int roots[4] = { 5, 1, 3, 0 };
+        const int tones[4][3] = { {5,8,0}, {1,5,8}, {3,7,10}, {0,3,7} };
+        for (int s = 0; s < P::kRollSteps; ++s)   // clear any default chord pattern first
+        { proc.voiceSeq[0][s].store (-1); proc.voiceLen[0][s].store (1); for (int k=0;k<3;++k) proc.chordPoly[s][k].store (-1); }
+        for (int c = 0; c < 4; ++c)
+        {
+            const int s = c * 16; const int base = 60;
+            proc.voiceSeq[0][s].store (base + roots[c]); proc.voiceLen[0][s].store (16);
+            for (int k = 0; k < 3; ++k) proc.chordPoly[s][k].store (base + tones[c][k]);
+        }
+        auto chordAt = [&] (int s) { return roots[(s / 16) % 4]; };
+        auto toneSet = [&] (int s) { std::set<int> t; for (int k=0;k<3;++k) t.insert (tones[(s/16)%4][k]); return t; };
+        // BASS
+        proc.uiActiveVoice.store (1); proc.generateNotes();
+        int bDown=0, bDownRoot=0, bTot=0, bTone=0;
+        for (int s=0;s<64;++s){ int n=proc.voiceSeq[1][s].load(); if(n<0) continue; ++bTot; auto ts=toneSet(s); if(ts.count(n%12))++bTone;
+            if(s%16==0){ ++bDown; if(n%12==chordAt(s))++bDownRoot; } }
+        printf ("BASS: %d/%d downbeats on chord root; %d/%d notes are chord tones\n", bDownRoot,bDown,bTone,bTot);
+        // MELODY
+        proc.uiActiveVoice.store (2); proc.generateNotes();
+        int mStrong=0, mStrongTone=0;
+        for (int s=0;s<64;++s){ int n=proc.voiceSeq[2][s].load(); if(n<0||s%4!=0) continue; ++mStrong; if(toneSet(s).count(n%12))++mStrongTone; }
+        printf ("MELODY: %d/%d strong-beat notes are chord tones\n", mStrongTone, mStrong);
+        return 0;
+    }
     // GENERATE controls: DENSITY scales note count, NOTES limits the pitch palette (DL_GENCTL=1).
     if (std::getenv ("DL_GENCTL"))
     {
