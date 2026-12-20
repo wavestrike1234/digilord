@@ -1400,6 +1400,7 @@ void DigilordAudioProcessor::generateNotes()
             if (nn.step < 0 || nn.step >= vlen) continue;
             voiceSeq[2][nn.step].store (juce::jlimit (0, 127, lockToScale (base + nn.offset)));
             voiceLen[2][nn.step].store (juce::jlimit (1, vlen, nn.dur));
+            voiceAcc[2][nn.step].store (nn.accent);
         }
     }
     else
