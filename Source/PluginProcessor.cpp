@@ -5,6 +5,8 @@
 #include "BeatDB.h"
 #include "ChordDb.h"
 #include "ChordMarkov.h"
+#include "BassDb.h"
+#include "BassMarkov.h"
 #include "StyleProfile.h"
 #include <algorithm>
 #include <vector>
@@ -1278,11 +1280,26 @@ void DigilordAudioProcessor::generateNotes()
         return;
     }
 
+    // ---- BASS: the bass is generated ENTIRELY from the bass-corpus Markov (BassMarkov.h / BassDb.h).
+    //      The corpus is normalized to C; we add the song key and snap to the scale, so it plays a NEW
+    //      line in the corpus's style (never a stored phrase). Slides/accents come from the TB pass. ----
+    if (gv == 1)
+    {
+        const int base = gbase[1] + key;
+        const auto line = dlbassmarkov::generate (rng, vlen);
+        for (const auto& nn : line)
+        {
+            if (nn.step < 0 || nn.step >= vlen) continue;
+            voiceSeq[1][nn.step].store (juce::jlimit (0, 127, lockToScale (base + nn.offset)));
+            voiceLen[1][nn.step].store (juce::jlimit (1, vlen, nn.dur));
+        }
+        // fall through to the TB slide/accent pass below
+    }
     // ---- ACID (Max 303 engine): busy 16th line, mostly the root with sudden octave jumps and a few
     //      scale tones, random ACCENTS, and SLIDES (a tied note into the next step), plus rests. ----
-    if (useAcid)
+    else if (useAcid)
     {
-        const bool bassAcid = (gv == 1);
+        const bool bassAcid = false;   // bass no longer reaches this path (handled above)
         // BASS acid: DENSITY (0..1, shown 0..10) sets the EXACT note count per 16-step measure -
         // 0 -> none, 10 -> all 16, 5 -> 8 - spread evenly across the measure (starts on the
         // downbeat). Other acid voices keep the probabilistic DENSITY feel.
@@ -1368,7 +1385,7 @@ void DigilordAudioProcessor::generateNotes()
 
             // BASS in acid mode has its own ratios by rule: 10% slides, 30% accents. Other TB
             // voices (MELODY / MEL 2 in TB mode) keep the ~25% / ~25% feel.
-            const bool  bassAcid = (gv == 1) && useAcid;
+            const bool  bassAcid = (gv == 1);   // bass (Markov-generated) always gets the 10% slide / 30% accent feel
             const bool  melTb    = (gv == 2);   // melody tbPass runs only in TB MODE: 10% slides, no accents
             const int   qSlide = (int) std::round (n * ((bassAcid || melTb) ? 0.10 : 0.25));
             const int   qAcc   = (int) std::round (n * (melTb ? 0.0 : (bassAcid ? 0.30 : 0.25)));

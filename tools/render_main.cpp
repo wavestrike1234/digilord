@@ -1,6 +1,8 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/ChordDb.h"
 #include "../Source/ChordMarkov.h"
+#include "../Source/BassDb.h"
+#include "../Source/BassMarkov.h"
 #include "../Source/Tb303Voice.h"
 #include "../Source/Sh101Voice.h"
 #include <set>
@@ -140,6 +142,25 @@ int main()
         const double target = 440.0 * std::pow (2.0, (60 - 69) / 12.0);
         int reach = -1; for (int i = 0; i < (int) (sr * 0.2); ++i) { step1(); if (std::abs (eng.testFreq() - target) < target * 0.003) { reach = i + 1; break; } }
         printf ("MEL TB slide: reached target in %.1f ms (want ~60); gate open=%s\n", 1000.0 * reach / sr, eng.testGateOpen() ? "yes" : "no");
+        return 0;
+    }
+    // BASS MARKOV: generated basslines must be NEW (not a corpus sequence) and varied (DL_BASSMK=1).
+    if (std::getenv ("DL_BASSMK"))
+    {
+        juce::Random rng (777);
+        // corpus signatures (offset+rhythm, same reduction the model uses)
+        auto sig = [] (const std::vector<dlbassmarkov::Note>& v) {
+            std::string s; for (auto& n : v) s += std::to_string (n.step) + ":" + std::to_string (n.offset) + ";"; return s; };
+        std::set<std::string> corpus;
+        for (auto& seq : dlbassdb::seqs()) {
+            std::vector<dlbassmarkov::Note> v; int last=-1;
+            for (auto& e : seq) { int off=dlbassmarkov::clampOff(e.pitch-36); if(e.step!=last){v.push_back({e.step,off,e.dur});last=e.step;} else if(off<v.back().offset) v.back().offset=off; }
+            corpus.insert (sig (v));
+        }
+        int dupes=0, total=50; std::set<std::string> seen;
+        for (int t=0;t<total;++t){ auto g=dlbassmarkov::generate(rng,64); auto gs=sig(g); seen.insert(gs); if(corpus.count(gs))++dupes;
+            if(t<2){ printf("gen %d (%d notes): ",t,(int)g.size()); for(int i=0;i<(int)g.size()&&i<12;++i) printf("@%d%+d ",g[i].step,g[i].offset); printf("\n"); } }
+        printf ("BASSMK: %d/%d matched a corpus line; %d distinct of %d generated\n", dupes, total, (int)seen.size(), total);
         return 0;
     }
     // DRUM PATTERN remembers the chosen KIT (index + CUSTOM flag) across save/load (set DL_KITSAVE=1).
