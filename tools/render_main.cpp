@@ -146,6 +146,27 @@ int main()
         printf ("MEL TB slide: reached target in %.1f ms (want ~60); gate open=%s\n", 1000.0 * reach / sr, eng.testGateOpen() ? "yes" : "no");
         return 0;
     }
+    // GENERATE controls: DENSITY scales note count, NOTES limits the pitch palette (DL_GENCTL=1).
+    if (std::getenv ("DL_GENCTL"))
+    {
+        using P = DigilordAudioProcessor;
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        proc.uiActiveVoice.store (2);                 // MELODY
+        const int vlen = juce::jlimit (1, P::kRollSteps, (int) std::round (proc.apvts.getRawParameterValue ("melody_steps")->load()));
+        setp ("generate_notes", 12.0f);
+        printf ("DENSITY -> note count (vlen=%d):\n", vlen);
+        for (int d = 0; d <= 10; d += 2)
+        { setp ("generate_dens", d / 10.0f); proc.generateNotes();
+          int n = 0; for (int s = 0; s < vlen; ++s) if (proc.voiceSeq[2][s].load() >= 0) ++n;
+          printf ("  dens %2d -> %d notes\n", d, n); }
+        setp ("generate_dens", 1.0f);
+        printf ("NOTES -> distinct pitch classes:\n");
+        for (int nn : { 1, 3, 6, 12 })
+        { setp ("generate_notes", (float) nn); proc.generateNotes();
+          std::set<int> pcs; for (int s = 0; s < vlen; ++s) { int p = proc.voiceSeq[2][s].load(); if (p >= 0) pcs.insert (p % 12); }
+          printf ("  notes %2d -> %d distinct pc\n", nn, (int) pcs.size()); }
+        return 0;
+    }
     // MELODY MARKOV: generated melodies must be NEW and varied (DL_MELMK=1).
     if (std::getenv ("DL_MELMK"))
     {

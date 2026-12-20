@@ -1219,6 +1219,49 @@ void DigilordAudioProcessor::generateNotes()
                       || (gv == 2 && getParam ("melody_tb_mode")   > 0.5f)
                       || (gv == 3 && (mel2TB || getParam ("melody_2_tb_mode") > 0.5f));
 
+    // ---- GENERATE controls that apply to EVERY voice, run after the notes are placed: ----
+    //   NOTES (span, 1..12): how many scale degrees may appear. 1 = root only; >= scale length = the
+    //     whole scale. Out-of-palette notes snap to the nearest allowed scale pitch class.
+    //   DENSITY (gd, 0..1 shown 0..10): how many of the generated notes survive. 0 = none, 10 = all,
+    //     5 = about half - thinned evenly so the rhythmic shape is kept.
+    auto applyNotesDensity = [&] (int v)
+    {
+        std::vector<int> on;
+        for (int s = 0; s < vlen; ++s) if (voiceSeq[v][s].load() >= 0) on.push_back (s);
+        if (on.empty()) return;
+        if (span < slen)                              // NOTES: fold to the first `span` scale degrees
+        {
+            std::array<bool,12> allow {}; for (int d = 0; d < span; ++d) allow[(size_t)(((key + sct[d]) % 12 + 12) % 12)] = true;
+            auto foldPc = [&] (int p)
+            {
+                if (allow[(size_t)((p % 12 + 12) % 12)]) return p;
+                for (int dist = 1; dist < 12; ++dist)
+                { if (allow[(size_t)(((p - dist) % 12 + 12) % 12)]) return p - dist;
+                  if (allow[(size_t)(((p + dist) % 12 + 12) % 12)]) return p + dist; }
+                return p;
+            };
+            for (int s : on)
+            {
+                voiceSeq[v][s].store (juce::jlimit (0, 127, foldPc (voiceSeq[v][s].load())));
+                if (v == 0) for (int k = 0; k < kChordPoly; ++k)
+                { int cp = chordPoly[s][k].load(); if (cp >= 0) chordPoly[s][k].store (juce::jlimit (0, 127, foldPc (cp))); }
+            }
+        }
+        const int n = (int) on.size();               // DENSITY: keep round(gd*n) notes, evenly spaced
+        const int keep = juce::jlimit (0, n, (int) std::round ((double) gd * n));
+        if (keep < n)
+        {
+            std::vector<char> keepMask ((size_t) n, 0);
+            for (int i = 0; i < keep; ++i) keepMask[(size_t)((long long) i * n / juce::jmax (1, keep))] = 1;
+            for (int i = 0; i < n; ++i) if (! keepMask[(size_t) i])
+            {
+                const int s = on[(size_t) i];
+                voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); voiceAcc[v][s].store (0);
+                if (v == 0) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);
+            }
+        }
+    };
+
     // CHORDS + DATABASE mode: SYNTHESISE a new progression with the Markov model built from the
     // chord corpus (ChordMarkov.h) - chord-colour transitions, root movement and rhythm are drawn
     // from the corpus statistics and recombined, so it plays in the corpus's style WITHOUT ever
@@ -1247,6 +1290,7 @@ void DigilordAudioProcessor::generateNotes()
             lastOnset = ev.pos;
         }
         if (lastOnset >= 0) voiceLen[0][lastOnset].store (juce::jmax (1, vlen - lastOnset));
+        applyNotesDensity (0);
         return;
     }
 
@@ -1279,6 +1323,7 @@ void DigilordAudioProcessor::generateNotes()
         }
         if (lastOnset < 0) { voiceSeq[0][0].store (degNote (0)); lastOnset = 0; }
         voiceLen[0][lastOnset].store (juce::jmax (1, vlen - lastOnset));
+        applyNotesDensity (0);
         return;
     }
 
@@ -1378,6 +1423,8 @@ void DigilordAudioProcessor::generateNotes()
             voiceSeq[gv][s].store (degNote (deg));         // slides + accents added by the rbass25 pass below
         }
     }
+
+    applyNotesDensity (gv);   // NOTES palette + DENSITY thinning for every melodic voice
 
     // ---- rbass25 / tbgen (Max port): the SLIDE / ACCENT pass. First clamp every note's length to its
     //      gap to the next note (no stray overlaps), then make EXACTLY ~25% of the notes slides (length
