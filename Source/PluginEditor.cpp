@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.233  2026-12-20"
+#define DL_BUILD "v10.234  2026-12-20"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3145,8 +3145,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     juce::Justification::centred, false);
         if (! rDensCap.isEmpty())                        // "DENS" caption above the OFF/ON selector
         {
-            g.setColour (dl::ink);
-            g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+            g.setColour (dl::ink);                        // match the knob labels (getLabelFont: 11px, regular)
+            g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)));
             g.drawText ("DENS", rDensCap, juce::Justification::centred, false);
         }
     }
