@@ -1262,46 +1262,26 @@ void DigilordAudioProcessor::generateNotes()
         }
     };
 
-    // ---- HIERARCHICAL HARMONY LOCK: when the CHORDS voice has content, make the bass and melody lock
-    //      to it (chords first, then bass pulls its root from the active chord keeping its octave-jump
-    //      habits, then the melody favours chord tones on strong beats). Does nothing if no chords. ----
-    auto harmonyLock = [&] (int v)
+    // ---- MELODY-FIRST HARMONY: the melody is the anchor and everything else revolves around it (the
+    //      source artist is melodic, not a chord writer). The melody generates completely freely; when
+    //      the BASS is generated it FOLLOWS the melody - each beat the bass riff is re-rooted on the
+    //      melody's pitch class at that beat, keeping the riff's own shape + octave-jump habits so the
+    //      low end supports whatever the melody is doing. No-op if there is no melody present. ----
+    auto bassFollowMelody = [&] ()
     {
-        std::vector<int>      rootPc ((size_t) vlen, -1);     // active chord root pitch-class per step
-        std::vector<uint16_t> tonePc ((size_t) vlen, 0);      // active chord tones as a pc bitmask
-        int curRoot = -1; uint16_t curTones = 0; bool any = false;
-        for (int s = 0; s < vlen; ++s)
-        {
-            const int r = voiceSeq[0][s].load();
-            if (r >= 0)
-            {
-                any = true; curRoot = ((r % 12) + 12) % 12; curTones = (uint16_t) (1u << curRoot);
-                for (int k = 0; k < kChordPoly; ++k) { const int cp = chordPoly[s][k].load(); if (cp >= 0) curTones |= (uint16_t) (1u << (((cp % 12) + 12) % 12)); }
-            }
-            rootPc[(size_t) s] = curRoot; tonePc[(size_t) s] = curTones;
-        }
-        if (! any) return;                                    // no chords -> generate standalone
+        std::vector<int> melPc ((size_t) vlen, -1);           // melody pitch-class sounding at each step
+        int cur = -1;
+        for (int s = 0; s < vlen; ++s) { const int n = voiceSeq[2][s].load(); if (n >= 0) cur = ((n % 12) + 12) % 12; melPc[(size_t) s] = cur; }
+        int first = -1; for (int s = 0; s < vlen; ++s) if (melPc[(size_t) s] >= 0) { first = melPc[(size_t) s]; break; }
+        if (first < 0) return;                                // no melody -> bass stays free
+        for (int s = 0; s < vlen; ++s) if (melPc[(size_t) s] < 0) melPc[(size_t) s] = first;   // back-fill leading rests
         const int tonicPc = ((key % 12) + 12) % 12;
         for (int s = 0; s < vlen; ++s)
         {
-            const int nn = voiceSeq[v][s].load(); if (nn < 0 || rootPc[(size_t) s] < 0) continue;
-            const int pc = ((nn % 12) + 12) % 12;
-            if (v == 1)                                       // BASS: follow the chord root, keeping the riff's
-            {                                                 // shape + octave-jump habits (re-centre tonic->root)
-                const int delta = ((rootPc[(size_t) s] - tonicPc + 18) % 12) - 6;   // nearest signed shift
-                if (delta != 0) voiceSeq[1][s].store (juce::jlimit (0, 127, nn + delta));
-            }
-            else if (v == 2)                                  // MELODY: strong beats favour chord tones
-            {
-                if ((s % 4) == 0 && tonePc[(size_t) s] && ! (tonePc[(size_t) s] & (uint16_t) (1u << pc)))
-                {
-                    int best = nn;
-                    for (int d = 1; d <= 6; ++d)
-                    { if (tonePc[(size_t) s] & (uint16_t) (1u << (((pc - d) % 12 + 12) % 12))) { best = nn - d; break; }
-                      if (tonePc[(size_t) s] & (uint16_t) (1u << (((pc + d) % 12 + 12) % 12))) { best = nn + d; break; } }
-                    voiceSeq[2][s].store (juce::jlimit (0, 127, best));   // chord tone is harmony, not re-scaled
-                }
-            }
+            const int nn = voiceSeq[1][s].load(); if (nn < 0) continue;
+            const int anchor = melPc[(size_t) ((s / 4) * 4)];                 // this quarter-beat's melody root
+            const int delta  = ((anchor - tonicPc + 18) % 12) - 6;           // nearest signed tonic->anchor shift
+            if (delta != 0) voiceSeq[1][s].store (juce::jlimit (0, 127, nn + delta));
         }
     };
 
@@ -1471,7 +1451,7 @@ void DigilordAudioProcessor::generateNotes()
 
     applyNotesDensity (gv);   // NOTES palette + DENSITY thinning for every melodic voice
 
-    if (gv == 1 || gv == 2) harmonyLock (gv);   // chords -> bass root -> melody chord-tones (no-op if no chords)
+    if (gv == 1) bassFollowMelody();   // melody-first: the bass follows the melody (no-op if no melody)
 
     // ---- rbass25 / tbgen (Max port): the SLIDE / ACCENT pass. First clamp every note's length to its
     //      gap to the next note (no stray overlaps), then make EXACTLY ~25% of the notes slides (length
