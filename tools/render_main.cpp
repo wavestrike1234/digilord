@@ -250,6 +250,24 @@ int main()
           printf ("embedded kit audio reload (fresh instance): slot2 len=%d (want 400), customKit active=%d (want 1)\n", gotLen, active ? 1 : 0); }
         return 0;
     }
+    // MELODY 2 (voice 3) must generate like MELODY (voice 2): phrase-mosaic in NORMAL, acid-melody
+    // in ACID, in its own register, octave-clamped (DL_MEL2=1).
+    if (std::getenv ("DL_MEL2"))
+    {
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setp ("master_lock", 1.0f); setp ("master_key", 0.0f); setp ("master_scale", 4.0f);
+        setp ("generate_notes", 12.0f); setp ("generate_dens", 1.0f); setp ("generate_dens_on", 1.0f);
+        const int vlen = juce::jlimit (1, DigilordAudioProcessor::kRollSteps, (int) std::round (proc.apvts.getRawParameterValue ("melody_2_steps")->load()));
+        for (int mode = 0; mode < 2; ++mode)
+        {
+            setp ("generate_acid", mode ? 1.0f : 0.0f);
+            proc.uiActiveVoice.store (3); proc.generateNotes();
+            int n = 0, maxAbs = 0; const int base = 48;
+            for (int s = 0; s < vlen; ++s) { int p = proc.voiceSeq[3][s].load(); if (p >= 0) { ++n; maxAbs = std::max (maxAbs, std::abs (p - base)); } }
+            printf ("melody 2 %s: %d notes, max |semis from C3| = %d\n", mode ? "ACID " : "NORMAL", n, maxAbs);
+        }
+        return 0;
+    }
     // GENERATE controls: DENSITY scales note count, NOTES limits the pitch palette (DL_GENCTL=1).
     if (std::getenv ("DL_GENCTL"))
     {

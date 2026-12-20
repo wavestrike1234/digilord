@@ -1237,11 +1237,11 @@ void DigilordAudioProcessor::generateNotes()
     static const char* gStId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
     const int vlen = juce::jlimit (1, kRollSteps, (int) std::round (getParam (gStId[gv])));
 
-    // MELODY 2 follows its loaded engine for the GENERATE STYLE only: the TB engine lays a 303 acid
-    // line, the SH engine a melodic line. It keeps its OWN register (gbase[3]) in both engines, so
-    // swapping to TB does not drop the pattern an octave. (Bass/Melody voices use the global ACID.)
+    // MELODY 2 generates exactly like MELODY: NORMAL -> the melody-corpus phrase mosaic, ACID -> the
+    // 303 acid-melody, both driven by the global NORMAL/ACID. It keeps its OWN register (gbase[3]).
+    // The TB engine still gives it the 303 sound + slides (via tbPass), the SH engine a clean line.
     const bool mel2TB = (gv == 3 && getParam ("melody_2_engine") > 0.5f);
-    const bool useAcid = (gv == 3) ? mel2TB : acid;
+    const bool useAcid = acid;
     // TB generation pass (slides + accents, Max tbgen): BASS is always a 303; MELODY only in TB MODE;
     // MELODY 2 on the TB engine or with its TB MODE on. Otherwise the line is clean - no overlaps/accents.
     const bool tbPass = (gv == 1)
@@ -1401,30 +1401,30 @@ void DigilordAudioProcessor::generateNotes()
     }
     // ---- ACID (Max 303 engine): busy 16th line, mostly the root with sudden octave jumps and a few
     //      scale tones, random ACCENTS, and SLIDES (a tied note into the next step), plus rests. ----
-    else if (useAcid && gv == 2)
+    else if (useAcid && (gv == 2 || gv == 3))
     {
-        // ---- ACID MELODY: keep the UPLOADED melody audible, then apply the TB-303 acid rules on top.
-        //      Start from the melody-corpus line (its contour/phrases), then: bounce ~30% of notes an
-        //      octave (keeps the pitch class, so you still hear the tune), dodge the bar downbeat ~half
-        //      the time, and fill the gaps with syncopated pedal-root pulses to a busy 16th density.
-        //      Accents cluster and favour the high notes. ----
-        const int base = gbase[2] + key;
-        for (int s = 0; s < vlen; ++s) { voiceSeq[2][s].store (-1); voiceLen[2][s].store (1); voiceAcc[2][s].store (0); }
+        // ---- ACID MELODY (voice 2 or melody 2): keep the UPLOADED melody audible, then apply the
+        //      TB-303 acid rules on top. Start from the melody-corpus line (its contour/phrases), then:
+        //      bounce ~30% of notes an octave (keeps the pitch class, so you still hear the tune), dodge
+        //      the bar downbeat ~half the time, and fill the gaps with syncopated pedal-root pulses to a
+        //      busy 16th density. Accents cluster and favour the high notes. ----
+        const int base = gbase[gv] + key;
+        for (int s = 0; s < vlen; ++s) { voiceSeq[gv][s].store (-1); voiceLen[gv][s].store (1); voiceAcc[gv][s].store (0); }
         const auto line = dlmelodymarkov::generate (rng, vlen);
         for (const auto& nn : line)
-            if (nn.step >= 0 && nn.step < vlen) voiceSeq[2][nn.step].store (juce::jlimit (0, 127, lockToScale (base + nn.offset)));
+            if (nn.step >= 0 && nn.step < vlen) voiceSeq[gv][nn.step].store (juce::jlimit (0, 127, lockToScale (base + nn.offset)));
         // octave bounce on the melody notes (pitch class kept -> melody stays recognisable)
         for (int s = 0; s < vlen; ++s)
-        { const int n = voiceSeq[2][s].load(); if (n >= 0 && rng.nextFloat() < 0.30f) voiceSeq[2][s].store (juce::jlimit (0, 127, n + (rng.nextFloat() < 0.70f ? 12 : -12))); }
+        { const int n = voiceSeq[gv][s].load(); if (n >= 0 && rng.nextFloat() < 0.30f) voiceSeq[gv][s].store (juce::jlimit (0, 127, n + (rng.nextFloat() < 0.70f ? 12 : -12))); }
         // dodge step 1: let the kick punch through, enter on step 2/3
-        if (rng.nextFloat() < 0.5f) voiceSeq[2][0].store (-1);
+        if (rng.nextFloat() < 0.5f) voiceSeq[gv][0].store (-1);
         // syncopated fills -> high, hypnotic 16th density, weighted off the beat. A fill is either a
         // pedal-root pulse (the acid anchor) or an octave echo of the nearest melody note (keeps that
         // note's pitch class, so the tune still drives the line).
         int lastN = base;
         for (int s = 0; s < vlen; ++s)
         {
-            const int cur = voiceSeq[2][s].load();
+            const int cur = voiceSeq[gv][s].load();
             if (cur >= 0) { lastN = cur; continue; }
             const float pfill = ((s % 4) == 0) ? 0.22f : 0.52f;          // more fills on the 'e' and 'a'
             if (rng.nextFloat() < pfill)
@@ -1433,15 +1433,15 @@ void DigilordAudioProcessor::generateNotes()
                 const int add = (u < 0.45f) ? base                               // pedal root
                               : (u < 0.78f) ? lastN + (rng.nextBool() ? 12 : -12) // octave echo of the melody
                               :               base + 12;                          // octave-up root stab
-                voiceSeq[2][s].store (juce::jlimit (0, 127, lockToScale (add)));
+                voiceSeq[gv][s].store (juce::jlimit (0, 127, lockToScale (add)));
             }
         }
         // accents: cluster (charge the filter) and bark at the top of the phrase
         bool prevAcc = false;
         for (int s = 0; s < vlen; ++s)
-        { const int n = voiceSeq[2][s].load(); if (n < 0) { prevAcc = false; continue; }
+        { const int n = voiceSeq[gv][s].load(); if (n < 0) { prevAcc = false; continue; }
           const float pa = 0.18f + (prevAcc ? 0.42f : 0.0f) + ((n >= base + 10) ? 0.25f : 0.0f);
-          const bool acc = rng.nextFloat() < pa; voiceAcc[2][s].store (acc ? 1 : 0); prevAcc = acc; }
+          const bool acc = rng.nextFloat() < pa; voiceAcc[gv][s].store (acc ? 1 : 0); prevAcc = acc; }
     }
     else if (useAcid)
     {
@@ -1487,18 +1487,19 @@ void DigilordAudioProcessor::generateNotes()
 
     // ---- NORMAL (melodic engine): a scale random-walk bounded by the NOTES range, stepwise motion
     //      with the odd leap, longer notes and sparse accents - a musical line, not a squelch. ----
-    // ---- MELODY (voice 2): synthesise from the melody-corpus Markov (MelodyMarkov.h), 75% database
-    //      influence + 25% generic diatonic walk. Corpus is in C -> add key + snap to scale. ----
-    else if (gv == 2)
+    // ---- MELODY (voice 2 and MELODY 2 / voice 3): synthesise from the melody-corpus phrase mosaic
+    //      (MelodyMarkov.h) - pitch from 3 random corpus melodies, rhythm from the whole corpus. Corpus
+    //      is in C -> add key + snap to scale. Each keeps its own register (gbase[gv]). ----
+    else if (gv == 2 || gv == 3)
     {
-        const int base = gbase[2] + key;
+        const int base = gbase[gv] + key;
         const auto line = dlmelodymarkov::generate (rng, vlen);
         for (const auto& nn : line)
         {
             if (nn.step < 0 || nn.step >= vlen) continue;
-            voiceSeq[2][nn.step].store (juce::jlimit (0, 127, lockToScale (base + nn.offset)));
-            voiceLen[2][nn.step].store (juce::jlimit (1, vlen, nn.dur));
-            voiceAcc[2][nn.step].store (nn.accent);
+            voiceSeq[gv][nn.step].store (juce::jlimit (0, 127, lockToScale (base + nn.offset)));
+            voiceLen[gv][nn.step].store (juce::jlimit (1, vlen, nn.dur));
+            voiceAcc[gv][nn.step].store (nn.accent);
         }
     }
     else
@@ -1550,7 +1551,7 @@ void DigilordAudioProcessor::generateNotes()
             // BASS in acid mode has its own ratios by rule: 10% slides, 30% accents. Other TB
             // voices (MELODY / MEL 2 in TB mode) keep the ~25% / ~25% feel.
             const bool  bassAcid = (gv == 1);   // bass (Markov-generated) always gets the 10% slide / 30% accent feel
-            const bool  melTb    = (gv == 2);   // melody tbPass runs only in TB MODE: 10% slides, no accents
+            const bool  melTb    = (gv == 2 || gv == 3);   // melody + melody 2 tbPass: 10% slides, keep placed accents
             const int   qSlide = (int) std::round (n * ((bassAcid || melTb) ? 0.10 : 0.25));
             // bass accents are set by the Markov (locked to the gesture); melody TB adds none; others 25%
             const int   qAcc   = (int) std::round (n * ((melTb || bassAcid) ? 0.0 : 0.25));
