@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.234.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.235.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,8 +28,9 @@ FetchContent_Declare(JUCE
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(DIGILORD
-  COMPANY_NAME "Wavestrike"
-  PLUGIN_MANUFACTURER_CODE Wvst
+  COMPANY_NAME "Digiphex Electronics"
+  BUNDLE_ID com.digiphex.digilord
+  PLUGIN_MANUFACTURER_CODE Dgph
   PLUGIN_CODE Dgld
   IS_SYNTH TRUE
   NEEDS_MIDI_INPUT TRUE
