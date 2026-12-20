@@ -610,6 +610,19 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
     if (s.hasProperty ("cpoly"))
     { auto a = juce::StringArray::fromTokens (s.getProperty ("cpoly").toString(), ",", "");
       int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i) if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
+    // restore the embedded CUSTOM-KIT audio (authoritative - runs after reloadCustomKit's path load),
+    // so a saved default / project keeps its kit sounds even with no paths or missing files
+    if (auto ck = s.getChildWithName ("customKitAudio"); ck.isValid())
+        for (auto c : ck)
+            if (c.hasType ("c"))
+            { const int slot = juce::jlimit (0, 7, (int) c.getProperty ("slot"));
+              const int len  = (int) c.getProperty ("len");
+              juce::MemoryOutputStream mos;
+              if (len > 1 && juce::Base64::convertFromBase64 (mos, c.getProperty ("data").toString())
+                  && mos.getDataSize() >= sizeof (float) * (size_t) len)
+              { customSample[slot].setSize (1, len);
+                std::memcpy (customSample[slot].getWritePointer (0), mos.getData(), sizeof (float) * (size_t) len);
+                customRate[slot] = (double) c.getProperty ("rate", 48000.0); } }
 }
 
 // Fold the LIVE programmed pattern (drum grid, SMP grid, per-voice roll sequences, chord poly)
@@ -634,6 +647,20 @@ void DigilordAudioProcessor::foldLivePatternIntoState()
     }
     { juce::String cp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
       s.setProperty ("cpoly", cp, nullptr); }
+    // Embed the loaded CUSTOM-KIT audio so the whole-state save is SELF-CONTAINED. The customKit tree
+    // only holds file PATHS, and those are empty when the kit came from a Default preset's embedded
+    // audio (and files can move/vanish), which is why a saved default lost its kit on reload.
+    s.removeChild (s.getChildWithName ("customKitAudio"), nullptr);
+    { juce::ValueTree ck ("customKitAudio");
+      for (int slot = 0; slot < 8; ++slot)
+      { const auto& buf = customSample[slot]; if (buf.getNumSamples() < 2) continue;
+        juce::MemoryOutputStream mos;
+        juce::Base64::convertToBase64 (mos, buf.getReadPointer (0), sizeof (float) * (size_t) buf.getNumSamples());
+        juce::ValueTree c ("c");
+        c.setProperty ("slot", slot, nullptr); c.setProperty ("rate", customRate[slot], nullptr);
+        c.setProperty ("len", buf.getNumSamples(), nullptr); c.setProperty ("data", mos.toString(), nullptr);
+        ck.addChild (c, -1, nullptr); }
+      if (ck.getNumChildren() > 0) s.addChild (ck, -1, nullptr); }
 }
 
 static std::array<int, 9 * 32> dlSnapGrid (std::atomic<int> (&grid)[9][32])

@@ -231,6 +231,23 @@ int main()
         proc.setStateInformation (b.getData(), (int) b.getSize());
         printf ("custom kit reload: customKit=%d (want 1), drum_kit=%.0f (want 1)\n",
                 proc.uiCustomKit.load() ? 1 : 0, proc.apvts.getRawParameterValue ("drum_kit")->load());
+        // Case C: embedded custom-kit AUDIO (as a Default preset carries it) with NO file paths must
+        // survive a whole-state round-trip into a FRESH instance - this is what a saved default lost.
+        { const int slot = 2, len = 400; std::vector<float> aud ((size_t) len, 0.5f);
+          juce::MemoryOutputStream mos; juce::Base64::convertToBase64 (mos, aud.data(), sizeof (float) * (size_t) len);
+          juce::XmlElement dp ("DigilordDrumPattern");
+          juce::String grid; for (int i = 0; i < 9 * 32; ++i) grid += '0'; dp.setAttribute ("grid", grid);
+          dp.setAttribute ("customKit", 1);
+          auto* ck = dp.createNewChildElement ("customKit"); auto* ce = ck->createNewChildElement ("c");
+          ce->setAttribute ("slot", slot); ce->setAttribute ("rate", 44100.0); ce->setAttribute ("len", len); ce->setAttribute ("data", mos.toString());
+          proc.importDrumPatternFile (dp.toString()); }
+        juce::MemoryBlock c; proc.getStateInformation (c);
+        { DigilordAudioProcessor p2;                                                // brand-new instance
+          p2.setStateInformation (c.getData(), (int) c.getSize());
+          auto out = juce::parseXML (p2.exportDrumPatternFile());
+          int gotLen = 0; const bool active = out && out->getIntAttribute ("customKit") != 0;
+          if (out) if (auto* ck2 = out->getChildByName ("customKit")) for (auto* e : ck2->getChildIterator()) if (e->getIntAttribute ("slot") == 2) gotLen = e->getIntAttribute ("len");
+          printf ("embedded kit audio reload (fresh instance): slot2 len=%d (want 400), customKit active=%d (want 1)\n", gotLen, active ? 1 : 0); }
         return 0;
     }
     // GENERATE controls: DENSITY scales note count, NOTES limits the pitch palette (DL_GENCTL=1).
