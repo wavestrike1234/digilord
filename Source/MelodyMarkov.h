@@ -109,6 +109,7 @@ namespace dlmelodymarkov
 
         int idx = m.starters[(size_t) rng.nextInt ((int) m.starters.size())];
         int cursor = 0, prevEnd = kNone, prevIdx = -1, safety = 0;
+        int run = 0, lastOff = kNone;      // consecutive verbatim-from-corpus notes placed so far
         while (cursor < vlen && safety++ < 256)
         {
             const Phrase& ph = m.phrases[(size_t) idx];
@@ -118,9 +119,24 @@ namespace dlmelodymarkov
             for (const auto& n : ph.notes)
             {
                 const int s = cursor + n.rel; if (s >= vlen) break;
-                out.push_back ({ s, juce::jlimit (m.lo - 2, m.hi + 2, n.off + shift), n.dur, 0 });
+                int off = juce::jlimit (m.lo - 2, m.hi + 2, n.off + shift);
+                // anti-verbatim rule: never let more than 3 corpus notes play in a row. On the 4th,
+                // move it a step from the previous note (same melodic direction) - a nearby scale tone,
+                // so the fragment stays recognisable and there is no wild swing. lockToScale makes it
+                // diatonic. This breaks the literal copy that long sequences would otherwise reveal.
+                if (++run >= 4 && lastOff != kNone)
+                {
+                    const int orig = off;
+                    const int dir  = (off > lastOff) ? 1 : (off < lastOff ? -1 : (rng.nextBool() ? 1 : -1));
+                    int cand = lastOff + dir * 2;                       // a whole step on from the previous note
+                    if (cand == orig) cand = lastOff - dir * 2;         // force a real change (the other neighbour)
+                    off = juce::jlimit (m.lo - 2, m.hi + 2, cand);
+                    run = 0;
+                }
+                out.push_back ({ s, off, n.dur, 0 });
+                lastOff = off;
             }
-            prevEnd = juce::jlimit (m.lo - 2, m.hi + 2, ph.endOff + shift);
+            prevEnd = (lastOff != kNone) ? lastOff : juce::jlimit (m.lo - 2, m.hi + 2, ph.endOff + shift);
             cursor += juce::jmax (1, ph.span) + juce::jmin (2, pickPair (m.gapW, rng));   // keep the line flowing
 
             // choose the next phrase: repeat (motif), follow the corpus, or a smooth cross-file join

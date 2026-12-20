@@ -261,22 +261,25 @@ int main()
         juce::Random rng (555);
         auto sig = [] (const std::vector<dlmelodymarkov::Note>& v) { std::string s; for (auto& n : v) s += std::to_string (n.step) + ":" + std::to_string (n.offset) + ";"; return s; };
         // corpus signatures (verbatim check) + corpus interval-trigram set (grounding check)
-        std::set<std::string> corpus, corpusTri;
-        auto triKey = [] (int a, int b) { return std::to_string (a) + "," + std::to_string (b); };
+        std::set<std::string> corpus, corpusTri, corpusQuad;
+        auto triKey  = [] (int a, int b)        { return std::to_string(a)+","+std::to_string(b); };
+        auto quadKey = [] (int a, int b, int c) { return std::to_string(a)+","+std::to_string(b)+","+std::to_string(c); };
         for (auto& seq : dlmelodydb::seqs())
         {
             std::map<int,int> bystep; for (auto& e : seq){ auto it=bystep.find(e.step); if(it==bystep.end()||e.pitch>it->second) bystep[e.step]=e.pitch; }
             std::vector<dlmelodymarkov::Note> v; std::vector<int> offs;
             for (auto& kv : bystep){ v.push_back({kv.first, dlmelodymarkov::clampOff(kv.second-48), 1, 0}); offs.push_back(kv.second); }
             corpus.insert (sig (v));
-            for (int i=2;i<(int)offs.size();++i) corpusTri.insert (triKey (offs[i-1]-offs[i-2], offs[i]-offs[i-1]));
+            for (int i=2;i<(int)offs.size();++i) corpusTri.insert  (triKey  (offs[i-1]-offs[i-2], offs[i]-offs[i-1]));
+            for (int i=3;i<(int)offs.size();++i) corpusQuad.insert (quadKey (offs[i-2]-offs[i-3], offs[i-1]-offs[i-2], offs[i]-offs[i-1]));
         }
-        int dupes=0, total=50; std::set<std::string> seen; long triHit=0, triTot=0;
+        int dupes=0, total=50; std::set<std::string> seen; long triHit=0, triTot=0, quadHit=0, quadTot=0;
         for (int t=0;t<total;++t){ auto g=dlmelodymarkov::generate(rng,64); auto gs=sig(g); seen.insert(gs); if(corpus.count(gs))++dupes;
-            for (int i=2;i<(int)g.size();++i){ ++triTot; if (corpusTri.count (triKey (g[i-1].offset-g[i-2].offset, g[i].offset-g[i-1].offset))) ++triHit; }
+            for (int i=2;i<(int)g.size();++i){ ++triTot;  if (corpusTri.count  (triKey  (g[i-1].offset-g[i-2].offset, g[i].offset-g[i-1].offset))) ++triHit; }
+            for (int i=3;i<(int)g.size();++i){ ++quadTot; if (corpusQuad.count (quadKey (g[i-2].offset-g[i-3].offset, g[i-1].offset-g[i-2].offset, g[i].offset-g[i-1].offset))) ++quadHit; }
             if(t<2){ printf("mel %d (%d notes): ",t,(int)g.size()); for(int i=0;i<(int)g.size()&&i<14;++i) printf("@%d%+d ",g[i].step,g[i].offset); printf("\n"); } }
-        printf ("MELMK: %d/%d verbatim; %d distinct; grounding %.0f%% of interval trigrams are from the corpus\n",
-                dupes, total, (int)seen.size(), triTot? 100.0*triHit/triTot : 0.0);
+        printf ("MELMK: %d/%d verbatim; %d distinct; 3-note grounding %.0f%% (fragments kept); 4-note verbatim %.0f%% (long copies broken)\n",
+                dupes, total, (int)seen.size(), triTot? 100.0*triHit/triTot : 0.0, quadTot? 100.0*quadHit/quadTot : 0.0);
         return 0;
     }
     // BASS MARKOV: generated basslines must be NEW (not a corpus sequence) and varied (DL_BASSMK=1).
