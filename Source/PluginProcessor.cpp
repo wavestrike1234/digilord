@@ -586,6 +586,7 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
 void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
 {
     if (! s.isValid()) return;
+    if (s.hasProperty ("customKitActive")) uiCustomKit.store ((int) s.getProperty ("customKitActive") != 0);   // restore CUSTOM-KIT flag
     if (s.hasProperty ("drumGrid"))
     { const juce::String d = s.getProperty ("drumGrid").toString();
       if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
@@ -618,6 +619,7 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
 void DigilordAudioProcessor::foldLivePatternIntoState()
 {
     auto s = apvts.state.getOrCreateChildWithName ("liveGrids", nullptr);
+    s.setProperty ("customKitActive", uiCustomKit.load() ? 1 : 0, nullptr);   // persist the CUSTOM-KIT flag with the state
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';

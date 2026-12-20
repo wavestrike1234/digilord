@@ -211,6 +211,28 @@ int main()
         printf ("ACID MELODY: avg density %.0f%%, step-1 rest %d/%d runs\n", 100.0*sum/(iters*vlen), step0rest, iters);
         return 0;
     }
+    // SAVE STATE: the chosen drum kit (built-in index AND the custom-kit flag) must survive a full
+    // getStateInformation -> setStateInformation round-trip, i.e. a device reload / default preset
+    // (DL_STATETEST=1).
+    if (std::getenv ("DL_STATETEST"))
+    {
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        // Case A: a built-in sampled kit (KIT 8 = index 2), no custom kit.
+        setp ("drum_kit", 2.0f); proc.uiCustomKit.store (false);
+        juce::MemoryBlock a; proc.getStateInformation (a);
+        setp ("drum_kit", 0.0f); proc.uiCustomKit.store (true);                    // clobber
+        proc.setStateInformation (a.getData(), (int) a.getSize());
+        printf ("built-in kit reload: drum_kit=%.0f (want 2), customKit=%d (want 0)\n",
+                proc.apvts.getRawParameterValue ("drum_kit")->load(), proc.uiCustomKit.load() ? 1 : 0);
+        // Case B: the CUSTOM drop-in kit active.
+        proc.uiCustomKit.store (true); setp ("drum_kit", 1.0f);
+        juce::MemoryBlock b; proc.getStateInformation (b);
+        proc.uiCustomKit.store (false); setp ("drum_kit", 3.0f);                   // clobber
+        proc.setStateInformation (b.getData(), (int) b.getSize());
+        printf ("custom kit reload: customKit=%d (want 1), drum_kit=%.0f (want 1)\n",
+                proc.uiCustomKit.load() ? 1 : 0, proc.apvts.getRawParameterValue ("drum_kit")->load());
+        return 0;
+    }
     // GENERATE controls: DENSITY scales note count, NOTES limits the pitch palette (DL_GENCTL=1).
     if (std::getenv ("DL_GENCTL"))
     {
