@@ -14,6 +14,7 @@
 #include <map>
 #include <juce_core/juce_core.h>
 #include "ChordDb.h"
+#include "ChordsDb2.h"
 
 namespace dlchordmarkov
 {
@@ -59,32 +60,44 @@ namespace dlchordmarkov
                 return id;
             };
 
-            for (const auto& prog : dlchorddb::kProgs)
+            // ingest a progression list, adding `w` to each statistic (so corpora can be blended)
+            auto ingest = [&] (const auto& progList, double w)
             {
-                int prevId = -1, prevRoot = 0, prevPos = -1;
-                bool first = true;
-                for (const auto& ch : prog)
+                for (const auto& prog : progList)
                 {
-                    if (ch.notes.empty()) continue;
-                    int root = 0; const Quality ql = qualityOf (ch.notes, root);
-                    const int id = getId (ql);
-                    q.qualityW[(size_t) id] += 1.0;
-                    if (first) { q.startW[(size_t) id] += 1.0; first = false; }
-                    if (prevId >= 0)
+                    int prevId = -1, prevRoot = 0, prevPos = -1;
+                    bool first = true;
+                    for (const auto& ch : prog)
                     {
-                        auto& row = q.qTrans[(size_t) prevId];
-                        if ((int) row.size() < (int) q.qualities.size()) row.resize (q.qualities.size(), 0.0);
-                        row[(size_t) id] += 1.0;
-                        const int mv = ((root - prevRoot) % 12 + 12) % 12;
-                        q.rootMoveW[(size_t) mv] += 1.0;
-                        const int d = juce::jlimit (1, 16, ch.pos - prevPos);
-                        bool found = false;
-                        for (auto& dw : q.durW) if (dw.first == d) { dw.second += 1.0; found = true; break; }
-                        if (! found) q.durW.push_back ({ d, 1.0 });
+                        if (ch.notes.empty()) continue;
+                        int root = 0; const Quality ql = qualityOf (ch.notes, root);
+                        const int id = getId (ql);
+                        q.qualityW[(size_t) id] += w;
+                        if (first) { q.startW[(size_t) id] += w; first = false; }
+                        if (prevId >= 0)
+                        {
+                            auto& row = q.qTrans[(size_t) prevId];
+                            if ((int) row.size() < (int) q.qualities.size()) row.resize (q.qualities.size(), 0.0);
+                            row[(size_t) id] += w;
+                            const int mv = ((root - prevRoot) % 12 + 12) % 12;
+                            q.rootMoveW[(size_t) mv] += w;
+                            const int d = juce::jlimit (1, 16, ch.pos - prevPos);
+                            bool found = false;
+                            for (auto& dw : q.durW) if (dw.first == d) { dw.second += w; found = true; break; }
+                            if (! found) q.durW.push_back ({ d, w });
+                        }
+                        prevId = id; prevRoot = root; prevPos = ch.pos;
                     }
-                    prevId = id; prevRoot = root; prevPos = ch.pos;
                 }
-            }
+            };
+
+            // existing baked corpus at full weight, then the uploaded chords database blended in at
+            // 50% influence (its total statistical mass = 0.5x the existing corpus's).
+            auto countChords = [] (const auto& pl) { size_t c = 0; for (auto& p : pl) c += p.size(); return c; };
+            ingest (dlchorddb::kProgs, 1.0);
+            const double oldMass = (double) countChords (dlchorddb::kProgs);
+            const double newMass = (double) countChords (dlchordsdb2::progs());
+            if (newMass > 0.0) ingest (dlchordsdb2::progs(), 0.5 * oldMass / newMass);
             // square off every transition row to the final quality count
             for (auto& row : q.qTrans) row.resize (q.qualities.size(), 0.0);
             // guarantee a usable duration/root-move spread even if the corpus was tiny

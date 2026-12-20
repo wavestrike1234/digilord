@@ -7,6 +7,8 @@
 #include "ChordMarkov.h"
 #include "BassDb.h"
 #include "BassMarkov.h"
+#include "MelodyDb.h"
+#include "MelodyMarkov.h"
 #include "StyleProfile.h"
 #include <algorithm>
 #include <vector>
@@ -1341,6 +1343,19 @@ void DigilordAudioProcessor::generateNotes()
 
     // ---- NORMAL (melodic engine): a scale random-walk bounded by the NOTES range, stepwise motion
     //      with the odd leap, longer notes and sparse accents - a musical line, not a squelch. ----
+    // ---- MELODY (voice 2): synthesise from the melody-corpus Markov (MelodyMarkov.h), 75% database
+    //      influence + 25% generic diatonic walk. Corpus is in C -> add key + snap to scale. ----
+    else if (gv == 2)
+    {
+        const int base = gbase[2] + key;
+        const auto line = dlmelodymarkov::generate (rng, vlen);
+        for (const auto& nn : line)
+        {
+            if (nn.step < 0 || nn.step >= vlen) continue;
+            voiceSeq[2][nn.step].store (juce::jlimit (0, 127, lockToScale (base + nn.offset)));
+            voiceLen[2][nn.step].store (juce::jlimit (1, vlen, nn.dur));
+        }
+    }
     else
     {
         const int   range = juce::jlimit (1, 2 * slen, span);     // NOTES = how many scale steps wide
