@@ -184,18 +184,18 @@ int main()
     if (std::getenv ("DL_BASSMK"))
     {
         juce::Random rng (777);
-        // corpus signatures (offset+rhythm, same reduction the model uses)
         auto sig = [] (const std::vector<dlbassmarkov::Note>& v) {
-            std::string s; for (auto& n : v) s += std::to_string (n.step) + ":" + std::to_string (n.offset) + ";"; return s; };
+            std::string s; for (auto& n : v) s += std::to_string (n.step) + ":" + std::to_string (n.offset) + (n.accent?"*":"") + ";"; return s; };
+        // corpus signatures (lowest onset per step, offset from 36)
         std::set<std::string> corpus;
         for (auto& seq : dlbassdb::seqs()) {
-            std::vector<dlbassmarkov::Note> v; int last=-1;
-            for (auto& e : seq) { int off=dlbassmarkov::clampOff(e.pitch-36); if(e.step!=last){v.push_back({e.step,off,e.dur});last=e.step;} else if(off<v.back().offset) v.back().offset=off; }
-            corpus.insert (sig (v));
+            std::map<int,int> bystep; for (auto& e : seq){ auto it=bystep.find(e.step); if(it==bystep.end()||e.pitch<it->second) bystep[e.step]=e.pitch; }
+            std::string s; for (auto& kv : bystep) s += std::to_string(kv.first)+":"+std::to_string(juce::jlimit(-24,24,kv.second-36))+";"; corpus.insert(s);
         }
         int dupes=0, total=50; std::set<std::string> seen;
-        for (int t=0;t<total;++t){ auto g=dlbassmarkov::generate(rng,64); auto gs=sig(g); seen.insert(gs); if(corpus.count(gs))++dupes;
-            if(t<2){ printf("gen %d (%d notes): ",t,(int)g.size()); for(int i=0;i<(int)g.size()&&i<12;++i) printf("@%d%+d ",g[i].step,g[i].offset); printf("\n"); } }
+        for (int t=0;t<total;++t){ auto g=dlbassmarkov::generate(rng,64); auto gs=sig(g); seen.insert(gs);
+            std::string bare; for(auto&n:g) bare+=std::to_string(n.step)+":"+std::to_string(n.offset)+";"; if(corpus.count(bare))++dupes;
+            if(t<3){ printf("gen %d (%d notes): ",t,(int)g.size()); for(int i=0;i<(int)g.size()&&i<16;++i) printf("@%d%+d%s ",g[i].step,g[i].offset,g[i].accent?"*":""); printf("\n"); } }
         printf ("BASSMK: %d/%d matched a corpus line; %d distinct of %d generated\n", dupes, total, (int)seen.size(), total);
         return 0;
     }

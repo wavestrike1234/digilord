@@ -1339,8 +1339,9 @@ void DigilordAudioProcessor::generateNotes()
             if (nn.step < 0 || nn.step >= vlen) continue;
             voiceSeq[1][nn.step].store (juce::jlimit (0, 127, lockToScale (base + nn.offset)));
             voiceLen[1][nn.step].store (juce::jlimit (1, vlen, nn.dur));
+            voiceAcc[1][nn.step].store (nn.accent);        // accents come from the corpus gesture, not a re-roll
         }
-        // fall through to the TB slide/accent pass below
+        // fall through to the TB slide pass below (slides only; accents already set)
     }
     // ---- ACID (Max 303 engine): busy 16th line, mostly the root with sudden octave jumps and a few
     //      scale tones, random ACCENTS, and SLIDES (a tied note into the next step), plus rests. ----
@@ -1450,7 +1451,8 @@ void DigilordAudioProcessor::generateNotes()
             const bool  bassAcid = (gv == 1);   // bass (Markov-generated) always gets the 10% slide / 30% accent feel
             const bool  melTb    = (gv == 2);   // melody tbPass runs only in TB MODE: 10% slides, no accents
             const int   qSlide = (int) std::round (n * ((bassAcid || melTb) ? 0.10 : 0.25));
-            const int   qAcc   = (int) std::round (n * (melTb ? 0.0 : (bassAcid ? 0.30 : 0.25)));
+            // bass accents are set by the Markov (locked to the gesture); melody TB adds none; others 25%
+            const int   qAcc   = (int) std::round (n * ((melTb || bassAcid) ? 0.0 : 0.25));
             // SLIDES: only notes whose gap to the next is short (< 8 steps); shuffle, take qSlide
             std::vector<int> cand;
             for (int idx = 0; idx < n; ++idx) if (gapAt (idx) < 8) cand.push_back (idx);

@@ -1,118 +1,113 @@
 #pragma once
-// BassMarkov - build a first-order Markov model from the baked bass corpus (BassDb.h, normalized to
-// C) and SYNTHESISE NEW basslines from its statistics, so none of the submitted MIDI is replayed
-// verbatim but the result shares the corpus's compositional style. The model captures:
-//   * PITCH movement : P(next semitone-offset-from-C2 | current) - harmony + octave leaps
-//   * RHYTHM         : inter-onset gap histogram + note-duration histogram (in 16ths)
-//   * START          : which offset tends to open a line
-// Generation walks the pitch chain but draws rhythm from its own histograms, so the
-// (pitch x rhythm) combination is new. Slides/accents are added afterwards by the TB pass.
+// BassMarkov - generate basslines that stay in the style of the bass MIDI database instead of
+// wandering. Lessons applied (for a small, consistent, loop-based corpus):
+//   * NO PITCH DRIFT: pitch is stored ABSOLUTELY as an offset (scale-degree + octave) from the song
+//     root, never as a cumulative interval - so the line can't random-walk out of key.
+//   * GRID + POSITION: one state per 16th step, and every transition is keyed by the step's position
+//     in the bar, so the root pedal stays on the strong beats and fills land where the artist puts them.
+//   * VARIABLE ORDER (2 -> 1 -> position marginal), only taking a higher-order bucket when it offers a
+//     real choice (>= 2 distinct exits) so motifs are reproduced but never copied verbatim.
+//   * TEMPERATURE to surface the artist's rare (~5%) quirks.
+//   * LOOP: the corpus is overwhelmingly a single 16-step bar repeated, so we synthesise one bar and
+//     tile it - the output loops like the source rather than evolving aimlessly.
 #include <vector>
+#include <map>
 #include <array>
+#include <cmath>
 #include <juce_core/juce_core.h>
 #include "BassDb.h"
 
 namespace dlbassmarkov
 {
-    static constexpr int kLo = -24, kHi = 24, kN = kHi - kLo + 1;   // offset range (semitones from C2)
-    inline int clampOff (int o) { return juce::jlimit (kLo, kHi, o); }
-    inline int idx (int o)      { return clampOff (o) - kLo; }
+    static constexpr int kBar = 16, kRest = 0;
+    inline int clampOff (int o) { return juce::jlimit (-24, 24, o); }
+    inline int tokOf (int off, int acc) { return 1 + (clampOff (off) + 24) + 49 * (acc ? 1 : 0); }   // 1..98
+    inline bool isRest (int t) { return t == kRest; }
+    inline int  offOf (int t)  { int x = t - 1; return (x % 49) - 24; }
+    inline int  accOf (int t)  { return (t - 1) / 49; }
 
     struct Model
     {
-        std::vector<std::vector<double>>   trans;    // trans[cur][next] transition counts (offset chain)
-        std::array<double, kN>             start {}; // opening-offset weights
-        std::array<double, kN>             freq  {}; // overall offset frequency (fallback)
-        std::vector<std::pair<int,double>> gapW;     // inter-onset gap (16ths) histogram
-        std::vector<std::pair<int,double>> durW;     // note-duration histogram
+        std::array<std::map<int,double>, kBar>  posM;    // per step-position token distribution
+        std::map<int64_t, std::map<int,double>> o1, o2;  // (pos,prev[,prev2]) -> token
+        bool ok = false;
     };
-
-    inline void bump (std::vector<std::pair<int,double>>& h, int k, double w = 1.0)
-    {
-        for (auto& e : h) if (e.first == k) { e.second += w; return; }
-        h.push_back ({ k, w });
-    }
 
     inline const Model& model()
     {
         static Model m = []
         {
-            Model q; q.trans.assign (kN, std::vector<double> (kN, 0.0));
+            Model q;
             for (const auto& seq : dlbassdb::seqs())
             {
-                // monophonic onset stream (collapse chords to their lowest note per onset)
-                std::vector<std::pair<int,int>> onsets;   // (step, offset)
-                std::vector<int> durs;
-                int lastStep = -1;
+                std::map<int,std::pair<int,int>> bystep;   // step -> (pitch, vel), lowest note
+                int lo = 1<<30, hi = -(1<<30);
                 for (const auto& e : seq)
                 {
-                    const int off = clampOff (e.pitch - 36);
-                    if (e.step != lastStep) { onsets.push_back ({ e.step, off }); durs.push_back (e.dur); lastStep = e.step; }
-                    else if (off < onsets.back().second) onsets.back().second = off;   // keep the lowest
+                    auto it = bystep.find (e.step);
+                    if (it == bystep.end() || e.pitch < it->second.first) bystep[e.step] = { e.pitch, e.vel };
+                    lo = juce::jmin (lo, e.step); hi = juce::jmax (hi, e.step);
                 }
-                if (onsets.empty()) continue;
-                q.start[(size_t) idx (onsets[0].second)] += 1.0;
-                for (size_t k = 0; k < onsets.size(); ++k)
+                if (bystep.empty()) continue;
+                std::vector<int> toks;
+                for (int s = lo; s <= hi; ++s)
                 {
-                    q.freq[(size_t) idx (onsets[k].second)] += 1.0;
-                    bump (q.durW, juce::jlimit (1, 8, durs[k]));
-                    if (k + 1 < onsets.size())
-                    {
-                        q.trans[(size_t) idx (onsets[k].second)][(size_t) idx (onsets[k+1].second)] += 1.0;
-                        bump (q.gapW, juce::jlimit (1, 16, onsets[k+1].first - onsets[k].first));
-                    }
+                    auto it = bystep.find (s);
+                    toks.push_back (it == bystep.end() ? kRest : tokOf (clampOff (it->second.first - 36), it->second.second >= 100));
+                }
+                for (int i = 0; i < (int) toks.size(); ++i)
+                {
+                    const int pos = i % kBar;
+                    q.posM[(size_t) pos][toks[(size_t) i]] += 1.0;
+                    if (i >= 1) q.o1[(int64_t) pos * 100 + toks[(size_t)(i-1)]][toks[(size_t) i]] += 1.0;
+                    if (i >= 2) q.o2[((int64_t) pos * 100 + toks[(size_t)(i-2)]) * 100 + toks[(size_t)(i-1)]][toks[(size_t) i]] += 1.0;
                 }
             }
-            if (q.gapW.empty()) q.gapW = { {1,8.0},{2,2.0} };
-            if (q.durW.empty()) q.durW = { {1,8.0},{2,2.0} };
+            q.ok = ! q.posM[0].empty();
             return q;
         }();
         return m;
     }
 
-    inline int pickW (const std::vector<double>& w, juce::Random& rng)
+    inline int pick (const std::map<int,double>& m, juce::Random& rng, double temp)
     {
-        double s = 0.0; for (double v : w) s += v; if (s <= 0.0) return -1;
-        double r = rng.nextDouble() * s;
-        for (int i = 0; i < (int) w.size(); ++i) { r -= w[(size_t) i]; if (r <= 0.0) return i; }
-        return (int) w.size() - 1;
-    }
-    inline int pickArr (const std::array<double,kN>& a, juce::Random& rng)
-    {
-        return pickW (std::vector<double> (a.begin(), a.end()), rng);
-    }
-    inline int pickPair (const std::vector<std::pair<int,double>>& h, juce::Random& rng)
-    {
-        std::vector<double> w; for (auto& e : h) w.push_back (e.second);
-        const int i = pickW (w, rng); return i < 0 ? -1 : h[(size_t) i].first;
+        if (m.empty()) return -1;
+        double tot = 0.0; std::vector<std::pair<int,double>> w;
+        for (auto& e : m) { const double x = std::pow (e.second, 1.0 / temp); w.push_back ({ e.first, x }); tot += x; }
+        double r = rng.nextDouble() * tot;
+        for (auto& e : w) { r -= e.second; if (r <= 0.0) return e.first; }
+        return w.back().first;
     }
 
-    struct Note { int step, offset, dur; };
+    struct Note { int step, offset, dur, accent; };
 
-    // Generate a NEW bassline that fills ~vlen 16ths. `offset` is semitones from C2 (the caller adds
-    // the song key and snaps to scale); the TB pass then adds the 10% slides / 30% accents.
-    inline std::vector<Note> generate (juce::Random& rng, int vlen)
+    // Generate a NEW bassline: synthesise one 16-step bar from the grid model, then tile to vlen.
+    inline std::vector<Note> generate (juce::Random& rng, int vlen, double temp = 1.25)
     {
         const Model& m = model();
         std::vector<Note> out;
-        if (vlen <= 0) return out;
-        int cur = pickArr (m.start, rng); if (cur < 0) cur = pickArr (m.freq, rng); if (cur < 0) cur = idx (0);
-        int pos = 0, guard = 0;
-        while (pos < vlen && guard++ < 512)
+        if (! m.ok || vlen <= 0) return out;
+
+        std::array<int, kBar> bar;
+        int h1 = -1, h2 = -1;
+        for (int i = 0; i < kBar; ++i)
         {
-            int dur = pickPair (m.durW, rng); if (dur < 1) dur = 1;
-            out.push_back ({ pos, kLo + cur, juce::jlimit (1, 8, dur) });
-            int gap = pickPair (m.gapW, rng); if (gap < 1) gap = 1;
-            pos += gap;
-            // next offset: Markov step blended with overall frequency so a rarely-seen offset can't
-            // force a verbatim replay
-            const auto& row = m.trans[(size_t) cur];
-            double rs = 0.0; for (double v : row) rs += v;
-            int nxt = -1;
-            if (rs > 0.0 && rng.nextDouble() < 0.78) nxt = pickW (row, rng);
-            if (nxt < 0) nxt = pickArr (m.freq, rng);
-            if (nxt < 0) nxt = cur;
-            cur = nxt;
+            const int pos = i;
+            int t = -1;
+            if (h2 >= 0 && h1 >= 0)
+            { auto it = m.o2.find (((int64_t) pos * 100 + h2) * 100 + h1); if (it != m.o2.end() && it->second.size() >= 2) t = pick (it->second, rng, temp); }
+            if (t < 0 && h1 >= 0)
+            { auto it = m.o1.find ((int64_t) pos * 100 + h1); if (it != m.o1.end() && it->second.size() >= 2) t = pick (it->second, rng, temp); }
+            if (t < 0) t = pick (m.posM[(size_t) pos], rng, temp);
+            if (t < 0) t = kRest;
+            if (i == 0 && isRest (t)) t = tokOf (0, 1);     // downbeat anchor: root hit
+            bar[(size_t) i] = t; h2 = h1; h1 = t;
+        }
+        for (int s = 0; s < vlen; ++s)
+        {
+            const int t = bar[(size_t)(s % kBar)];
+            if (isRest (t)) continue;
+            out.push_back ({ s, offOf (t), 1, accOf (t) });
         }
         return out;
     }
