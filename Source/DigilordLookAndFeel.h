@@ -275,32 +275,28 @@ public:
         //      colour (hue) backlit - dim when idle, bright + glow + lit edge when selected. ----
         if (b.getProperties().contains ("backlit"))
         {
+            // FLAT BLACK button: no gloss, no interior wash. The only light leaving the button is the
+            // lettering (drawn in drawButtonText) and the rim, which lights up in the hue when selected.
             auto r = b.getLocalBounds().toFloat().reduced (1.5f);
             const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
             const bool on = backlitOn (b, isDown);
             const juce::Colour hue = backlitHue (b);
-            g.setColour (juce::Colours::black.withAlpha (0.55f));
-            g.fillRoundedRectangle (r.translated (0.0f, 1.5f), rad);
-            juce::ColourGradient grad (juce::Colour (on ? 0xff34363d : 0xff24262b), r.getX(), r.getY(),
-                                       juce::Colour (0xff0c0d10), r.getX(), r.getBottom(), false);
-            g.setGradientFill (grad);
+            g.setColour (juce::Colours::black.withAlpha (0.5f));                  // seat it on the panel (shadow, not light)
+            g.fillRoundedRectangle (r.translated (0.0f, 1.2f), rad);
+            g.setColour (juce::Colour (0xff0a0b0d));                              // flat matte black face
             g.fillRoundedRectangle (r, rad);
-            if (on)
+            if (on)                                                              // lit rim (with a faint outer halo)
             {
-                juce::ColourGradient wash (hue.withAlpha (0.22f), r.getCentreX(), r.getCentreY() - r.getHeight() * 0.10f,
-                                           hue.withAlpha (0.0f), r.getCentreX(), r.getBottom(), true);
-                g.setGradientFill (wash);
-                g.fillRoundedRectangle (r, rad);
-                g.setColour (hue.withAlpha (0.85f));
-                g.drawRoundedRectangle (r, rad, 1.4f);
+                g.setColour (hue.withAlpha (0.35f));
+                g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.4f);
+                g.setColour (hue);
+                g.drawRoundedRectangle (r, rad, 1.5f);
             }
             else
             {
-                g.setColour (juce::Colour (0xff2f3137));
+                g.setColour (juce::Colour (0xff2b2d33));                          // dim dark rim
                 g.drawRoundedRectangle (r, rad, 1.0f);
             }
-            g.setColour (juce::Colours::white.withAlpha (on ? 0.06f : 0.035f));   // faint top sheen
-            g.fillRoundedRectangle (r.withTrimmedBottom (r.getHeight() * 0.58f).reduced (2.0f, 1.5f), rad * 0.6f);
             return;
         }
 

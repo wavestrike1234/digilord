@@ -134,20 +134,16 @@ public:
             const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
             const bool on = getToggleState() || down;
             const juce::Colour hue (0xffeef1f5);
-            g.setColour (juce::Colours::black.withAlpha (0.55f));
-            g.fillRoundedRectangle (r.translated (0.0f, 1.5f), rad);
-            juce::ColourGradient grad (juce::Colour (on ? 0xff34363d : 0xff24262b), r.getX(), r.getY(),
-                                       juce::Colour (0xff0c0d10), r.getX(), r.getBottom(), false);
-            g.setGradientFill (grad);
+            g.setColour (juce::Colours::black.withAlpha (0.5f));
+            g.fillRoundedRectangle (r.translated (0.0f, 1.2f), rad);
+            g.setColour (juce::Colour (0xff0a0b0d));                              // flat matte black face
             g.fillRoundedRectangle (r, rad);
             if (on)
             {
-                juce::ColourGradient wash (hue.withAlpha (0.22f), r.getCentreX(), r.getCentreY() - r.getHeight() * 0.10f,
-                                           hue.withAlpha (0.0f), r.getCentreX(), r.getBottom(), true);
-                g.setGradientFill (wash); g.fillRoundedRectangle (r, rad);
-                g.setColour (hue.withAlpha (0.85f)); g.drawRoundedRectangle (r, rad, 1.4f);
+                g.setColour (hue.withAlpha (0.35f)); g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.4f);
+                g.setColour (hue); g.drawRoundedRectangle (r, rad, 1.5f);
             }
-            else { g.setColour (juce::Colour (0xff2f3137)); g.drawRoundedRectangle (r, rad, 1.0f); }
+            else { g.setColour (juce::Colour (0xff2b2d33)); g.drawRoundedRectangle (r, rad, 1.0f); }
             auto b = r.reduced (r.getWidth() * 0.24f, r.getHeight() * 0.24f);
             const juce::Colour ink = hue.withAlpha (on ? 1.0f : 0.34f);
             juce::Point<float> lo (b.getX(), b.getBottom()), hi (b.getRight(), b.getY());
