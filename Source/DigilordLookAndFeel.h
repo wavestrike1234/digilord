@@ -354,7 +354,7 @@ public:
             const auto bounds = b.getLocalBounds();
             const auto txt = b.getButtonText();
             g.setFont (juce::Font (juce::FontOptions().withHeight (
-                juce::jmin (14.5f, (float) b.getHeight() * 0.50f))).boldened());   // larger
+                juce::jmin (17.0f, (float) b.getHeight() * 0.62f))).boldened());   // larger - fills the button
             if (on)                                            // tight backlit bloom (orthogonal 1px only)
             {
                 g.setColour (hue.withAlpha (0.16f));
