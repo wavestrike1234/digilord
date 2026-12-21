@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.239  2026-12-21"
+#define DL_BUILD "v10.240  2026-12-21"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -886,7 +886,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         {
             auto* b = new juce::TextButton (kn[i]);
             if (i < 4) b->onClick = [this, kp, i] { customKit = false; customKitEdit = false; proc.uiCustomKit.store (false); kp->setValueNotifyingHost ((float) i / 3.0f); updateKitButtons(); resized(); repaint(); };
-            else       b->onClick = [this]        { customKit = true;  customKitEdit = true;  proc.uiCustomKit.store (true);  updateKitButtons(); resized(); repaint(); };   // open the drop-in editor on select
+            else       b->onClick = [this]        { customKit = true;  customKitEdit = false; proc.uiCustomKit.store (true);  updateKitButtons(); resized(); repaint(); };   // show the grid with the purple custom layer; EDIT opens the drop-in screen
             makeBacklit (*b);
             addAndMakeVisible (b);
             kitBtns.add (b);
@@ -3663,6 +3663,16 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     g.fillRoundedRectangle (glow, 2.0f);
                     g.setColour (dl::orangeLit);
                     g.fillRoundedRectangle (cell.toFloat(), 1.0f);
+                    // CUSTOM-KIT layer: a purple core over the red trigger (both the built-in drum and
+                    // the dropped sample play on this step).
+                    if (proc.uiCustomKit.load() && lane < 8 && proc.hasCustomSample (lane))
+                    {
+                        auto pc = cell.toFloat().reduced (cell.getWidth() * 0.27f, cell.getHeight() * 0.27f);
+                        g.setColour (juce::Colour (0xffb266ff).withAlpha (0.45f));
+                        g.fillRoundedRectangle (pc.expanded (1.2f), 1.5f);
+                        g.setColour (juce::Colour (0xffc488ff));
+                        g.fillRoundedRectangle (pc, 1.0f);
+                    }
                 }
                 else
                 {

@@ -918,6 +918,20 @@ int main()
     if (std::getenv ("DL_M2ENGINE"))             // Melody 2 engine: 0=SH, 1=TB (test only)
         if (auto* p = proc.apvts.getParameter ("melody_2_engine"))
             p->setValueNotifyingHost (atof (std::getenv ("DL_M2ENGINE")) > 0.5 ? 1.0f : 0.0f);
+    if (std::getenv ("DL_CUSTOMKIT"))            // load a custom layer so the purple-over-red shows
+    {
+        const int len = 300; std::vector<float> aud ((size_t) len, 0.4f);
+        juce::MemoryOutputStream mos; juce::Base64::convertToBase64 (mos, aud.data(), sizeof (float) * (size_t) len);
+        juce::String grid; for (int l = 0; l < 9; ++l) for (int s = 0; s < 32; ++s)
+        { const bool on = (l == 0 && s % 4 == 0) || (l == 5 && s % 4 == 2) || (l == 2 && s % 8 == 0); grid += on ? '1' : '0'; }
+        juce::XmlElement dp ("DigilordDrumPattern");
+        dp.setAttribute ("grid", grid); dp.setAttribute ("customKit", 1);
+        auto* ck = dp.createNewChildElement ("customKit");
+        for (int slot : { 0, 2, 5 }) { auto* c = ck->createNewChildElement ("c");
+            c->setAttribute ("slot", slot); c->setAttribute ("rate", 44100.0); c->setAttribute ("len", len); c->setAttribute ("data", mos.toString()); }
+        proc.importDrumPatternFile (dp.toString());
+        proc.uiCustomKit.store (true);
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
     if (const char* fv = std::getenv ("DL_M2FLIP"))   // start on one engine, then CLICK the SH/TB selector to flip

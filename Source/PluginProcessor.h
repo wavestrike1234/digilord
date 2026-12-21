@@ -70,7 +70,8 @@ public:
     std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
     std::atomic<bool> uiVoiceKill[5] { };      // set by generateNotes() -> audio thread stops hanging notes on that voice
     std::atomic<int>  uiActiveDrum  { 0 };     // selected drum lane (for per-track EUC)
-    std::atomic<bool> uiCustomKit   { false }; // CUSTOM KIT engaged (play dropped samples, silence if empty)
+    std::atomic<bool> uiCustomKit   { false }; // CUSTOM KIT engaged (dropped samples LAYER over the built-in kit)
+    bool hasCustomSample (int lane) const { return customSample[juce::jlimit (0, 7, lane)].getNumSamples() > 2; }
     std::atomic<int>  uiSmpSelSlice { 0 };     // slice currently selected (from the audition pads)
     std::atomic<int>  uiSmpAudition { -1 };    // one-shot: audition this slice now, then reset to -1
     std::atomic<int>  uiAuditionNote { -1 };   // play this note on the ACTIVE voice (piano-key click); -1 = note off
@@ -323,6 +324,7 @@ private:
         double bounceTimer = 0.0; bool bounceRev = false;
     };
     DrumVoice drums[8];
+    DrumVoice drumsCustom[8];   // CUSTOM-KIT layer: dropped samples play IN ADDITION to the built-in kit
     std::deque<std::array<int, 9 * kSteps>> drumUndo;   // up to 10 grid snapshots (UNDO)
     std::deque<std::array<int, 9 * kSteps>> drumRedo;   // snapshots popped by UNDO (REDO)
     juce::MidiBuffer drumMidiBuf;                 // drum hits emitted as MIDI (GM notes)

@@ -195,6 +195,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     setLatencySamples (masterFx.stretchLatency());   // tape time-stretch grain latency
     loadKits();
     for (auto& d : drums) d = {};
+    for (auto& d : drumsCustom) d = {};
 }
 
 void DigilordAudioProcessor::loadKits()
@@ -291,20 +292,24 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     auto tuneRatio = [] (float D) { return std::pow (2.0f, (juce::jlimit (0.0f, 10.0f, D) - 5.0f) * 0.2f); };
     auto tuneP = [&] (int ln) { return tuneRatio (getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_tune").toRawUTF8())); };
 
-    // CUSTOM KIT: play the lane's dropped sample; a lane with no sample is silent
-    // (no fall-through to the synth voices).
-    if (uiCustomKit.load())
+    // CUSTOM KIT LAYER: when active, the lane's dropped sample fires on its OWN parallel voice IN
+    // ADDITION to the built-in kit below (both sounds play; shown as a purple trigger over the red).
     {
-        auto& cs = customSample[juce::jlimit (0, 7, lane)];
-        if (cs.getNumSamples() > 2)
+        auto& cd = drumsCustom[juce::jlimit (0, 7, lane)];
+        cd.active = false;
+        if (uiCustomKit.load())
         {
-            d.useSample = true; d.sBuf = &cs;
-            d.sRate = (float) (customRate[juce::jlimit (0, 7, lane)] / sampleRate)
-                        * juce::jlimit (0.25f, 4.0f, detune);
-            d.decRate = sampleDecRate (decP (lane));   // DECAY envelope on the dropped sample
+            auto& cs = customSample[juce::jlimit (0, 7, lane)];
+            if (cs.getNumSamples() > 2)
+            {
+                cd = {}; cd.lane = lane; cd.active = true;
+                cd.amp = juce::jlimit (0.0f, 1.0f, velocity);
+                cd.useSample = true; cd.sBuf = &cs; cd.sPos = 0.0;
+                cd.sRate = (float) (customRate[juce::jlimit (0, 7, lane)] / sampleRate)
+                            * juce::jlimit (0.25f, 4.0f, detune);
+                cd.decRate = sampleDecRate (decP (lane));   // DECAY envelope on the dropped sample
+            }
         }
-        else { d.active = false; }                 // empty lane -> silent
-        return;
     }
 
     // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample
@@ -2631,7 +2636,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         kickL[i] = 0.0f; kickR[i] = 0.0f;
         for (int l = 0; l < 8; ++l)
         {
-            float s = renderDrum (drums[l]);
+            float s = renderDrum (drums[l]) + renderDrum (drumsCustom[l]);   // built-in + CUSTOM-KIT layer
             if (s != 0.0f)
             {
                 s = std::tanh (s * drive) / driveNorm;
