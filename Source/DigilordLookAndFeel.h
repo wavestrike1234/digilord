@@ -257,9 +257,53 @@ public:
         return juce::LookAndFeel_V4::getTextButtonFont (b, buttonHeight);
     }
 
+    // Shared: is a backlit button lit (bright) right now? on toggle, press, or the legacy orange "on".
+    static bool backlitOn (juce::Button& b, bool isDown)
+    {
+        const auto bc = b.findColour (juce::TextButton::buttonColourId);
+        return b.getToggleState() || isDown || bc == dl::orange || bc == dl::orangeLit;
+    }
+    static juce::Colour backlitHue (juce::Button& b)
+    {
+        return juce::Colour ((juce::uint32) (int) b.getProperties().getWithDefault ("hue", (int) 0xffeef1f5));
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {
+        // ---- BLACK BACKLIT style (opt-in via the "backlit" property): matte black face, the glyph
+        //      colour (hue) backlit - dim when idle, bright + glow + lit edge when selected. ----
+        if (b.getProperties().contains ("backlit"))
+        {
+            auto r = b.getLocalBounds().toFloat().reduced (1.5f);
+            const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
+            const bool on = backlitOn (b, isDown);
+            const juce::Colour hue = backlitHue (b);
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.fillRoundedRectangle (r.translated (0.0f, 1.5f), rad);
+            juce::ColourGradient grad (juce::Colour (on ? 0xff34363d : 0xff24262b), r.getX(), r.getY(),
+                                       juce::Colour (0xff0c0d10), r.getX(), r.getBottom(), false);
+            g.setGradientFill (grad);
+            g.fillRoundedRectangle (r, rad);
+            if (on)
+            {
+                juce::ColourGradient wash (hue.withAlpha (0.22f), r.getCentreX(), r.getCentreY() - r.getHeight() * 0.10f,
+                                           hue.withAlpha (0.0f), r.getCentreX(), r.getBottom(), true);
+                g.setGradientFill (wash);
+                g.fillRoundedRectangle (r, rad);
+                g.setColour (hue.withAlpha (0.85f));
+                g.drawRoundedRectangle (r, rad, 1.4f);
+            }
+            else
+            {
+                g.setColour (juce::Colour (0xff2f3137));
+                g.drawRoundedRectangle (r, rad, 1.0f);
+            }
+            g.setColour (juce::Colours::white.withAlpha (on ? 0.06f : 0.035f));   // faint top sheen
+            g.fillRoundedRectangle (r.withTrimmedBottom (r.getHeight() * 0.58f).reduced (2.0f, 1.5f), rad * 0.6f);
+            return;
+        }
+
         auto full = b.getLocalBounds().toFloat().reduced (0.5f);
         juce::Colour base = buttonBase (b);
         const float inset = juce::jlimit (3.0f, 7.0f, full.getHeight() * 0.20f);
@@ -305,8 +349,26 @@ public:
         g.strokePath (br, juce::PathStrokeType (1.2f));
     }
 
-    void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool) override
+    void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool isDown) override
     {
+        if (b.getProperties().contains ("backlit"))
+        {
+            const bool on = backlitOn (b, isDown);
+            const juce::Colour hue = backlitHue (b);
+            const auto bounds = b.getLocalBounds();
+            const auto txt = b.getButtonText();
+            g.setFont (juce::Font (juce::FontOptions().withHeight (
+                juce::jmin (13.0f, (float) b.getHeight() * 0.42f))).boldened());
+            if (on)                                            // soft backlit bloom
+            {
+                g.setColour (hue.withAlpha (0.30f));
+                for (int dx = -1; dx <= 1; ++dx) for (int dy = -1; dy <= 1; ++dy)
+                    if (dx || dy) g.drawText (txt, bounds.translated (dx, dy), juce::Justification::centred, false);
+            }
+            g.setColour (hue.withAlpha (on ? 1.0f : 0.34f));
+            g.drawText (txt, bounds, juce::Justification::centred, false);
+            return;
+        }
         const bool lightText = buttonBase (b).getPerceivedBrightness() < 0.58f;
         g.setColour (lightText ? juce::Colours::white : dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (

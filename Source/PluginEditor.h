@@ -127,16 +127,29 @@ public:
     struct PencilButton : juce::Button
     {
         PencilButton() : juce::Button ("pencil") {}
-        void paintButton (juce::Graphics& g, bool over, bool /*down*/) override
+        void paintButton (juce::Graphics& g, bool over, bool down) override
         {
-            auto r = getLocalBounds().toFloat();
-            const bool on = getToggleState();
-            g.setColour (on ? juce::Colour (0xffff8a3d) : juce::Colour (0xff2b2f36));
-            g.fillRoundedRectangle (r, 3.0f);
-            g.setColour (juce::Colour (0xff6a6f78));
-            g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
-            auto b = r.reduced (r.getWidth() * 0.22f, r.getHeight() * 0.22f);
-            const juce::Colour ink = on ? juce::Colours::black : juce::Colour (0xffd8dadf);
+            // black backlit (matches the LookAndFeel backlit style): white pencil, dim idle / bright on
+            auto r = getLocalBounds().toFloat().reduced (1.5f);
+            const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
+            const bool on = getToggleState() || down;
+            const juce::Colour hue (0xffeef1f5);
+            g.setColour (juce::Colours::black.withAlpha (0.55f));
+            g.fillRoundedRectangle (r.translated (0.0f, 1.5f), rad);
+            juce::ColourGradient grad (juce::Colour (on ? 0xff34363d : 0xff24262b), r.getX(), r.getY(),
+                                       juce::Colour (0xff0c0d10), r.getX(), r.getBottom(), false);
+            g.setGradientFill (grad);
+            g.fillRoundedRectangle (r, rad);
+            if (on)
+            {
+                juce::ColourGradient wash (hue.withAlpha (0.22f), r.getCentreX(), r.getCentreY() - r.getHeight() * 0.10f,
+                                           hue.withAlpha (0.0f), r.getCentreX(), r.getBottom(), true);
+                g.setGradientFill (wash); g.fillRoundedRectangle (r, rad);
+                g.setColour (hue.withAlpha (0.85f)); g.drawRoundedRectangle (r, rad, 1.4f);
+            }
+            else { g.setColour (juce::Colour (0xff2f3137)); g.drawRoundedRectangle (r, rad, 1.0f); }
+            auto b = r.reduced (r.getWidth() * 0.24f, r.getHeight() * 0.24f);
+            const juce::Colour ink = hue.withAlpha (on ? 1.0f : 0.34f);
             juce::Point<float> lo (b.getX(), b.getBottom()), hi (b.getRight(), b.getY());
             const float along = 0.78f;
             juce::Point<float> neck (lo.x + (hi.x - lo.x) * along, lo.y + (hi.y - lo.y) * along);
@@ -145,7 +158,7 @@ public:
             juce::Path tip; tip.addTriangle (neck.x - b.getWidth() * 0.12f, neck.y + b.getHeight() * 0.12f,
                                              neck.x + b.getWidth() * 0.12f, neck.y - b.getHeight() * 0.12f, hi.x, hi.y);
             g.fillPath (tip);
-            if (over) { g.setColour (juce::Colours::white.withAlpha (0.06f)); g.fillRoundedRectangle (r, 3.0f); }
+            if (over) { g.setColour (juce::Colours::white.withAlpha (0.05f)); g.fillRoundedRectangle (r, rad); }
         }
     };
     PencilButton pencilBtn;       // to the right of INST SEL: toggles pencil(draw)/arrow(select)

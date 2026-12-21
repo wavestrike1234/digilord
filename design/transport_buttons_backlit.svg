@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="860" viewBox="0 0 980 860" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2b2f"/><stop offset="1" stop-color="#1c1d20"/>
+    </linearGradient>
+    <!-- black button face, idle -->
+    <linearGradient id="btn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26272c"/><stop offset="0.5" stop-color="#17181c"/><stop offset="1" stop-color="#0d0e11"/>
+    </linearGradient>
+    <!-- black button face, selected (slightly lifted, warmer) -->
+    <linearGradient id="btnOn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#34363d"/><stop offset="0.5" stop-color="#232429"/><stop offset="1" stop-color="#15161a"/>
+    </linearGradient>
+    <radialGradient id="wash" cx="0.5" cy="0.42" r="0.62">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="washR" cx="0.5" cy="0.42" r="0.62">
+      <stop offset="0" stop-color="#ff5a3c" stop-opacity="0.28"/><stop offset="1" stop-color="#ff5a3c" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="ds" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity="0.6"/>
+    </filter>
+    <filter id="glowW" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="glowR" x="-90%" y="-90%" width="280%" height="280%">
+      <feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+
+    <!-- idle black button frame (72) -->
+    <g id="bOff">
+      <rect x="0" y="0" width="72" height="72" rx="13" fill="#060607" filter="url(#ds)"/>
+      <rect x="2" y="2" width="68" height="68" rx="11" fill="url(#btn)" stroke="#303238" stroke-width="1"/>
+      <rect x="2.5" y="2.5" width="67" height="30" rx="10" fill="#ffffff" opacity="0.03"/>
+    </g>
+    <!-- selected black button frame (72) with white edge glow -->
+    <g id="bOn">
+      <rect x="0" y="0" width="72" height="72" rx="13" fill="#060607" filter="url(#ds)"/>
+      <rect x="2" y="2" width="68" height="68" rx="11" fill="url(#btnOn)" stroke="#9aa0ab" stroke-width="1.3"/>
+      <rect x="2" y="2" width="68" height="68" rx="11" fill="url(#wash)"/>
+    </g>
+    <g id="bOnR">
+      <rect x="0" y="0" width="72" height="72" rx="13" fill="#060607" filter="url(#ds)"/>
+      <rect x="2" y="2" width="68" height="68" rx="11" fill="url(#btnOn)" stroke="#ff7a5c" stroke-width="1.3"/>
+      <rect x="2" y="2" width="68" height="68" rx="11" fill="url(#washR)"/>
+    </g>
+  </defs>
+
+  <rect width="980" height="860" fill="url(#panel)"/>
+  <text x="40" y="50" fill="#e7e8ea" font-size="22" font-weight="bold" letter-spacing="2">DIGILORD — BLACK BACKLIT BUTTONS</text>
+  <text x="40" y="74" fill="#8a8f97" font-size="13" letter-spacing="1">white light, dim when idle, bright when selected</text>
+
+  <!-- ===================== IDLE (dim) ROW ===================== -->
+  <text x="40" y="118" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">IDLE — light dim</text>
+  <!-- PLAY -->
+  <g transform="translate(40,134)"><use href="#bOff"/>
+    <path d="M29 22 L52 36 L29 50 Z" fill="#eef1f5" opacity="0.32"/>
+    <text x="36" y="88" fill="#7d828b" font-size="11" text-anchor="middle" letter-spacing="1">PLAY</text></g>
+  <!-- STOP -->
+  <g transform="translate(132,134)"><use href="#bOff"/>
+    <rect x="25" y="25" width="22" height="22" rx="2.5" fill="#eef1f5" opacity="0.32"/>
+    <text x="36" y="88" fill="#7d828b" font-size="11" text-anchor="middle" letter-spacing="1">STOP</text></g>
+  <!-- REVERSE -->
+  <g transform="translate(224,134)"><use href="#bOff"/>
+    <path d="M47 22 L24 36 L47 50 Z" fill="#eef1f5" opacity="0.32"/>
+    <text x="36" y="88" fill="#7d828b" font-size="11" text-anchor="middle" letter-spacing="1">REV</text></g>
+  <!-- RECORD -->
+  <g transform="translate(316,134)"><use href="#bOff"/>
+    <circle cx="36" cy="36" r="11.5" fill="#eef1f5" opacity="0.32"/>
+    <text x="36" y="88" fill="#7d828b" font-size="11" text-anchor="middle" letter-spacing="1">REC</text></g>
+  <!-- TRIPLET -->
+  <g transform="translate(430,134)"><use href="#bOff"/>
+    <text x="36" y="45" fill="#eef1f5" opacity="0.32" font-size="26" font-weight="bold" text-anchor="middle">3</text>
+    <text x="36" y="88" fill="#7d828b" font-size="11" text-anchor="middle" letter-spacing="1">TRIP</text></g>
+  <!-- HALF -->
+  <g transform="translate(522,134)"><use href="#bOff"/>
+    <text x="36" y="45" fill="#eef1f5" opacity="0.32" font-size="24" font-weight="bold" text-anchor="middle">½</text>
+    <text x="36" y="88" fill="#7d828b" font-size="11" text-anchor="middle" letter-spacing="1">HALF</text></g>
+  <!-- DOUBLE -->
+  <g transform="translate(614,134)"><use href="#bOff"/>
+    <text x="36" y="44" fill="#eef1f5" opacity="0.32" font-size="22" font-weight="bold" text-anchor="middle">2×</text>
+    <text x="36" y="88" fill="#7d828b" font-size="11" text-anchor="middle" letter-spacing="1">DOUBLE</text></g>
+  <!-- DOTTED -->
+  <g transform="translate(706,134)"><use href="#bOff"/>
+    <ellipse cx="30" cy="41" rx="8" ry="6.5" fill="#eef1f5" opacity="0.32"/>
+    <rect x="36" y="19" width="2.6" height="22" fill="#eef1f5" opacity="0.32"/>
+    <circle cx="44" cy="41" r="3" fill="#eef1f5" opacity="0.32"/>
+    <text x="36" y="88" fill="#7d828b" font-size="11" text-anchor="middle" letter-spacing="1">DOT</text></g>
+
+  <!-- ===================== SELECTED (bright) ROW ===================== -->
+  <text x="40" y="288" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">SELECTED — light bright</text>
+  <!-- PLAY on -->
+  <g transform="translate(40,304)"><use href="#bOn"/>
+    <path d="M29 22 L52 36 L29 50 Z" fill="#ffffff" filter="url(#glowW)"/>
+    <text x="36" y="88" fill="#cfd3da" font-size="11" text-anchor="middle" letter-spacing="1">PLAY</text></g>
+  <!-- STOP on -->
+  <g transform="translate(132,304)"><use href="#bOn"/>
+    <rect x="25" y="25" width="22" height="22" rx="2.5" fill="#ffffff" filter="url(#glowW)"/>
+    <text x="36" y="88" fill="#cfd3da" font-size="11" text-anchor="middle" letter-spacing="1">STOP</text></g>
+  <!-- REVERSE on -->
+  <g transform="translate(224,304)"><use href="#bOn"/>
+    <path d="M47 22 L24 36 L47 50 Z" fill="#ffffff" filter="url(#glowW)"/>
+    <text x="36" y="88" fill="#cfd3da" font-size="11" text-anchor="middle" letter-spacing="1">REV</text></g>
+  <!-- RECORD on (red glow option) -->
+  <g transform="translate(316,304)"><use href="#bOnR"/>
+    <circle cx="36" cy="36" r="11.5" fill="#ff5436" filter="url(#glowR)"/>
+    <text x="36" y="88" fill="#e0a494" font-size="11" text-anchor="middle" letter-spacing="1">REC (armed)</text></g>
+  <!-- TRIPLET on -->
+  <g transform="translate(430,304)"><use href="#bOn"/>
+    <text x="36" y="45" fill="#ffffff" filter="url(#glowW)" font-size="26" font-weight="bold" text-anchor="middle">3</text>
+    <text x="36" y="88" fill="#cfd3da" font-size="11" text-anchor="middle" letter-spacing="1">TRIP</text></g>
+  <!-- HALF on -->
+  <g transform="translate(522,304)"><use href="#bOn"/>
+    <text x="36" y="45" fill="#ffffff" filter="url(#glowW)" font-size="24" font-weight="bold" text-anchor="middle">½</text>
+    <text x="36" y="88" fill="#cfd3da" font-size="11" text-anchor="middle" letter-spacing="1">HALF</text></g>
+  <!-- DOUBLE on -->
+  <g transform="translate(614,304)"><use href="#bOn"/>
+    <text x="36" y="44" fill="#ffffff" filter="url(#glowW)" font-size="22" font-weight="bold" text-anchor="middle">2×</text>
+    <text x="36" y="88" fill="#cfd3da" font-size="11" text-anchor="middle" letter-spacing="1">DOUBLE</text></g>
+  <!-- DOTTED on -->
+  <g transform="translate(706,304)"><use href="#bOn"/>
+    <g filter="url(#glowW)" fill="#ffffff">
+      <ellipse cx="30" cy="41" rx="8" ry="6.5"/><rect x="36" y="19" width="2.6" height="22"/><circle cx="44" cy="41" r="3"/></g>
+    <text x="36" y="88" fill="#cfd3da" font-size="11" text-anchor="middle" letter-spacing="1">DOT</text></g>
+
+  <!-- ===================== IN-CONTEXT STRIP ===================== -->
+  <text x="40" y="452" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">IN USE — PLAY engaged, the rest dim</text>
+  <g transform="translate(40,470)">
+    <rect x="-8" y="-8" width="474" height="104" rx="12" fill="#121316" stroke="#2a2c31"/>
+    <!-- play on -->
+    <g><use href="#bOn"/><path d="M29 22 L52 36 L29 50 Z" fill="#ffffff" filter="url(#glowW)"/></g>
+    <g transform="translate(92,0)"><use href="#bOff"/><rect x="25" y="25" width="22" height="22" rx="2.5" fill="#eef1f5" opacity="0.32"/></g>
+    <g transform="translate(184,0)"><use href="#bOff"/><path d="M47 22 L24 36 L47 50 Z" fill="#eef1f5" opacity="0.32"/></g>
+    <g transform="translate(276,0)"><use href="#bOff"/><circle cx="36" cy="36" r="11.5" fill="#eef1f5" opacity="0.32"/></g>
+    <g transform="translate(368,0)"><use href="#bOff"/><text x="36" y="45" fill="#eef1f5" opacity="0.32" font-size="26" font-weight="bold" text-anchor="middle">3</text></g>
+  </g>
+
+  <!-- notes -->
+  <g transform="translate(540,452)">
+    <rect x="0" y="18" width="400" height="152" rx="10" fill="#131417" stroke="#2c2e33"/>
+    <text x="18" y="46" fill="#c7ccd4" font-size="13" font-weight="bold" letter-spacing="1">STYLE</text>
+    <text x="18" y="72" fill="#9298a1" font-size="12.5">• Matte black face; white symbol backlit from within.</text>
+    <text x="18" y="94" fill="#9298a1" font-size="12.5">• Idle ≈ 32% white (dim). Selected = full white + glow</text>
+    <text x="31" y="112" fill="#9298a1" font-size="12.5">halo and a lit edge, like your reference's EXIT/ENTER.</text>
+    <text x="18" y="134" fill="#9298a1" font-size="12.5">• REC shown with a RED glow when armed (optional) —</text>
+    <text x="31" y="152" fill="#9298a1" font-size="12.5">say the word and I'll make it white like the others.</text>
+  </g>
+
+  <!-- ===================== DRUM LANES — colored backlit (TR-1000 style) ===================== -->
+  <line x1="40" y1="604" x2="940" y2="604" stroke="#34363b" stroke-width="1"/>
+  <text x="40" y="640" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">DRUM LANES — colored backlit, one hue per voice (TR-1000 style)</text>
+
+  <!-- DIM row -->
+  <text x="40" y="668" fill="#7d828b" font-size="11" letter-spacing="1">idle (dim)</text>
+  <g transform="translate(40,676)"><use href="#bOff"/><text x="36" y="44" fill="#ff5a4a" opacity="0.4" font-size="20" font-weight="bold" text-anchor="middle">BD</text></g>
+  <g transform="translate(132,676)"><use href="#bOff"/><text x="36" y="44" fill="#ff9a3a" opacity="0.4" font-size="20" font-weight="bold" text-anchor="middle">SD</text></g>
+  <g transform="translate(224,676)"><use href="#bOff"/><text x="36" y="44" fill="#b86cff" opacity="0.4" font-size="20" font-weight="bold" text-anchor="middle">RS</text></g>
+  <g transform="translate(316,676)"><use href="#bOff"/><text x="36" y="44" fill="#4aa3ff" opacity="0.4" font-size="20" font-weight="bold" text-anchor="middle">HC</text></g>
+  <g transform="translate(408,676)"><use href="#bOff"/><text x="36" y="44" fill="#ffd23a" opacity="0.4" font-size="20" font-weight="bold" text-anchor="middle">CH</text></g>
+  <g transform="translate(500,676)"><use href="#bOff"/><text x="36" y="44" fill="#ff7a2a" opacity="0.4" font-size="20" font-weight="bold" text-anchor="middle">OH</text></g>
+  <g transform="translate(592,676)"><use href="#bOff"/><text x="36" y="44" fill="#5ad16a" opacity="0.4" font-size="20" font-weight="bold" text-anchor="middle">CB</text></g>
+
+  <!-- BRIGHT row (selected) -->
+  <text x="40" y="786" fill="#7d828b" font-size="11" letter-spacing="1">selected (bright + colored glow)</text>
+  <g transform="translate(40,676)">
+    <g transform="translate(0,118)"><use href="#bOn"/><text x="36" y="44" fill="#ff5a4a" filter="url(#glowW)" font-size="20" font-weight="bold" text-anchor="middle">BD</text></g>
+    <g transform="translate(92,118)"><use href="#bOn"/><text x="36" y="44" fill="#ff9a3a" filter="url(#glowW)" font-size="20" font-weight="bold" text-anchor="middle">SD</text></g>
+    <g transform="translate(184,118)"><use href="#bOn"/><text x="36" y="44" fill="#b86cff" filter="url(#glowW)" font-size="20" font-weight="bold" text-anchor="middle">RS</text></g>
+    <g transform="translate(276,118)"><use href="#bOn"/><text x="36" y="44" fill="#4aa3ff" filter="url(#glowW)" font-size="20" font-weight="bold" text-anchor="middle">HC</text></g>
+    <g transform="translate(368,118)"><use href="#bOn"/><text x="36" y="44" fill="#ffd23a" filter="url(#glowW)" font-size="20" font-weight="bold" text-anchor="middle">CH</text></g>
+    <g transform="translate(460,118)"><use href="#bOn"/><text x="36" y="44" fill="#ff7a2a" filter="url(#glowW)" font-size="20" font-weight="bold" text-anchor="middle">OH</text></g>
+    <g transform="translate(552,118)"><use href="#bOn"/><text x="36" y="44" fill="#5ad16a" filter="url(#glowW)" font-size="20" font-weight="bold" text-anchor="middle">CB</text></g>
+  </g>
+
+  <text x="720" y="700" fill="#9298a1" font-size="12">Each drum voice keeps its</text>
+  <text x="720" y="718" fill="#9298a1" font-size="12">hue in both states — dim</text>
+  <text x="720" y="736" fill="#9298a1" font-size="12">tint idle, full color + glow</text>
+  <text x="720" y="754" fill="#9298a1" font-size="12">when the lane is selected.</text>
+  <text x="720" y="780" fill="#6f757e" font-size="11.5" font-style="italic">Colors are a first pass —</text>
+  <text x="720" y="797" fill="#6f757e" font-size="11.5" font-style="italic">tell me your per-lane hues.</text>
+</svg>

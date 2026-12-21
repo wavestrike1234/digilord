@@ -1,0 +1,184 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="620" viewBox="0 0 980 620" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <!-- panel -->
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26272b"/><stop offset="1" stop-color="#191a1d"/>
+    </linearGradient>
+    <!-- gray face -->
+    <linearGradient id="gray" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7c818a"/><stop offset="0.5" stop-color="#565b63"/><stop offset="1" stop-color="#34383e"/>
+    </linearGradient>
+    <linearGradient id="grayLit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b9c0ca"/><stop offset="0.5" stop-color="#8e949e"/><stop offset="1" stop-color="#5c616a"/>
+    </linearGradient>
+    <!-- red face -->
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff6a4d"/><stop offset="0.5" stop-color="#e23a22"/><stop offset="1" stop-color="#8f1a0e"/>
+    </linearGradient>
+    <linearGradient id="redLit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8a66"/><stop offset="0.5" stop-color="#ff4a2a"/><stop offset="1" stop-color="#b3200f"/>
+    </linearGradient>
+    <radialGradient id="gloss" cx="0.5" cy="0.28" r="0.75">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.35"/><stop offset="0.5" stop-color="#ffffff" stop-opacity="0.08"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="ds" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#000" flood-opacity="0.55"/>
+    </filter>
+    <!-- a reusable chunky button frame -->
+    <g id="frame">
+      <rect x="0" y="0" width="100" height="100" rx="16" fill="#0e0f11" filter="url(#ds)"/>
+      <rect x="3" y="3" width="94" height="94" rx="13" fill="#2b2d31"/>
+      <rect x="3" y="3" width="94" height="92" rx="13" fill="#3a3d42" opacity="0.6"/>
+    </g>
+  </defs>
+
+  <rect width="980" height="620" fill="url(#panel)"/>
+  <text x="40" y="52" fill="#e7e8ea" font-size="22" font-weight="bold" letter-spacing="2">DIGILORD — TRANSPORT &amp; GROOVE BUTTONS</text>
+  <text x="40" y="76" fill="#8a8f97" font-size="13" letter-spacing="1">chunky beveled face, engraved symbol — matches the reference button</text>
+
+  <!-- ============ MAIN: PLAY (gray) + RECORD (red), with lit states ============ -->
+  <text x="40" y="128" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">PLAY / RECORD</text>
+
+  <!-- PLAY idle -->
+  <g transform="translate(40,146)">
+    <use href="#frame"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="url(#gray)" stroke="#202226" stroke-width="1.5"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="url(#gloss)"/>
+    <!-- engraved play triangle -->
+    <path d="M41 34 L68 50 L41 66 Z" fill="#ffffff" opacity="0.14" transform="translate(0,1.5)"/>
+    <path d="M41 34 L68 50 L41 66 Z" fill="#23262b"/>
+    <text x="50" y="118" fill="#9aa0a8" font-size="12" text-anchor="middle" letter-spacing="1">PLAY</text>
+  </g>
+
+  <!-- PLAY lit/active -->
+  <g transform="translate(160,146)">
+    <use href="#frame"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="url(#grayLit)" stroke="#202226" stroke-width="1.5"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="url(#gloss)"/>
+    <path d="M41 34 L68 50 L41 66 Z" fill="#ffffff" opacity="0.18" transform="translate(0,1.5)"/>
+    <path d="M41 34 L68 50 L41 66 Z" fill="#1c1e22"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="none" stroke="#cfe6c0" stroke-width="2" opacity="0.5"/>
+    <text x="50" y="118" fill="#9aa0a8" font-size="12" text-anchor="middle" letter-spacing="1">PLAY (on)</text>
+  </g>
+
+  <!-- RECORD idle -->
+  <g transform="translate(300,146)">
+    <use href="#frame"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="url(#red)" stroke="#3a0d06" stroke-width="1.5"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="url(#gloss)"/>
+    <circle cx="50" cy="51.5" r="15" fill="#ffffff" opacity="0.14"/>
+    <circle cx="50" cy="50" r="15" fill="#5c130a"/>
+    <text x="50" y="118" fill="#d58a7c" font-size="12" text-anchor="middle" letter-spacing="1">REC</text>
+  </g>
+
+  <!-- RECORD lit/armed -->
+  <g transform="translate(420,146)">
+    <use href="#frame"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="url(#redLit)" stroke="#3a0d06" stroke-width="1.5"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="url(#gloss)"/>
+    <circle cx="50" cy="51.5" r="15" fill="#ffffff" opacity="0.2"/>
+    <circle cx="50" cy="50" r="15" fill="#4a0f07"/>
+    <rect x="12" y="12" width="76" height="76" rx="11" fill="none" stroke="#ff9d86" stroke-width="2" opacity="0.8"/>
+    <text x="50" y="118" fill="#d58a7c" font-size="12" text-anchor="middle" letter-spacing="1">REC (armed)</text>
+  </g>
+
+  <!-- ============ TRANSPORT ROW ============ -->
+  <text x="40" y="312" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">TRANSPORT (gray)</text>
+
+  <!-- helper: smaller 70px buttons -->
+  <!-- STOP -->
+  <g transform="translate(40,330)">
+    <rect x="0" y="0" width="70" height="70" rx="12" fill="#0e0f11" filter="url(#ds)"/>
+    <rect x="2.5" y="2.5" width="65" height="65" rx="10" fill="#2b2d31"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gray)" stroke="#202226"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gloss)"/>
+    <rect x="25" y="25" width="20" height="20" rx="2.5" fill="#23262b"/>
+    <text x="35" y="86" fill="#9aa0a8" font-size="11" text-anchor="middle" letter-spacing="1">STOP</text>
+  </g>
+  <!-- PLAY -->
+  <g transform="translate(130,330)">
+    <rect x="0" y="0" width="70" height="70" rx="12" fill="#0e0f11" filter="url(#ds)"/>
+    <rect x="2.5" y="2.5" width="65" height="65" rx="10" fill="#2b2d31"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gray)" stroke="#202226"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gloss)"/>
+    <path d="M28 23 L48 35 L28 47 Z" fill="#23262b"/>
+    <text x="35" y="86" fill="#9aa0a8" font-size="11" text-anchor="middle" letter-spacing="1">PLAY</text>
+  </g>
+  <!-- REVERSE -->
+  <g transform="translate(220,330)">
+    <rect x="0" y="0" width="70" height="70" rx="12" fill="#0e0f11" filter="url(#ds)"/>
+    <rect x="2.5" y="2.5" width="65" height="65" rx="10" fill="#2b2d31"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gray)" stroke="#202226"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gloss)"/>
+    <path d="M42 23 L22 35 L42 47 Z" fill="#23262b"/>
+    <text x="35" y="86" fill="#9aa0a8" font-size="11" text-anchor="middle" letter-spacing="1">REVERSE</text>
+  </g>
+  <!-- RECORD (red, in-row) -->
+  <g transform="translate(310,330)">
+    <rect x="0" y="0" width="70" height="70" rx="12" fill="#0e0f11" filter="url(#ds)"/>
+    <rect x="2.5" y="2.5" width="65" height="65" rx="10" fill="#2b2d31"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#red)" stroke="#3a0d06"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gloss)"/>
+    <circle cx="35" cy="35" r="10.5" fill="#5c130a"/>
+    <text x="35" y="86" fill="#d58a7c" font-size="11" text-anchor="middle" letter-spacing="1">REC</text>
+  </g>
+
+  <!-- ============ GROOVE / TIMING ROW ============ -->
+  <text x="40" y="470" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">GROOVE / TIMING (gray, text-engraved)</text>
+
+  <!-- TRIPLET -->
+  <g transform="translate(40,488)">
+    <rect x="0" y="0" width="70" height="70" rx="12" fill="#0e0f11" filter="url(#ds)"/>
+    <rect x="2.5" y="2.5" width="65" height="65" rx="10" fill="#2b2d31"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gray)" stroke="#202226"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gloss)"/>
+    <text x="35" y="43" fill="#ffffff" opacity="0.12" font-size="26" font-weight="bold" text-anchor="middle">3</text>
+    <text x="35" y="41.5" fill="#23262b" font-size="26" font-weight="bold" text-anchor="middle">3</text>
+    <text x="35" y="86" fill="#9aa0a8" font-size="11" text-anchor="middle" letter-spacing="1">TRIPLET</text>
+  </g>
+  <!-- HALF -->
+  <g transform="translate(130,488)">
+    <rect x="0" y="0" width="70" height="70" rx="12" fill="#0e0f11" filter="url(#ds)"/>
+    <rect x="2.5" y="2.5" width="65" height="65" rx="10" fill="#2b2d31"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gray)" stroke="#202226"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gloss)"/>
+    <text x="35" y="43" fill="#ffffff" opacity="0.12" font-size="24" font-weight="bold" text-anchor="middle">½</text>
+    <text x="35" y="41.5" fill="#23262b" font-size="24" font-weight="bold" text-anchor="middle">½</text>
+    <text x="35" y="86" fill="#9aa0a8" font-size="11" text-anchor="middle" letter-spacing="1">HALF</text>
+  </g>
+  <!-- DOUBLE -->
+  <g transform="translate(220,488)">
+    <rect x="0" y="0" width="70" height="70" rx="12" fill="#0e0f11" filter="url(#ds)"/>
+    <rect x="2.5" y="2.5" width="65" height="65" rx="10" fill="#2b2d31"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gray)" stroke="#202226"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gloss)"/>
+    <text x="35" y="43" fill="#ffffff" opacity="0.12" font-size="22" font-weight="bold" text-anchor="middle">2×</text>
+    <text x="35" y="41.5" fill="#23262b" font-size="22" font-weight="bold" text-anchor="middle">2×</text>
+    <text x="35" y="86" fill="#9aa0a8" font-size="11" text-anchor="middle" letter-spacing="1">DOUBLE</text>
+  </g>
+  <!-- DOTTED -->
+  <g transform="translate(310,488)">
+    <rect x="0" y="0" width="70" height="70" rx="12" fill="#0e0f11" filter="url(#ds)"/>
+    <rect x="2.5" y="2.5" width="65" height="65" rx="10" fill="#2b2d31"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gray)" stroke="#202226"/>
+    <rect x="9" y="9" width="52" height="52" rx="8" fill="url(#gloss)"/>
+    <ellipse cx="30" cy="40" rx="8" ry="6.5" fill="#23262b"/>
+    <rect x="36" y="18" width="2.6" height="22" fill="#23262b"/>
+    <circle cx="44" cy="40" r="3" fill="#23262b"/>
+    <text x="35" y="86" fill="#9aa0a8" font-size="11" text-anchor="middle" letter-spacing="1">DOTTED</text>
+  </g>
+
+  <!-- reference caption -->
+  <g transform="translate(470,330)">
+    <rect x="0" y="0" width="470" height="228" rx="10" fill="#131417" stroke="#2c2e33"/>
+    <text x="20" y="30" fill="#c7ccd4" font-size="13" font-weight="bold" letter-spacing="1">NOTES ON THE STYLE</text>
+    <text x="20" y="58" fill="#9298a1" font-size="12.5">• Chunky dark frame + raised glossy face + engraved symbol,</text>
+    <text x="33" y="76" fill="#9298a1" font-size="12.5">to match the reference button in your photo.</text>
+    <text x="20" y="102" fill="#9298a1" font-size="12.5">• Gray = transport/groove, Red = record (standard color code).</text>
+    <text x="20" y="128" fill="#9298a1" font-size="12.5">• Active/engaged state: brighter face + a thin glowing ring</text>
+    <text x="33" y="146" fill="#9298a1" font-size="12.5">(green for play, orange-red for record).</text>
+    <text x="20" y="172" fill="#9298a1" font-size="12.5">• Symbols engraved into the face (dark + 1px highlight) so they</text>
+    <text x="33" y="190" fill="#9298a1" font-size="12.5">read like molded plastic, not printed labels.</text>
+    <text x="20" y="216" fill="#6f757e" font-size="11.5" font-style="italic">Tell me what to change before I wire these into the UI.</text>
+  </g>
+</svg>

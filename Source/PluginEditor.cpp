@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.236  2026-12-20"
+#define DL_BUILD "v10.237  2026-12-21"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -14,6 +14,15 @@ namespace {
     // Roland TR-1000 order: lanes remapped to the matching voice params.
     const char* kDrumSection [8] = { "Kick","Snare","MidTom","Rim","Clap","C.Hat","O.Hat","Cowbell" };
     const char* kDrumLabel   [8] = { "BD",  "SD",   "MT",    "RS", "HC",  "CH",   "OH",   "CB" };
+    // TR-1000-style backlit hue per drum lane (CH and OH share the same yellow, per request).
+    const juce::uint32 kDrumHue [9] = { 0xffff5a4a, 0xffff9a3a, 0xff3ad6c0, 0xffb86cff,
+                                        0xff4aa3ff, 0xffffd23a, 0xffffd23a, 0xff5ad16a, 0xffeef1f5 };
+    constexpr juce::uint32 kBacklitWhite = 0xffeef1f5;
+
+    // Tag a button to render in the black backlit style (see DigilordLookAndFeel): dim when idle,
+    // bright + glow in `hue` when selected/pressed.
+    inline void makeBacklit (juce::Button& b, juce::uint32 hue = kBacklitWhite)
+    { b.getProperties().set ("backlit", true); b.getProperties().set ("hue", (int) hue); }
 
     bool isVoice (const juce::String& s)
     { for (auto* v : kVoiceSection) if (s == v) return true; return false; }
@@ -93,9 +102,19 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         updateVisibility(); resized(); repaint(); });    // hide/show controls over the song grid
     // keep the SONG MODE button lit while the arrangement view is showing
     for (auto* c : ctls)
+    {
+        if (c->isButton)   // every param toggle (bounce / sync / rev / gate / euclid / record / arp / mixer M·S …) -> black backlit
+        {
+            const juce::String id (dlp::PARAMS[c->def].id);
+            juce::uint32 hue = kBacklitWhite;
+            if      (id == "record")                 hue = 0xffff5436;   // REC red
+            else if (id.endsWith ("_solo"))          hue = 0xff4aa3ff;   // SOLO blue
+            else if (id.endsWith ("_mute"))          hue = 0xffff9a3a;   // MUTE amber
+            makeBacklit (c->button, hue);
+        }
         if (juce::String (dlp::PARAMS[c->def].id) == "song_mode" && c->isButton)
-        { auto* b = &c->button; b->setColour (juce::TextButton::buttonOnColourId, dl::orange);
-          songModeBtn = b; }
+        { auto* b = &c->button; b->setColour (juce::TextButton::buttonOnColourId, dl::orange); songModeBtn = b; }
+    }
 
     // DRUMS PATTERN dropdown (replaces the knob, upper-right of the drum section)
     for (int i = 1; i <= 16; ++i) drumsPatternBox.addItem ("PATTERN " + juce::String (i), i);
@@ -185,6 +204,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     pencilBtn.setToggleState (rollPencil, juce::dontSendNotification);
     pencilBtn.onClick = [this] { rollPencil = pencilBtn.getToggleState(); if (! rollPencil) grabKeyboardFocus(); repaintDesign (rRollGrid); };
     pencilBtn.setWantsKeyboardFocus (false);
+    makeBacklit (pencilBtn);
     addAndMakeVisible (pencilBtn);
     setWantsKeyboardFocus (true);   // so the roll can take Delete / arrow-key edits in ARROW mode
     // drum selector (8 drums + a SAMPLE row)
@@ -193,6 +213,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         auto* b = new juce::TextButton (i < 8 ? kDrumLabel[i] : "SMP");
         b->setClickingTogglesState (false);
         b->onClick = [this, i] { activeDrum = i; proc.uiActiveDrum.store (i); updateVisibility(); resized(); repaint(); };
+        makeBacklit (*b, kDrumHue[i]);
         addAndMakeVisible (b);
         drumSel.add (b);
     }
@@ -202,6 +223,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     runButton.setColour (juce::TextButton::buttonColourId, dl::blue);
     runButton.setColour (juce::TextButton::buttonOnColourId, dl::green);
     runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
+    makeBacklit (runButton, 0xff6ad16a);              // PLAY glows green
     addAndMakeVisible (runButton);
 
     // MIXER global clears: momentary buttons that turn ALL mutes / ALL solos off and
@@ -228,6 +250,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         };
         wireClear (mutesOffBtn, "mute", dl::red);
         wireClear (solosOffBtn, "solo", juce::Colour (0xff2f72b0));
+        makeBacklit (mutesOffBtn, 0xffff9a3a);        // MUTES OFF glows amber
+        makeBacklit (solosOffBtn, 0xff4aa3ff);        // SOLOS OFF glows blue
     }
     // clipping slot that holds both the tape and scratch content (so sliding never spills onto neighbours)
     tapeSlot.setInterceptsMouseClicks (false, true);
@@ -593,8 +617,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // SMP-page MUTE / SOLO: control the mixer's SMP (break) channel, so a change here
     // shows on the mixer and vice-versa. Shown only on the SMP page (see resized()).
-    smpMuteBtn.setClickingTogglesState (true); smpMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange); addChildComponent (smpMuteBtn);
-    smpSoloBtn.setClickingTogglesState (true); smpSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff)); addChildComponent (smpSoloBtn);  // SOLO = blue
+    smpMuteBtn.setClickingTogglesState (true); smpMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange); makeBacklit (smpMuteBtn, 0xffff9a3a); addChildComponent (smpMuteBtn);
+    smpSoloBtn.setClickingTogglesState (true); smpSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff)); makeBacklit (smpSoloBtn, 0xff4aa3ff); addChildComponent (smpSoloBtn);  // SOLO = blue
     smpMuteAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_mute", smpMuteBtn);
     smpSoloAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_solo", smpSoloBtn);
     if (auto* vp = proc.apvts.getParameter ("roll_sample_view"))   // flip GRID/EDIT -> repaint the roll
@@ -661,6 +685,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             genLoopLastStep = proc.currentStep.load();               // arm the loop-wrap detector
         };
     }
+    makeBacklit (genOnce);
+    makeBacklit (genLoopInf);
     addAndMakeVisible (genOnce);
     addAndMakeVisible (genLoopInf);
 
@@ -673,7 +699,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // TIME: STRAIGHT / TRIPLET / HALF as three square radio buttons (captions drawn above)
     for (auto* b : { &timeStraight, &timeTriplet, &timeHalf })
-    { b->setButtonText (""); b->setColour (juce::TextButton::buttonOnColourId, dl::orange); addAndMakeVisible (*b); }
+    { b->setButtonText (""); b->setColour (juce::TextButton::buttonOnColourId, dl::orange); makeBacklit (*b); addAndMakeVisible (*b); }
     if (auto* pt = proc.apvts.getParameter ("time_mode"))
     {
         timeModeAttach = std::make_unique<juce::ParameterAttachment> (*pt,
@@ -860,6 +886,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             auto* b = new juce::TextButton (kn[i]);
             if (i < 4) b->onClick = [this, kp, i] { customKit = false; customKitEdit = false; proc.uiCustomKit.store (false); kp->setValueNotifyingHost ((float) i / 3.0f); updateKitButtons(); resized(); repaint(); };
             else       b->onClick = [this]        { customKit = true;  customKitEdit = true;  proc.uiCustomKit.store (true);  updateKitButtons(); resized(); repaint(); };   // open the drop-in editor on select
+            makeBacklit (*b);
             addAndMakeVisible (b);
             kitBtns.add (b);
         }
@@ -871,6 +898,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     kitEditBtn->setClickingTogglesState (true);
     kitEditBtn->setColour (juce::TextButton::buttonOnColourId, dl::orange);   // lit LED when editing
     kitEditBtn->onClick = [this] { customKitEdit = kitEditBtn->getToggleState(); updateKitButtons(); resized(); repaint(); };
+    makeBacklit (*kitEditBtn);
     addChildComponent (kitEditBtn.get());
 
     // TAPE varispeed/tape-stop buttons (visual parity with the Max; wired later)
@@ -889,6 +917,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                           i == 5 ? dl::green                       // PLAY lit = green
                         : i == 6 ? juce::Colour (0xffb5301f)       // STOP lit = red
                                  : dl::orange);                    // everything else lit = orange
+            makeBacklit (*b, i == 5 ? 0xff6ad16a : i == 6 ? 0xffff5436 : kBacklitWhite);   // PLAY green, STOP red
             tapeSlot.addAndMakeVisible (b);
             tapeBtns.add (b);
         }
