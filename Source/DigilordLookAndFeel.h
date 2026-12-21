@@ -358,14 +358,14 @@ public:
             const auto bounds = b.getLocalBounds();
             const auto txt = b.getButtonText();
             g.setFont (juce::Font (juce::FontOptions().withHeight (
-                juce::jmin (13.0f, (float) b.getHeight() * 0.42f))).boldened());
-            if (on)                                            // soft backlit bloom
+                juce::jmin (14.5f, (float) b.getHeight() * 0.50f))).boldened());   // larger
+            if (on)                                            // tight backlit bloom (orthogonal 1px only)
             {
-                g.setColour (hue.withAlpha (0.30f));
-                for (int dx = -1; dx <= 1; ++dx) for (int dy = -1; dy <= 1; ++dy)
-                    if (dx || dy) g.drawText (txt, bounds.translated (dx, dy), juce::Justification::centred, false);
+                g.setColour (hue.withAlpha (0.16f));
+                for (auto o : { juce::Point<int> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
+                    g.drawText (txt, bounds.translated (o.x, o.y), juce::Justification::centred, false);
             }
-            g.setColour (hue.withAlpha (on ? 1.0f : 0.34f));
+            g.setColour (hue.withAlpha (on ? 1.0f : 0.62f));   // brighter when off
             g.drawText (txt, bounds, juce::Justification::centred, false);
             return;
         }

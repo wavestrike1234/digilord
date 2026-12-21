@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.240  2026-12-21"
+#define DL_BUILD "v10.241  2026-12-21"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3668,9 +3668,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     if (proc.uiCustomKit.load() && lane < 8 && proc.hasCustomSample (lane))
                     {
                         auto pc = cell.toFloat().reduced (cell.getWidth() * 0.27f, cell.getHeight() * 0.27f);
-                        g.setColour (juce::Colour (0xffb266ff).withAlpha (0.45f));
+                        g.setColour (juce::Colour (0xffb266ff).withAlpha (0.45f));   // cassette purple glow
                         g.fillRoundedRectangle (pc.expanded (1.2f), 1.5f);
-                        g.setColour (juce::Colour (0xffc488ff));
+                        g.setColour (juce::Colour (0xffb266ff));                      // cassette purple core
                         g.fillRoundedRectangle (pc, 1.0f);
                     }
                 }
