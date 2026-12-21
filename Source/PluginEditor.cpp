@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.238  2026-12-21"
+#define DL_BUILD "v10.239  2026-12-21"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2151,7 +2151,7 @@ void DigilordAudioProcessorEditor::resized()
     rTempo = { 338, 6, 346, 54 };
 
     // ===== ROW 1: DRUMS | ARP | MASTER =====
-    rDrums = { 40, top, 1144, 316 };     // widened; the extra width goes to the grid (ARP/MASTER narrowed)
+    rDrums = { 40, top, 1144, 300 };     // widened; the extra width goes to the grid (ARP/MASTER narrowed)
     gPanels.push_back ({ rDrums, "DRUMS" });
     {
         auto byId = [this] (const char* id) -> int {
@@ -2409,7 +2409,7 @@ void DigilordAudioProcessorEditor::resized()
     }
 
     // ===== ROW 2: PIANO ROLL (with GENERATE sub-column) | FX =====
-    rRoll = { 40, top + 324, 1066, 266 };
+    rRoll = { 40, top + 308, 1066, 282 };   // taller: moved up into the space above, grows downward too
     gPanels.push_back ({ rRoll, "PIANO ROLL" });
     {   // layout mirrors the Max: left column (CLEAR/COPY/PASTE), a
         // PATTERN/SAVE/SONG MODE strip above the grid, grid filling the rest,
@@ -2589,7 +2589,7 @@ void DigilordAudioProcessorEditor::resized()
         putBtn (rid ("record"), squareIn (gR.removeFromTop (50)), "REC");   // square REC
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
-    rFX = { 1110, top + 324, 450, 266 };
+    rFX = { 1110, top + 308, 450, 282 };
     gPanels.push_back ({ rFX, "FX" });
     {
         auto fid = [this] (const char* id) -> int {
@@ -3451,7 +3451,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 const bool white = (pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11);
                 if (white)
                 {
-                    g.setColour (juce::Colour (0xff3a3f47).withAlpha (0.80f));   // same light gray as the drum-grid downbeat cells
+                    // darker than the drum cells' own colour: these fill the whole row solid (no dark
+                    // gaps between chiclets), so a lower, darker wash reads the same as the drum grid.
+                    g.setColour (juce::Colour (0xff2e323a).withAlpha (0.55f));
                     g.fillRect (juce::Rectangle<float> ((float) rNotes.getX(), rNotes.getY() + (float) i * lh,
                                                         (float) rNotes.getWidth(), lh));
                 }
