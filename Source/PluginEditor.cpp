@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.243  2026-12-21"
+#define DL_BUILD "v10.244  2026-12-21"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3652,10 +3652,13 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         for (int lane = 0; lane < kDrumRows; ++lane)
         {
             auto* data = rowData (lane);
+            const bool custMode = proc.uiCustomKit.load() && lane < 8;
             for (int s = 0; s < kSteps; ++s)
             {
                 auto cell = cellRect (lane, s);
-                if (data[s].load() != 0)
+                const bool red    = data[s].load() != 0;
+                const bool purple = custMode && proc.customGrid[lane][s].load() != 0;
+                if (red)
                 {
                     // glow expands only vertically + to the right/inside, never past the left column edge
                     auto glow = cell.toFloat().expanded (0.0f, 1.5f);
@@ -3663,16 +3666,6 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     g.fillRoundedRectangle (glow, 2.0f);
                     g.setColour (dl::orangeLit);
                     g.fillRoundedRectangle (cell.toFloat(), 1.0f);
-                    // CUSTOM-KIT layer: a purple core over the red trigger (both the built-in drum and
-                    // the dropped sample play on this step).
-                    if (proc.uiCustomKit.load() && lane < 8 && proc.hasCustomSample (lane))
-                    {
-                        auto pc = cell.toFloat().reduced (cell.getWidth() * 0.27f, cell.getHeight() * 0.27f);
-                        g.setColour (juce::Colour (0xffb266ff).withAlpha (0.45f));   // cassette purple glow
-                        g.fillRoundedRectangle (pc.expanded (1.2f), 1.5f);
-                        g.setColour (juce::Colour (0xffb266ff));                      // cassette purple core
-                        g.fillRoundedRectangle (pc, 1.0f);
-                    }
                 }
                 else
                 {
@@ -3681,6 +3674,24 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     g.fillRoundedRectangle (cell.toFloat(), 1.5f);   // visible empty slot
                     g.setColour (dl::border.withAlpha (0.55f));
                     g.drawRoundedRectangle (cell.toFloat(), 1.5f, 0.7f);
+                }
+                // CUSTOM-KIT layer trigger (cassette purple): plays the dropped sample. Over a red hit
+                // it is a purple core (both sounds play); on its own it fills the slot in purple.
+                if (purple)
+                {
+                    const juce::Colour pc0 (0xffb266ff);
+                    if (red)
+                    {
+                        auto pc = cell.toFloat().reduced (cell.getWidth() * 0.27f, cell.getHeight() * 0.27f);
+                        g.setColour (pc0.withAlpha (0.45f)); g.fillRoundedRectangle (pc.expanded (1.2f), 1.5f);
+                        g.setColour (pc0);                   g.fillRoundedRectangle (pc, 1.0f);
+                    }
+                    else
+                    {
+                        auto glow = cell.toFloat().expanded (0.0f, 1.5f);
+                        g.setColour (pc0.withAlpha (0.30f)); g.fillRoundedRectangle (glow, 2.0f);
+                        g.setColour (pc0);                   g.fillRoundedRectangle (cell.toFloat(), 1.0f);
+                    }
                 }
             }
         }
@@ -3765,6 +3776,15 @@ void DigilordAudioProcessorEditor::repaintDesign (juce::Rectangle<int> d)
 std::atomic<int>* DigilordAudioProcessorEditor::rowData (int lane) const
 {
     return proc.drumGrid[juce::jlimit (0, kDrumLanes - 1, lane)];
+}
+
+// Which grid a click edits: the CUSTOM-KIT (purple) layer when the custom kit is engaged and the
+// grid is showing, otherwise the built-in (red) drum grid.
+std::atomic<int>* DigilordAudioProcessorEditor::editRowData (int lane) const
+{
+    if (proc.uiCustomKit.load() && ! customKitEdit && lane >= 0 && lane < 8)
+        return proc.customGrid[lane];
+    return rowData (lane);
 }
 
 bool DigilordAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArray& fs)
@@ -4162,7 +4182,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         const int lane = (int) ((float) (p.y - rGrid.getY()) / rGrid.getHeight() * kDrumLanes);
         if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumRows)
         {
-            auto* d = rowData (lane);
+            auto* d = editRowData (lane);
             proc.pushDrumUndo();                       // snapshot for UNDO before the edit (one per stroke)
             paintValue = d[step].load() ? 0 : 1;        // drag paints this value across cells
             paintingGrid = true;
@@ -4355,7 +4375,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
         const int lane = (int) ((float) (p.y - rGrid.getY()) / rGrid.getHeight() * kDrumLanes);
         if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumRows)
         {
-            rowData (lane)[step].store (paintValue);
+            editRowData (lane)[step].store (paintValue);
             repaintDesign (rDrums);
         }
         return;

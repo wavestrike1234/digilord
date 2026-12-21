@@ -931,6 +931,11 @@ int main()
             c->setAttribute ("slot", slot); c->setAttribute ("rate", 44100.0); c->setAttribute ("len", len); c->setAttribute ("data", mos.toString()); }
         proc.importDrumPatternFile (dp.toString());
         proc.uiCustomKit.store (true);
+        // purple CUSTOM-layer triggers (own grid): some over red, some standalone
+        for (int s = 0; s < 32; ++s)
+        { if (s % 4 == 2) proc.customGrid[0][s].store (1);   // lane 0: offbeat (no red there -> purple only)
+          if (s % 8 == 0) proc.customGrid[2][s].store (1);   // lane 2: over the red hits
+          if (s % 2 == 0) proc.customGrid[5][s].store (1); } // lane 5: mixed
     }
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());

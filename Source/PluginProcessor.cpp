@@ -292,25 +292,8 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     auto tuneRatio = [] (float D) { return std::pow (2.0f, (juce::jlimit (0.0f, 10.0f, D) - 5.0f) * 0.2f); };
     auto tuneP = [&] (int ln) { return tuneRatio (getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_tune").toRawUTF8())); };
 
-    // CUSTOM KIT LAYER: when active, the lane's dropped sample fires on its OWN parallel voice IN
-    // ADDITION to the built-in kit below (both sounds play; shown as a purple trigger over the red).
-    {
-        auto& cd = drumsCustom[juce::jlimit (0, 7, lane)];
-        cd.active = false;
-        if (uiCustomKit.load())
-        {
-            auto& cs = customSample[juce::jlimit (0, 7, lane)];
-            if (cs.getNumSamples() > 2)
-            {
-                cd = {}; cd.lane = lane; cd.active = true;
-                cd.amp = juce::jlimit (0.0f, 1.0f, velocity);
-                cd.useSample = true; cd.sBuf = &cs; cd.sPos = 0.0;
-                cd.sRate = (float) (customRate[juce::jlimit (0, 7, lane)] / sampleRate)
-                            * juce::jlimit (0.25f, 4.0f, detune);
-                cd.decRate = sampleDecRate (decP (lane));   // DECAY envelope on the dropped sample
-            }
-        }
-    }
+    // (the CUSTOM-KIT layer fires separately from its own grid via triggerCustom(); this voice
+    //  always plays the built-in kit so the red triggers keep sounding underneath it.)
 
     // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample
     const int kit = juce::jlimit (0, 3, (int) std::round (getParam ("drum_kit")));
@@ -339,6 +322,23 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
                 d.decRate = 18.0f / synthDec (pr ("cowbell_decay"), 0.15f, 1.0f); break;
         default: break;
     }
+}
+
+// CUSTOM-KIT layer: fire the lane's dropped sample on its own voice (parallel to the built-in kit).
+void DigilordAudioProcessor::triggerCustom (int lane, float velocity)
+{
+    lane = juce::jlimit (0, 7, lane);
+    auto& cd = drumsCustom[lane];
+    auto& cs = customSample[lane];
+    if (cs.getNumSamples() <= 2) { cd.active = false; return; }   // empty lane -> nothing to layer
+    static const char* pfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
+    const float D = getParam ((juce::String (pfx[lane]) + "_decay").toRawUTF8());
+    const float tauMs = 15.0f * std::pow (2000.0f, juce::jlimit (0.0f, 10.0f, D) / 10.0f);
+    cd = {}; cd.lane = lane; cd.active = true;
+    cd.amp = juce::jlimit (0.0f, 1.0f, velocity);
+    cd.useSample = true; cd.sBuf = &cs; cd.sPos = 0.0;
+    cd.sRate = (float) (customRate[lane] / sampleRate);
+    cd.decRate = 1000.0f / tauMs;
 }
 
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
@@ -569,9 +569,11 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
         if (id.startsWith ("xfade") || id.startsWith ("song_")) continue;
         if (auto* v = apvts.getRawParameterValue (id)) s.setProperty (id, v->load(), nullptr);
     }
-    // the programmed pattern too: drum grid, SMP grid, roll sequences, chord poly
+    // the programmed pattern too: drum grid, custom-kit grid, SMP grid, roll sequences, chord poly
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
+    { juce::String d; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) d += customGrid[l][st].load() ? '1' : '0';
+      s.setProperty ("customGrid", d, nullptr); }
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
       s.setProperty ("smpGrid", d, nullptr); }
     for (int v = 0; v < 5; ++v)
@@ -595,6 +597,8 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
     if (s.hasProperty ("drumGrid"))
     { const juce::String d = s.getProperty ("drumGrid").toString();
       if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
+    { const juce::String d = s.getProperty ("customGrid").toString();   // CUSTOM-KIT layer (absent in old saves -> cleared)
+      for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) customGrid[l][st].store (d.length() >= 8 * kSteps && d[l * kSteps + st] == '1' ? 1 : 0); }
     if (s.hasProperty ("smpGrid"))
     { const juce::String d = s.getProperty ("smpGrid").toString();
       if (d.length() >= kSmpSlices * kSteps) for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) smpCell[r][st].store (d[r * kSteps + st] == '1' ? 1 : 0); }
@@ -2037,11 +2041,16 @@ void DigilordAudioProcessor::triggerStep (int s)
         // POLYMETER: each lane loops over its own length, bounded by the grid length
         const int len = juce::jmin (patLen, juce::jlimit (1, kSteps, (int) std::round (getParam (laneLen[lane]))));
         const int ls  = (int) (((seqAbs % len) + len) % len);
-        if (! drumGrid[lane][ls].load()) continue;
-        if (getParam (laneOn[lane]) < 0.5f) continue;
+        const bool laneEnabled = getParam (laneOn[lane]) >= 0.5f;
         // ACCENT: flat BASEVEL at 0 -> 127/100/75/50 across the beat at full accent
         const float v   = baseVel + accent * (scheme[ls % 4] - baseVel);
         const float vel = juce::jlimit (0.0f, 1.0f, v / 127.0f);
+        // CUSTOM-KIT layer (purple): independent triggers that play the dropped sample ON TOP of the
+        // built-in grid - both sounds play. Fires from its own grid, regardless of the red triggers.
+        if (laneEnabled && uiCustomKit.load() && customGrid[lane][ls].load())
+            triggerCustom (lane, vel);
+        if (! drumGrid[lane][ls].load()) continue;
+        if (! laneEnabled) continue;
         triggerDrum (lane, vel);
         if (midiOut)
         {
