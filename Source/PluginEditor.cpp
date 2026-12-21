@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.244  2026-12-21"
+#define DL_BUILD "v10.245  2026-12-21"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -700,6 +700,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // TIME: STRAIGHT / TRIPLET / HALF as three square radio buttons (captions drawn above)
     for (auto* b : { &timeStraight, &timeTriplet, &timeHalf })
     { b->setButtonText (""); b->setColour (juce::TextButton::buttonOnColourId, dl::orange); makeBacklit (*b); addAndMakeVisible (*b); }
+    timeStraight.getProperties().set ("noteglyph", 0);   // two 16th notes
+    timeTriplet .getProperties().set ("noteglyph", 1);   // triplet (3 beamed notes + 3)
+    timeHalf    .getProperties().set ("noteglyph", 2);   // half note
     if (auto* pt = proc.apvts.getParameter ("time_mode"))
     {
         timeModeAttach = std::make_unique<juce::ParameterAttachment> (*pt,

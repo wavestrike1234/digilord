@@ -268,6 +268,49 @@ public:
         return juce::Colour ((juce::uint32) (int) b.getProperties().getWithDefault ("hue", (int) 0xffeef1f5));
     }
 
+    // White musical-note glyph for the time-feel buttons: 0 = two 16th notes, 1 = triplet, 2 = half note.
+    static void drawNoteGlyph (juce::Graphics& g, juce::Button& b, int type, bool on)
+    {
+        auto r = b.getLocalBounds().toFloat();
+        g.setColour (juce::Colours::white.withAlpha (on ? 1.0f : 0.80f));
+        const float hw = r.getHeight() * 0.13f, hh = r.getHeight() * 0.10f;   // notehead half-size
+        const float stem = r.getHeight() * 0.40f, sw = juce::jmax (1.2f, hw * 0.42f);
+        auto head = [&] (float x, float y, bool filled)
+        {
+            juce::Path p; p.addEllipse (x - hw, y - hh, hw * 2.0f, hh * 2.0f);
+            p.applyTransform (juce::AffineTransform::rotation (-0.32f, x, y));
+            if (filled) g.fillPath (p); else g.strokePath (p, juce::PathStrokeType (hh * 0.72f));
+        };
+        if (type == 2)   // HALF NOTE
+        {
+            const float x = r.getCentreX() - hw * 0.5f, y = r.getCentreY() + stem * 0.42f;
+            head (x, y, false);
+            g.drawLine (x + hw * 0.9f, y - hh * 0.3f, x + hw * 0.9f, y - stem, sw);
+        }
+        else if (type == 0)   // TWO 16TH NOTES (double beam)
+        {
+            const float y = r.getCentreY() + stem * 0.40f;
+            const float x1 = r.getCentreX() - r.getWidth() * 0.17f, x2 = r.getCentreX() + r.getWidth() * 0.17f;
+            head (x1, y, true); head (x2, y, true);
+            const float sx1 = x1 + hw * 0.9f, sx2 = x2 + hw * 0.9f, top = y - stem;
+            g.drawLine (sx1, y - hh * 0.3f, sx1, top, sw);
+            g.drawLine (sx2, y - hh * 0.3f, sx2, top, sw);
+            g.drawLine (sx1 - sw * 0.5f, top, sx2 + sw * 0.5f, top, hh * 0.85f);                 // beam 1
+            g.drawLine (sx1 - sw * 0.5f, top + hh * 1.5f, sx2 + sw * 0.5f, top + hh * 1.5f, hh * 0.85f);   // beam 2
+        }
+        else   // TRIPLET: three beamed notes + "3"
+        {
+            const float y = r.getCentreY() + stem * 0.46f;
+            const float x0 = r.getCentreX() - r.getWidth() * 0.23f, dx = r.getWidth() * 0.23f;
+            float sx[3]; const float top = y - stem;
+            for (int i = 0; i < 3; ++i) { const float x = x0 + dx * i; head (x, y, true); sx[i] = x + hw * 0.9f; g.drawLine (sx[i], y - hh * 0.3f, sx[i], top, sw); }
+            g.drawLine (sx[0] - sw * 0.5f, top, sx[2] + sw * 0.5f, top, hh * 0.85f);              // beam
+            g.setFont (juce::Font (juce::FontOptions().withHeight (r.getHeight() * 0.30f)).boldened());
+            g.drawText ("3", juce::Rectangle<float> (sx[0], top - r.getHeight() * 0.36f, sx[2] - sx[0], r.getHeight() * 0.30f),
+                        juce::Justification::centred, false);
+        }
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {
@@ -347,6 +390,11 @@ public:
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool isDown) override
     {
+        if (b.getProperties().contains ("noteglyph"))
+        {
+            drawNoteGlyph (g, b, (int) b.getProperties()["noteglyph"], backlitOn (b, isDown));
+            return;
+        }
         if (b.getProperties().contains ("backlit"))
         {
             const bool on = backlitOn (b, isDown);
