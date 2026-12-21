@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.237  2026-12-21"
+#define DL_BUILD "v10.238  2026-12-21"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -757,6 +757,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         b.setColour (juce::TextButton::buttonColourId, dl::blue.withAlpha (0.30f));
         b.setColour (juce::TextButton::textColourOffId, dl::ink.brighter (0.4f));
         b.onClick = [this, v] { showPresetMenu (v); };
+        makeBacklit (b);
         addChildComponent (b);
     }
 
