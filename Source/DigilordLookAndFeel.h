@@ -311,6 +311,37 @@ public:
         }
     }
 
+    // Transport symbols: 0 PLAY (right triangle), 1 STOP (square), 2 REC (filled dot), 3 REV (left
+    // triangle). Drawn in the key's hue, dim when idle, bright + a tight bloom when lit.
+    static void drawTransportGlyph (juce::Graphics& g, juce::Button& b, int type, juce::Colour c, bool on)
+    {
+        auto r = b.getLocalBounds().toFloat();
+        const float s  = juce::jmin (r.getWidth(), r.getHeight()) * 0.30f;
+        const float cx = r.getCentreX(), cy = r.getCentreY();
+        juce::Path p;
+        if (type == 0 || type == 3)                       // PLAY / REV triangle
+        {
+            const float d = (type == 3) ? -1.0f : 1.0f;
+            p.startNewSubPath (cx - d * s * 0.82f, cy - s);
+            p.lineTo          (cx + d * s * 0.98f, cy);
+            p.lineTo          (cx - d * s * 0.82f, cy + s);
+            p.closeSubPath();
+        }
+        else if (type == 1)                               // STOP square
+            p.addRoundedRectangle (juce::Rectangle<float> (s * 1.7f, s * 1.7f).withCentre ({ cx, cy }), s * 0.18f);
+        else                                              // REC dot
+            p.addEllipse (juce::Rectangle<float> (s * 1.7f, s * 1.7f).withCentre ({ cx, cy }));
+
+        if (on)                                           // soft bloom when lit
+        {
+            g.setColour (c.withAlpha (0.18f));
+            for (auto o : { juce::Point<float> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
+                g.fillPath (p, juce::AffineTransform::translation (o.x, o.y));
+        }
+        g.setColour (c.withAlpha (on ? 1.0f : 0.80f));
+        g.fillPath (p);
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {
@@ -395,6 +426,11 @@ public:
             drawNoteGlyph (g, b, (int) b.getProperties()["noteglyph"], backlitOn (b, isDown));
             return;
         }
+        if (b.getProperties().contains ("xport"))
+        {
+            drawTransportGlyph (g, b, (int) b.getProperties()["xport"], backlitHue (b), backlitOn (b, isDown));
+            return;
+        }
         if (b.getProperties().contains ("backlit"))
         {
             const bool on = backlitOn (b, isDown);
@@ -403,14 +439,15 @@ public:
             const auto txt = b.getButtonText();
             g.setFont (juce::Font (juce::FontOptions().withHeight (
                 juce::jmin (17.0f, (float) b.getHeight() * 0.62f))).boldened());   // larger - fills the button
+            // drawFittedText (not drawText) so a long label compresses slightly to fit instead of clipping
             if (on)                                            // tight backlit bloom (orthogonal 1px only)
             {
                 g.setColour (hue.withAlpha (0.16f));
                 for (auto o : { juce::Point<int> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
-                    g.drawText (txt, bounds.translated (o.x, o.y), juce::Justification::centred, false);
+                    g.drawFittedText (txt, bounds.translated (o.x, o.y), juce::Justification::centred, 1, 0.72f);
             }
             g.setColour (hue.withAlpha (on ? 1.0f : 0.62f));   // brighter when off
-            g.drawText (txt, bounds, juce::Justification::centred, false);
+            g.drawFittedText (txt, bounds, juce::Justification::centred, 1, 0.72f);
             return;
         }
         const bool lightText = buttonBase (b).getPerceivedBrightness() < 0.58f;
