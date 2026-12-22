@@ -7,21 +7,17 @@
 #endif
 
 //==============================================================================
-// Two themes, selected at compile time by DL_VIRUS:
-//  0 = Roland TR-909: off-white panel, orange section labels, dark-gray knobs
-//      with an orange pointer, knurled rim and printed tick ring.
-//  1 = Access Virus TI: black background, dark-gray sections with thin white
-//      outlines and tab labels, dark knobs with a white pointer, red LEDs.
+// Active theme: charcoal hardware finish with matte Tonverk-inspired controls.
 //==============================================================================
 namespace dl
 {
 #if DL_VIRUS
-    const juce::Colour cream      { 0xff202228 };   // section fill (slightly darker blue-gray)
+    const juce::Colour cream      { 0xff242625 };   // section fill (slightly darker blue-gray)
     const juce::Colour creamHi     { 0xff000000 };   // background (black)
     const juce::Colour creamLo     { 0xff000000 };
     const juce::Colour woodDark     { 0xff0a0a0b };
     const juce::Colour woodLite      { 0xff0a0a0b };
-    const juce::Colour panel        { 0xff1c1d20 };  // tab label block
+    const juce::Colour panel        { 0xff212322 };  // tab label block
     const juce::Colour border       { 0xff8c97a8 };  // blue-gray divider/outline (Access Virus)
     const juce::Colour ink           { 0xffffffff };  // bright white text
     const juce::Colour headerInk      { 0xffffffff };
@@ -74,70 +70,47 @@ public:
                            float pos, float startAngle, float endAngle,
                            juce::Slider&) override
     {
-        auto b = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (2.0f);
-        const float cx = b.getCentreX(), cy = b.getCentreY();
-        const float R  = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
-        const float ang = startAngle + pos * (endAngle - startAngle);
+        const auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height)
+                                .reduced (2.0f);
+        const float cx = bounds.getCentreX(), cy = bounds.getCentreY();
+        const float kr = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.42f;
+        if (kr < 2.0f)
+            return;
 
-        // tick ring on the faceplate
-        const int ticks = 11;
-        for (int i = 0; i < ticks; ++i)
+        const auto disc = [=] (float r) { return juce::Rectangle<float> (cx - r, cy - r, r * 2.0f, r * 2.0f); };
+        const float drop = juce::jmin (2.0f, kr * 0.13f);
+        g.setColour (juce::Colours::black.withAlpha (0.58f));
+        g.fillEllipse (disc (kr + 0.6f).translated (0.0f, drop));
+
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff434645), cx, cy - kr,
+                                                 juce::Colour (0xff151716), cx, cy + kr, false));
+        g.fillEllipse (disc (kr));
+
+        // Short grip flutes belong to the sidewall, never to the chassis.
+        for (int i = 0; i < 32; ++i)
         {
-            const float a = startAngle + (float) i / (ticks - 1) * (endAngle - startAngle);
-          #if DL_VIRUS
-            // small white dots around the knob (Virus)
-            g.setColour (juce::Colours::white.withAlpha (0.55f));
-            g.fillEllipse (cx + std::sin (a) * (R * 0.90f) - 0.9f,
-                           cy - std::cos (a) * (R * 0.90f) - 0.9f, 1.8f, 1.8f);
-          #else
-            g.setColour (juce::Colour (0xff3b3833));
-            const float r0 = R * 0.98f, r1 = R * 0.80f;
-            g.drawLine (cx + std::sin (a) * r1, cy - std::cos (a) * r1,
-                        cx + std::sin (a) * r0, cy - std::cos (a) * r0, 1.2f);
-          #endif
+            const float a = (float) i * juce::MathConstants<float>::twoPi / 32.0f;
+            const float sn = std::sin (a), cs = std::cos (a);
+            g.setColour (juce::Colours::black.withAlpha (0.40f));
+            g.drawLine (cx + sn * kr * 0.86f, cy - cs * kr * 0.86f,
+                        cx + sn * kr * 0.98f, cy - cs * kr * 0.98f, 0.75f);
         }
 
-        // TR-909 knob: dark-gray knurled body with an orange pointer line
-        const float kr = R * 0.74f;
-        // drop shadow
-        g.setColour (juce::Colour (0x4d000000));
-        g.fillEllipse (cx - kr + 0.8f, cy - kr + 1.6f, kr * 2.0f, kr * 2.0f);
-        // dark-gray body (lit upper-left)
-        juce::ColourGradient body (juce::Colour (0xff53555b), cx - kr, cy - kr,
-                                   juce::Colour (0xff26282c), cx + kr, cy + kr, false);
-        body.addColour (0.5, juce::Colour (0xff3b3d42));
-        g.setGradientFill (body);
-        g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
-        // knurled rim: fine teeth, lit from upper-left
-        const int nTeeth = 46;
-        const float litA = -2.25f;
-        for (int i = 0; i < nTeeth; ++i)
-        {
-            const float a   = (float) i / (float) nTeeth * juce::MathConstants<float>::twoPi;
-            const float lit = 0.5f + 0.5f * std::cos (a - litA);
-            g.setColour (juce::Colours::white.withAlpha (0.04f + 0.30f * lit));
-            g.drawLine (cx + std::sin (a) * (kr * 0.86f), cy - std::cos (a) * (kr * 0.86f),
-                        cx + std::sin (a) * (kr * 0.995f), cy - std::cos (a) * (kr * 0.995f), 1.1f);
-        }
-        g.setColour (juce::Colour (0xff17181b));
-        g.drawEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f, 1.0f);
-        // soft top sheen on the cap
-        g.setColour (juce::Colours::white.withAlpha (0.08f));
-        g.fillEllipse (cx - kr * 0.66f, cy - kr * 0.82f, kr * 1.32f, kr * 0.9f);
+        const float cap = kr * 0.87f;
+        g.setColour (juce::Colour (0xff272a29));
+        g.fillEllipse (disc (cap));
+        g.setColour (juce::Colour (0xff575b58).withAlpha (0.52f));
+        g.drawEllipse (disc (cap).reduced (0.35f), 0.7f);
 
-        // pointer line from centre to the rim (orange on 909, white on Virus)
-        juce::Path ptr;
-        const float pw = juce::jmax (2.2f, kr * 0.16f);
-        ptr.addLineSegment ({ cx + std::sin (ang) * (kr * 0.12f),
-                              cy - std::cos (ang) * (kr * 0.12f),
-                              cx + std::sin (ang) * (kr * 0.86f),
-                              cy - std::cos (ang) * (kr * 0.86f) }, pw);
-      #if DL_VIRUS
-        g.setColour (juce::Colour (0xfff2f2f4));
-      #else
-        g.setColour (juce::Colour (0xffF26A1B));
-      #endif
-        g.fillPath (ptr);
+        // The only white indicator is the position mark on the cap itself.
+        const float angle = startAngle + pos * (endAngle - startAngle);
+        const float sn = std::sin (angle), cs = std::cos (angle);
+        juce::Path pointer;
+        pointer.addLineSegment ({ cx + sn * cap * 0.56f, cy - cs * cap * 0.56f,
+                                  cx + sn * cap * 0.87f, cy - cs * cap * 0.87f },
+                                juce::jlimit (1.2f, 2.4f, cap * 0.12f));
+        g.setColour (juce::Colour (0xfff3f3ee));
+        g.fillPath (pointer);
     }
 
     void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -332,9 +305,7 @@ public:
         else                                              // REC circle
             p.addEllipse (juce::Rectangle<float> (s * 1.8f, s * 1.8f).withCentre ({ cx, cy }));
 
-        if (on)                                           // soft bloom when lit
-        {
-            g.setColour (c.withAlpha (0.18f));
+        g.setColour (c.withAlpha (0.18f));
             for (auto o : { juce::Point<float> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
                 g.fillPath (p, juce::AffineTransform::translation (o.x, o.y));
         }
@@ -342,59 +313,31 @@ public:
         g.fillPath (p);
     }
 
-    // TONVERK KEY: a flat, uniform matte face in a soft top-left-lit bevel. The light lives only on the
-    // edge - a soft lip that holds at the top-left corner and feathers out, and a soft dark J at the
-    // bottom-right. When lit, a rim in 'hue'. Built from gradients so it stays a clean swap for PNG art.
+    // Flat keycap face, narrow perimeter bevel and restrained active-state light.
     static void paintTonverkKey (juce::Graphics& g, juce::Rectangle<float> r, float rad,
                                  bool on, juce::Colour hue)
     {
-        g.setColour (juce::Colours::black.withAlpha (0.45f));                    // soft seat shadow, lower-right
-        g.fillRoundedRectangle (r.translated (1.4f, 2.0f), rad);
+        const float h = juce::jmin (r.getWidth(), r.getHeight());
+        if (h < 3.0f)
+            return;
 
-        juce::ColourGradient bevel (juce::Colour (on ? 0xff46484f : 0xff3c3e45), r.getX(), r.getY(),
-                                    juce::Colour (on ? 0xff1b1c20 : 0xff17181c), r.getRight(), r.getBottom(), false);
-        bevel.addColour (0.5, juce::Colour (on ? 0xff2c2e33 : 0xff26282d));
-        g.setGradientFill (bevel);
+        rad = juce::jmin (rad, h * 0.17f);
+        const float inset = juce::jlimit (0.55f, 2.4f, h * 0.075f);
+        const auto face = r.reduced (inset);
+        const float innerRad = juce::jmax (0.35f, rad - inset * 0.62f);
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.fillRoundedRectangle (r.translated (0.0f, juce::jmin (1.15f, h * 0.075f)), rad);
+
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff5c605d), r.getX(), r.getY(),
+                                                 juce::Colour (0xff111312), r.getX(), r.getBottom(), false));
         g.fillRoundedRectangle (r, rad);
+        g.setColour (on ? juce::Colour (0xff383b38) : juce::Colour (0xff2e312f));
+        g.fillRoundedRectangle (face, innerRad);
 
-        const float inset = juce::jlimit (2.0f, 4.5f, r.getHeight() * 0.06f);
-        auto face = r.reduced (inset);
-        const float frad = juce::jmax (3.0f, rad - inset * 0.7f);
-        g.setColour (juce::Colour (on ? 0xff212227 : 0xff1d1e22));               // flat, uniform matte face
-        g.fillRoundedRectangle (face, frad);
-
-        // feathered edge light, SCALED to the key: brightest at the corner, three passes of decreasing
-        // width/alpha fake the soft blur, and the whole thing fades to nothing toward the far end.
-        const float cw = juce::jlimit (0.55f, 1.3f, r.getHeight() * 0.04f);     // core stroke width
-        auto edge = [&g, cw] (juce::Point<float> a, juce::Point<float> z, juce::Colour c, float peak)
+        if (on)
         {
-            auto mk = [&] (float pk) {
-                juce::ColourGradient grd (c.withAlpha (pk), a.x, a.y, c.withAlpha (0.0f), z.x, z.y, false);
-                grd.addColour (0.42, c.withAlpha (pk * 0.72f));
-                grd.addColour (0.80, c.withAlpha (pk * 0.12f));
-                return grd; };
-            juce::Path p; p.startNewSubPath (a); p.lineTo (z);
-            const auto cap = juce::PathStrokeType::curved; const auto end = juce::PathStrokeType::rounded;
-            g.setGradientFill (mk (peak * 0.28f)); g.strokePath (p, juce::PathStrokeType (cw * 3.2f, cap, end)); // wide soft halo
-            g.setGradientFill (mk (peak * 0.55f)); g.strokePath (p, juce::PathStrokeType (cw * 1.9f, cap, end)); // mid
-            g.setGradientFill (mk (peak));         g.strokePath (p, juce::PathStrokeType (cw,        cap, end)); // crisp core
-        };
-        const juce::Colour lip (0xff7a7d86), jd (0xff0a0b0d);
-        const float fx = face.getX(), fy = face.getY(), fr = face.getRight(), fb = face.getBottom();
-        const float fw = face.getWidth(), fh = face.getHeight();
-        const float ei = juce::jmax (1.0f, frad * 0.5f);                         // where the corner feather starts
-        edge ({ fx + 0.7f, fy + ei }, { fx + 0.7f, fb - fh * 0.34f }, lip, 0.46f);   // lip, down the left
-        edge ({ fx + ei, fy + 0.7f }, { fr - fw * 0.30f, fy + 0.7f }, lip, 0.46f);   // lip, across the top
-        edge ({ fr - 0.7f, fb - ei }, { fr - 0.7f, fy + fh * 0.34f }, jd, 0.40f);    // J, up the right
-        edge ({ fr - ei, fb - 0.7f }, { fx + fw * 0.30f, fb - 0.7f }, jd, 0.40f);    // J, across the bottom
-
-        if (on)                                                                 // selected: lit rim + faint halo
-        {
-            const float rw = juce::jlimit (1.0f, 1.5f, r.getHeight() * 0.05f);
-            g.setColour (hue.withAlpha (0.30f));
-            g.drawRoundedRectangle (r.expanded (0.6f), rad + 0.6f, rw);
-            g.setColour (hue);
-            g.drawRoundedRectangle (r.reduced (0.2f), rad, rw);
+            g.setColour (hue.withAlpha (0.69f));
+            g.drawRoundedRectangle (face.reduced (0.35f), innerRad, juce::jmin (1.25f, h * 0.085f));
         }
     }
 
@@ -432,9 +375,7 @@ public:
             const auto txt = b.getButtonText();
             g.setFont (juce::Font (juce::FontOptions().withHeight (
                 juce::jmin (17.0f, (float) b.getHeight() * 0.62f))).boldened());   // larger - fills the button
-            if (on)                                            // tight backlit bloom (orthogonal 1px only)
-            {
-                g.setColour (hue.withAlpha (0.16f));
+            g.setColour (hue.withAlpha (0.16f));
                 for (auto o : { juce::Point<int> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
                     g.drawText (txt, bounds.translated (o.x, o.y), juce::Justification::centred, false);
             }
@@ -451,12 +392,6 @@ public:
         const auto txt = b.getButtonText();
         g.setFont (juce::Font (juce::FontOptions().withHeight (
             juce::jmin (12.0f, (float) b.getHeight() * 0.56f))).boldened());
-        if (on)
-        {
-            g.setColour (hue.withAlpha (0.16f));
-            for (auto o : { juce::Point<int> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
-                g.drawText (txt, bounds.translated (o.x, o.y), juce::Justification::centred, false);
-        }
         g.setColour (hue.withAlpha (on ? 1.0f : 0.68f));
         g.drawText (txt, bounds, juce::Justification::centred, false);
     }
