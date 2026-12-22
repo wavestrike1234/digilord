@@ -44,7 +44,7 @@ private:
     juce::Rectangle<int> rJuno, rSynth, rEnv, rMix, rSeq, rDisplay, rSteps, rPitch, rDrums;
 
     static constexpr int kSteps = 16, kDrums = 3;
-    static constexpr int kLowNote = 46, kHighNote = 60;
+    static constexpr int kLowNote = 46, kHighNote = 62;
     int lastStep = -1, hoverStep = -1, hoverLane = -1;
     bool lastRunning = false;
 
