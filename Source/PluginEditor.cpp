@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.249  TONVERK"
+#define DL_BUILD "v10.250  OLED"
 
 namespace {
     // Cached neutral paint grain: fine, isotropic and opaque (no tinted translucent tiles).
@@ -26,30 +26,31 @@ namespace {
         return tile;
     }
 
-    // Miniature matte caps for the drum triggers; the existing state colours stay intact.
-    void paintDrumStep (juce::Graphics& g, juce::Rectangle<float> r, bool beat,
-                        bool hit, bool sample)
+    // Emissive pixels, not physical keycaps. Split the lit pixel when both layers play.
+    void paintOledTrigger (juce::Graphics& g, juce::Rectangle<float> r, bool beat,
+                           bool hit, bool sample)
     {
-        constexpr float rad = 1.45f;
-        const auto face = r.reduced (0.85f);
-        const juce::Colour purple (0xffb266ff);
-        g.setColour (juce::Colour (0xff121412));
-        g.fillRoundedRectangle (r.translated (0.0f, 0.65f), rad);
-        g.setColour (juce::Colour (beat ? 0xff626862 : 0xff4b514d));
-        g.fillRoundedRectangle (r, rad);
-        g.setColour (juce::Colour (beat ? 0xff393e3a : 0xff303531));
-        g.fillRoundedRectangle (face, 0.8f);
-        if (hit || sample)
+        const float width = juce::jmax (1.0f, r.getWidth() * 0.72f);
+        const float height = juce::jmax (1.0f, r.getHeight() * 0.52f);
+        auto light = r.withSizeKeepingCentre (width, height);
+        const juce::Colour base = dl::orangeLit, overlay (0xffb266ff);
+        if (hit && sample)
         {
-            const auto light = face.reduced (face.getWidth() * 0.11f, face.getHeight() * 0.23f);
-            g.setColour (hit ? dl::orangeLit : purple);
-            g.fillRoundedRectangle (light, 0.8f);
-            if (hit && sample)
-            {
-                g.setColour (purple);
-                g.fillRoundedRectangle (light.withSizeKeepingCentre (light.getWidth() * 0.42f,
-                                                                     light.getHeight()), 0.8f);
-            }
+            const auto first = light.removeFromLeft (light.getWidth() * 0.5f);
+            g.setColour (base);
+            g.fillRect (first.withTrimmedRight (0.35f));
+            g.setColour (overlay);
+            g.fillRect (light.withTrimmedLeft (0.35f));
+        }
+        else if (hit || sample)
+        {
+            g.setColour (hit ? base : overlay);
+            g.fillRect (light);
+        }
+        else
+        {
+            g.setColour (juce::Colour (beat ? 0xff242e34 : 0xff192125));
+            g.fillRect (r.withSizeKeepingCentre (beat ? 2.0f : 1.5f, 1.0f));
         }
     }
 
@@ -3629,26 +3630,29 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         const float ch = (float) rGrid.getHeight() / (float) kDrumLanes;
         const float cw = (float) rGrid.getWidth() / (float) kSteps;
-        // OLED screen — fill (and clip) a few px wider horizontally so the leftmost
-        // column isn't sliced by the clip seam under fractional UI scaling (which left
-        // a cut-off look + residual sliver when a left-edge trigger was cleared).
-        auto oled = rGrid.expanded (3, 0);
-        g.setColour (dl::oledBg);
-        g.fillRect (oled);
+        // Under black glass, only the active track and timing divisions carry a faint guide.
+        const auto oled = rGrid.expanded (3, 0);
+        g.setColour (juce::Colour (0xff0c1013));
+        g.fillRoundedRectangle (oled.expanded (1).toFloat(), 3.0f);
+        g.setColour (juce::Colour (0xff030607));
+        g.fillRoundedRectangle (oled.toFloat(), 2.0f);
+        g.setColour (juce::Colour (0xff20282c));
+        g.drawRoundedRectangle (oled.toFloat().reduced (0.5f), 2.0f, 0.7f);
         juce::Graphics::ScopedSaveState clipState (g);
-        g.reduceClipRegion (oled);                     // horizontal breathing room; vertical stays tight
-        // lane backgrounds (active lane a faint phosphor wash) + separators
-        for (int lane = 0; lane < kDrumLanes; ++lane)
+        g.reduceClipRegion (oled);
+        if (activeDrum >= 0 && activeDrum < kDrumLanes)
         {
-            juce::Rectangle<float> laneR ((float) rGrid.getX(), rGrid.getY() + (float) lane * ch,
-                                          (float) rGrid.getWidth(), ch);
-            if (lane == activeDrum)
-            {
-                g.setColour (dl::phos.withAlpha (0.07f));
-                g.fillRect (laneR);
-            }
-            g.setColour (dl::phos.withAlpha (0.12f));
-            g.drawHorizontalLine ((int) laneR.getY(), (float) rGrid.getX(), (float) rGrid.getRight());
+            const float y = rGrid.getY() + (float) activeDrum * ch;
+            g.setColour (juce::Colour (0xff0d1519));
+            g.fillRect (juce::Rectangle<float> ((float) rGrid.getX(), y, (float) rGrid.getWidth(), ch));
+            g.setColour (juce::Colour (0xff37454b));
+            g.fillRect (juce::Rectangle<float> ((float) rGrid.getX() - 2.0f, y + 1.0f, 1.0f, ch - 2.0f));
+        }
+        for (int lane = 1; lane < kDrumRows; ++lane)
+        {
+            g.setColour (juce::Colour (0xff151e21));
+            g.drawHorizontalLine (rGrid.getY() + (int) ((float) lane * ch),
+                                  (float) rGrid.getX(), (float) rGrid.getRight());
         }
         // (master playhead column is drawn LAST, on top of the cells, so it reads as a complete
         //  full-height bar across every row - see below.)
@@ -3675,8 +3679,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             {
                 const long sa = proc.seqAbsUi.load();
                 const int lanePos = (int) (((sa % activeLen) + activeLen) % activeLen);
-                g.setColour (dl::green.withAlpha (0.55f));
-                g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) lanePos * cw, ly, cw, ch));
+                g.setColour (dl::green.withAlpha (0.72f));
+                g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) lanePos * cw + 1.0f,
+                                                    ly + ch - 2.0f, juce::jmax (1.0f, cw - 2.0f), 1.0f));
             }
         }
         // Only the eight drum rows have triggers; the sample selector opens a separate grid.
@@ -3685,25 +3690,27 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         {
             auto* data = rowData (lane);
             for (int step = 0; step < kSteps; ++step)
-                paintDrumStep (g, cellRect (lane, step).toFloat(), step % 4 == 0,
+                paintOledTrigger (g, cellRect (lane, step).toFloat(), step % 4 == 0,
                                data[step].load() != 0,
                                customKitOn && proc.customGrid[lane][step].load() != 0);
         }
         // bar separators every 4 steps
         for (int b = 0; b <= kSteps; b += 4)
         {
-            g.setColour (dl::phos.withAlpha (0.28f));
+            g.setColour (juce::Colour (b % 16 == 0 ? 0xff334149 : 0xff202d33));
             g.drawVerticalLine (rGrid.getX() + (int) ((float) b * cw), (float) rGrid.getY(), (float) rGrid.getBottom());
         }
-        g.setColour (dl::phos.withAlpha (0.55f));
-        g.drawRect (rGrid, 1);
         // master playhead column: a translucent bar ON TOP of the cells so it is a COMPLETE
         // full-height column across every row (behind the cells it was hidden in rows whose
         // opaque cells covered it, so it looked like it stopped partway down the grid).
         if (run)
         {
-            g.setColour (dl::orange.withAlpha (0.20f));
-            g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) cur * cw, (float) rGrid.getY(), cw, (float) rGrid.getHeight()));
+            const float x = rGrid.getX() + (float) cur * cw;
+            const auto column = juce::Rectangle<float> (x, (float) rGrid.getY(), cw, (float) rGrid.getHeight());
+            g.setColour (juce::Colour (0xffb6e0ec).withAlpha (0.075f));
+            g.fillRect (column);
+            g.setColour (juce::Colour (0xffb6e0ec).withAlpha (0.74f));
+            g.fillRect (column.withWidth (1.0f));
         }
 
         // steps beyond the global pattern length are dimmed; a handle sets the length
@@ -3721,9 +3728,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         for (int k = -1; k <= 1; ++k)
             g.drawVerticalLine (hr.getCentreX() + k * 3, (float) hr.getY() + 2, (float) hr.getBottom() - 2);
 
-        // ---- per-drum POLYMETER: cassette-purple FILLED cell at each lane's loop
-        //      length (the loop's last step), styled like a trigger light. A full-
-        //      length (32) lane shows nothing - no stray marker at the right edge. ----
+        // Per-lane loop-end marker uses a violet notch, not a filled trigger.
         {
             static const char* lenIds2[8] = { "kick_length","snare_length","midtom_length","rim_length",
                                               "clap_length","chat_length","ohat_length","cowbell_length" };
@@ -3735,10 +3740,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     laneLen = juce::jlimit (1, kSteps, (int) std::round (lp->load()));
                 if (laneLen >= kSteps) continue;             // full length -> no polymeter marker
                 auto cell = cellRect (lane, laneLen - 1).toFloat();   // the loop's last step
-                g.setColour (polyP.withAlpha (0.30f));
-                g.fillRoundedRectangle (cell.expanded (0.0f, 1.5f), 2.0f);   // glow
-                g.setColour (polyP);
-                g.fillRoundedRectangle (cell, 1.0f);                        // solid square, like a trigger light
+                const float x = cell.getRight() - 1.0f;
+                g.setColour (polyP.withAlpha (0.82f));
+                g.fillRect (juce::Rectangle<float> (x, cell.getY() - 1.0f, 1.0f,
+                                                    cell.getHeight() + 2.0f));
             }
         }
     }
