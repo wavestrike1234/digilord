@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.245  2026-12-21"
+#define DL_BUILD "v10.246  2026-12-21"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -218,12 +218,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         drumSel.add (b);
     }
 
-    runButton.setButtonText ("PLAY");                 // PLAY = the old RUN transport
+    runButton.setButtonText (juce::String());         // PLAY = the old RUN transport (now a play symbol)
     runButton.setClickingTogglesState (true);
     runButton.setColour (juce::TextButton::buttonColourId, dl::blue);
     runButton.setColour (juce::TextButton::buttonOnColourId, dl::green);
     runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
     makeBacklit (runButton, 0xff6ad16a);              // PLAY glows green
+    runButton.getProperties().set ("xport", 0);       // play triangle symbol
     addAndMakeVisible (runButton);
 
     // MIXER global clears: momentary buttons that turn ALL mutes / ALL solos off and
@@ -922,6 +923,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                         : i == 6 ? juce::Colour (0xffb5301f)       // STOP lit = red
                                  : dl::orange);                    // everything else lit = orange
             makeBacklit (*b, i == 5 ? 0xff6ad16a : i == 6 ? 0xffff5436 : kBacklitWhite);   // PLAY green, STOP red
+            if (i >= 5) { b->getProperties().set ("xport", i == 5 ? 0 : i == 6 ? 1 : 3);  // PLAY / STOP / REV symbols
+                          b->setButtonText (juce::String()); }
             tapeSlot.addAndMakeVisible (b);
             tapeBtns.add (b);
         }
@@ -2587,9 +2590,14 @@ void DigilordAudioProcessorEditor::resized()
               const int rw = 84;                       // narrow, centred readout (was full column width)
               rChordMode = { full.getCentreX() - rw / 2, full.getBottom() - 13, rw, 12 };
           } }
-        // PLAY (left) / REC (right) below the CHORD MODE control
-        runButton.setBounds (squareIn (gL.removeFromTop (50)));             // square PLAY
-        putBtn (rid ("record"), squareIn (gR.removeFromTop (50)), "REC");   // square REC
+        // PLAY (left) / REC (right) below the CHORD MODE control - rectangular, to match the cassette transport
+        runButton.setBounds (gL.removeFromTop (50).reduced (3, 2));         // rectangular PLAY (play symbol)
+        { const int ri = rid ("record");
+          if (ri >= 0) { auto& rc = ctls[ri]->button;
+              rc.setButtonText (juce::String());
+              rc.getProperties().set ("xport", 2);                         // REC circle symbol
+              rc.getProperties().set ("hue", (int) 0xffff5436);            // REC glows red
+              rc.setBounds (gR.removeFromTop (50).reduced (3, 2)); } }      // rectangular REC
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
     rFX = { 1110, top + 308, 450, 282 };

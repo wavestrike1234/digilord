@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" viewBox="0 0 980 560" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="chassis" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a1b1d"/><stop offset="1" stop-color="#111214"/>
+    </linearGradient>
+    <!-- bevel wall, lit from top-left: light at top-left, blending to dark at bottom-right (never black) -->
+    <linearGradient id="bevel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3c3e45"/><stop offset="0.5" stop-color="#26282d"/><stop offset="1" stop-color="#17181c"/>
+    </linearGradient>
+    <linearGradient id="bevelOn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#46484f"/><stop offset="0.5" stop-color="#2c2e33"/><stop offset="1" stop-color="#1b1c20"/>
+    </linearGradient>
+    <filter id="drop" x="-45%" y="-45%" width="195%" height="200%">
+      <feDropShadow dx="1.6" dy="2.1" stdDeviation="3.0" flood-color="#000" flood-opacity="0.45"/>
+    </filter>
+    <!-- more blur so the line ends melt rather than stop -->
+    <filter id="soft" x="-70%" y="-70%" width="240%" height="240%">
+      <feGaussianBlur stdDeviation="1.5"/>
+    </filter>
+    <filter id="glowW" x="-70%" y="-70%" width="240%" height="240%">
+      <feGaussianBlur stdDeviation="1.0" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+
+    <!-- light lip: full at the top-left corner, HELD, then a long gentle feather to nothing at the far end -->
+    <linearGradient id="lipV" gradientUnits="userSpaceOnUse" x1="5" y1="5" x2="5" y2="50">
+      <stop offset="0" stop-color="#7a7d86" stop-opacity="0.68"/><stop offset="0.4" stop-color="#7a7d86" stop-opacity="0.5"/>
+      <stop offset="0.76" stop-color="#7a7d86" stop-opacity="0.12"/><stop offset="1" stop-color="#7a7d86" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="lipH" gradientUnits="userSpaceOnUse" x1="13.5" y1="5" x2="84" y2="5">
+      <stop offset="0" stop-color="#7a7d86" stop-opacity="0.68"/><stop offset="0.45" stop-color="#7a7d86" stop-opacity="0.46"/>
+      <stop offset="0.8" stop-color="#7a7d86" stop-opacity="0.1"/><stop offset="1" stop-color="#7a7d86" stop-opacity="0"/>
+    </linearGradient>
+    <!-- dark J: full at the bottom-right corner, HELD, then a long gentle feather to nothing -->
+    <linearGradient id="jV" gradientUnits="userSpaceOnUse" x1="91" y1="59.5" x2="91" y2="12">
+      <stop offset="0" stop-color="#0a0b0d" stop-opacity="0.5"/><stop offset="0.4" stop-color="#0a0b0d" stop-opacity="0.36"/>
+      <stop offset="0.78" stop-color="#0a0b0d" stop-opacity="0.08"/><stop offset="1" stop-color="#0a0b0d" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="jH" gradientUnits="userSpaceOnUse" x1="82.5" y1="59.5" x2="12" y2="59.5">
+      <stop offset="0" stop-color="#0a0b0d" stop-opacity="0.5"/><stop offset="0.45" stop-color="#0a0b0d" stop-opacity="0.33"/>
+      <stop offset="0.82" stop-color="#0a0b0d" stop-opacity="0.06"/><stop offset="1" stop-color="#0a0b0d" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- 96x64 key: top-left-lit bevel + FLAT, uniform matte top. Light only on the EDGE, feathering out
+         at the ends: a soft lip at the top-left corner, a soft dark J at the bottom-right corner. -->
+    <g id="k">
+      <rect x="1" y="1" width="94" height="62" rx="12" fill="url(#bevel)" filter="url(#drop)"/>
+      <rect x="5" y="5" width="86" height="54.5" rx="8.5" fill="#1d1e22"/>
+      <path d="M5,50 L5,13.5 Q5,5 13.5,5" fill="none" stroke="url(#lipV)" stroke-width="1.7" stroke-linecap="round" filter="url(#soft)"/>
+      <path d="M13.5,5 L84,5" fill="none" stroke="url(#lipH)" stroke-width="1.7" stroke-linecap="round" filter="url(#soft)"/>
+      <path d="M91,12 L91,51 Q91,59.5 82.5,59.5" fill="none" stroke="url(#jV)" stroke-width="1.7" stroke-linecap="round" filter="url(#soft)"/>
+      <path d="M82.5,59.5 L12,59.5" fill="none" stroke="url(#jH)" stroke-width="1.7" stroke-linecap="round" filter="url(#soft)"/>
+    </g>
+    <g id="kOn">
+      <rect x="1" y="1" width="94" height="62" rx="12" fill="url(#bevelOn)" filter="url(#drop)"/>
+      <rect x="5" y="5" width="86" height="54.5" rx="8.5" fill="#212227"/>
+      <path d="M5,50 L5,13.5 Q5,5 13.5,5" fill="none" stroke="url(#lipV)" stroke-width="1.7" stroke-linecap="round" filter="url(#soft)"/>
+      <path d="M13.5,5 L84,5" fill="none" stroke="url(#lipH)" stroke-width="1.7" stroke-linecap="round" filter="url(#soft)"/>
+      <path d="M91,12 L91,51 Q91,59.5 82.5,59.5" fill="none" stroke="url(#jV)" stroke-width="1.7" stroke-linecap="round" filter="url(#soft)"/>
+      <path d="M82.5,59.5 L12,59.5" fill="none" stroke="url(#jH)" stroke-width="1.7" stroke-linecap="round" filter="url(#soft)"/>
+    </g>
+  </defs>
+
+  <rect width="980" height="560" fill="url(#chassis)"/>
+  <text x="40" y="48" fill="#e7e8ea" font-size="22" font-weight="bold" letter-spacing="2">DIGILORD — FEATHERED EDGE LIGHT</text>
+  <text x="40" y="72" fill="#8a8f97" font-size="13" letter-spacing="1">flat matte face · lip at the top-left corner, dark J at the bottom-right · ends feathered out to nothing</text>
+
+  <text x="40" y="118" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">TEXT KEYS — off vs selected</text>
+  <g transform="translate(40,134)"><use href="#k"/>
+    <text x="48" y="39" fill="#eef1f5" fill-opacity="0.8" font-size="18" font-weight="bold" text-anchor="middle">KIT 9</text></g>
+  <g transform="translate(152,134)"><use href="#k"/>
+    <text x="48" y="39" fill="#eef1f5" fill-opacity="0.8" font-size="18" font-weight="bold" text-anchor="middle">MUTE</text></g>
+  <g transform="translate(300,134)"><use href="#kOn"/>
+    <rect x="5" y="5" width="86" height="54.5" rx="8.5" fill="none" stroke="#eef1f5" stroke-opacity="0.72" stroke-width="1.3"/>
+    <text x="48" y="39" fill="#ffffff" font-size="18" font-weight="bold" text-anchor="middle" filter="url(#glowW)">KIT DS</text></g>
+  <text x="348" y="222" fill="#7d828b" font-size="11" text-anchor="middle">selected: lit rim + bright letters</text>
+
+  <text x="40" y="272" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">TRANSPORT</text>
+  <g transform="translate(40,288)"><use href="#kOn"/>
+    <rect x="5" y="5" width="86" height="54.5" rx="8.5" fill="none" stroke="#5fd06a" stroke-opacity="0.7" stroke-width="1.3"/>
+    <path d="M39 20 L66 32 L39 44 Z" fill="#64e074" filter="url(#glowW)"/></g>
+  <g transform="translate(152,288)"><use href="#k"/>
+    <rect x="37" y="21" width="22" height="22" rx="3" fill="#eef1f5" fill-opacity="0.8"/></g>
+  <g transform="translate(264,288)"><use href="#k"/>
+    <circle cx="48" cy="32" r="11.5" fill="#e8463a" fill-opacity="0.82"/></g>
+  <g transform="translate(376,288)"><use href="#kOn"/>
+    <rect x="5" y="5" width="86" height="54.5" rx="8.5" fill="none" stroke="#f06a52" stroke-opacity="0.78" stroke-width="1.3"/>
+    <circle cx="48" cy="32" r="11.5" fill="#ef4a3a" filter="url(#glowW)"/></g>
+  <text x="88" y="374" fill="#7d828b" font-size="11" text-anchor="middle">PLAY (on)</text>
+  <text x="312" y="374" fill="#7d828b" font-size="11" text-anchor="middle">REC off / armed</text>
+
+  <text x="40" y="428" fill="#aeb3bb" font-size="13" font-weight="bold" letter-spacing="2">DRUM LANES — per-colour</text>
+  <g transform="translate(40,444) scale(0.74)">
+    <g><use href="#kOn"/><rect x="5" y="5" width="86" height="54.5" rx="8.5" fill="none" stroke="#ff5a4a" stroke-opacity="0.85" stroke-width="2"/><text x="48" y="41" fill="#ff5a4a" font-size="22" font-weight="bold" text-anchor="middle" filter="url(#glowW)">BD</text></g>
+    <g transform="translate(116,0)"><use href="#k"/><text x="48" y="41" fill="#ff9a3a" fill-opacity="0.82" font-size="22" font-weight="bold" text-anchor="middle">SD</text></g>
+    <g transform="translate(232,0)"><use href="#k"/><text x="48" y="41" fill="#3ad6c0" fill-opacity="0.82" font-size="22" font-weight="bold" text-anchor="middle">MT</text></g>
+    <g transform="translate(348,0)"><use href="#k"/><text x="48" y="41" fill="#b86cff" fill-opacity="0.82" font-size="22" font-weight="bold" text-anchor="middle">RS</text></g>
+    <g transform="translate(464,0)"><use href="#k"/><text x="48" y="41" fill="#4aa3ff" fill-opacity="0.82" font-size="22" font-weight="bold" text-anchor="middle">HC</text></g>
+    <g transform="translate(580,0)"><use href="#k"/><text x="48" y="41" fill="#ffd23a" fill-opacity="0.82" font-size="22" font-weight="bold" text-anchor="middle">CH</text></g>
+    <g transform="translate(696,0)"><use href="#k"/><text x="48" y="41" fill="#ffd23a" fill-opacity="0.82" font-size="22" font-weight="bold" text-anchor="middle">OH</text></g>
+    <g transform="translate(812,0)"><use href="#k"/><text x="48" y="41" fill="#5ad16a" fill-opacity="0.82" font-size="22" font-weight="bold" text-anchor="middle">CB</text></g>
+  </g>
+
+  <g transform="translate(40,508)">
+    <text x="0" y="0" fill="#9298a1" font-size="12.5">Same as before — just a longer, gentler feather on the ends of the lip and the J so they dissolve</text>
+    <text x="0" y="20" fill="#9298a1" font-size="12.5">to nothing instead of stopping. Face stays uniform matte; light lives only on the edges.</text>
+  </g>
+</svg>

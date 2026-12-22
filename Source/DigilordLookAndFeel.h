@@ -311,6 +311,37 @@ public:
         }
     }
 
+    // Transport symbols for the cassette + generator keys: 0 PLAY (right triangle), 1 STOP (square),
+    // 2 REC (circle), 3 REV (left triangle). Drawn in the key's hue, dim when idle, bright + bloom when lit.
+    static void drawTransportGlyph (juce::Graphics& g, juce::Button& b, int type, juce::Colour c, bool on)
+    {
+        auto r = b.getLocalBounds().toFloat();
+        const float s  = juce::jmin (r.getWidth(), r.getHeight()) * 0.30f;
+        const float cx = r.getCentreX(), cy = r.getCentreY();
+        juce::Path p;
+        if (type == 0 || type == 3)                       // PLAY / REV triangle
+        {
+            const float d = (type == 3) ? -1.0f : 1.0f;
+            p.startNewSubPath (cx - d * s * 0.82f, cy - s);
+            p.lineTo          (cx + d * s * 0.98f, cy);
+            p.lineTo          (cx - d * s * 0.82f, cy + s);
+            p.closeSubPath();
+        }
+        else if (type == 1)                               // STOP square
+            p.addRoundedRectangle (juce::Rectangle<float> (s * 1.7f, s * 1.7f).withCentre ({ cx, cy }), s * 0.18f);
+        else                                              // REC circle
+            p.addEllipse (juce::Rectangle<float> (s * 1.8f, s * 1.8f).withCentre ({ cx, cy }));
+
+        if (on)                                           // soft bloom when lit
+        {
+            g.setColour (c.withAlpha (0.18f));
+            for (auto o : { juce::Point<float> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
+                g.fillPath (p, juce::AffineTransform::translation (o.x, o.y));
+        }
+        g.setColour (c.withAlpha (on ? 1.0f : 0.68f));
+        g.fillPath (p);
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {
@@ -318,27 +349,63 @@ public:
         //      colour (hue) backlit - dim when idle, bright + glow + lit edge when selected. ----
         if (b.getProperties().contains ("backlit"))
         {
-            // FLAT BLACK button: no gloss, no interior wash. The only light leaving the button is the
-            // lettering (drawn in drawButtonText) and the rim, which lights up in the hue when selected.
+            // TONVERK KEY: a flat, uniform matte face sitting in a soft top-left-lit bevel. The light lives
+            // only on the edge - a soft lip that holds at the top-left corner and feathers out, and a soft
+            // dark J at the bottom-right. Lettering (drawButtonText) and the hue rim (when selected) are the
+            // only light leaving the face. Built from gradients so it stays a clean swap for PNG art later.
             auto r = b.getLocalBounds().toFloat().reduced (1.5f);
             const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
             const bool on = backlitOn (b, isDown);
             const juce::Colour hue = backlitHue (b);
-            g.setColour (juce::Colours::black.withAlpha (0.5f));                  // seat it on the panel (shadow, not light)
-            g.fillRoundedRectangle (r.translated (0.0f, 1.2f), rad);
-            g.setColour (juce::Colour (0xff0a0b0d));                              // flat matte black face
+
+            // soft seat shadow, offset to the lower-right
+            g.setColour (juce::Colours::black.withAlpha (0.45f));
+            g.fillRoundedRectangle (r.translated (1.4f, 2.0f), rad);
+
+            // bevel wall: diagonal, lit at the top-left, shadowed at the bottom-right (never pure black)
+            juce::ColourGradient bevel (juce::Colour (on ? 0xff46484f : 0xff3c3e45), r.getX(), r.getY(),
+                                        juce::Colour (on ? 0xff1b1c20 : 0xff17181c), r.getRight(), r.getBottom(), false);
+            bevel.addColour (0.5, juce::Colour (on ? 0xff2c2e33 : 0xff26282d));
+            g.setGradientFill (bevel);
             g.fillRoundedRectangle (r, rad);
-            if (on)                                                              // lit rim (with a faint outer halo)
+
+            // flat, uniform matte face
+            const float inset = juce::jlimit (3.0f, 4.5f, r.getHeight() * 0.075f);
+            auto face = r.reduced (inset);
+            const float frad = juce::jmax (4.0f, rad - inset * 0.7f);
+            g.setColour (juce::Colour (on ? 0xff212227 : 0xff1d1e22));
+            g.fillRoundedRectangle (face, frad);
+
+            // feathered edge light: each line holds at its corner then feathers to nothing at the far end
+            // (a soft wide halo pass + a crisp core pass fakes the blur).
+            auto edge = [&g] (juce::Point<float> a, juce::Point<float> z, juce::Colour c, float peak)
             {
-                g.setColour (hue.withAlpha (0.35f));
-                g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.4f);
+                auto mk = [&] (float pk) {
+                    juce::ColourGradient grd (c.withAlpha (pk), a.x, a.y, c.withAlpha (0.0f), z.x, z.y, false);
+                    grd.addColour (0.42, c.withAlpha (pk * 0.72f));
+                    grd.addColour (0.78, c.withAlpha (pk * 0.14f));
+                    return grd; };
+                juce::Path p; p.startNewSubPath (a); p.lineTo (z);
+                g.setGradientFill (mk (peak * 0.5f));
+                g.strokePath (p, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.setGradientFill (mk (peak));
+                g.strokePath (p, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            };
+            const juce::Colour lip (0xff7a7d86), jd (0xff0a0b0d);
+            const float fx = face.getX(), fy = face.getY(), fr = face.getRight(), fb = face.getBottom();
+            const float fw = face.getWidth(), fh = face.getHeight();
+            edge ({ fx + 0.8f, fy + frad }, { fx + 0.8f, fb - fh * 0.30f }, lip, 0.60f);   // lip, down the left
+            edge ({ fx + frad, fy + 0.8f }, { fr - fw * 0.26f, fy + 0.8f }, lip, 0.60f);   // lip, across the top
+            edge ({ fr - 0.8f, fb - frad }, { fr - 0.8f, fy + fh * 0.30f }, jd, 0.50f);    // J, up the right
+            edge ({ fr - frad, fb - 0.8f }, { fx + fw * 0.26f, fb - 0.8f }, jd, 0.50f);    // J, across the bottom
+
+            // selected: lit rim in the hue + a faint outer halo
+            if (on)
+            {
+                g.setColour (hue.withAlpha (0.32f));
+                g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.5f);
                 g.setColour (hue);
-                g.drawRoundedRectangle (r, rad, 1.5f);
-            }
-            else
-            {
-                g.setColour (juce::Colour (0xff2b2d33));                          // dim dark rim
-                g.drawRoundedRectangle (r, rad, 1.0f);
+                g.drawRoundedRectangle (r.reduced (0.2f), rad, 1.4f);
             }
             return;
         }
@@ -393,6 +460,11 @@ public:
         if (b.getProperties().contains ("noteglyph"))
         {
             drawNoteGlyph (g, b, (int) b.getProperties()["noteglyph"], backlitOn (b, isDown));
+            return;
+        }
+        if (b.getProperties().contains ("xport"))
+        {
+            drawTransportGlyph (g, b, (int) b.getProperties()["xport"], backlitHue (b), backlitOn (b, isDown));
             return;
         }
         if (b.getProperties().contains ("backlit"))
