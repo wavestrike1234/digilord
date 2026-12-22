@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [ main, 'ui/digilord-charcoal' ]
+    branches: [ main, 'ui/digilord-display' ]
   workflow_dispatch:
 
 permissions:
