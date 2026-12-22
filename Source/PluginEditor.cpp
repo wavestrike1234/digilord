@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.247  2026-12-22"
+#define DL_BUILD "v10.248  2026-12-22"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -841,6 +841,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto& s = synthSel["sample_loop"])     s->setHideFirst (true);
     mkSel ("sample_reverse",  { "OFF", "" });         // REV: single LED on/off
     if (auto& s = synthSel["sample_reverse"])  s->setHideFirst (true);
+    mkSel ("sample_auto_chord", { "FREE", "AUTO", "DB" });   // SAMPLE independent chord mode
     mkSel ("sample_env_trig", { "GATE + TRIG", "GATE", "LFO" });
 
     // SAMPLE instrument drop zone (piano roll)
@@ -1386,7 +1387,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "sample_porta" || cid == "sample_keytrack" || cid == "sample_lfo_wave"
             || cid == "sample_lfo_sync" || cid == "sample_lfo_trig" || cid == "sample_loop"
             || cid == "sample_reverse" || cid == "sample_env_trig"
-            || cid == "sample_poly") vis = false;
+            || cid == "sample_poly" || cid == "sample_auto_chord") vis = false;
         // MEL2 / SAMPLE slot presets replaced by the TAL-style preset NAME button
         if (cid == "melody_2_preset" || cid == "melody_2_preset_store"
             || cid == "sample_preset" || cid == "sample_preset_store") vis = false;
@@ -2136,7 +2137,8 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("sample_reso",    c (r1, 1), "RESO");
           knob   ("sample_env_mod", c (r1, 2), "ENV");
           knob   ("sample_keyf",    c (r2, 0), "KEYF");
-          knob   ("sample_lfo_vcf", c (r2, 1), "LFO"); }
+          knob   ("sample_lfo_vcf", c (r2, 1), "LFO");
+          putSel ("sample_auto_chord", c (r2, 2), "CHORD"); }   // independent sample chord mode (FREE/AUTO/DB)
         // ENV: A D S R  +  TRIGGER
         { auto bd = panel ("ENV", 172); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 4;
@@ -3432,6 +3434,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
             g.setColour (dl::green);  g.drawText ("S", sx + 2, wave.getBottom() - 13, 14, 11, juce::Justification::left);
             g.setColour (dl::orange); g.drawText ("E", ex - 14, wave.getBottom() - 13, 12, 11, juce::Justification::right);
+
+            // playback cursor: a white line sweeping the waveform while the sample is sounding
+            const float pp = proc.uiSamplePlayPos.load();
+            if (pp >= 0.0f)
+            {
+                const int cxp = wave.getX() + (int) (juce::jlimit (0.0f, 1.0f, pp) * wave.getWidth());
+                g.setColour (juce::Colours::white.withAlpha (0.9f));
+                g.fillRect (cxp - 1, wave.getY(), 2, wave.getHeight());
+            }
         }
         g.setColour (dl::phos.withAlpha (0.55f)); g.drawRect (wave, 1);
     }

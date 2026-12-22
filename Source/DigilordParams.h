@@ -496,6 +496,7 @@ namespace dlp
         { "sample_loop_end", "Sample Loop End", "Sample", "SRC", "LOOP END", Knob, 0.0f, 1.0f, 1.0f },
         { "sample_loop", "Sample Loop", "Sample", "SRC", "LOOP", Choice, 0.0f, 1.0f, 0.0f },
         { "sample_reverse", "Sample Reverse", "Sample", "SRC", "REV", Choice, 0.0f, 1.0f, 0.0f },
+        { "sample_auto_chord", "Sample Chord Mode", "Sample", "SRC", "CHORD MODE", Choice, 0.0f, 2.0f, 0.0f },  // 0 FREE, 1 AUTO, 2 DB - independent of the chord synth
         { "sample_gain", "Sample Gain", "Sample", "SRC", "GAIN", Knob, 0.0f, 1.0f, 0.8f },
         { "sample_cutoff", "Sample Cutoff", "Sample", "VCF", "CUTOFF", Knob, 0.0f, 1.0f, 1.0f },
         { "sample_reso", "Sample Reso", "Sample", "VCF", "RESO", Knob, 0.0f, 1.0f, 0.2f },

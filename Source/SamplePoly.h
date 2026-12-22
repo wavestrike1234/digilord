@@ -34,6 +34,15 @@ namespace dlsample
     public:
         void prepare (double sr, int) { sampleRate = sr; for (auto& v : voices) v = {}; lfoPhase = 0.0; }
 
+        // normalized playback position (0..1 over the whole sample) of an active voice, -1 when silent
+        float playPos() const
+        {
+            const double N = (double) juce::jmax (1, sample.getNumSamples() - 1);
+            for (int i = 0; i < kMax; ++i)
+                if (voices[i].active) return (float) juce::jlimit (0.0, 1.0, voices[i].pos / N);
+            return -1.0f;
+        }
+
         bool loadFile (const juce::File& f)
         {
             juce::AudioFormatManager fm; fm.registerBasicFormats();
@@ -239,7 +248,7 @@ namespace dlsample
                 }
 
                 const float dr = 1.0f + p.overdrive * 12.0f;
-                float g = p.gain * p.vol * 1.2f;
+                float g = p.gain * p.vol * 1.8f;   // +50% level (sample ran quiet vs the synth voices)
                 mixL = std::tanh (mixL * dr) / std::tanh (dr + 0.0001f) * g;
                 L[i] += mixL * panL;
                 if (R != L) R[i] += mixL * panR; else R[i] = L[i];

@@ -586,6 +586,8 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
     }
     { juce::String cp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
       s.setProperty ("cpoly", cp, nullptr); }
+    { juce::String sp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) sp += ','; sp += juce::String (sampleChordPoly[st][k].load()); }
+      s.setProperty ("scpoly", sp, nullptr); }   // SAMPLE auto-chord DB layer
     lastMorphScene = -1;   // force the grids to re-apply on the next XFADE move
 }
 
@@ -619,6 +621,10 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
     if (s.hasProperty ("cpoly"))
     { auto a = juce::StringArray::fromTokens (s.getProperty ("cpoly").toString(), ",", "");
       int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i) if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
+    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[st][k].store (-1);
+    if (s.hasProperty ("scpoly"))
+    { auto a = juce::StringArray::fromTokens (s.getProperty ("scpoly").toString(), ",", "");
+      int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i) if (i < a.size()) sampleChordPoly[st][k].store (a[i].getIntValue()); }
     // restore the embedded CUSTOM-KIT audio (authoritative - runs after reloadCustomKit's path load),
     // so a saved default / project keeps its kit sounds even with no paths or missing files
     if (auto ck = s.getChildWithName ("customKitAudio"); ck.isValid())
@@ -1377,6 +1383,34 @@ void DigilordAudioProcessor::generateNotes()
         return;
     }
 
+    // SAMPLE auto-chord DATABASE mode: generate an INDEPENDENT progression for the SAMPLE voice,
+    // stored as root (voiceSeq[4]) + extra notes (sampleChordPoly). Never touches the chord synth.
+    if (gv == 4 && (int) std::round (getParam ("sample_auto_chord")) == 2 && ! dlchorddb::kProgs.empty())
+    {
+        for (int s = 0; s < kRollSteps; ++s)
+        { voiceSeq[4][s].store (-1); voiceLen[4][s].store (1); voiceAcc[4][s].store (0);
+          for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[s][k].store (-1); }
+        const auto prog = dlchordmarkov::generate (rng, vlen);
+        const int base = gbase[4] + key;
+        int lastOnset = -1;
+        for (const auto& ev : prog)
+        {
+            if (ev.pos < 0 || ev.pos >= vlen || ev.notes.empty()) continue;
+            std::vector<int> notes;
+            for (int off : ev.notes) notes.push_back (juce::jlimit (0, 127, lockToScale (base + off)));
+            std::sort (notes.begin(), notes.end());
+            notes.erase (std::unique (notes.begin(), notes.end()), notes.end());
+            voiceSeq[4][ev.pos].store (notes[0]);
+            voiceLen[4][ev.pos].store (1);
+            for (int k = 1; k < (int) notes.size() && k - 1 < kChordPoly; ++k) sampleChordPoly[ev.pos][k - 1].store (notes[k]);
+            if (lastOnset >= 0 && ev.pos > lastOnset) voiceLen[4][lastOnset].store (ev.pos - lastOnset);
+            lastOnset = ev.pos;
+        }
+        if (lastOnset >= 0) voiceLen[4][lastOnset].store (juce::jmax (1, vlen - lastOnset));
+        applyNotesDensity (4);
+        return;
+    }
+
     // clear the line first
     for (int s = 0; s < kRollSteps; ++s)
     { voiceSeq[gv][s].store (-1); voiceLen[gv][s].store (1); voiceAcc[gv][s].store (0);
@@ -1668,12 +1702,9 @@ int DigilordAudioProcessor::lockToScale (int note) const
 // CHORDS voice: build a diatonic triad (root, 3rd, 5th) plus the octave, on the
 // master key + scale. Ports the Max ghost()/chordat() idea of baking a chord from a
 // single programmed root note, so placing one note in the roll sounds a full chord.
-std::vector<int> DigilordAudioProcessor::chordTones (int root) const
+// Stack a diatonic triad (root, 3rd, 5th + octave) on a single root, every tone kept in key/scale.
+std::vector<int> DigilordAudioProcessor::diatonicTriad (int root) const
 {
-    // Only AUTO (mode 1) stacks a diatonic triad on the single root. FREE (0) and DATABASE (2)
-    // return just this note - their extra chord notes live in chordPoly (entered, or from the DB).
-    if ((int) std::round (getParam ("chords_auto_chord")) != 1)
-        return { juce::jlimit (0, 127, lockToScale (root)) };
     const int key = effectiveKey();
     const int sc  = effectiveScale();
     const auto& sct = kDlScales[sc];
@@ -1697,12 +1728,22 @@ std::vector<int> DigilordAudioProcessor::chordTones (int root) const
     return out;
 }
 
+std::vector<int> DigilordAudioProcessor::chordTones (int root) const
+{
+    // Only AUTO (mode 1) stacks a diatonic triad on the single root. FREE (0) and DATABASE (2)
+    // return just this note - their extra chord notes live in chordPoly (entered, or from the DB).
+    if ((int) std::round (getParam ("chords_auto_chord")) != 1)
+        return { juce::jlimit (0, 127, lockToScale (root)) };
+    return diatonicTriad (root);
+}
+
 // CLEAR (rollclear): empty the viewed voice's line.
 void DigilordAudioProcessor::clearRollVoice (int v)
 {
     v = juce::jlimit (0, 4, v);
     for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); voiceAcc[v][s].store (0); }
     if (v == 0) for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);
+    if (v == 4) for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[s][k].store (-1);
 }
 
 // GENERATE (SMP): scatter random slice divisions across the SMP grid (SMP grid only)
@@ -2039,7 +2080,34 @@ void DigilordAudioProcessor::triggerStep (int s)
     const bool mel2NoSlide = ! m2tb && getParam ("melody_2_tb_mode") < 0.5f;
     playVoice (3, [&] (int n, bool slide, bool accent) { if (m2tb) tb303b.noteOn (n, accent, slide, false); else juno2.noteOn (n); },
                   [&] (int n) { if (m2tb) tb303b.noteOff (n); else juno2.noteOff (n); }, 0, mel2NoSlide);
-    playVoice (4, [&] (int n, bool, bool) { sampler.noteOn (n, sampleParams()); },   [&] (int n) { sampler.noteOff (n); }, 0, true);
+    // SAMPLE voice (4): FREE = single note (normal path); AUTO/DB = play a chord from each root, held
+    // for the note's length. Uses its OWN sample_auto_chord mode, never the chord synth's.
+    const int sacMode = (int) std::round (getParam ("sample_auto_chord"));
+    if (sacMode == 0)
+    {
+        if (! seqSampleChord.empty()) { for (int h : seqSampleChord) sampler.noteOff (h); seqSampleChord.clear(); }   // leaving chord mode
+        playVoice (4, [&] (int n, bool, bool) { sampler.noteOn (n, sampleParams()); }, [&] (int n) { sampler.noteOff (n); }, 0, true);
+    }
+    else
+    {
+        if (seqNoteV[4] >= 0) { sampler.noteOff (seqNoteV[4]); seqNoteV[4] = -1; }   // release any FREE-mode note
+        const int st4  = rollStepFor (4);
+        const int root = voiceSeq[4][st4].load();
+        if (root >= 0)
+        {
+            std::vector<int> notes;
+            if (sacMode == 1)                                   // AUTO: diatonic triad on the scale-locked root
+                notes = diatonicTriad (lockToScale (root));
+            else                                                // DB: root + generated/stacked extra notes
+            { notes.push_back (juce::jlimit (0, 127, lockToScale (root)));
+              for (int k = 0; k < kChordPoly; ++k) { const int e = sampleChordPoly[st4][k].load(); if (e >= 0) notes.push_back (juce::jlimit (0, 127, lockToScale (e))); } }
+            for (int h : seqSampleChord) sampler.noteOff (h); seqSampleChord.clear();
+            for (int nn : notes) { const int p = juce::jlimit (0, 127, nn + tOff); sampler.noteOn (p, sampleParams()); seqSampleChord.push_back (p); }
+            seqHoldV[4] = juce::jmax (1, voiceLen[4][st4].load());
+        }
+        else if (! seqSampleChord.empty() && --seqHoldV[4] <= 0)
+        { for (int h : seqSampleChord) sampler.noteOff (h); seqSampleChord.clear(); }
+    }
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
     static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
@@ -2869,6 +2937,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         juno2.renderBlock (juno2Buf, jp2, getParam ("melody_2_tb_mode") > 0.5f ? 0.4f : 0.0f);
     samplerBuf.setSize (2, numSamples, false, false, true); samplerBuf.clear();
     sampler.renderBlock (samplerBuf, smp);
+    uiSamplePlayPos.store (sampler.playPos());   // SAMPLE player cursor position for the waveform display
 
     // --- per-voice level trims (the voice-panel VCA controls) ---
     // CHORDS LEVEL: unity at 12 o'clock (0.5) so there's boost headroom for quiet,

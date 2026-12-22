@@ -75,7 +75,8 @@ public:
     std::atomic<int>  uiSmpSelSlice { 0 };     // slice currently selected (from the audition pads)
     std::atomic<int>  uiSmpAudition { -1 };    // one-shot: audition this slice now, then reset to -1
     std::atomic<int>  uiAuditionNote { -1 };   // play this note on the ACTIVE voice (piano-key click); -1 = note off
-    std::atomic<float> uiSmpLoopPos { -1.0f }; // SMP playback position 0..1 (-1 silent) for the waveform cursor
+    std::atomic<float> uiSmpLoopPos { -1.0f }; // SMP (break slicer) playback position 0..1 (-1 silent)
+    std::atomic<float> uiSamplePlayPos { -1.0f }; // SAMPLE player (poly) playback position 0..1 (-1 silent)
     std::atomic<float> uiTempo      { 120.0f };// tempo the sequencer is running at (host-linked); shown on the panel
     std::atomic<int>   uiHostSync   { 0 };     // 1 = following the host transport (Ableton), 0 = standalone clock
     static constexpr int kBreakPeaks = 256;
@@ -144,6 +145,7 @@ public:
     // in voiceSeq[0] (so you can mouse/record real chords). -1 = empty.
     static constexpr int kChordPoly = 7;
     std::atomic<int> chordPoly[kRollSteps][kChordPoly];
+    std::atomic<int> sampleChordPoly[kRollSteps][kChordPoly] {};  // SAMPLE auto-chord DB/stacked extra notes
     static constexpr int kSmpSlices = 16;       // SMP grid rows (one per slice) - DIV up to 16
     std::atomic<int> smpCell[kSmpSlices][kSteps]; // SMP grid: 1 = slice r triggers at step s (polyphonic)
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
@@ -157,6 +159,7 @@ public:
     // chord tones for the CHORDS voice: a diatonic triad (+octave) on the master key/scale,
     // matching the Max ghost()/chordat() behaviour of baking chords from a single root.
     std::vector<int> chordTones (int root) const;
+    std::vector<int> diatonicTriad (int root) const;   // 1-3-5 (+oct) stacked on a root, kept in key/scale
     int lockToScale (int note) const;            // snap a note to the master key/scale (Max lk())
 
     void generatePattern();                     // GENERATE: build drum grid + note sequence
@@ -275,6 +278,7 @@ private:
     int    seqHoldV[5] { 0, 0, 0, 0, 0 };        // steps remaining before the held note is released
     std::vector<int> seqChord0;                  // CHORDS voice: all tones currently sounding (polyphonic)
     std::vector<int> seqChordNotes;              // CHORDS voice: the current chord's notes (arp source when no MIDI held)
+    std::vector<int> seqSampleChord;             // SAMPLE voice: tones currently sounding when auto-chord is on
     // piano-roll clipboard (message thread): one voice's line, copied for PASTE
     int    rollClipAcc[kRollSteps] = { 0 };
     int    rollClipSeq[kRollSteps];
