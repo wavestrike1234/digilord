@@ -61,3 +61,9 @@ target_link_libraries(DIGILORD
   PUBLIC
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+
+# JUCE's macOS Standalone wrapper needs audio utilities and devices.
+# Keep these off the headless Linux VST3 build.
+if(APPLE)
+  target_link_libraries(DIGILORD PRIVATE juce::juce_audio_utils)
+endif()
