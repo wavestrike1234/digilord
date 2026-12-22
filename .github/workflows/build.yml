@@ -34,7 +34,7 @@ jobs:
             test -f "$bundle/Contents/Info.plist"
             executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist")
             test -x "$bundle/Contents/MacOS/$executable"
-            lipo -verify_arch arm64 x86_64 "$bundle/Contents/MacOS/$executable"
+            lipo "$bundle/Contents/MacOS/$executable" -verify_arch arm64 x86_64
           done
           mkdir -p dist
           for bundle in "$vst3" "$au" "$standalone"; do
