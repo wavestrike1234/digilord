@@ -2,16 +2,21 @@ name: build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'vst-phase1-panels' ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+# keyed on the ref, so this branch and the ui/* experiment branches build in
+# parallel and never cancel each other
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   macos:
-    runs-on: macos-13
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -21,16 +26,26 @@ jobs:
       - name: Build
         run: cmake --build build --config Release -j 3
 
-      - name: Collect artefacts
+      - name: Verify and package macOS builds
         run: |
+          artifacts="build/DIGILORD_artefacts/Release"
+          vst3="$artifacts/VST3/DIGILORD.vst3"
+          au="$artifacts/AU/DIGILORD.component"
+          standalone="$artifacts/Standalone/DIGILORD.app"
+          for bundle in "$vst3" "$au" "$standalone"; do
+            test -f "$bundle/Contents/Info.plist"
+            executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/Contents/Info.plist")
+            test -x "$bundle/Contents/MacOS/$executable"
+            lipo "$bundle/Contents/MacOS/$executable" -verify_arch arm64 x86_64
+          done
           mkdir -p dist
-          cp -R build/DIGILORD_artefacts/Release/VST3/*.vst3 dist/ 2>/dev/null || true
-          cp -R build/DIGILORD_artefacts/Release/AU/*.component dist/ 2>/dev/null || true
-          cp -R build/DIGILORD_artefacts/Release/Standalone/*.app dist/ 2>/dev/null || true
-          ls -R dist
+          for bundle in "$vst3" "$au" "$standalone"; do
+            ditto -c -k --sequesterRsrc --keepParent "$bundle" "dist/${bundle##*/}.zip"
+          done
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: DIGILORD-macOS
-          path: dist
+          name: DIGILORD-macOS-${{ github.ref_name }}
+          path: dist/*.zip
+          if-no-files-found: error
