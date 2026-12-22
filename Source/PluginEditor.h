@@ -15,10 +15,15 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
 
 private:
     void timerCallback() override;
-    juce::Rectangle<int> cellRect (int row, int col) const;
+    juce::Rectangle<int> stepColumn (int col) const;
+    juce::Rectangle<int> drumCell (int row, int col) const;
+    juce::Rectangle<int> noteCell (int note, int col) const;
+    void updateDisplayHover (juce::Point<int>);
     std::atomic<int>* rowData (int row) const; // which processor pattern a grid row edits
 
     struct Knob
@@ -36,11 +41,12 @@ private:
     juce::OwnedArray<Knob> knobs;
 
     // section rectangles filled in resized()
-    juce::Rectangle<int> rJuno, rSynth, rEnv, rMix, rSeq, rGrid;
+    juce::Rectangle<int> rJuno, rSynth, rEnv, rMix, rSeq, rDisplay, rSteps, rPitch, rDrums;
 
-    static constexpr int kRows = 4; // NOTE, KICK, SNR, HAT
-
-    int lastStep = -1;
+    static constexpr int kSteps = 16, kDrums = 3;
+    static constexpr int kLowNote = 46, kHighNote = 60;
+    int lastStep = -1, hoverStep = -1, hoverLane = -1;
+    bool lastRunning = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DigilordAudioProcessorEditor)
 };
