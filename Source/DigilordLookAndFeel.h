@@ -285,7 +285,7 @@ public:
     }
 
     // Transport symbols for the cassette + generator keys: 0 PLAY (right triangle), 1 STOP (square),
-    // 2 REC (circle), 3 REV (left triangle). Drawn in the key's hue, dim when idle, bright + bloom when lit.
+    // 2 REC (circle), 3 REV (left triangle). Drawn in the key's hue, dim when idle, bright when lit.
     static void drawTransportGlyph (juce::Graphics& g, juce::Button& b, int type, juce::Colour c, bool on)
     {
         auto r = b.getLocalBounds().toFloat();
@@ -305,10 +305,6 @@ public:
         else                                              // REC circle
             p.addEllipse (juce::Rectangle<float> (s * 1.8f, s * 1.8f).withCentre ({ cx, cy }));
 
-        g.setColour (c.withAlpha (0.18f));
-            for (auto o : { juce::Point<float> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
-                g.fillPath (p, juce::AffineTransform::translation (o.x, o.y));
-        }
         g.setColour (c.withAlpha (on ? 1.0f : 0.68f));
         g.fillPath (p);
     }
@@ -375,10 +371,6 @@ public:
             const auto txt = b.getButtonText();
             g.setFont (juce::Font (juce::FontOptions().withHeight (
                 juce::jmin (17.0f, (float) b.getHeight() * 0.62f))).boldened());   // larger - fills the button
-            g.setColour (hue.withAlpha (0.16f));
-                for (auto o : { juce::Point<int> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
-                    g.drawText (txt, bounds.translated (o.x, o.y), juce::Justification::centred, false);
-            }
             g.setColour (hue.withAlpha (on ? 1.0f : 0.62f));   // brighter when off
             g.drawText (txt, bounds, juce::Justification::centred, false);
             return;
