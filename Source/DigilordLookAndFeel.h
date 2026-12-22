@@ -3,19 +3,18 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 //==============================================================================
-// MC-505 inspired look: silver chassis, black recessed panels, black knobs with
-// a white pointer and a light tick ring, orange as the active-value colour.
+// Charcoal powder coat, recessed control wells and molded hardware controls.
 //==============================================================================
 namespace dl
 {
-    const juce::Colour chassis   { 0xffc6c6c0 };
-    const juce::Colour panel      { 0xff141414 };
-    const juce::Colour ink        { 0xffeceae4 };
-    const juce::Colour inkDim      { 0xff9a9a94 };
-    const juce::Colour orange      { 0xffe24e12 };
-    const juce::Colour orangeLit   { 0xffff7a2f };
+    const juce::Colour chassis   { 0xff303333 };
+    const juce::Colour panel      { 0xff232626 };
+    const juce::Colour ink        { 0xffeeede7 };
+    const juce::Colour inkDim      { 0xffb1b5b1 };
+    const juce::Colour orange      { 0xffce7a32 };
+    const juce::Colour orangeLit   { 0xffffac57 };
     const juce::Colour red         { 0xffff3a2a };
-    const juce::Colour green       { 0xff36d24a };
+    const juce::Colour green       { 0xff8cbb8a };
 }
 
 class DigilordLookAndFeel : public juce::LookAndFeel_V4
@@ -32,38 +31,52 @@ public:
                            float pos, float startAngle, float endAngle,
                            juce::Slider&) override
     {
-        auto bounds = juce::Rectangle<float> (x, y, width, height).reduced (3.0f);
-        const auto cx = bounds.getCentreX();
-        const auto cy = bounds.getCentreY();
-        const auto radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
-        const float angle = startAngle + pos * (endAngle - startAngle);
+        const auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).reduced (3.0f);
+        const float cx = bounds.getCentreX(), cy = bounds.getCentreY();
+        const float radius = juce::jmin (42.0f, juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f);
+        if (radius < 5.0f)
+            return;
 
-        // tick ring
-        g.setColour (juce::Colour (0xff8f8f8a));
-        const int ticks = 11;
-        for (int i = 0; i < ticks; ++i)
+        const float angle = startAngle + pos * (endAngle - startAngle);
+        const auto point = [&] (float a, float r)
         {
-            const float a = startAngle + (float) i / (ticks - 1) * (endAngle - startAngle);
-            const float r0 = radius * 0.98f, r1 = radius * 0.80f;
-            juce::Line<float> line (cx + std::sin (a) * r1, cy - std::cos (a) * r1,
-                                    cx + std::sin (a) * r0, cy - std::cos (a) * r0);
-            g.drawLine (line, 1.4f);
+            return juce::Point<float> (cx + std::sin (a) * r, cy - std::cos (a) * r);
+        };
+        const auto disk = [&] (float r)
+        {
+            return juce::Rectangle<float> (cx - r, cy - r, 2.0f * r, 2.0f * r);
+        };
+
+        for (int i = 0; i < 11; ++i)
+        {
+            const float t = (float) i / 10.0f;
+            const float a = startAngle + t * (endAngle - startAngle);
+            g.setColour (t <= pos ? dl::orangeLit : dl::inkDim.withAlpha (0.46f));
+            g.drawLine (juce::Line<float> (point (a, radius * (i % 5 == 0 ? 0.87f : 0.93f)),
+                                          point (a, radius)), 1.1f);
         }
 
-        // knob body
-        const float kr = radius * 0.70f;
-        juce::ColourGradient grad (juce::Colour (0xff555555), cx, cy - kr,
-                                   juce::Colour (0xff191919), cx, cy + kr, false);
-        g.setGradientFill (grad);
-        g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
-        g.setColour (juce::Colours::black);
-        g.drawEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f, 1.0f);
+        const float rim = radius * 0.80f;
+        g.setColour (juce::Colours::black.withAlpha (0.65f));
+        g.fillEllipse (disk (rim + 1.5f).translated (0.0f, 2.0f));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff4b5050), cx, cy - rim,
+                                                 juce::Colour (0xff111313), cx, cy + rim, false));
+        g.fillEllipse (disk (rim));
 
-        // pointer
-        g.setColour (juce::Colour (0xfff0f0ec));
-        const float pr0 = kr * 0.15f, pr1 = kr * 0.92f;
-        juce::Line<float> ptr (cx + std::sin (angle) * pr0, cy - std::cos (angle) * pr0,
-                               cx + std::sin (angle) * pr1, cy - std::cos (angle) * pr1);
-        g.drawLine (ptr, 2.4f);
+        for (int i = 0; i < 36; ++i)
+        {
+            const float a = juce::MathConstants<float>::twoPi * (float) i / 36.0f;
+            g.setColour ((i % 2 == 0 ? dl::ink : juce::Colours::black).withAlpha (0.27f));
+            g.drawLine (juce::Line<float> (point (a, rim * 0.84f), point (a, rim * 0.97f)), 0.9f);
+        }
+
+        const float cap = rim * 0.81f;
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff464b4a), cx, cy - cap,
+                                                 juce::Colour (0xff252929), cx, cy + cap, false));
+        g.fillEllipse (disk (cap));
+        g.setColour (dl::ink.withAlpha (0.20f));
+        g.drawEllipse (disk (cap).reduced (0.5f), 1.0f);
+        g.setColour (dl::ink);
+        g.drawLine (juce::Line<float> (point (angle, cap * 0.40f), point (angle, cap * 0.86f)), 2.3f);
     }
 };
