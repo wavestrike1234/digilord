@@ -9,13 +9,14 @@ crossfader are being added in passes.
 
 ## Getting the built plugin (no tools needed)
 
-Every push builds the plugin in the cloud. To grab it:
+GitHub Actions builds the plugin in the cloud. To grab it:
 
 1. Go to the **Actions** tab of this repo.
 2. Open the latest **build** run (green check).
 3. Scroll to **Artifacts** and download **DIGILORD-macOS** (a `.zip`).
-4. Unzip — inside are `DIGILORD.vst3`, `DIGILORD.component` (AU), and the
-   standalone app.
+4. Open the downloaded ZIP. Unzip `DIGILORD.vst3.zip` for Ableton Live,
+   `DIGILORD.component.zip` for Audio Units, or `DIGILORD.app.zip` for the
+   standalone app. Each bundle contains Apple silicon and Intel builds.
 
 ### Install (macOS)
 
