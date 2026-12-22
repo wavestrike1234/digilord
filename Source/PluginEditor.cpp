@@ -3,9 +3,56 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.248  2026-12-21"
+#define DL_BUILD "v10.249  TONVERK"
 
 namespace {
+    // Cached neutral paint grain: fine, isotropic and opaque (no tinted translucent tiles).
+    const juce::Image& paintedChassis()
+    {
+        static const auto tile = []
+        {
+            constexpr int size = 256;
+            juce::Image image (juce::Image::RGB, size, size, true);
+            juce::Random random (0x442194);
+            juce::Image::BitmapData pixels (image, juce::Image::BitmapData::writeOnly);
+            for (int y = 0; y < size; ++y)
+                for (int x = 0; x < size; ++x)
+                {
+                    const auto level = (juce::uint8) (34 + random.nextInt (7) - random.nextInt (7));
+                    pixels.setPixelColour (x, y, juce::Colour (level, level, level));
+                }
+            return image;
+        }();
+        return tile;
+    }
+
+    // Miniature matte caps for the drum triggers; the existing state colours stay intact.
+    void paintDrumStep (juce::Graphics& g, juce::Rectangle<float> r, bool beat,
+                        bool hit, bool sample)
+    {
+        constexpr float rad = 1.45f;
+        const auto face = r.reduced (0.85f);
+        const juce::Colour purple (0xffb266ff);
+        g.setColour (juce::Colour (0xff121412));
+        g.fillRoundedRectangle (r.translated (0.0f, 0.65f), rad);
+        g.setColour (juce::Colour (beat ? 0xff626862 : 0xff4b514d));
+        g.fillRoundedRectangle (r, rad);
+        g.setColour (juce::Colour (beat ? 0xff393e3a : 0xff303531));
+        g.fillRoundedRectangle (face, 0.8f);
+        if (hit || sample)
+        {
+            const auto light = face.reduced (face.getWidth() * 0.11f, face.getHeight() * 0.23f);
+            g.setColour (hit ? dl::orangeLit : purple);
+            g.fillRoundedRectangle (light, 0.8f);
+            if (hit && sample)
+            {
+                g.setColour (purple);
+                g.fillRoundedRectangle (light.withSizeKeepingCentre (light.getWidth() * 0.42f,
+                                                                     light.getHeight()), 0.8f);
+            }
+        }
+    }
+
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
     const char* kVoiceSection[5] = { "Chords", "Bass", "Melody", "Melody 2", "Sample" };
     const char* kVoiceLabel  [5] = { "CHORDS", "BASS", "MELODY", "MEL 2", "SAMPLE" };
@@ -3054,43 +3101,17 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     const int woodW = 34;
     const float W = (float) kDesignW, H = (float) kDesignH;
 
-    // ---- brushed anodized-aluminium faceplate ----
-    juce::Rectangle<float> fp (woodW - 2.0f, 0, W - 2 * (woodW - 2.0f), H);
-    juce::ColourGradient grad (dl::creamHi, 0, 0, dl::creamLo, 0, H, false);
-    g.setGradientFill (grad);
-    g.fillRect (fp);
-    // fine horizontal brush grain
-    {
-        juce::Random rnd (7);
-        for (int yy = 0; yy < (int) H; yy += 2)
-        {
-            const float a = 0.018f + rnd.nextFloat() * 0.028f;
-            g.setColour ((yy & 2) ? juce::Colours::white.withAlpha (a)
-                                  : juce::Colours::black.withAlpha (a * 0.7f));
-            g.drawHorizontalLine (yy, fp.getX(), fp.getRight());
-        }
-    }
-
-    // ---- mahogany wood end-cheeks ----
-    auto drawWood = [&] (juce::Rectangle<float> r, bool leftSide)
-    {
-        juce::ColourGradient wg (dl::woodLite, r.getX(), 0, dl::woodDark, r.getRight(), 0, false);
-        if (leftSide) wg = juce::ColourGradient (dl::woodDark, r.getX(), 0, dl::woodLite, r.getRight(), 0, false);
-        g.setGradientFill (wg);
-        g.fillRoundedRectangle (r, 8.0f);
-        // grain
-        juce::Random rnd (leftSide ? 11 : 29);
-        for (int i = 0; i < 26; ++i)
-        {
-            const float gx = r.getX() + rnd.nextFloat() * r.getWidth();
-            g.setColour (juce::Colours::black.withAlpha (0.05f + rnd.nextFloat() * 0.06f));
-            g.drawLine (gx, r.getY() + 4, gx + (rnd.nextFloat() - 0.5f) * 6.0f, r.getBottom() - 4, 1.0f);
-        }
-        g.setColour (juce::Colour (0x55000000));
-        g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 1.0f);
-    };
-    drawWood ({ 0, 0, (float) woodW, H }, true);
-    drawWood ({ W - woodW, 0, (float) woodW, H }, false);
+    // A single powder-coated faceplate, with restrained edge shading instead of wood cheeks.
+    const juce::Rectangle<float> plate (0.0f, 0.0f, W, H);
+    g.setTiledImageFill (paintedChassis(), 0, 0, 1.0f);
+    g.fillRect (plate);
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.025f), 0.0f, 0.0f,
+                                             juce::Colours::black.withAlpha (0.13f), 0.0f, H, false));
+    g.fillRect (plate);
+    g.setColour (juce::Colour (0xff484b48));
+    g.drawRoundedRectangle (plate.reduced (0.75f), 4.0f, 1.0f);
+    g.setColour (juce::Colour (0xff181a18));
+    g.drawRoundedRectangle (plate.reduced (2.15f), 3.0f, 1.0f);
 
     // ---- header: DIGILORD MUSIC PROGRAMMER on one line ----
     juce::Rectangle<int> logo (woodW + 10, 6, 560, 54);
@@ -3658,53 +3679,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) lanePos * cw, ly, cw, ch));
             }
         }
-        // trigger cells (lit = orange phosphor with glow). Only the 8 drum rows have
-        // cells; the SMP selector has no sequencer row (it opens its own slice grid).
+        // Only the eight drum rows have triggers; the sample selector opens a separate grid.
+        const bool customKitOn = proc.uiCustomKit.load();
         for (int lane = 0; lane < kDrumRows; ++lane)
         {
             auto* data = rowData (lane);
-            const bool custMode = proc.uiCustomKit.load() && lane < 8;
-            for (int s = 0; s < kSteps; ++s)
-            {
-                auto cell = cellRect (lane, s);
-                const bool red    = data[s].load() != 0;
-                const bool purple = custMode && proc.customGrid[lane][s].load() != 0;
-                if (red)
-                {
-                    // glow expands only vertically + to the right/inside, never past the left column edge
-                    auto glow = cell.toFloat().expanded (0.0f, 1.5f);
-                    g.setColour (dl::orange.withAlpha (0.30f));
-                    g.fillRoundedRectangle (glow, 2.0f);
-                    g.setColour (dl::orangeLit);
-                    g.fillRoundedRectangle (cell.toFloat(), 1.0f);
-                }
-                else
-                {
-                    const bool beat = (s % 4 == 0);           // accent the downbeat columns
-                    g.setColour (juce::Colour (0xff3a3f47).withAlpha (beat ? 0.80f : 0.55f));
-                    g.fillRoundedRectangle (cell.toFloat(), 1.5f);   // visible empty slot
-                    g.setColour (dl::border.withAlpha (0.55f));
-                    g.drawRoundedRectangle (cell.toFloat(), 1.5f, 0.7f);
-                }
-                // CUSTOM-KIT layer trigger (cassette purple): plays the dropped sample. Over a red hit
-                // it is a purple core (both sounds play); on its own it fills the slot in purple.
-                if (purple)
-                {
-                    const juce::Colour pc0 (0xffb266ff);
-                    if (red)
-                    {
-                        auto pc = cell.toFloat().reduced (cell.getWidth() * 0.27f, cell.getHeight() * 0.27f);
-                        g.setColour (pc0.withAlpha (0.45f)); g.fillRoundedRectangle (pc.expanded (1.2f), 1.5f);
-                        g.setColour (pc0);                   g.fillRoundedRectangle (pc, 1.0f);
-                    }
-                    else
-                    {
-                        auto glow = cell.toFloat().expanded (0.0f, 1.5f);
-                        g.setColour (pc0.withAlpha (0.30f)); g.fillRoundedRectangle (glow, 2.0f);
-                        g.setColour (pc0);                   g.fillRoundedRectangle (cell.toFloat(), 1.0f);
-                    }
-                }
-            }
+            for (int step = 0; step < kSteps; ++step)
+                paintDrumStep (g, cellRect (lane, step).toFloat(), step % 4 == 0,
+                               data[step].load() != 0,
+                               customKitOn && proc.customGrid[lane][step].load() != 0);
         }
         // bar separators every 4 steps
         for (int b = 0; b <= kSteps; b += 4)
