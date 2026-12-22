@@ -48,69 +48,81 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        auto b = getLocalBounds().toFloat();
+        const auto b = getLocalBounds().toFloat();
+        if (b.getWidth() < 32.0f || b.getHeight() < 32.0f)
+            return;
 
-        // bezel + screen
-        g.setColour (juce::Colour (0xff101113));
+        const juce::Colour cyan (0xff9ddbea), amber (0xffffba57), violet (0xffcaa6ff);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff484c4d), b.getX(), b.getY(),
+                                                 juce::Colour (0xff0c0f11), b.getX(), b.getBottom(), false));
         g.fillRoundedRectangle (b, 6.0f);
-        g.setColour ((lcdMode ? lcdOn : dl::phos).withAlpha (0.35f));
-        g.drawRoundedRectangle (b.reduced (1.2f), 6.0f, 1.2f);
-        auto scr = b.reduced (5.0f);
-        g.setColour (lcdMode ? juce::Colour (0xff0a0f16) : dl::oledBg);   // blue-black LCD glass
-        g.fillRoundedRectangle (scr, 4.0f);
+        auto screen = b.reduced (3.0f);
+        g.setColour (juce::Colour (0xff080f18));
+        g.fillRoundedRectangle (screen, 3.5f);
+        g.setColour (juce::Colour (0xff243647));
+        g.drawRoundedRectangle (screen.reduced (0.5f), 3.0f, 1.0f);
 
-        const juce::Colour ph = fxActive ? juce::Colour (0xffb266ff) : dl::phos;   // purple when an effect is active
-
-        if (! lcdMode) { drawContents (g, scr, ph); return; }
-
-        // ---- CHEAP LCD LOOK: render the (unchanged) cassette art onto a fine dot grid, threshold to a
-        //      2-colour blue palette, and blit it back as pixels. The drawing/geometry is identical -
-        //      only the "screen look" wraps around it. Source is supersampled so the dots carry real
-        //      detail even when the grid is finer than the on-screen pixels (Retina / big windows). ----
+        auto content = screen.reduced (4.0f, 3.0f);
+        auto header = content.removeFromTop (juce::jlimit (12.0f, 17.0f, screen.getHeight() * 0.15f));
+        const float textSize = juce::jlimit (8.0f, 11.0f, header.getHeight() * 0.74f);
+        g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                 textSize, juce::Font::plain)));
+        g.setColour (cyan);
+        g.drawText ("TAPE", header.removeFromLeft (header.getWidth() * 0.22f), juce::Justification::centredLeft);
+        auto meter = header.removeFromRight (header.getWidth() * 0.43f).reduced (2.0f, 3.0f);
+        auto sc = header.removeFromRight (header.getWidth() * 0.20f);
+        g.setColour (cyan.withAlpha (0.78f));
+        g.drawText ("SC", sc, juce::Justification::centred);
+        g.setColour (fxActive ? violet : (running ? amber : cyan.withAlpha (0.65f)));
+        g.drawText (fxActive ? "FX" : (running ? "RUN" : "STOP"), header, juce::Justification::centred);
+        for (int i = 0; i < 8; ++i)
+        {
+            const float w = meter.getWidth() / 8.0f;
+            g.setColour (scLevel * 8.0f > (float) i + 0.05f ? amber : juce::Colour (0xff233446));
+            g.fillRect (juce::Rectangle<float> (meter.getX() + (float) i * w, meter.getY(),
+                                                juce::jmax (0.5f, w - 1.0f), meter.getHeight()));
+        }
+        g.setColour (juce::Colour (0xff243647));
+        g.drawHorizontalLine (juce::roundToInt (content.getY()), content.getX(), content.getRight());
+        const auto scr = content.withTrimmedTop (2.0f);
         const float scrW = scr.getWidth(), scrH = scr.getHeight();
-        const int lw = juce::jmax (16, lcdDotsW);                          // horizontal dots
-        const int lh = juce::jmax (8, juce::roundToInt (lw * scrH / scrW));
-        const int hiW = juce::jlimit ((int) scrW, 640, lw * 2);           // supersampled render width
-        const int hiH = juce::jmax (8, juce::roundToInt (hiW * scrH / scrW));
+        if (scrW < 12.0f || scrH < 8.0f)
+            return;
 
+        // Preserve color and thin geometry through a fine, hard-edged pixel raster.
+        const int lw = 256;
+        const int lh = juce::jlimit (8, 220, juce::roundToInt (lw * scrH / scrW));
+        const int hiW = lw * 2, hiH = lh * 2;
         juce::Image hi (juce::Image::ARGB, hiW, hiH, true);
-        { juce::Graphics ig (hi);
-          ig.addTransform (juce::AffineTransform::translation (-scr.getX(), -scr.getY())
-                               .scaled (hiW / scrW, hiH / scrH));
-          drawContents (ig, scr, juce::Colours::white); }                 // white = pure coverage/alpha
-
-        const juce::Colour onCol = fxActive ? juce::Colour (0xffcaa6ff) : lcdOn;
+        {
+            juce::Graphics ig (hi);
+            ig.addTransform (juce::AffineTransform::translation (-scr.getX(), -scr.getY())
+                                 .scaled ((float) hiW / scrW, (float) hiH / scrH));
+            drawContents (ig, scr, fxActive ? violet : cyan);
+        }
         juce::Image lo (juce::Image::ARGB, lw, lh, true);
         {
-            juce::Image::BitmapData hb (hi, juce::Image::BitmapData::readOnly);
-            std::vector<juce::uint8> cell ((size_t) lw * lh, 0);
-            for (int y = 0; y < hiH; ++y)                                  // MAX-pool each dot cell so thin
-                for (int x = 0; x < hiW; ++x)                              // lines survive the downsample
+            juce::Image::BitmapData source (hi, juce::Image::BitmapData::readOnly);
+            juce::Image::BitmapData dest (lo, juce::Image::BitmapData::writeOnly);
+            for (int y = 0; y < lh; ++y)
+                for (int x = 0; x < lw; ++x)
                 {
-                    const juce::uint8 a = hb.getPixelColour (x, y).getAlpha();
-                    if (! a) continue;
-                    auto& c = cell[(size_t) (y * lh / hiH) * lw + (x * lw / hiW)];
-                    if (a > c) c = a;
+                    auto strongest = source.getPixelColour (x * 2, y * 2);
+                    for (int sy = 0; sy < 2; ++sy)
+                        for (int sx = 0; sx < 2; ++sx)
+                        {
+                            const auto p = source.getPixelColour (x * 2 + sx, y * 2 + sy);
+                            if (p.getAlpha() > strongest.getAlpha())
+                                strongest = p;
+                        }
+                    const auto alpha = strongest.getAlpha();
+                    dest.setPixelColour (x, y, alpha < 42 ? juce::Colours::transparentBlack
+                                            : strongest.withAlpha (alpha < 105 ? 0.42f : (alpha < 175 ? 0.70f : 0.96f)));
                 }
-            juce::Image::BitmapData lb (lo, juce::Image::BitmapData::writeOnly);
-            for (int ly = 0; ly < lh; ++ly)
-                for (int lx = 0; lx < lw; ++lx)
-                    lb.setPixelColour (lx, ly, cell[(size_t) ly * lw + lx] >= lcdThresh
-                                               ? onCol : juce::Colours::transparentBlack);
         }
+        juce::Graphics::ScopedSaveState saved (g);
         g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
         g.drawImage (lo, scr, juce::RectanglePlacement::stretchToFit);
-        g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
-
-        // a whisper of a cell grid, and only when the dots are chunky enough to warrant it (a heavy grid
-        // is what makes a fine display read as a string of christmas lights)
-        const float dotPx = scrW / lw;
-        if (dotPx >= 3.0f)
-        {
-            g.setColour (juce::Colours::black.withAlpha (0.10f));
-            for (int i = 1; i < lw; ++i) { const float x = scr.getX() + i * scrW / lw; g.drawLine (x, scr.getY(), x, scr.getBottom(), 0.5f); }
-            for (int i = 1; i < lh; ++i) { const float y = scr.getY() + i * scrH / lh; g.drawLine (scr.getX(), y, scr.getRight(), y, 0.5f); }
-        }
     }
 
     // the cassette line-art, drawn into any Graphics at any screen rect (shared by the OLED and LCD paths)
@@ -133,24 +145,6 @@ public:
         g.setColour (ph.withAlpha (0.8f));
         g.drawRoundedRectangle (inner, 9.0f, 1.6f);
         g.drawLine (inner.getX(), py (0.14f), inner.getRight(), py (0.14f), 1.4f);   // top label strip
-
-        // SIDECHAIN meter — pump light in the top label strip
-        {
-            auto mr = juce::Rectangle<float> (px (0.26f), py (0.055f), W * 0.48f, 4.5f);
-            g.setColour (juce::Colours::white.withAlpha (0.10f));
-            g.fillRoundedRectangle (mr, 2.0f);                     // dim track
-            const float lv = juce::jlimit (0.0f, 1.0f, scLevel);
-            if (lv > 0.001f)
-            {
-                auto fill = mr.withWidth (mr.getWidth() * lv);
-                g.setColour (juce::Colours::white.withAlpha (0.30f));
-                g.fillRoundedRectangle (fill.expanded (1.0f, 1.5f), 2.5f);   // glow
-                g.setColour (juce::Colours::white.withAlpha (0.92f));
-                g.fillRoundedRectangle (fill, 2.0f);              // bright white light
-            }
-            g.setColour (ph.withAlpha (0.4f));
-            g.drawRoundedRectangle (mr, 2.0f, 0.7f);
-        }
 
         // ----- geometry (ported from the approved v6 drawing) -----
         const float R   = juce::jmin (0.195f * W, 0.336f * Hh);          // reel radius
@@ -191,13 +185,14 @@ public:
             tape.quadraticTo (px (0.5f), bL.y - 0.06f * Hh, bR.x, bR.y);   // across: slight UPWARD bow over head
             arcTo (tape, gR, tg, halfPi, aPgR);                        // hug right guide: bottom -> right
             tape.lineTo (prR);
-            g.setColour (ph.withAlpha (0.95f));
+            g.setColour (juce::Colour (0xffffba57).withAlpha (0.95f));
             g.strokePath (tape, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
         // reels (spin on the DSP angle)
-        drawReel (g, cxL, cy, R, phase,  ph);
-        drawReel (g, cxR, cy, R, phaseR, ph);
+        const juce::Colour reelInk (0xff6ebaff);
+        drawReel (g, cxL, cy, R, phase,  reelInk);
+        drawReel (g, cxR, cy, R, phaseR, reelInk);
 
         // guide rollers (small, with hub)
         g.setColour (ph.withAlpha (0.85f));
@@ -331,12 +326,6 @@ private:
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
     float dragStartY { 0.0f }; // cassette varispeed drag anchor
     bool  fxActive { false };  // purple tint when any tape effect is engaged
-
-    // ---- cheap dot-matrix LCD look (wraps the unchanged cassette drawing) ----
-    bool         lcdMode   { true };          // false = the old smooth OLED path
-    int          lcdDotsW  { 256 };           // horizontal dot resolution (fine; Tonverk is 128 wide)
-    juce::uint8  lcdThresh { 58 };            // alpha cutoff for a lit dot
-    juce::Colour lcdOn     { 0xffc8e8ff };    // pale cyan lit pixel
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TapeDisplay)
 };
