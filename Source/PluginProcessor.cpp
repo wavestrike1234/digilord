@@ -680,35 +680,53 @@ static std::array<int, 9 * 32> dlSnapGrid (std::atomic<int> (&grid)[9][32])
     return snap;
 }
 
+// snapshot / restore the 8-lane CUSTOM-KIT purple layer (kept in lockstep with the red-grid stacks)
+static std::array<int, 8 * DigilordAudioProcessor::kSteps> dlSnapCustom (const std::atomic<int> (&g)[8][DigilordAudioProcessor::kSteps])
+{
+    std::array<int, 8 * DigilordAudioProcessor::kSteps> a;
+    for (int l = 0; l < 8; ++l) for (int s = 0; s < DigilordAudioProcessor::kSteps; ++s) a[l * DigilordAudioProcessor::kSteps + s] = g[l][s].load();
+    return a;
+}
+static void dlRestoreCustom (std::atomic<int> (&g)[8][DigilordAudioProcessor::kSteps], const std::array<int, 8 * DigilordAudioProcessor::kSteps>& a)
+{
+    for (int l = 0; l < 8; ++l) for (int s = 0; s < DigilordAudioProcessor::kSteps; ++s) g[l][s].store (a[l * DigilordAudioProcessor::kSteps + s]);
+}
+
 void DigilordAudioProcessor::pushDrumUndo()
 {
     drumUndo.push_back (dlSnapGrid (drumGrid));
-    while (drumUndo.size() > 10) drumUndo.pop_front();
-    drumRedo.clear();                              // a fresh edit invalidates the redo stack
+    customUndo.push_back (dlSnapCustom (customGrid));      // capture the purple layer too
+    while (drumUndo.size()   > 10) drumUndo.pop_front();
+    while (customUndo.size() > 10) customUndo.pop_front();
+    drumRedo.clear(); customRedo.clear();                  // a fresh edit invalidates the redo stack
 }
 
 void DigilordAudioProcessor::undoDrumGrid()
 {
     if (drumUndo.empty()) return;
-    drumRedo.push_back (dlSnapGrid (drumGrid));    // remember current state so REDO can return to it
-    const auto snap = drumUndo.back();
-    drumUndo.pop_back();
+    drumRedo.push_back (dlSnapGrid (drumGrid));            // remember current state so REDO can return to it
+    customRedo.push_back (dlSnapCustom (customGrid));
+    const auto snap = drumUndo.back();   drumUndo.pop_back();
     for (int l = 0; l < 9; ++l)
         for (int s = 0; s < kSteps; ++s)
             drumGrid[l][s].store (snap[l * kSteps + s]);
-    while (drumRedo.size() > 10) drumRedo.pop_front();
+    if (! customUndo.empty()) { dlRestoreCustom (customGrid, customUndo.back()); customUndo.pop_back(); }
+    while (drumRedo.size()   > 10) drumRedo.pop_front();
+    while (customRedo.size() > 10) customRedo.pop_front();
 }
 
 void DigilordAudioProcessor::redoDrumGrid()
 {
     if (drumRedo.empty()) return;
-    drumUndo.push_back (dlSnapGrid (drumGrid));    // so UNDO can step back again
-    const auto snap = drumRedo.back();
-    drumRedo.pop_back();
+    drumUndo.push_back (dlSnapGrid (drumGrid));            // so UNDO can step back again
+    customUndo.push_back (dlSnapCustom (customGrid));
+    const auto snap = drumRedo.back();   drumRedo.pop_back();
     for (int l = 0; l < 9; ++l)
         for (int s = 0; s < kSteps; ++s)
             drumGrid[l][s].store (snap[l * kSteps + s]);
-    while (drumUndo.size() > 10) drumUndo.pop_front();
+    if (! customRedo.empty()) { dlRestoreCustom (customGrid, customRedo.back()); customRedo.pop_back(); }
+    while (drumUndo.size()   > 10) drumUndo.pop_front();
+    while (customUndo.size() > 10) customUndo.pop_front();
 }
 
 // Max bgaps(): a decelerating bounce series. q = samples per beat; tm 0..1 sets the

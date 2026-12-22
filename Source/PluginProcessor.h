@@ -328,6 +328,8 @@ private:
     DrumVoice drumsCustom[8];   // CUSTOM-KIT layer: dropped samples play IN ADDITION to the built-in kit
     std::deque<std::array<int, 9 * kSteps>> drumUndo;   // up to 10 grid snapshots (UNDO)
     std::deque<std::array<int, 9 * kSteps>> drumRedo;   // snapshots popped by UNDO (REDO)
+    std::deque<std::array<int, 8 * kSteps>> customUndo; // CUSTOM-KIT purple layer, stepped in lockstep
+    std::deque<std::array<int, 8 * kSteps>> customRedo; //   with drumUndo/drumRedo so UNDO covers both
     juce::MidiBuffer drumMidiBuf;                 // drum hits emitted as MIDI (GM notes)
     int curTrigOffset = 0;                         // sample offset of the step being triggered
     double curStepSamples = 2756.0;                // samples per 16th-note (for bounce sync)
