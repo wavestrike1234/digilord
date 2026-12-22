@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "BinaryData.h"   // photoreal key + chassis art (embedded via DigilordSamples)
 
 #ifndef DL_VIRUS
  #define DL_VIRUS 1
@@ -70,6 +71,40 @@ public:
         setColour (juce::TextButton::textColourOnId, juce::Colours::white);
     }
 
+    // ---- photoreal key art (lazy-loaded from embedded PNGs) ----
+    juce::Image keySqOff, keySqPress, keyWdOff, keyWdPress, chassisTex;
+    void ensureAssets()
+    {
+        if (keySqOff.isValid()) return;
+        keySqOff   = juce::ImageCache::getFromMemory (BinaryData::key_sq_off_png,    BinaryData::key_sq_off_pngSize);
+        keySqPress = juce::ImageCache::getFromMemory (BinaryData::key_sq_press_png,  BinaryData::key_sq_press_pngSize);
+        keyWdOff   = juce::ImageCache::getFromMemory (BinaryData::key_wd_off_png,    BinaryData::key_wd_off_pngSize);
+        keyWdPress = juce::ImageCache::getFromMemory (BinaryData::key_wd_press_png,  BinaryData::key_wd_press_pngSize);
+        chassisTex = juce::ImageCache::getFromMemory (BinaryData::chassis_png,       BinaryData::chassis_pngSize);
+    }
+    const juce::Image& chassis() { ensureAssets(); return chassisTex; }
+
+    // Blit a key: overscan + rounded-clip removes the keycap's chamfer "surround" so the clean matte
+    // face fills the button; a soft lower-right drop shadow (light from upper-left) gives it height.
+    // The ON/selected state does NOT change the body - only the legend lights (see drawButtonText).
+    void paintKey (juce::Graphics& g, juce::Rectangle<float> r, bool wide, bool pressed)
+    {
+        ensureAssets();
+        const juce::Image& img = pressed ? (wide ? keyWdPress : keySqPress)
+                                         : (wide ? keyWdOff   : keySqOff);
+        const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
+        if (! img.isValid()) { paintTonverkKey (g, r, rad, false, juce::Colour (0xffe9ecf1)); return; }
+
+        juce::Path cp; cp.addRoundedRectangle (r, rad);
+        juce::DropShadow (juce::Colours::black.withAlpha (0.5f), 6, { 2, 4 }).drawForPath (g, cp);
+        juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (cp);
+        const float ov = 1.17f;                                   // overscan: crop the chamfer away
+        auto dest = r.withSizeKeepingCentre (r.getWidth() * ov, r.getHeight() * ov);
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (img, dest, juce::RectanglePlacement::stretchToFit);
+    }
+
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                            float pos, float startAngle, float endAngle,
                            juce::Slider&) override
@@ -79,65 +114,35 @@ public:
         const float R  = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
         const float ang = startAngle + pos * (endAngle - startAngle);
 
-        // tick ring on the faceplate
-        const int ticks = 11;
-        for (int i = 0; i < ticks; ++i)
-        {
-            const float a = startAngle + (float) i / (ticks - 1) * (endAngle - startAngle);
-          #if DL_VIRUS
-            // small white dots around the knob (Virus)
-            g.setColour (juce::Colours::white.withAlpha (0.55f));
-            g.fillEllipse (cx + std::sin (a) * (R * 0.90f) - 0.9f,
-                           cy - std::cos (a) * (R * 0.90f) - 0.9f, 1.8f, 1.8f);
-          #else
-            g.setColour (juce::Colour (0xff3b3833));
-            const float r0 = R * 0.98f, r1 = R * 0.80f;
-            g.drawLine (cx + std::sin (a) * r1, cy - std::cos (a) * r1,
-                        cx + std::sin (a) * r0, cy - std::cos (a) * r0, 1.2f);
-          #endif
-        }
+        // ---- OCTATRACK-STYLE ENCODER: dark matte disc, big soft-white dot, lower-right drop shadow ----
+        const float kr = R * 0.82f;
 
-        // TR-909 knob: dark-gray knurled body with an orange pointer line
-        const float kr = R * 0.74f;
-        // drop shadow
-        g.setColour (juce::Colour (0x4d000000));
-        g.fillEllipse (cx - kr + 0.8f, cy - kr + 1.6f, kr * 2.0f, kr * 2.0f);
-        // dark-gray body (lit upper-left)
-        juce::ColourGradient body (juce::Colour (0xff53555b), cx - kr, cy - kr,
-                                   juce::Colour (0xff26282c), cx + kr, cy + kr, false);
-        body.addColour (0.5, juce::Colour (0xff3b3d42));
+        // drop shadow, offset lower-right (light comes from the upper-left) -> reads as a 1/2" encoder
+        { juce::Path cp; cp.addEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
+          juce::DropShadow (juce::Colours::black.withAlpha (0.55f), 7, { 2, 4 }).drawForPath (g, cp); }
+
+        // dark matte body: upper-left a touch lighter, lower-right into shadow
+        juce::ColourGradient body (juce::Colour (0xff34363b), cx - kr * 0.7f, cy - kr * 0.7f,
+                                   juce::Colour (0xff17181b), cx + kr * 0.7f, cy + kr * 0.7f, false);
+        body.addColour (0.55, juce::Colour (0xff26282c));
         g.setGradientFill (body);
         g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
-        // knurled rim: fine teeth, lit from upper-left
-        const int nTeeth = 46;
-        const float litA = -2.25f;
-        for (int i = 0; i < nTeeth; ++i)
-        {
-            const float a   = (float) i / (float) nTeeth * juce::MathConstants<float>::twoPi;
-            const float lit = 0.5f + 0.5f * std::cos (a - litA);
-            g.setColour (juce::Colours::white.withAlpha (0.04f + 0.30f * lit));
-            g.drawLine (cx + std::sin (a) * (kr * 0.86f), cy - std::cos (a) * (kr * 0.86f),
-                        cx + std::sin (a) * (kr * 0.995f), cy - std::cos (a) * (kr * 0.995f), 1.1f);
-        }
-        g.setColour (juce::Colour (0xff17181b));
-        g.drawEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f, 1.0f);
-        // soft top sheen on the cap
-        g.setColour (juce::Colours::white.withAlpha (0.08f));
-        g.fillEllipse (cx - kr * 0.66f, cy - kr * 0.82f, kr * 1.32f, kr * 0.9f);
 
-        // pointer line from centre to the rim (orange on 909, white on Virus)
-        juce::Path ptr;
-        const float pw = juce::jmax (2.2f, kr * 0.16f);
-        ptr.addLineSegment ({ cx + std::sin (ang) * (kr * 0.12f),
-                              cy - std::cos (ang) * (kr * 0.12f),
-                              cx + std::sin (ang) * (kr * 0.86f),
-                              cy - std::cos (ang) * (kr * 0.86f) }, pw);
-      #if DL_VIRUS
-        g.setColour (juce::Colour (0xfff2f2f4));
-      #else
-        g.setColour (juce::Colour (0xffF26A1B));
-      #endif
-        g.fillPath (ptr);
+        // soft light catch on the upper-left edge only (no full rim, no glow)
+        { juce::Path arc;
+          arc.addCentredArc (cx, cy, kr - 0.8f, kr - 0.8f, 0.0f,
+                             juce::degreesToRadians (-150.0f), juce::degreesToRadians (-15.0f), true);
+          g.setColour (juce::Colour (0xff6c6f76).withAlpha (0.5f));
+          g.strokePath (arc, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+        g.setColour (juce::Colour (0xff101114));
+        g.drawEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f, 1.0f);
+
+        // big, soft indicator dot near the rim (dimmed off-white - not pure white)
+        const float dr = kr * 0.17f;
+        const float dx = cx + std::sin (ang) * (kr * 0.60f);
+        const float dy = cy - std::cos (ang) * (kr * 0.60f);
+        g.setColour (juce::Colour (0xffc2c8d0));
+        g.fillEllipse (dx - dr, dy - dr, dr * 2.0f, dr * 2.0f);
     }
 
     void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -402,14 +407,10 @@ public:
                                const juce::Colour&, bool, bool isDown) override
     {
         auto r = b.getLocalBounds().toFloat().reduced (1.5f);
-        const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
-        // Backlit keys use their declared hue; every other button gets the same key, accent from its
-        // on-colour (so the mixer M/S and the MUTE/SOLO keys keep orange/blue). No more glossy keycaps.
-        if (b.getProperties().contains ("backlit"))
-            paintTonverkKey (g, r, rad, backlitOn (b, isDown), backlitHue (b));
-        else
-            paintTonverkKey (g, r, rad, b.getToggleState() || isDown,
-                             b.findColour (juce::TextButton::buttonOnColourId));
+        // Photoreal key art for every button. The body is identical whether idle or selected - only the
+        // legend lights (drawButtonText). Pressed art shows only while the key is physically held down.
+        const bool wide = r.getWidth() > r.getHeight() * 1.35f;
+        paintKey (g, r, wide, isDown);
     }
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool isDown) override

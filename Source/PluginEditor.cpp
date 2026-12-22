@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.248  2026-12-21"
+#define DL_BUILD "v10.249  2026-12-22"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3054,21 +3054,20 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     const int woodW = 34;
     const float W = (float) kDesignW, H = (float) kDesignH;
 
-    // ---- brushed anodized-aluminium faceplate ----
+    // ---- matte powder-coat chassis surface (tiled texture) ----
     juce::Rectangle<float> fp (woodW - 2.0f, 0, W - 2 * (woodW - 2.0f), H);
-    juce::ColourGradient grad (dl::creamHi, 0, 0, dl::creamLo, 0, H, false);
-    g.setGradientFill (grad);
-    g.fillRect (fp);
-    // fine horizontal brush grain
     {
-        juce::Random rnd (7);
-        for (int yy = 0; yy < (int) H; yy += 2)
+        auto& tex = lnf.chassis();
+        if (tex.isValid())
         {
-            const float a = 0.018f + rnd.nextFloat() * 0.028f;
-            g.setColour ((yy & 2) ? juce::Colours::white.withAlpha (a)
-                                  : juce::Colours::black.withAlpha (a * 0.7f));
-            g.drawHorizontalLine (yy, fp.getX(), fp.getRight());
+            g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+            const float ts = 384.0f;                       // tile size in design px (seamless texture)
+            for (float ty = 0; ty < H; ty += ts)
+                for (float tx = 0; tx < W; tx += ts)
+                    g.drawImage (tex, juce::Rectangle<float> (tx, ty, ts, ts),
+                                 juce::RectanglePlacement::stretchToFit);
         }
+        else { g.setColour (juce::Colour (0xff0d0e10)); g.fillRect (fp); }
     }
 
     // ---- mahogany wood end-cheeks ----
