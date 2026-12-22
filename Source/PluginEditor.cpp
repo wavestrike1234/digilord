@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.248  2026-12-22"
+#define DL_BUILD "v10.249  2026-12-22"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2536,12 +2536,10 @@ void DigilordAudioProcessorEditor::resized()
               pageFollowSel->setBounds (pf.getX() + 2, pf.getY() + 15, w, h);
           } }
 
-        // SAMPLE instrument: drop zone strip at the top of the grid window. Hidden in SONG
-        // MODE - otherwise it draws over the song blocks (the "black band" over the grid).
-        const bool sampleVoice = (activeVoice == kSampleVoice);
-        const bool showSampler = sampleVoice && ! songView();
-        if (showSampler) rollSampler.setBounds (inner.removeFromTop (26).reduced (2, 1));
-        rollSampler.setVisible (showSampler);
+        // SAMPLE instrument: no drop-zone strip (it shrank the roll). Instead, dropping a sample
+        // ANYWHERE on the full piano roll loads it into the player (see filesDropped). The hidden
+        // pad still owns the sample path so preset/state code keeps working.
+        rollSampler.setVisible (false);
 
         rRollGrid = inner.reduced (2);
 
@@ -3407,7 +3405,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         {
             g.setColour (dl::phos.withAlpha (0.5f));
             g.setFont (juce::Font (13.0f));
-            g.drawText ("drop a sample on the SAMPLE pad to see its waveform", wave, juce::Justification::centred);
+            g.drawText ("drop a sample anywhere on the roll to load the player", wave, juce::Justification::centred);
         }
         if (n > 0)
         {
@@ -3810,7 +3808,9 @@ std::atomic<int>* DigilordAudioProcessorEditor::editRowData (int lane) const
 
 bool DigilordAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArray& fs)
 {
-    if (! onSmpPage()) return false;
+    // accept audio drops on the SMP/break page, or anywhere while the SAMPLE instrument is selected
+    const bool smpTarget = onSmpPage() || (activeVoice == kSampleVoice && ! songView());
+    if (! smpTarget) return false;
     for (auto& f : fs)
         if (f.endsWithIgnoreCase (".wav") || f.endsWithIgnoreCase (".aif") || f.endsWithIgnoreCase (".aiff")
             || f.endsWithIgnoreCase (".mp3") || f.endsWithIgnoreCase (".flac") || f.endsWithIgnoreCase (".ogg"))
@@ -3820,9 +3820,13 @@ bool DigilordAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArr
 
 void DigilordAudioProcessorEditor::filesDropped (const juce::StringArray& fs, int x, int y)
 {
-    if (! onSmpPage() || fs.isEmpty()) return;
+    if (fs.isEmpty()) return;
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (x * inv), (int) (y * inv));
+    // SAMPLE instrument: a drop ANYWHERE on the piano roll loads the player (no drop-zone strip)
+    if (activeVoice == kSampleVoice && ! songView() && ! rRollGrid.isEmpty() && rRollGrid.contains (p))
+    { proc.setRollSample (fs[0]); rollSampler.setPath (proc.getRollSample()); repaintDesign (rRollGrid); return; }
+    if (! onSmpPage()) return;
     if (smpPadsArea().contains (p) || smpMainArea().contains (p) || smpGridArea().contains (p))
     { proc.setBreakSample (fs[0]); repaintDesign (rDrums); }
 }
