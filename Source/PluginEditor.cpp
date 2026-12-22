@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.250  OLED"
+#define DL_BUILD "v10.251  OLED"
 
 namespace {
     // Cached neutral paint grain: fine, isotropic and opaque (no tinted translucent tiles).
@@ -3471,37 +3471,43 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         const int   off = rollPageOffset();             // 0 or 32 (PAGE 1 / 2)
         const int   vlen = viewedVoiceLen();            // this voice's length (1..64)
 
-        g.setColour (dl::oledBg);
-        g.fillRect (rNotes);
-        // shade the WHITE-key rows a touch lighter (dark gray) so you can tell which pitch-line you
-        // are on from across the grid; black-key rows keep the plain OLED background.
+        // Black glass and restrained guides share the drum screen's display palette.
+        g.setColour (juce::Colour (0xff0c1013));
+        g.fillRoundedRectangle (rRollGrid.expanded (1).toFloat(), 3.0f);
+        g.setColour (juce::Colour (0xff030607));
+        g.fillRoundedRectangle (rRollGrid.toFloat(), 2.0f);
+        juce::Graphics::ScopedSaveState rollClip (g);
+        g.reduceClipRegion (rRollGrid);
+        const int shadeBase = rollViewBase[av];
+        for (int i = 0; i < lanes; ++i)
         {
-            const int shadeBase = rollViewBase[av];
-            for (int i = 0; i < lanes; ++i)
+            const int pitch = shadeBase + (lanes - 1 - i);
+            const int pc = ((pitch % 12) + 12) % 12;
+            const bool white = pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11;
+            const float y = rNotes.getY() + (float) i * lh;
+            if (white)
             {
-                const int pitch = shadeBase + (lanes - 1 - i);
-                const int pc = ((pitch % 12) + 12) % 12;
-                const bool white = (pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11);
-                if (white)
-                {
-                    // darker than the drum cells' own colour: these fill the whole row solid (no dark
-                    // gaps between chiclets), so a lower, darker wash reads the same as the drum grid.
-                    g.setColour (juce::Colour (0xff2e323a).withAlpha (0.55f));
-                    g.fillRect (juce::Rectangle<float> ((float) rNotes.getX(), rNotes.getY() + (float) i * lh,
-                                                        (float) rNotes.getWidth(), lh));
-                }
+                g.setColour (juce::Colour (0xff0c1215));
+                g.fillRect (juce::Rectangle<float> ((float) rNotes.getX(), y, (float) rNotes.getWidth(), lh));
+            }
+            if (i > 0)
+            {
+                g.setColour (juce::Colour (pc == 0 ? 0xff29373d : 0xff141d21));
+                g.drawHorizontalLine ((int) y, (float) rNotes.getX(), (float) rNotes.getRight());
             }
         }
-        // horizontal lane lines
-        g.setColour (dl::phos.withAlpha (0.16f));
-        for (int i = 1; i < lanes; ++i)
-            g.drawHorizontalLine (rNotes.getY() + (int) ((float) i * lh), (float) rNotes.getX(), (float) rNotes.getRight());
-        // vertical step lines
-        for (int s = 0; s <= kSteps; ++s)
+        for (int step = 0; step <= kSteps; ++step)
         {
-            g.setColour (dl::phos.withAlpha ((s % 4 == 0) ? (s % 16 == 0 ? 0.45f : 0.30f) : 0.10f));
-            g.drawVerticalLine (rNotes.getX() + (int) ((float) s * sw), (float) rNotes.getY(), (float) rNotes.getBottom());
+            g.setColour (juce::Colour (step % 16 == 0 ? 0xff334149 : (step % 4 == 0 ? 0xff253239 : 0xff172125)));
+            g.drawVerticalLine (rNotes.getX() + (int) ((float) step * sw),
+                                (float) rNotes.getY(), (float) rNotes.getBottom());
         }
+        // Balanced insets scale down with the semitone lane, preserving even the shortest notes.
+        auto pixelNote = [] (juce::Rectangle<float> r)
+        {
+            return r.reduced (juce::jmin (1.5f, r.getWidth() * 0.13f),
+                              juce::jmin (1.8f, r.getHeight() * 0.20f));
+        };
         // (the PLAYHEAD cursor is drawn at the very end of this block, on top of everything)
         // notes for the viewed voice on the shown page. notes are bars spanning their
         // length; the CHORDS voice (av==0) also shows its baked triad tones faintly.
@@ -3521,24 +3527,26 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     if (ct == n) continue;
                     const int cl = noteLane (ct);
                     if (cl < 0 || cl >= lanes) continue;        // off the visible range
-                    auto cc = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
-                               rNotes.getY() + (float) cl * lh, w, lh).reduced (2.0f);
-                    g.setColour (dl::orange.withAlpha (0.28f)); g.fillRoundedRectangle (cc, 2.0f);
+                    auto cc = pixelNote ({ rNotes.getX() + (float) s * sw,
+                                           rNotes.getY() + (float) cl * lh, w, lh });
+                    g.setColour (dl::orangeLit.withAlpha (0.27f));
+                    g.fillRect (cc.withSizeKeepingCentre (cc.getWidth(), juce::jmax (1.0f, cc.getHeight() * 0.47f)));
                 }
 
             const int lane = noteLane (n);
             if (lane < 0 || lane >= lanes) continue;            // off the visible range (scroll to see it)
-            auto cell = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
-                                                rNotes.getY() + (float) lane * lh, w, lh).reduced (2.0f);
-            // BASS accented steps (second click) render blue; selected (ARROW mode) render purple;
-            // everything else orange
-            const bool accented = (av == 1) && proc.voiceAcc[av][off + s].load() > 0;
+            const auto cell = pixelNote ({ rNotes.getX() + (float) s * sw,
+                                           rNotes.getY() + (float) lane * lh, w, lh });
+            const bool accented = av == 1 && proc.voiceAcc[av][off + s].load() > 0;
             const bool selected = rollSel.count (off + s) > 0;
-            juce::Colour glow = accented ? juce::Colour (0xff2f6be0) : dl::orange;
-            juce::Colour body = accented ? juce::Colour (0xff5a93ff) : dl::orangeLit;
-            if (selected) { glow = juce::Colour (0xff8a3df0); body = juce::Colour (0xffb06bff); }
-            g.setColour (glow.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
-            g.setColour (body); g.fillRoundedRectangle (cell, 2.0f);
+            g.setColour (accented ? juce::Colour (0xff629fff) : dl::orangeLit);
+            g.fillRect (cell);
+            // Selection is an outline, so a selected accent still reads blue.
+            if (selected)
+            {
+                g.setColour (juce::Colour (0xffca9aff));
+                g.drawRect (cell.expanded (0.75f), 0.95f);
+            }
 
             // CHORDS FREE mode: stacked chord notes, drawn solid like the primary
             if (av == 0)
@@ -3548,10 +3556,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     if (e < 0) continue;
                     const int el = noteLane (e);
                     if (el < 0 || el >= lanes) continue;
-                    auto ec = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
-                                                      rNotes.getY() + (float) el * lh, w, lh).reduced (2.0f);
-                    g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (ec.expanded (1.5f), 2.0f);
-                    g.setColour (dl::orangeLit);                g.fillRoundedRectangle (ec, 2.0f);
+                    auto ec = pixelNote ({ rNotes.getX() + (float) s * sw,
+                                           rNotes.getY() + (float) el * lh, w, lh });
+                    g.setColour (dl::orangeLit);
+                    g.fillRect (ec);
                 }
         }
         // dim steps beyond this voice's length on the shown page
@@ -3569,14 +3577,14 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 
         // keyboard keys (one per lane; black keys shaded). lane 0 = top = highest note
         static const bool blackKey[12] = { false,true,false,true,false,false,true,false,true,false,true,false };
-        g.setColour (dl::oledBg); g.fillRect (rKeys);
+        g.setColour (juce::Colour (0xff080e11)); g.fillRect (rKeys);
         for (int i = 0; i < lanes; ++i)
         {
             const int semi = ((vbase + (kRollLanes - 1 - i)) % 12 + 12) % 12;   // note of this lane
             auto kr = juce::Rectangle<float> ((float) rKeys.getX(), rNotes.getY() + (float) i * lh, (float) rKeys.getWidth(), lh);
-            g.setColour (blackKey[semi] ? juce::Colour (0xff202228) : juce::Colour (0xffd8dadf));
+            g.setColour (blackKey[semi] ? juce::Colour (0xff142024) : juce::Colour (0xffa6bac0));
             g.fillRect (kr.reduced (0.0f, 0.5f));
-            g.setColour (dl::border.withAlpha (0.5f));
+            g.setColour (juce::Colour (0xff344348));
             g.drawHorizontalLine ((int) kr.getY(), (float) rKeys.getX(), (float) rKeys.getRight());
             if (semi == 0)   // C key: big BLACK note+octave label, e.g. C3 (MIDI 60 = C3 -> oct = midi/12 - 2)
             {
@@ -3592,8 +3600,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 g.drawText ("C" + juce::String (oct), kb, juce::Justification::centred, false);
             }
         }
-        g.setColour (dl::phos.withAlpha (0.55f));
-        g.drawRect (rNotes, 1);
+        g.setColour (juce::Colour (0xff2c393f));
+        g.drawRoundedRectangle (rRollGrid.toFloat().reduced (0.5f), 2.0f, 0.75f);
         // PLAYHEAD cursor: a translucent column at the continuous play position, exactly like
         // the drum grid. Drawn here (not via an overlay) so every frame repaints the whole roll
         // grid - notes stay correct and the cursor can't leave partial-repaint smears behind it.
@@ -3604,9 +3612,12 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             if (fpos >= (float) off && fpos < (float) (off + kSteps))
             {
                 const float cx = (float) rNotes.getX() + (fpos - (float) off) * sw;
-                g.setColour (dl::orange.withAlpha (0.22f));
-                g.fillRect (juce::Rectangle<float> (cx, (float) rNotes.getY(), sw, (float) rNotes.getHeight())
-                                .getIntersection (rNotes.toFloat()));
+                const auto column = juce::Rectangle<float> (cx, (float) rNotes.getY(), sw, (float) rNotes.getHeight())
+                                        .getIntersection (rNotes.toFloat());
+                g.setColour (juce::Colour (0xffb6e0ec).withAlpha (0.075f));
+                g.fillRect (column);
+                g.setColour (juce::Colour (0xffb6e0ec).withAlpha (0.74f));
+                g.fillRect (column.withWidth (juce::jmin (1.0f, column.getWidth())));
             }
         }
         // ARROW-mode marquee selection box
