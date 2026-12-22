@@ -63,29 +63,33 @@ public:
 
         if (! lcdMode) { drawContents (g, scr, ph); return; }
 
-        // ---- CHEAP LCD LOOK: render the (unchanged) cassette art, resample it onto a coarse dot
-        //      grid, threshold to a 2-colour blue palette, and blit it back as hard pixel blocks.
-        //      The drawing/geometry is identical - only the "screen look" wraps around it. ----
-        const int sw = juce::jmax (16, (int) scr.getWidth());
-        const int sh = juce::jmax (16, (int) scr.getHeight());
-        juce::Image hi (juce::Image::ARGB, sw, sh, true);
+        // ---- CHEAP LCD LOOK: render the (unchanged) cassette art onto a fine dot grid, threshold to a
+        //      2-colour blue palette, and blit it back as pixels. The drawing/geometry is identical -
+        //      only the "screen look" wraps around it. Source is supersampled so the dots carry real
+        //      detail even when the grid is finer than the on-screen pixels (Retina / big windows). ----
+        const float scrW = scr.getWidth(), scrH = scr.getHeight();
+        const int lw = juce::jmax (16, lcdDotsW);                          // horizontal dots
+        const int lh = juce::jmax (8, juce::roundToInt (lw * scrH / scrW));
+        const int hiW = juce::jlimit ((int) scrW, 640, lw * 2);           // supersampled render width
+        const int hiH = juce::jmax (8, juce::roundToInt (hiW * scrH / scrW));
+
+        juce::Image hi (juce::Image::ARGB, hiW, hiH, true);
         { juce::Graphics ig (hi);
-          ig.addTransform (juce::AffineTransform::translation (-scr.getX(), -scr.getY()));
+          ig.addTransform (juce::AffineTransform::translation (-scr.getX(), -scr.getY())
+                               .scaled (hiW / scrW, hiH / scrH));
           drawContents (ig, scr, juce::Colours::white); }                 // white = pure coverage/alpha
 
-        const int lw = juce::jlimit (16, sw, lcdDotsW);
-        const int lh = juce::jmax (8, juce::roundToInt (lw * (float) sh / (float) sw));
         const juce::Colour onCol = fxActive ? juce::Colour (0xffcaa6ff) : lcdOn;
         juce::Image lo (juce::Image::ARGB, lw, lh, true);
         {
             juce::Image::BitmapData hb (hi, juce::Image::BitmapData::readOnly);
             std::vector<juce::uint8> cell ((size_t) lw * lh, 0);
-            for (int y = 0; y < sh; ++y)                                   // MAX-pool each dot cell so thin
-                for (int x = 0; x < sw; ++x)                               // lines survive the downsample
+            for (int y = 0; y < hiH; ++y)                                  // MAX-pool each dot cell so thin
+                for (int x = 0; x < hiW; ++x)                              // lines survive the downsample
                 {
                     const juce::uint8 a = hb.getPixelColour (x, y).getAlpha();
                     if (! a) continue;
-                    auto& c = cell[(size_t) (y * lh / sh) * lw + (x * lw / sw)];
+                    auto& c = cell[(size_t) (y * lh / hiH) * lw + (x * lw / hiW)];
                     if (a > c) c = a;
                 }
             juce::Image::BitmapData lb (lo, juce::Image::BitmapData::writeOnly);
@@ -98,10 +102,15 @@ public:
         g.drawImage (lo, scr, juce::RectanglePlacement::stretchToFit);
         g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
 
-        // faint LCD cell grid (the dark gaps between pixels)
-        g.setColour (juce::Colours::black.withAlpha (0.20f));
-        for (int i = 1; i < lw; ++i) { const float x = scr.getX() + i * scr.getWidth()  / lw; g.drawLine (x, scr.getY(), x, scr.getBottom(), 0.6f); }
-        for (int i = 1; i < lh; ++i) { const float y = scr.getY() + i * scr.getHeight() / lh; g.drawLine (scr.getX(), y, scr.getRight(), y, 0.6f); }
+        // a whisper of a cell grid, and only when the dots are chunky enough to warrant it (a heavy grid
+        // is what makes a fine display read as a string of christmas lights)
+        const float dotPx = scrW / lw;
+        if (dotPx >= 3.0f)
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.10f));
+            for (int i = 1; i < lw; ++i) { const float x = scr.getX() + i * scrW / lw; g.drawLine (x, scr.getY(), x, scr.getBottom(), 0.5f); }
+            for (int i = 1; i < lh; ++i) { const float y = scr.getY() + i * scrH / lh; g.drawLine (scr.getX(), y, scr.getRight(), y, 0.5f); }
+        }
     }
 
     // the cassette line-art, drawn into any Graphics at any screen rect (shared by the OLED and LCD paths)
@@ -325,7 +334,7 @@ private:
 
     // ---- cheap dot-matrix LCD look (wraps the unchanged cassette drawing) ----
     bool         lcdMode   { true };          // false = the old smooth OLED path
-    int          lcdDotsW  { 128 };           // horizontal dot resolution (Tonverk is 128 wide)
+    int          lcdDotsW  { 256 };           // horizontal dot resolution (fine; Tonverk is 128 wide)
     juce::uint8  lcdThresh { 58 };            // alpha cutoff for a lit dot
     juce::Colour lcdOn     { 0xffc8e8ff };    // pale cyan lit pixel
 

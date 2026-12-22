@@ -357,39 +357,44 @@ public:
         g.setGradientFill (bevel);
         g.fillRoundedRectangle (r, rad);
 
-        const float inset = juce::jlimit (3.0f, 4.5f, r.getHeight() * 0.075f);
+        const float inset = juce::jlimit (2.0f, 4.5f, r.getHeight() * 0.06f);
         auto face = r.reduced (inset);
-        const float frad = juce::jmax (4.0f, rad - inset * 0.7f);
+        const float frad = juce::jmax (3.0f, rad - inset * 0.7f);
         g.setColour (juce::Colour (on ? 0xff212227 : 0xff1d1e22));               // flat, uniform matte face
         g.fillRoundedRectangle (face, frad);
 
-        auto edge = [&g] (juce::Point<float> a, juce::Point<float> z, juce::Colour c, float peak)
+        // feathered edge light, SCALED to the key: brightest at the corner, three passes of decreasing
+        // width/alpha fake the soft blur, and the whole thing fades to nothing toward the far end.
+        const float cw = juce::jlimit (0.55f, 1.3f, r.getHeight() * 0.04f);     // core stroke width
+        auto edge = [&g, cw] (juce::Point<float> a, juce::Point<float> z, juce::Colour c, float peak)
         {
             auto mk = [&] (float pk) {
                 juce::ColourGradient grd (c.withAlpha (pk), a.x, a.y, c.withAlpha (0.0f), z.x, z.y, false);
                 grd.addColour (0.42, c.withAlpha (pk * 0.72f));
-                grd.addColour (0.78, c.withAlpha (pk * 0.14f));
+                grd.addColour (0.80, c.withAlpha (pk * 0.12f));
                 return grd; };
             juce::Path p; p.startNewSubPath (a); p.lineTo (z);
-            g.setGradientFill (mk (peak * 0.5f));
-            g.strokePath (p, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            g.setGradientFill (mk (peak));
-            g.strokePath (p, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            const auto cap = juce::PathStrokeType::curved; const auto end = juce::PathStrokeType::rounded;
+            g.setGradientFill (mk (peak * 0.28f)); g.strokePath (p, juce::PathStrokeType (cw * 3.2f, cap, end)); // wide soft halo
+            g.setGradientFill (mk (peak * 0.55f)); g.strokePath (p, juce::PathStrokeType (cw * 1.9f, cap, end)); // mid
+            g.setGradientFill (mk (peak));         g.strokePath (p, juce::PathStrokeType (cw,        cap, end)); // crisp core
         };
         const juce::Colour lip (0xff7a7d86), jd (0xff0a0b0d);
         const float fx = face.getX(), fy = face.getY(), fr = face.getRight(), fb = face.getBottom();
         const float fw = face.getWidth(), fh = face.getHeight();
-        edge ({ fx + 0.8f, fy + frad }, { fx + 0.8f, fb - fh * 0.30f }, lip, 0.60f);   // lip, down the left
-        edge ({ fx + frad, fy + 0.8f }, { fr - fw * 0.26f, fy + 0.8f }, lip, 0.60f);   // lip, across the top
-        edge ({ fr - 0.8f, fb - frad }, { fr - 0.8f, fy + fh * 0.30f }, jd, 0.50f);    // J, up the right
-        edge ({ fr - frad, fb - 0.8f }, { fx + fw * 0.26f, fb - 0.8f }, jd, 0.50f);    // J, across the bottom
+        const float ei = juce::jmax (1.0f, frad * 0.5f);                         // where the corner feather starts
+        edge ({ fx + 0.7f, fy + ei }, { fx + 0.7f, fb - fh * 0.34f }, lip, 0.46f);   // lip, down the left
+        edge ({ fx + ei, fy + 0.7f }, { fr - fw * 0.30f, fy + 0.7f }, lip, 0.46f);   // lip, across the top
+        edge ({ fr - 0.7f, fb - ei }, { fr - 0.7f, fy + fh * 0.34f }, jd, 0.40f);    // J, up the right
+        edge ({ fr - ei, fb - 0.7f }, { fx + fw * 0.30f, fb - 0.7f }, jd, 0.40f);    // J, across the bottom
 
         if (on)                                                                 // selected: lit rim + faint halo
         {
-            g.setColour (hue.withAlpha (0.32f));
-            g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.5f);
+            const float rw = juce::jlimit (1.0f, 1.5f, r.getHeight() * 0.05f);
+            g.setColour (hue.withAlpha (0.30f));
+            g.drawRoundedRectangle (r.expanded (0.6f), rad + 0.6f, rw);
             g.setColour (hue);
-            g.drawRoundedRectangle (r.reduced (0.2f), rad, 1.4f);
+            g.drawRoundedRectangle (r.reduced (0.2f), rad, rw);
         }
     }
 

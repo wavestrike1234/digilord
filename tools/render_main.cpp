@@ -956,7 +956,8 @@ int main()
         findSel (ed.get());
         if (engSel) engSel->advance();   // same code path as a user click
     }
-    juce::Image img = ed->createComponentSnapshot (ed->getLocalBounds());
+    const float snapScale = std::getenv ("DL_SCALE") ? (float) atof (std::getenv ("DL_SCALE")) : 1.0f;
+    juce::Image img = ed->createComponentSnapshot (ed->getLocalBounds(), true, snapScale);
     if (std::getenv ("DL_OUTLINE"))
     {
         juce::Graphics g (img);
