@@ -1,5 +1,60 @@
 #include "PluginEditor.h"
 
+namespace
+{
+    const juce::Image& powderCoat()
+    {
+        static const auto tile = []
+        {
+            juce::Image image (juce::Image::ARGB, 192, 192, true);
+            juce::Random rng (0x4413);
+            for (int y = 0; y < image.getHeight(); ++y)
+                for (int x = 0; x < image.getWidth(); ++x)
+                {
+                    const float grain = rng.nextFloat() - 0.5f;
+                    image.setPixelAt (x, y, (grain > 0.0f ? juce::Colours::white
+                                                          : juce::Colours::black)
+                                             .withAlpha (std::abs (grain) * 0.15f));
+                }
+            return image;
+        }();
+        return tile;
+    }
+
+    void drawStepKey (juce::Graphics& g, juce::Rectangle<float> cell, bool on,
+                      bool note, bool playhead)
+    {
+        if (cell.getWidth() < 8.0f || cell.getHeight() < 8.0f)
+            return;
+
+        const auto well = cell.reduced (0.7f);
+        g.setColour (juce::Colour (0xff111313));
+        g.fillRoundedRectangle (well, 3.5f);
+        const auto key = well.reduced (1.2f).translated (0.0f, on ? 0.65f : 0.0f);
+        const auto top = juce::Colour (on ? 0xff3f3b33 : 0xff555b59);
+        const auto bottom = juce::Colour (on ? 0xff282621 : 0xff2b302f);
+        g.setGradientFill (juce::ColourGradient (top, key.getX(), key.getY(),
+                                                 bottom, key.getX(), key.getBottom(), false));
+        g.fillRoundedRectangle (key, 2.8f);
+        g.setColour (dl::ink.withAlpha (on ? 0.12f : 0.23f));
+        g.drawRoundedRectangle (key.reduced (0.55f), 2.4f, 1.0f);
+        auto lens = juce::Rectangle<float> (0.0f, 0.0f, 10.0f, 2.8f)
+                        .withCentre (key.getCentre());
+        if (on)
+        {
+            g.setColour (dl::orange.withAlpha (0.22f));
+            g.fillRoundedRectangle (lens.expanded (2.0f, 1.0f), 2.1f);
+        }
+        g.setColour (on ? (note ? dl::orangeLit : dl::orange) : juce::Colour (0xff202522));
+        g.fillRoundedRectangle (lens, 1.2f);
+        if (playhead)
+        {
+            g.setColour (dl::ink.withAlpha (0.93f));
+            g.drawRoundedRectangle (well.reduced (0.45f), 3.1f, 1.2f);
+        }
+    }
+}
+
 //==============================================================================
 DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcessor& p)
     : juce::AudioProcessorEditor (&p), proc (p)
@@ -62,26 +117,36 @@ DigilordAudioProcessorEditor::addKnob (const juce::String& paramId, const juce::
 //==============================================================================
 void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    // chassis
-    juce::ColourGradient grad (juce::Colour (0xffd2d2cc), 0, 0,
-                               juce::Colour (0xffb2b2ab), 0, (float) getHeight(), false);
-    g.setGradientFill (grad);
+    g.setGradientFill (juce::ColourGradient (dl::chassis.brighter (0.22f), 0.0f, 0.0f,
+                                             dl::chassis.darker (0.33f), 0.0f,
+                                             (float) getHeight(), false));
+    g.fillAll();
+    g.setTiledImageFill (powderCoat(), 0, 0, 1.0f);
     g.fillAll();
 
-    // branding
-    g.setColour (juce::Colour (0xff1c1c1a));
+    const auto edge = getLocalBounds().toFloat().reduced (1.0f);
+    g.setColour (dl::ink.withAlpha (0.20f));
+    g.drawRoundedRectangle (edge, 5.0f, 1.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.40f));
+    g.drawRoundedRectangle (edge.reduced (2.0f), 4.0f, 1.0f);
+
+    g.setColour (dl::ink);
     g.setFont (juce::Font (juce::FontOptions().withHeight (24.0f)).boldened().italicised());
     g.drawText ("DIGILORD", 18, 10, 300, 30, juce::Justification::left);
-    g.setColour (juce::Colour (0xff55554f));
-    g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).italicised());
+    g.setColour (dl::inkDim);
+    g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)));
     g.drawText ("GROOVE SYNTHESIZER", getWidth() - 320, 16, 300, 20, juce::Justification::right);
 
     auto drawPanel = [&] (juce::Rectangle<int> r, const juce::String& title)
     {
-        g.setColour (dl::panel);
-        g.fillRoundedRectangle (r.toFloat(), 7.0f);
-        g.setColour (juce::Colours::black);
-        g.drawRoundedRectangle (r.toFloat(), 7.0f, 1.0f);
+        const auto panel = r.toFloat();
+        g.setColour (juce::Colours::black.withAlpha (0.43f));
+        g.fillRoundedRectangle (panel.translated (0.0f, 1.5f), 6.0f);
+        g.setGradientFill (juce::ColourGradient (dl::panel.brighter (0.16f), panel.getX(), panel.getY(),
+                                                 dl::panel.darker (0.18f), panel.getX(), panel.getBottom(), false));
+        g.fillRoundedRectangle (panel, 6.0f);
+        g.setColour (dl::ink.withAlpha (0.14f));
+        g.drawRoundedRectangle (panel.reduced (0.6f), 5.5f, 1.0f);
         g.setColour (dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
         g.drawText (title, r.getX() + 10, r.getY() + 6, r.getWidth() - 20, 14,
@@ -113,15 +178,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             auto cell = cellRect (r, c);
             const bool on   = (r == 0) ? (data[c].load() >= 0) : (data[c].load() != 0);
             const bool here = run && (c == cur);
-            juce::Colour col = on ? (r == 0 ? dl::orangeLit : dl::orange) : juce::Colour (0xff242424);
-            if (here) col = col.brighter (0.35f);
-            g.setColour (col);
-            g.fillRoundedRectangle (cell.toFloat(), 2.0f);
-            if (here)
-            {
-                g.setColour (juce::Colours::white);
-                g.drawRoundedRectangle (cell.toFloat(), 2.0f, 1.0f);
-            }
+            drawStepKey (g, cell.toFloat(), on, r == 0, here);
             if (c % 4 == 0)
             {
                 g.setColour (dl::inkDim.withAlpha (0.35f));
