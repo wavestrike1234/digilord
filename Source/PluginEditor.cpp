@@ -21,38 +21,40 @@ namespace
         return tile;
     }
 
-    void drawStepKey (juce::Graphics& g, juce::Rectangle<float> cell, bool on,
-                      bool note, bool playhead)
+    constexpr int defaultPitch (int step)
     {
-        if (cell.getWidth() < 8.0f || cell.getHeight() < 8.0f)
-            return;
+        const int scale[] { 0, 3, 5, 7, 10, 12, 14 };
+        return 48 + scale[step % 7];
+    }
 
-        const auto well = cell.reduced (0.7f);
-        g.setColour (juce::Colour (0xff111313));
-        g.fillRoundedRectangle (well, 3.5f);
-        const auto key = well.reduced (1.2f).translated (0.0f, on ? 0.65f : 0.0f);
-        const auto top = juce::Colour (on ? 0xff3f3b33 : 0xff555b59);
-        const auto bottom = juce::Colour (on ? 0xff282621 : 0xff2b302f);
-        g.setGradientFill (juce::ColourGradient (top, key.getX(), key.getY(),
-                                                 bottom, key.getX(), key.getBottom(), false));
-        g.fillRoundedRectangle (key, 2.8f);
-        g.setColour (dl::ink.withAlpha (on ? 0.12f : 0.23f));
-        g.drawRoundedRectangle (key.reduced (0.55f), 2.4f, 1.0f);
-        auto lens = juce::Rectangle<float> (0.0f, 0.0f, 10.0f, 2.8f)
-                        .withCentre (key.getCentre());
-        if (on)
+    juce::Font displayFont (float size)
+    {
+        return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                             size, juce::Font::plain));
+    }
+
+    void drawStepNumber (juce::Graphics& g, int number, juce::Rectangle<int> area)
+    {
+        static constexpr unsigned char masks[] { 0x3f, 0x06, 0x5b, 0x4f, 0x66,
+                                                  0x6d, 0x7d, 0x07, 0x7f, 0x6f };
+        const int digit[] { number / 10, number % 10 };
+        const int x = area.getCentreX() - 7;
+        const int y = area.getCentreY() - 5;
+        for (int n = 0; n < 2; ++n)
         {
-            g.setColour (dl::orange.withAlpha (0.22f));
-            g.fillRoundedRectangle (lens.expanded (2.0f, 1.0f), 2.1f);
-        }
-        g.setColour (on ? (note ? dl::orangeLit : dl::orange) : juce::Colour (0xff202522));
-        g.fillRoundedRectangle (lens, 1.2f);
-        if (playhead)
-        {
-            g.setColour (dl::ink.withAlpha (0.93f));
-            g.drawRoundedRectangle (well.reduced (0.45f), 3.1f, 1.2f);
+            const int dx = x + n * 8;
+            const juce::Rectangle<int> segment[] {
+                { dx + 1, y, 4, 1 }, { dx + 5, y + 1, 1, 4 },
+                { dx + 5, y + 6, 1, 4 }, { dx + 1, y + 10, 4, 1 },
+                { dx, y + 6, 1, 4 }, { dx, y + 1, 1, 4 },
+                { dx + 1, y + 5, 4, 1 }
+            };
+            for (int i = 0; i < 7; ++i)
+                if ((masks[digit[n]] & (1 << i)) != 0)
+                    g.fillRect (segment[i]);
         }
     }
+
 }
 
 //==============================================================================
@@ -84,7 +86,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // 16 TEMPO
     addKnob ("tempo",   "TEMPO");
 
-    setSize (1180, 620);
+    setSize (1180, 704);
     startTimerHz (30);
 }
 
@@ -159,37 +161,124 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     drawPanel (rMix,   "MIX");
     drawPanel (rSeq,   "SEQUENCER");
 
-    // editable step grid inside rSeq
-    const int cur = proc.currentStep.load();
-    const bool run = proc.running.load();
-    const char* rowNames[kRows] = { "NOTE", "KICK", "SNR", "HAT" };
+    const int current = proc.currentStep.load();
+    const bool running = proc.running.load();
+    const juce::Colour lcd { 0xff141911 }, line { 0xff333e2a }, muted { 0xffaab692 };
+    const juce::Colour amber { 0xffffb763 }, phosphor { 0xffd7e0ad };
 
-    for (int r = 0; r < kRows; ++r)
+    g.setColour (juce::Colour (0xff080b08));
+    g.fillRoundedRectangle (rDisplay.toFloat(), 5.0f);
+    g.setColour (lcd);
+    g.fillRoundedRectangle (rDisplay.reduced (2).toFloat(), 3.0f);
+    g.setColour (muted.withAlpha (0.30f));
+    g.drawRoundedRectangle (rDisplay.toFloat().reduced (0.5f), 5.0f, 1.0f);
+
+    for (int note = kHighNote; note >= kLowNote; --note)
     {
-        auto first = cellRect (r, 0);
-        g.setColour (dl::inkDim);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
-        g.drawText (rowNames[r], rGrid.getX() - 36, first.getY(), 32, first.getHeight(),
-                    juce::Justification::right);
+        const auto row = noteCell (note, 0).withWidth (rPitch.getWidth());
+        const int semitone = note % 12;
+        const bool blackKey = semitone == 1 || semitone == 3 || semitone == 6
+                              || semitone == 8 || semitone == 10;
+        g.setColour ((blackKey ? juce::Colours::black : muted).withAlpha (blackKey ? 0.24f : 0.045f));
+        g.fillRect (row);
+        g.setColour (line.withAlpha (semitone == 0 ? 1.0f : 0.60f));
+        g.fillRect (row.getX(), row.getBottom() - 1, row.getWidth(), 1);
 
-        auto* data = rowData (r);
-        for (int c = 0; c < 16; ++c)
+        if (semitone == 0 || semitone == 7 || note == kLowNote)
         {
-            auto cell = cellRect (r, c);
-            const bool on   = (r == 0) ? (data[c].load() >= 0) : (data[c].load() != 0);
-            const bool here = run && (c == cur);
-            drawStepKey (g, cell.toFloat(), on, r == 0, here);
-            if (c % 4 == 0)
-            {
-                g.setColour (dl::inkDim.withAlpha (0.35f));
-                g.drawLine ((float) cell.getX() - 1.0f, (float) cell.getY(),
-                            (float) cell.getX() - 1.0f, (float) cell.getBottom());
-            }
+            g.setColour (muted);
+            g.setFont (displayFont (10.0f));
+            g.drawText (juce::MidiMessage::getMidiNoteName (note, true, true, 3),
+                        rDisplay.getX() + 5, row.getY() - 2, 44, row.getHeight() + 4,
+                        juce::Justification::centredRight);
         }
     }
 
-    // run LED
-    g.setColour (run ? dl::green : juce::Colour (0xff204020));
+    const char* drumNames[] { "KICK", "SNARE", "HAT" };
+    for (int row = 0; row < kDrums; ++row)
+    {
+        const auto lane = drumCell (row, 0);
+        g.setColour (muted);
+        g.setFont (displayFont (10.0f));
+        g.drawText (drumNames[row], rDisplay.getX() + 5, lane.getY(), 44, lane.getHeight(),
+                    juce::Justification::centredRight);
+    }
+
+    for (int step = 0; step < kSteps; ++step)
+    {
+        const auto column = stepColumn (step);
+        const bool playing = running && current == step;
+        if (step == hoverStep || playing)
+        {
+            g.setColour (phosphor.withAlpha (playing ? 0.13f : 0.06f));
+            g.fillRect (column);
+        }
+        g.setColour (line.withAlpha (step % 4 == 0 ? 1.0f : 0.68f));
+        g.fillRect (column.getX(), rPitch.getY(), step % 4 == 0 ? 2 : 1,
+                    rDrums.getBottom() - rPitch.getY());
+
+        const int pitch = proc.noteSeq[step].load();
+        const bool hasNote = pitch >= 0;
+        auto block = noteCell (juce::jlimit (kLowNote, kHighNote, hasNote ? pitch : defaultPitch (step)), step)
+                         .reduced (4, 1);
+        g.setColour (hasNote ? amber : line);
+        if (hasNote)
+        {
+            g.fillRect (block);
+            g.setColour (juce::Colour (0xffffd89b));
+            g.fillRect (block.removeFromTop (1));
+        }
+        else
+        {
+            g.drawRect (block, 1);
+        }
+
+        for (int row = 0; row < kDrums; ++row)
+        {
+            const auto pad = drumCell (row, step).reduced (4, 2);
+            g.setColour (juce::Colour (0xff232b1c));
+            g.fillRect (pad);
+            const bool on = rowData (row + 1)[step].load() != 0;
+            g.setColour (on ? amber : line);
+            const auto mark = on ? pad.reduced (3, 3) : pad.withSizeKeepingCentre (4, 2);
+            g.fillRect (mark);
+        }
+
+        g.setColour (playing ? phosphor : muted);
+        drawStepNumber (g, step + 1,
+                        { column.getX(), rSteps.getY(), column.getWidth(), rSteps.getHeight() });
+
+        if (playing)
+        {
+            g.setColour (phosphor.withAlpha (0.75f));
+            g.drawRect (juce::Rectangle<int> (column.getX(), rPitch.getY(), column.getWidth(),
+                                              rDrums.getBottom() - rPitch.getY()), 1);
+        }
+    }
+
+    juce::String readout { "PIANO / DRUM  //  16 STEP" };
+    if (hoverStep >= 0)
+    {
+        readout = juce::String ("STEP ") + juce::String (hoverStep + 1).paddedLeft ('0', 2) + "  ";
+        if (hoverLane == 0)
+        {
+            const int pitch = proc.noteSeq[hoverStep].load();
+            readout += juce::MidiMessage::getMidiNoteName (pitch >= 0 ? pitch : defaultPitch (hoverStep),
+                                                          true, true, 3);
+            readout += pitch >= 0 ? "  NOTE ON" : "  NOTE OFF";
+        }
+        else if (hoverLane > 0)
+        {
+            readout += drumNames[hoverLane - 1];
+            readout += rowData (hoverLane)[hoverStep].load() != 0 ? "  TRIG ON" : "  TRIG OFF";
+        }
+    }
+    g.setFont (displayFont (11.0f));
+    g.setColour (phosphor);
+    g.drawText (readout, rDisplay.getX() + 9, rDisplay.getY() + 3,
+                rDisplay.getWidth() - 22, 17, juce::Justification::centredRight);
+
+    g.setColour (running ? dl::green : juce::Colour (0xff344636));
     g.fillEllipse ((float) rSeq.getRight() - 24, (float) rSeq.getY() + 6, 10.0f, 10.0f);
 }
 
@@ -213,7 +302,7 @@ void DigilordAudioProcessorEditor::resized()
     rMix = row2;
 
     area.removeFromTop (gap);
-    rSeq = area.removeFromTop (150);
+    rSeq = area.removeFromTop (236);
 
     auto place = [&] (juce::Rectangle<int> panel, int start, int count)
     {
@@ -234,25 +323,46 @@ void DigilordAudioProcessorEditor::resized()
     place (rEnv,   9, 4);
     place (rMix,  13, 3);
 
-    // tempo knob (right) + editable grid (centre) in the seq panel
     auto seqInner = rSeq.reduced (10);
     seqInner.removeFromTop (18);
     auto tempoCol = seqInner.removeFromRight (90);
     auto tLbl = tempoCol.removeFromBottom (16);
-    knobs[16]->slider.setBounds (tempoCol.reduced (6).removeFromTop (70));
+    knobs[16]->slider.setBounds (tempoCol.reduced (6).removeFromTop (76));
     knobs[16]->label.setBounds (tLbl);
 
-    seqInner.removeFromLeft (40);  // row-label gutter
-    seqInner.removeFromRight (8);
-    rGrid = seqInner.reduced (0, 4);
+    rDisplay = seqInner.withTrimmedRight (8);
+    auto grid = rDisplay.reduced (9, 7);
+    grid.removeFromLeft (49);
+    grid.removeFromTop (12);
+    rSteps = grid.removeFromTop (17);
+    rDrums = grid.removeFromBottom (51);
+    grid.removeFromBottom (3);
+    rPitch = grid;
 }
 
-juce::Rectangle<int> DigilordAudioProcessorEditor::cellRect (int row, int col) const
+juce::Rectangle<int> DigilordAudioProcessorEditor::stepColumn (int col) const
 {
-    const int cw = rGrid.getWidth() / 16;
-    const int ch = rGrid.getHeight() / kRows;
-    return { rGrid.getX() + col * cw, rGrid.getY() + row * ch,
-             juce::jmax (2, cw - 2), juce::jmax (2, ch - 2) };
+    const int x = rPitch.getX() + col * rPitch.getWidth() / kSteps;
+    const int next = rPitch.getX() + (col + 1) * rPitch.getWidth() / kSteps;
+    return { x, rSteps.getY(), next - x, rDrums.getBottom() - rSteps.getY() };
+}
+
+juce::Rectangle<int> DigilordAudioProcessorEditor::noteCell (int note, int col) const
+{
+    const auto step = stepColumn (col);
+    const int row = kHighNote - note;
+    const int count = kHighNote - kLowNote + 1;
+    const int y = rPitch.getY() + row * rPitch.getHeight() / count;
+    const int next = rPitch.getY() + (row + 1) * rPitch.getHeight() / count;
+    return { step.getX(), y, step.getWidth(), next - y };
+}
+
+juce::Rectangle<int> DigilordAudioProcessorEditor::drumCell (int row, int col) const
+{
+    const auto step = stepColumn (col);
+    const int y = rDrums.getY() + row * rDrums.getHeight() / kDrums;
+    const int next = rDrums.getY() + (row + 1) * rDrums.getHeight() / kDrums;
+    return { step.getX(), y, step.getWidth(), next - y };
 }
 
 std::atomic<int>* DigilordAudioProcessorEditor::rowData (int row) const
@@ -266,35 +376,60 @@ std::atomic<int>* DigilordAudioProcessorEditor::rowData (int row) const
     }
 }
 
+void DigilordAudioProcessorEditor::updateDisplayHover (juce::Point<int> pos)
+{
+    int step = -1, lane = -1;
+    for (int i = 0; i < kSteps; ++i)
+        if (stepColumn (i).contains (pos))
+        {
+            step = i;
+            if (rPitch.contains (pos))
+                lane = 0;
+            for (int row = 0; row < kDrums; ++row)
+                if (drumCell (row, i).contains (pos))
+                    lane = row + 1;
+            break;
+        }
+
+    if (step != hoverStep || lane != hoverLane)
+    {
+        hoverStep = step;
+        hoverLane = lane;
+        repaint (rSeq);
+    }
+}
+
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
-    static const int scale[7] { 0, 3, 5, 7, 10, 12, 14 }; // minor-ish
-    const auto p = e.getPosition();
-    for (int r = 0; r < kRows; ++r)
-        for (int c = 0; c < 16; ++c)
-            if (cellRect (r, c).contains (p))
-            {
-                auto* data = rowData (r);
-                if (r == 0)
-                {
-                    const int v = data[c].load();
-                    data[c].store (v >= 0 ? -1 : 48 + scale[c % 7]);
-                }
-                else
-                {
-                    data[c].store (data[c].load() ? 0 : 1);
-                }
-                repaint (rSeq);
-                return;
-            }
+    updateDisplayHover (e.getPosition());
+    if (hoverStep < 0 || hoverLane < 0)
+        return;
+
+    auto& value = rowData (hoverLane)[hoverStep];
+    const int before = value.load();
+    value.store (hoverLane == 0 ? (before >= 0 ? -1 : defaultPitch (hoverStep))
+                               : (before != 0 ? 0 : 1));
+    repaint (rSeq);
+}
+
+void DigilordAudioProcessorEditor::mouseMove (const juce::MouseEvent& e)
+{
+    updateDisplayHover (e.getPosition());
+}
+
+void DigilordAudioProcessorEditor::mouseExit (const juce::MouseEvent&)
+{
+    updateDisplayHover ({ -1, -1 });
 }
 
 void DigilordAudioProcessorEditor::timerCallback()
 {
-    const int cur = proc.currentStep.load();
-    if (cur != lastStep)
+    const int current = proc.currentStep.load();
+    const bool running = proc.running.load();
+    if (current != lastStep || running != lastRunning)
     {
-        lastStep = cur;
+        lastStep = current;
+        lastRunning = running;
         repaint (rSeq);
     }
 }
