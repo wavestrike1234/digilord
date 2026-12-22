@@ -342,117 +342,69 @@ public:
         g.fillPath (p);
     }
 
+    // TONVERK KEY: a flat, uniform matte face in a soft top-left-lit bevel. The light lives only on the
+    // edge - a soft lip that holds at the top-left corner and feathers out, and a soft dark J at the
+    // bottom-right. When lit, a rim in 'hue'. Built from gradients so it stays a clean swap for PNG art.
+    static void paintTonverkKey (juce::Graphics& g, juce::Rectangle<float> r, float rad,
+                                 bool on, juce::Colour hue)
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.45f));                    // soft seat shadow, lower-right
+        g.fillRoundedRectangle (r.translated (1.4f, 2.0f), rad);
+
+        juce::ColourGradient bevel (juce::Colour (on ? 0xff46484f : 0xff3c3e45), r.getX(), r.getY(),
+                                    juce::Colour (on ? 0xff1b1c20 : 0xff17181c), r.getRight(), r.getBottom(), false);
+        bevel.addColour (0.5, juce::Colour (on ? 0xff2c2e33 : 0xff26282d));
+        g.setGradientFill (bevel);
+        g.fillRoundedRectangle (r, rad);
+
+        const float inset = juce::jlimit (3.0f, 4.5f, r.getHeight() * 0.075f);
+        auto face = r.reduced (inset);
+        const float frad = juce::jmax (4.0f, rad - inset * 0.7f);
+        g.setColour (juce::Colour (on ? 0xff212227 : 0xff1d1e22));               // flat, uniform matte face
+        g.fillRoundedRectangle (face, frad);
+
+        auto edge = [&g] (juce::Point<float> a, juce::Point<float> z, juce::Colour c, float peak)
+        {
+            auto mk = [&] (float pk) {
+                juce::ColourGradient grd (c.withAlpha (pk), a.x, a.y, c.withAlpha (0.0f), z.x, z.y, false);
+                grd.addColour (0.42, c.withAlpha (pk * 0.72f));
+                grd.addColour (0.78, c.withAlpha (pk * 0.14f));
+                return grd; };
+            juce::Path p; p.startNewSubPath (a); p.lineTo (z);
+            g.setGradientFill (mk (peak * 0.5f));
+            g.strokePath (p, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.setGradientFill (mk (peak));
+            g.strokePath (p, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        };
+        const juce::Colour lip (0xff7a7d86), jd (0xff0a0b0d);
+        const float fx = face.getX(), fy = face.getY(), fr = face.getRight(), fb = face.getBottom();
+        const float fw = face.getWidth(), fh = face.getHeight();
+        edge ({ fx + 0.8f, fy + frad }, { fx + 0.8f, fb - fh * 0.30f }, lip, 0.60f);   // lip, down the left
+        edge ({ fx + frad, fy + 0.8f }, { fr - fw * 0.26f, fy + 0.8f }, lip, 0.60f);   // lip, across the top
+        edge ({ fr - 0.8f, fb - frad }, { fr - 0.8f, fy + fh * 0.30f }, jd, 0.50f);    // J, up the right
+        edge ({ fr - frad, fb - 0.8f }, { fx + fw * 0.26f, fb - 0.8f }, jd, 0.50f);    // J, across the bottom
+
+        if (on)                                                                 // selected: lit rim + faint halo
+        {
+            g.setColour (hue.withAlpha (0.32f));
+            g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.5f);
+            g.setColour (hue);
+            g.drawRoundedRectangle (r.reduced (0.2f), rad, 1.4f);
+        }
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {
-        // ---- BLACK BACKLIT style (opt-in via the "backlit" property): matte black face, the glyph
-        //      colour (hue) backlit - dim when idle, bright + glow + lit edge when selected. ----
+        auto r = b.getLocalBounds().toFloat().reduced (1.5f);
+        const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
+        // Backlit keys use their declared hue; every other button gets the same key, accent from its
+        // on-colour (so the mixer M/S and the MUTE/SOLO keys keep orange/blue). No more glossy keycaps.
         if (b.getProperties().contains ("backlit"))
-        {
-            // TONVERK KEY: a flat, uniform matte face sitting in a soft top-left-lit bevel. The light lives
-            // only on the edge - a soft lip that holds at the top-left corner and feathers out, and a soft
-            // dark J at the bottom-right. Lettering (drawButtonText) and the hue rim (when selected) are the
-            // only light leaving the face. Built from gradients so it stays a clean swap for PNG art later.
-            auto r = b.getLocalBounds().toFloat().reduced (1.5f);
-            const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
-            const bool on = backlitOn (b, isDown);
-            const juce::Colour hue = backlitHue (b);
-
-            // soft seat shadow, offset to the lower-right
-            g.setColour (juce::Colours::black.withAlpha (0.45f));
-            g.fillRoundedRectangle (r.translated (1.4f, 2.0f), rad);
-
-            // bevel wall: diagonal, lit at the top-left, shadowed at the bottom-right (never pure black)
-            juce::ColourGradient bevel (juce::Colour (on ? 0xff46484f : 0xff3c3e45), r.getX(), r.getY(),
-                                        juce::Colour (on ? 0xff1b1c20 : 0xff17181c), r.getRight(), r.getBottom(), false);
-            bevel.addColour (0.5, juce::Colour (on ? 0xff2c2e33 : 0xff26282d));
-            g.setGradientFill (bevel);
-            g.fillRoundedRectangle (r, rad);
-
-            // flat, uniform matte face
-            const float inset = juce::jlimit (3.0f, 4.5f, r.getHeight() * 0.075f);
-            auto face = r.reduced (inset);
-            const float frad = juce::jmax (4.0f, rad - inset * 0.7f);
-            g.setColour (juce::Colour (on ? 0xff212227 : 0xff1d1e22));
-            g.fillRoundedRectangle (face, frad);
-
-            // feathered edge light: each line holds at its corner then feathers to nothing at the far end
-            // (a soft wide halo pass + a crisp core pass fakes the blur).
-            auto edge = [&g] (juce::Point<float> a, juce::Point<float> z, juce::Colour c, float peak)
-            {
-                auto mk = [&] (float pk) {
-                    juce::ColourGradient grd (c.withAlpha (pk), a.x, a.y, c.withAlpha (0.0f), z.x, z.y, false);
-                    grd.addColour (0.42, c.withAlpha (pk * 0.72f));
-                    grd.addColour (0.78, c.withAlpha (pk * 0.14f));
-                    return grd; };
-                juce::Path p; p.startNewSubPath (a); p.lineTo (z);
-                g.setGradientFill (mk (peak * 0.5f));
-                g.strokePath (p, juce::PathStrokeType (3.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-                g.setGradientFill (mk (peak));
-                g.strokePath (p, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            };
-            const juce::Colour lip (0xff7a7d86), jd (0xff0a0b0d);
-            const float fx = face.getX(), fy = face.getY(), fr = face.getRight(), fb = face.getBottom();
-            const float fw = face.getWidth(), fh = face.getHeight();
-            edge ({ fx + 0.8f, fy + frad }, { fx + 0.8f, fb - fh * 0.30f }, lip, 0.60f);   // lip, down the left
-            edge ({ fx + frad, fy + 0.8f }, { fr - fw * 0.26f, fy + 0.8f }, lip, 0.60f);   // lip, across the top
-            edge ({ fr - 0.8f, fb - frad }, { fr - 0.8f, fy + fh * 0.30f }, jd, 0.50f);    // J, up the right
-            edge ({ fr - frad, fb - 0.8f }, { fx + fw * 0.26f, fb - 0.8f }, jd, 0.50f);    // J, across the bottom
-
-            // selected: lit rim in the hue + a faint outer halo
-            if (on)
-            {
-                g.setColour (hue.withAlpha (0.32f));
-                g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.5f);
-                g.setColour (hue);
-                g.drawRoundedRectangle (r.reduced (0.2f), rad, 1.4f);
-            }
-            return;
-        }
-
-        auto full = b.getLocalBounds().toFloat().reduced (0.5f);
-        juce::Colour base = buttonBase (b);
-        const float inset = juce::jlimit (3.0f, 7.0f, full.getHeight() * 0.20f);
-
-        // drop shadow on the faceplate
-        g.setColour (juce::Colours::black.withAlpha (0.30f));
-        g.fillRoundedRectangle (full.translated (0.0f, 1.6f), 4.0f);
-
-        // side walls (chamfer): lighter at the top, shadowed at the bottom
-        juce::ColourGradient wall (base.darker (0.12f), 0, full.getY(),
-                                   base.darker (0.62f), 0, full.getBottom(), false);
-        g.setGradientFill (wall);
-        g.fillRoundedRectangle (full, 4.0f);
-
-        // raised, domed (convex) cherry-keycap top face
-        auto cap = isDown ? full.reduced (inset + 1.0f) : full.reduced (inset);
-        juce::Colour capC = isDown ? base.darker (0.12f) : base;
-        juce::ColourGradient top (capC.brighter (0.34f), 0, cap.getY(),
-                                  capC.darker (0.20f), 0, cap.getBottom(), false);
-        top.addColour (0.4, capC.brighter (0.08f));
-        g.setGradientFill (top);
-        g.fillRoundedRectangle (cap, 3.5f);
-
-        // convex dome: soft bright blob fading downward from the upper centre
-        auto dome = cap.reduced (cap.getWidth() * 0.12f, cap.getHeight() * 0.10f)
-                       .withTrimmedBottom (cap.getHeight() * 0.40f);
-        juce::ColourGradient dg (juce::Colours::white.withAlpha (isDown ? 0.14f : 0.32f),
-                                 dome.getCentreX(), dome.getY(),
-                                 juce::Colours::white.withAlpha (0.0f), dome.getCentreX(), dome.getBottom(), false);
-        g.setGradientFill (dg);
-        g.fillRoundedRectangle (dome, 3.0f);
-
-        // bevel: bright top/left edge, dark bottom/right edge
-        juce::Path tl; tl.startNewSubPath (cap.getX() + 1.0f, cap.getBottom() - 2.0f);
-        tl.lineTo (cap.getX() + 1.0f, cap.getY() + 2.0f);
-        tl.lineTo (cap.getRight() - 2.0f, cap.getY() + 1.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.42f));
-        g.strokePath (tl, juce::PathStrokeType (1.2f));
-        juce::Path br; br.startNewSubPath (cap.getRight() - 1.0f, cap.getY() + 2.0f);
-        br.lineTo (cap.getRight() - 1.0f, cap.getBottom() - 2.0f);
-        br.lineTo (cap.getX() + 2.0f, cap.getBottom() - 1.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.28f));
-        g.strokePath (br, juce::PathStrokeType (1.2f));
+            paintTonverkKey (g, r, rad, backlitOn (b, isDown), backlitHue (b));
+        else
+            paintTonverkKey (g, r, rad, b.getToggleState() || isDown,
+                             b.findColour (juce::TextButton::buttonOnColourId));
     }
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool isDown) override
@@ -485,10 +437,22 @@ public:
             g.drawText (txt, bounds, juce::Justification::centred, false);
             return;
         }
-        const bool lightText = buttonBase (b).getPerceivedBrightness() < 0.58f;
-        g.setColour (lightText ? juce::Colours::white : dl::ink);
+        // fallback (untagged keys, e.g. mixer M/S, MUTE/SOLO): same matte face, so light label; the
+        // accent (on-colour) lights up when active, dim grey-white when idle.
+        const bool on = b.getToggleState() || isDown;
+        const juce::Colour hue = on ? b.findColour (juce::TextButton::buttonOnColourId)
+                                    : juce::Colour (0xffe9ecf1);
+        const auto bounds = b.getLocalBounds();
+        const auto txt = b.getButtonText();
         g.setFont (juce::Font (juce::FontOptions().withHeight (
-            juce::jmin (11.0f, (float) b.getHeight() * 0.56f))).boldened());
-        g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, false);
+            juce::jmin (12.0f, (float) b.getHeight() * 0.56f))).boldened());
+        if (on)
+        {
+            g.setColour (hue.withAlpha (0.16f));
+            for (auto o : { juce::Point<int> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
+                g.drawText (txt, bounds.translated (o.x, o.y), juce::Justification::centred, false);
+        }
+        g.setColour (hue.withAlpha (on ? 1.0f : 0.68f));
+        g.drawText (txt, bounds, juce::Justification::centred, false);
     }
 };

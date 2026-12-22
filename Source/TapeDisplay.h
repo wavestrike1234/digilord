@@ -48,20 +48,68 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        const float twoPi  = juce::MathConstants<float>::twoPi;
-        const float halfPi = juce::MathConstants<float>::halfPi;
         auto b = getLocalBounds().toFloat();
 
-        // OLED bezel + screen
+        // bezel + screen
         g.setColour (juce::Colour (0xff101113));
         g.fillRoundedRectangle (b, 6.0f);
-        g.setColour (dl::phos.withAlpha (0.35f));
+        g.setColour ((lcdMode ? lcdOn : dl::phos).withAlpha (0.35f));
         g.drawRoundedRectangle (b.reduced (1.2f), 6.0f, 1.2f);
         auto scr = b.reduced (5.0f);
-        g.setColour (dl::oledBg);
+        g.setColour (lcdMode ? juce::Colour (0xff0a0f16) : dl::oledBg);   // blue-black LCD glass
         g.fillRoundedRectangle (scr, 4.0f);
 
         const juce::Colour ph = fxActive ? juce::Colour (0xffb266ff) : dl::phos;   // purple when an effect is active
+
+        if (! lcdMode) { drawContents (g, scr, ph); return; }
+
+        // ---- CHEAP LCD LOOK: render the (unchanged) cassette art, resample it onto a coarse dot
+        //      grid, threshold to a 2-colour blue palette, and blit it back as hard pixel blocks.
+        //      The drawing/geometry is identical - only the "screen look" wraps around it. ----
+        const int sw = juce::jmax (16, (int) scr.getWidth());
+        const int sh = juce::jmax (16, (int) scr.getHeight());
+        juce::Image hi (juce::Image::ARGB, sw, sh, true);
+        { juce::Graphics ig (hi);
+          ig.addTransform (juce::AffineTransform::translation (-scr.getX(), -scr.getY()));
+          drawContents (ig, scr, juce::Colours::white); }                 // white = pure coverage/alpha
+
+        const int lw = juce::jlimit (16, sw, lcdDotsW);
+        const int lh = juce::jmax (8, juce::roundToInt (lw * (float) sh / (float) sw));
+        const juce::Colour onCol = fxActive ? juce::Colour (0xffcaa6ff) : lcdOn;
+        juce::Image lo (juce::Image::ARGB, lw, lh, true);
+        {
+            juce::Image::BitmapData hb (hi, juce::Image::BitmapData::readOnly);
+            std::vector<juce::uint8> cell ((size_t) lw * lh, 0);
+            for (int y = 0; y < sh; ++y)                                   // MAX-pool each dot cell so thin
+                for (int x = 0; x < sw; ++x)                               // lines survive the downsample
+                {
+                    const juce::uint8 a = hb.getPixelColour (x, y).getAlpha();
+                    if (! a) continue;
+                    auto& c = cell[(size_t) (y * lh / sh) * lw + (x * lw / sw)];
+                    if (a > c) c = a;
+                }
+            juce::Image::BitmapData lb (lo, juce::Image::BitmapData::writeOnly);
+            for (int ly = 0; ly < lh; ++ly)
+                for (int lx = 0; lx < lw; ++lx)
+                    lb.setPixelColour (lx, ly, cell[(size_t) ly * lw + lx] >= lcdThresh
+                                               ? onCol : juce::Colours::transparentBlack);
+        }
+        g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
+        g.drawImage (lo, scr, juce::RectanglePlacement::stretchToFit);
+        g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+
+        // faint LCD cell grid (the dark gaps between pixels)
+        g.setColour (juce::Colours::black.withAlpha (0.20f));
+        for (int i = 1; i < lw; ++i) { const float x = scr.getX() + i * scr.getWidth()  / lw; g.drawLine (x, scr.getY(), x, scr.getBottom(), 0.6f); }
+        for (int i = 1; i < lh; ++i) { const float y = scr.getY() + i * scr.getHeight() / lh; g.drawLine (scr.getX(), y, scr.getRight(), y, 0.6f); }
+    }
+
+    // the cassette line-art, drawn into any Graphics at any screen rect (shared by the OLED and LCD paths)
+    void drawContents (juce::Graphics& g, juce::Rectangle<float> scr, juce::Colour ph)
+    {
+        const float twoPi  = juce::MathConstants<float>::twoPi;
+        const float halfPi = juce::MathConstants<float>::halfPi;
+        const float phase = this->phase, phaseR = this->phaseR;
 
         // ===== COMPACT CASSETTE (fractions relative to the shell, aspect ~1.72) =====
         auto shell = scr.reduced (scr.getWidth() * 0.02f, scr.getHeight() * 0.03f);
@@ -274,6 +322,12 @@ private:
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
     float dragStartY { 0.0f }; // cassette varispeed drag anchor
     bool  fxActive { false };  // purple tint when any tape effect is engaged
+
+    // ---- cheap dot-matrix LCD look (wraps the unchanged cassette drawing) ----
+    bool         lcdMode   { true };          // false = the old smooth OLED path
+    int          lcdDotsW  { 128 };           // horizontal dot resolution (Tonverk is 128 wide)
+    juce::uint8  lcdThresh { 58 };            // alpha cutoff for a lit dot
+    juce::Colour lcdOn     { 0xffc8e8ff };    // pale cyan lit pixel
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TapeDisplay)
 };
