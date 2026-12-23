@@ -606,24 +606,26 @@ int main()
         printf ("SH leak check: melody_2_tb_cutoff still=%.2f (should be unchanged by the SH load)\n", getp ("melody_2_tb_cutoff"));
         return 0;
     }
-    // WHOLE-STATE round-trip: program a drum cell + a roll note + a param, save the whole state,
-    // wipe everything, restore, and confirm the grid/sequence/param come back (set DL_STATETEST=1).
-    if (std::getenv ("DL_STATETEST"))
+    // Whole-state round trip without shadowing the separate kit test switch.
+    if (std::getenv ("DL_PATTERNSTATETEST"))
     {
         if (auto* p = proc.apvts.getParameter ("master_drive")) p->setValueNotifyingHost (p->convertTo0to1 (0.73f));
         proc.drumGrid[0][4].store (1); proc.drumGrid[2][9].store (1);
+        proc.customGrid[2][9].store (1); proc.customGrid[0][6].store (1);
         proc.voiceSeq[2][6].store (64); proc.voiceLen[2][6].store (3);
+        proc.voiceSeq[1][4].store (36); proc.voiceAcc[1][4].store (1);
         juce::MemoryBlock mb; proc.getStateInformation (mb);
-        // wipe the live pattern + the param
-        for (int l = 0; l < 9; ++l) for (int s = 0; s < DigilordAudioProcessor::kSteps; ++s) proc.drumGrid[l][s].store (0);
-        for (int s = 0; s < DigilordAudioProcessor::kRollSteps; ++s) { proc.voiceSeq[2][s].store (-1); proc.voiceLen[2][s].store (1); }
-        if (auto* p = proc.apvts.getParameter ("master_drive")) p->setValueNotifyingHost (p->convertTo0to1 (0.1f));
-        proc.setStateInformation (mb.getData(), (int) mb.getSize());
-        printf ("DL_STATETEST drum[0][4]=%d drum[2][9]=%d seq[2][6]=%d len[2][6]=%d drive=%.3f\n",
-                proc.drumGrid[0][4].load(), proc.drumGrid[2][9].load(),
-                proc.voiceSeq[2][6].load(), proc.voiceLen[2][6].load(),
-                proc.apvts.getRawParameterValue ("master_drive")->load());
-        return 0;
+        auto restored = std::make_unique<DigilordAudioProcessor>();
+        restored->prepareToPlay (44100.0, 512);
+        restored->setStateInformation (mb.getData(), (int) mb.getSize());
+        const bool ok = restored->drumGrid[0][4].load() == 1 && restored->drumGrid[2][9].load() == 1
+            && restored->customGrid[2][9].load() == 1 && restored->customGrid[0][6].load() == 1
+            && restored->drumGrid[0][6].load() == 0
+            && restored->voiceSeq[2][6].load() == 64 && restored->voiceLen[2][6].load() == 3
+            && restored->voiceSeq[1][4].load() == 36 && restored->voiceAcc[1][4].load() == 1
+            && std::fabs (restored->apvts.getRawParameterValue ("master_drive")->load() - 0.73f) < 0.001f;
+        printf ("DL_PATTERNSTATETEST %s: factory/custom layers, note, length, accent, drive\n", ok ? "PASS" : "FAIL");
+        return ok ? 0 : 1;
     }
     // Optional offline audio smoke-test: run the sequencer on every voice and
     // generate-notes test: fill the viewed voice and count notes (set DL_GENTEST=1, DL_VOICE=<0..4>).
@@ -819,9 +821,15 @@ int main()
     }
     if (std::getenv ("DL_ROLLRUN"))              // arm the sequencer so the roll draws a live playhead
     {
-        proc.uiActiveVoice.store (2);
+        const auto* choice = std::getenv ("DL_VOICE");
+        const int v = choice != nullptr ? juce::jlimit (0, 4, atoi (choice)) : 2;
+        proc.uiActiveVoice.store (v);
         for (int s = 0; s < DigilordAudioProcessor::kRollSteps; ++s)
-            proc.voiceSeq[2][s].store ((s % 5 == 0) ? 52 : (s % 3 == 0 ? 47 : -1));   // scattered notes across lanes
+        {
+            const int note = (s % 5 == 0) ? 52 : (s % 3 == 0 ? 47 : -1);
+            proc.voiceSeq[v][s].store (v == 1 && note >= 0 ? note - 12 : note);
+            if (v == 1 && note >= 0) proc.voiceAcc[v][s].store (s % 2 == 0 ? 1 : 0);
+        }
         proc.uiRun.store (true);
         juce::AudioBuffer<float> buf (2, 256); juce::MidiBuffer midi;
         for (int blk = 0; blk < 10; ++blk) { buf.clear(); proc.processBlock (buf, midi); }
