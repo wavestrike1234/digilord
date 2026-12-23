@@ -174,64 +174,30 @@ public:
     {
         const auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height)
                                 .reduced (2.0f);
-        const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.44f;
+        const float cx = bounds.getCentreX(), cy = bounds.getCentreY();
+        const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.42f;
         if (radius < 2.0f) return;
-
-        // Early desktop-audio dial: a tiny bitmap of a raised gray cap, not
-        // a black outlined symbol. Match the tracker font's logical pixels and
-        // the molded panel's upper-left light / lower-right shadow.
-        const auto dial = juce::Rectangle<float> (2.0f * radius, 2.0f * radius)
-                             .withCentre (bounds.getCentre());
-        const int n = juce::jmax (5, juce::roundToInt (dial.getWidth() / dl::classicPixelPitch));
-        juce::Image bitmap (juce::Image::ARGB, n, n, true);
-        const float angle = startAngle + pos * (endAngle - startAngle);
-        const float sn = std::sin (angle), cs = std::cos (angle);
         const bool engaged = slider.isMouseOverOrDragging();
-        const bool enabled = slider.isEnabled();
+        const float ringWidth = juce::jlimit (1.75f, 2.15f, radius * 0.18f);
+        // Same physical pixels as the tracker font, not a smooth vector ring.
+        // The centre stays empty. Thin charcoal linework replaces the heavy black ring.
+        dl::pixelCanvas (g, bounds, [&] (juce::Graphics& raster)
         {
-            juce::Image::BitmapData px (bitmap, juce::Image::BitmapData::writeOnly);
-            const float halfPixel = 1.0f / (float) n; // in unit-radius coordinates
-            for (int row = 0; row < n; ++row)
-                for (int col = 0; col < n; ++col)
-                {
-                    const float u = (2.0f * ((float) col + 0.5f) / (float) n) - 1.0f;
-                    const float v = (2.0f * ((float) row + 0.5f) / (float) n) - 1.0f;
-                    const float r = std::sqrt (u*u + v*v);
-                    if (r > 1.0f) continue;
-
-                    // Finite gray ramp: the rim is light at 10 o'clock and
-                    // dark at 4 o'clock, just like the square desktop buttons.
-                    const float light = -(u + v) * 0.70710678f;
-                    int shade;
-                    if (r > 0.70f)
-                        shade = light > 0.35f ? 244 : light > 0.0f ? 218
-                              : light > -0.36f ? 141 : 91;
-                    else
-                        shade = light > 0.32f ? 226 : light > -0.22f ? 209 : 185;
-
-                    if (engaged && enabled && r <= 0.70f)
-                        shade = juce::jmin (241, shade + 12);
-
-                    // A short recessed position notch, not a full-radius
-                    // pointer or a central circle. The deepest gray is only
-                    // used for the notch; no pure black anywhere in the cap.
-                    const float along = u * sn - v * cs;
-                    const float across = u * cs + v * sn;
-                    if (along >= 0.29f && along <= 0.78f)
-                    {
-                        if (std::abs (across) <= juce::jmax (0.09f, halfPixel * 1.08f))
-                            shade = 68;
-                        else if (across > 0.0f && across < halfPixel * 2.0f)
-                            shade = 241;
-                    }
-                    if (! enabled) shade = (shade + 3 * 188) / 4;
-                    const auto gray = (juce::uint8) shade;
-                    px.setPixelColour (col, row, juce::Colour (gray, gray, gray));
-                }
-        }
-        juce::Graphics::ScopedSaveState restore (g);
-        g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
-        g.drawImage (bitmap, dial);
+            const auto dial = juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre ({ cx, cy });
+            raster.setColour (juce::Colour (0xffd8d8d8));
+            raster.drawEllipse (dial.translated (-0.8f, -0.8f), 1.3f);
+            raster.setColour (juce::Colour (0xff999999));
+            raster.drawEllipse (dial.translated (0.8f, 0.8f), 1.3f);
+            raster.setColour (engaged ? juce::Colour (0xffa8a8a8) : dl::surface);
+            raster.fillEllipse (dial);
+            raster.setColour (slider.isEnabled() ? juce::Colour (0xff454545) : juce::Colour (0xff858585));
+            raster.drawEllipse (dial.reduced (ringWidth * 0.45f), ringWidth);
+            const float angle = startAngle + pos * (endAngle - startAngle);
+            const float sn = std::sin (angle), cs = std::cos (angle);
+            raster.drawLine (cx + sn * radius * 0.20f, cy - cs * radius * 0.20f,
+                             cx + sn * radius * 0.78f, cy - cs * radius * 0.78f,
+                             juce::jmax (1.75f, ringWidth * 0.90f));
+        });
     }
 
     void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
