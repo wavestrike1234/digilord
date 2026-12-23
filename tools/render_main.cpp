@@ -799,6 +799,34 @@ int main()
 
     // Verify the visual envelopes are derived from actual audio and that muting
     // lets every light decay. No synthetic meter values in the production path.
+    if (std::getenv ("DL_RAINTEST"))
+    {
+        lantern::RainClock c;
+        c.initialise (false, false, false, 0);
+        const bool idle = ! c.active();
+        c.update (true, true, false, 0, 1000.0);
+        const bool starts = c.active() && c.starting && c.age == 0.0f;
+        const auto first = c.seed;
+        c.update (true, true, false, 0, 4600.0);
+        const bool fades = c.active() && c.fade() > 0.0f && c.fade() < 0.6f && c.seed == first;
+        c.update (true, true, false, 0, 5000.0);
+        const bool ends = ! c.active() && c.fade() == 0.0f;
+        c.update (true, true, false, 0, 5500.0);
+        const bool noRepeat = ! c.active() && c.seed == first;
+        c.update (false, false, false, 0, 6000.0);
+        const bool stops = c.active() && ! c.starting && c.seed != first;
+        c.update (false, false, false, 0, 10000.0);
+        const bool stopEnds = ! c.active();
+        c.trigger (true, 11000.0);
+        const auto direct = c.seed;
+        c.update (true, true, false, 0, 11033.0);
+        const bool dedup = c.seed == direct && c.age < 0.04f;
+        const bool ok = idle && starts && fades && ends && noRepeat && stops && stopEnds && dedup;
+        printf ("DL_RAINTEST idle=%d start=%d fade=%d 4sec=%d noRepeat=%d stop=%d stopEnds=%d dedup=%d %s\n",
+                idle, starts, fades, ends, noRepeat, stops, stopEnds, dedup, ok ? "PASS" : "FAIL");
+        return ok ? 0 : 2;
+    }
+
     if (std::getenv ("DL_WELLTEST"))
     {
         auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
@@ -985,6 +1013,12 @@ int main()
           if (s % 8 == 0) proc.customGrid[2][s].store (1);   // lane 2: over the red hits
           if (s % 2 == 0) proc.customGrid[5][s].store (1); } // lane 5: mixed
     }
+    if (std::getenv ("DL_WELLDEMO") || std::getenv ("DL_WELLRAIN"))
+    {
+        proc.uiRun.store (false);
+        juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+        proc.processBlock (b, m);
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
     if (const char* fv = std::getenv ("DL_M2FLIP"))   // start on one engine, then CLICK the SH/TB selector to flip
@@ -1018,7 +1052,9 @@ int main()
             for (int k = 0; k < 36; ++k)
             {
                 b.clear(); proc.processBlock (b, m); m.clear();
-                if (k % 3 == 0) well->updateWellLights (cursor, mode != 0);
+                if (k % 3 == 0)
+                    well->updateWellLights (cursor, mode != 0,
+                        std::getenv ("DL_WELLRAIN") ? 1000.0 + (double) k * 62.0 : -1.0);
             }
         }
     }
@@ -1027,13 +1063,15 @@ int main()
         auto* well = dynamic_cast<DigilordAudioProcessorEditor*> (ed.get());
         if (well == nullptr) return 3;
         auto dir = juce::File ("/tmp/digilord-well-demo"); dir.createDirectory();
-        const int blocksPerFrame = 7, frames = 48;
+        const int blocksPerFrame = 7, frames = 120;
         juce::AudioBuffer<float> b (2, 512), audio (2, frames * blocksPerFrame * 512);
-        juce::MidiBuffer m; proc.uiRun.store (true);
+        juce::MidiBuffer m; proc.uiRun.store (false);
         int sample = 0;
         const auto size = ed->getLocalBounds();
         for (int f = 0; f < frames; ++f)
         {
+            if (f == 2) proc.uiRun.store (true);
+            if (f == 62) proc.uiRun.store (false);
             const float stage = (float) f / (float) (frames - 1);
             auto cursor = juce::Point<int> ((int) (size.getWidth() * (0.18f + 0.55f * stage)),
                 (int) (size.getHeight() * (0.16f + 0.70f * stage + 0.10f * std::sin (stage * juce::MathConstants<float>::twoPi))));
@@ -1042,7 +1080,7 @@ int main()
                 b.clear(); proc.processBlock (b, m); m.clear();
                 for (int ch = 0; ch < 2; ++ch) audio.copyFrom (ch, sample, b, ch, 0, 512);
                 sample += 512;
-                if (j % 3 == 0) well->updateWellLights (cursor, true);
+                if (j % 3 == 0) well->updateWellLights (cursor, true, 1000.0 + (double) sample / 44.1);
             }
             auto snap = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
             auto out = dir.getChildFile (juce::String::formatted ("frame%03d.png", f));

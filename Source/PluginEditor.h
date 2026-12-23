@@ -6,6 +6,7 @@
 #endif
 #include "PluginProcessor.h"
 #include "DigilordLookAndFeel.h"
+#include "LanternFauna.h"
 #include "DigilordParams.h"
 #include "TapeDisplay.h"
 #include "ScratchDisplay.h"
@@ -100,7 +101,7 @@ public:
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     // UI frame update, also used by the deterministic screenshot harness.
-    void updateWellLights (juce::Point<int> mouse, bool inside);
+    void updateWellLights (juce::Point<int> mouse, bool inside, double nowMs = -1.0);
 
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -223,6 +224,10 @@ private:
     float wellDrums = 0.0f, wellSynth = 0.0f, wellMaster = 0.0f, wellBeat = 0.0f;
     float wellPulse = 0.0f, wellLantern = 0.0f;
     juce::Point<float> wellMouse;
+    lantern::RainClock wellRain;
+    void startWellRain (bool play);
+    void drawWellFauna (juce::Graphics& g);
+
     juce::Colour wellWarm { 0xffd68a91 }, wellCool { 0xff6b9cbd }, wellMain { 0xff8be9cb };
     juce::Colour wellPanelColour (const juce::String&, juce::Rectangle<int>) const;
 

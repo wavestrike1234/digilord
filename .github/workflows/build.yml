@@ -71,10 +71,11 @@ jobs:
           DL_PATTERNSTATETEST=1 xvfb-run -a "$render"
           DL_AUDIOTEST=1 xvfb-run -a "$render"
           DL_WELLTEST=1 xvfb-run -a "$render"
-          DL_VOICE=1 DL_CUSTOMKIT=1 DL_ROLLRUN=1 DL_WELLFRAME=1 xvfb-run -a "$render"
+          DL_RAINTEST=1 xvfb-run -a "$render"
+          DL_VOICE=1 DL_CUSTOMKIT=1 DL_ROLLRUN=1 DL_WELLFRAME=1 DL_WELLRAIN=1 xvfb-run -a "$render"
           test -s /tmp/dl_editor.png
           mv /tmp/dl_editor.png previews/digilord-editor.png
-          DL_VOICE=1 DL_CUSTOMKIT=1 DL_ROLLRUN=1 DL_WELLFRAME=1 DL_SCALE=2 xvfb-run -a "$render"
+          DL_VOICE=1 DL_CUSTOMKIT=1 DL_ROLLRUN=1 DL_WELLFRAME=1 DL_WELLRAIN=1 DL_SCALE=2 xvfb-run -a "$render"
           test -s /tmp/dl_editor.png
           mv /tmp/dl_editor.png previews/digilord-editor-2x.png
 

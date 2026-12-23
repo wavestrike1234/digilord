@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.254 LANTERN"
+#define DL_BUILD "v10.256 LANTERN"
 
 namespace {
     const juce::Colour vectorBase   (0xff05040b);
@@ -282,7 +282,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     runButton.setClickingTogglesState (true);
     runButton.setColour (juce::TextButton::buttonColourId, dl::blue);
     runButton.setColour (juce::TextButton::buttonOnColourId, dl::green);
-    runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
+    runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); startWellRain (runButton.getToggleState()); };
     makeBacklit (runButton, 0xff90e7bf);              // PLAY bright violet
     runButton.getProperties().set ("xport", 0);       // play triangle symbol
     addAndMakeVisible (runButton);
@@ -998,9 +998,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             };
         tapeBtns[5]->setToggleState (true, juce::dontSendNotification);   // PLAY lit by default
         tapeBtns[5]->onClick = [this] { proc.uiTapeStopped.store (false); proc.uiTapeRev.store (false); proc.uiTapeStutter.store (0);
-                                        tapeBtns[6]->setToggleState (false, juce::dontSendNotification); };
+                                        tapeBtns[6]->setToggleState (false, juce::dontSendNotification); startWellRain (true); };
         // STOP = latch: click engages the motor brake and stays lit; click again (or PLAY) releases
-        tapeBtns[6]->onClick = [this] { proc.uiTapeStopped.store (tapeBtns[6]->getToggleState()); };
+        tapeBtns[6]->onClick = [this] { proc.uiTapeStopped.store (tapeBtns[6]->getToggleState()); startWellRain (! tapeBtns[6]->getToggleState()); };
         // REV = momentary: engaged + lit only while the mouse is held down
         tapeBtns[7]->onStateChange = [this]
         {
@@ -1033,6 +1033,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     setOpaque (true);   // editor fills its bounds -> JUCE skips compositing anything beneath it
     setSize ((int) (kDesignW * 0.75), (int) (kDesignH * 0.75));
     updateVisibility();
+    wellRain.initialise (proc.uiRun.load(), proc.running.load(), proc.uiTapeStopped.load(), proc.uiSongRun.load());
     startTimerHz (30);
 
 #if DL_USE_OPENGL
@@ -3019,8 +3020,17 @@ void DigilordAudioProcessorEditor::resized()
 }
 
 //==============================================================================
-void DigilordAudioProcessorEditor::updateWellLights (juce::Point<int> mouse, bool inside)
+void DigilordAudioProcessorEditor::startWellRain (bool play)
 {
+    wellRain.trigger (play, juce::Time::getMillisecondCounterHiRes());
+    repaint();
+}
+
+void DigilordAudioProcessorEditor::updateWellLights (juce::Point<int> mouse, bool inside, double nowMs)
+{
+    if (nowMs < 0.0) nowMs = juce::Time::getMillisecondCounterHiRes();
+    const bool rainDirty = wellRain.update (proc.uiRun.load(), proc.running.load(),
+                                           proc.uiTapeStopped.load(), proc.uiSongRun.load(), nowMs);
     const auto old = wellMain;
     const float oldDrum = wellDrums, oldSynth = wellSynth, oldMaster = wellMaster, oldBeat = wellBeat, oldLantern = wellLantern;
     const auto lastMouse = wellMouse;
@@ -3052,7 +3062,7 @@ void DigilordAudioProcessorEditor::updateWellLights (juce::Point<int> mouse, boo
     wellLantern += ((inside ? 1.0f : 0.0f) - wellLantern) * 0.42f;
     if (wellLantern < 0.005f) wellLantern = 0.0f;
     if (wellLantern > 0.995f) wellLantern = 1.0f;
-    if (old != wellMain || std::abs (wellDrums - oldDrum) > 0.005f
+    if (rainDirty || old != wellMain || std::abs (wellDrums - oldDrum) > 0.005f
         || std::abs (wellSynth - oldSynth) > 0.005f || std::abs (wellMaster - oldMaster) > 0.005f
         || (proc.running.load() && oldBeat != wellBeat)
         || std::abs (wellLantern - oldLantern) > 0.001f || lastMouse != wellMouse)
@@ -3140,6 +3150,36 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     }
 }
 
+void DigilordAudioProcessorEditor::drawWellFauna (juce::Graphics& g)
+{
+    static const juce::Image rabbit = lantern::makeSprite (lantern::rabbit);
+    static const juce::Image cat = lantern::makeSprite (lantern::cat);
+    static const juce::Image giraffe = lantern::makeSprite (lantern::giraffe);
+    static const juce::Image lizard = lantern::makeSprite (lantern::lizard);
+    static const juce::Image owl = lantern::makeSprite (lantern::owl);
+    auto statue = [&] (const juce::Image& sprite, juce::Rectangle<int> panel,
+                        float x, float y, float height, float base)
+    {
+        if (panel.isEmpty()) return;
+        const auto b = panel.toFloat();
+        const auto centre = juce::Point<float> (b.getX() + b.getWidth() * x, b.getY() + b.getHeight() * y);
+        const auto target = juce::Rectangle<float> (height * 36.0f / 44.0f, height).withCentre (centre);
+        const float nearness = juce::jlimit (0.0f, 1.0f, 1.0f - centre.getDistanceFrom (wellMouse) / 220.0f) * wellLantern;
+        const float alpha = juce::jlimit (0.0f, 0.91f, base + 0.14f * wellMaster + 0.40f * nearness);
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (panel.reduced (4));
+        // The carved animals sit behind every label, control and note. Their
+        // shades brighten when the lantern reaches them; eyes stay discernible.
+        lantern::drawFauna (g, sprite, target, alpha);
+    };
+    // Place the guardians in existing chambers, not in the sequencer's cells.
+    statue (rabbit,  rDrums, 0.69f, 0.60f, 144.0f, 0.51f);
+    statue (lizard,  rDrums, 0.88f, 0.65f, 116.0f, 0.43f);
+    statue (cat,     rFX,    0.61f, 0.53f, 132.0f, 0.41f);
+    statue (owl,     rVoice, 0.054f,0.74f, 100.0f, 0.52f);
+    statue (giraffe, rTape,  0.82f, 0.54f, 158.0f, 0.46f);
+}
+
 void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.addTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kDesignW));  // scale to window
@@ -3220,6 +3260,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 juce::Justification::right);
 
     for (auto& p : gPanels) panelBox (g, p.r, p.title);
+    drawWellFauna (g);
 
     // SIDECHAIN meter across the top of the cassette: label + segmented pump meter
     // (sidechain meter now lives on the cassette OLED — see TapeDisplay)
@@ -3830,9 +3871,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 
 void DigilordAudioProcessorEditor::paintOverChildren (juce::Graphics& g)
 {
-    if (wellLantern <= 0.0f) return;
     const float scale = (float) getWidth() / (float) kDesignW;
     g.addTransform (juce::AffineTransform::scale (scale));
+    if (wellLantern > 0.0f)
+    {
     const auto pos = wellMouse;
     // Leave text and hit targets readable outside the pool. No custom cursor and
     // no event-intercepting component; the normal cursor remains above the light.
@@ -3861,6 +3903,9 @@ void DigilordAudioProcessorEditor::paintOverChildren (juce::Graphics& g)
         g.fillRect (gx, gy, 2.0f, 2.0f);
         if (i % 3 == 0) { g.fillRect (gx - 2.0f, gy + 0.5f, 6.0f, 1.0f); g.fillRect (gx + 0.5f, gy - 2.0f, 1.0f, 6.0f); }
     }
+    }
+    lantern::drawRain (g, wellRain, (float) kDesignW, (float) kDesignH);
+    lantern::drawRaster (g, (float) kDesignW, (float) kDesignH);
 }
 
 //==============================================================================
@@ -4317,7 +4362,8 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     if (songView() && ! rRollGrid.isEmpty() && rRollGrid.contains (p))
     {
         auto toggleMode = [this] (int m) {
-            proc.uiSongRun.store (proc.uiSongRun.load() == m ? 0 : m); repaintDesign (rRoll); };
+            const int mode = proc.uiSongRun.load() == m ? 0 : m;
+            proc.uiSongRun.store (mode); startWellRain (mode != 0); repaintDesign (rRoll); };
         if (songRunBtnRect().contains (p))  { toggleMode (1); return; }
         if (songLoopBtnRect().contains (p)) { toggleMode (2); return; }
         for (int i = 0; i < DigilordAudioProcessor::kSongBlocks; ++i)
