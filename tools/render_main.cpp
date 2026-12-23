@@ -805,25 +805,46 @@ int main()
         c.initialise (false, false, false, 0);
         const bool idle = ! c.active();
         c.update (true, true, false, 0, 1000.0);
-        const bool starts = c.active() && c.starting && c.age == 0.0f;
-        const auto first = c.seed;
-        c.update (true, true, false, 0, 4600.0);
-        const bool fades = c.active() && c.fade() > 0.0f && c.fade() < 0.6f && c.seed == first;
+        const bool starts = c.playBurst.active() && c.starting && c.age == 0.0f;
+        const auto first = c.playBurst.seed;
+        const double endPlay = c.playBurst.started + (double) c.playBurst.duration * 1000.0;
         c.update (true, true, false, 0, 5000.0);
-        const bool ends = ! c.active() && c.fade() == 0.0f;
-        c.update (true, true, false, 0, 5500.0);
-        const bool noRepeat = ! c.active() && c.seed == first;
-        c.update (false, false, false, 0, 6000.0);
-        const bool stops = c.active() && ! c.starting && c.seed != first;
-        c.update (false, false, false, 0, 10000.0);
-        const bool stopEnds = ! c.active();
-        c.trigger (true, 11000.0);
+        const bool stillFalling = c.playBurst.active() && c.playBurst.fade() == 1.0f && c.playBurst.seed == first;
+        c.update (false, false, false, 0, 5500.0);
+        const bool preserves = c.playBurst.active() && c.playBurst.seed == first && c.stopBurst.active();
+        const double endStop = c.stopBurst.started + 4000.0;
+        c.update (false, false, false, 0, endStop - 400.0);
+        const bool fades = c.stopBurst.active() && c.stopBurst.fade() > 0.0f && c.stopBurst.fade() < 0.6f;
+        c.update (false, false, false, 0, endStop + 1.0);
+        const bool stopEnds = ! c.stopBurst.active();
+        bool fullDescent = true, stepped = false;
+        for (int i = 0; i < lantern::playFireflies; ++i)
+        {
+            const auto m = lantern::makeFirefly (first, i, true);
+            const auto end = m.position (c.playBurst.duration - m.born, i, lantern::playFireflies, 1600.0f);
+            fullDescent = fullDescent && end.y > lantern::fireflyScreenHeight + 20.0f && m.speed <= 180.0f;
+            for (int j = 1; j < 20; ++j)
+            {
+                const auto a = m.position ((float) j / 10.0f, i, lantern::playFireflies, 1600.0f);
+                const auto b = m.position ((float) (j - 1) / 10.0f, i, lantern::playFireflies, 1600.0f);
+                stepped = stepped || (std::abs (a.x - b.x) >= 3.0f && std::fmod (a.x, 3.0f) == 0.0f && std::fmod (a.y, 3.0f) == 0.0f);
+            }
+        }
+        c.update (false, false, false, 0, juce::jmax (endPlay, endStop) + 50.0);
+        const bool ends = ! c.active();
+        c.update (false, false, false, 0, juce::jmax (endPlay, endStop) + 500.0);
+        const bool noRepeat = ! c.active() && c.playBurst.seed == first;
+        const double later = juce::jmax (endPlay, endStop) + 600.0;
+        c.trigger (true, later);
         const auto direct = c.seed;
-        c.update (true, true, false, 0, 11033.0);
+        c.update (true, true, false, 0, later + 33.0);
         const bool dedup = c.seed == direct && c.age < 0.04f;
-        const bool ok = idle && starts && fades && ends && noRepeat && stops && stopEnds && dedup;
-        printf ("DL_RAINTEST idle=%d start=%d fade=%d 4sec=%d noRepeat=%d stop=%d stopEnds=%d dedup=%d %s\n",
-                idle, starts, fades, ends, noRepeat, stops, stopEnds, dedup, ok ? "PASS" : "FAIL");
+        const auto repeatSeed = c.playBurst.seed;
+        c.trigger (true, later + 200.0);
+        const bool noFlood = c.playBurst.seed == repeatSeed && lantern::playFireflies == 12 && lantern::stopFireflies == 6;
+        const bool ok = idle && starts && stillFalling && preserves && fades && stopEnds && fullDescent && stepped && ends && noRepeat && dedup && noFlood;
+        printf ("DL_RAINTEST idle=%d start=%d beyond4sec=%d preservesPlay=%d stopFade=%d stopEnds=%d fullDescent=%d stepped=%d ends=%d noRepeat=%d dedup=%d noFlood=%d %s\n",
+                idle, starts, stillFalling, preserves, fades, stopEnds, fullDescent, stepped, ends, noRepeat, dedup, noFlood, ok ? "PASS" : "FAIL");
         return ok ? 0 : 2;
     }
 
@@ -1063,7 +1084,7 @@ int main()
         auto* well = dynamic_cast<DigilordAudioProcessorEditor*> (ed.get());
         if (well == nullptr) return 3;
         auto dir = juce::File ("/tmp/digilord-well-demo"); dir.createDirectory();
-        const int blocksPerFrame = 7, frames = 120;
+        const int blocksPerFrame = 7, frames = 205;
         juce::AudioBuffer<float> b (2, 512), audio (2, frames * blocksPerFrame * 512);
         juce::MidiBuffer m; proc.uiRun.store (false);
         int sample = 0;
@@ -1071,7 +1092,7 @@ int main()
         for (int f = 0; f < frames; ++f)
         {
             if (f == 2) proc.uiRun.store (true);
-            if (f == 62) proc.uiRun.store (false);
+            if (f == 150) proc.uiRun.store (false);
             const float stage = (float) f / (float) (frames - 1);
             auto cursor = juce::Point<int> ((int) (size.getWidth() * (0.18f + 0.55f * stage)),
                 (int) (size.getHeight() * (0.16f + 0.70f * stage + 0.10f * std::sin (stage * juce::MathConstants<float>::twoPi))));

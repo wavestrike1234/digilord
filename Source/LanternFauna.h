@@ -262,17 +262,106 @@ namespace lantern
         g.drawImage (sprite, bounds);
     }
 
-    // One instance per editor. Time is monotonic elapsed milliseconds;
-    // using wall time also lets the shower finish after the audio host stops.
+    inline unsigned mixBits (unsigned x)
+    {
+        x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15;
+        x *= 0x846ca68bu; x ^= x >> 16;
+        return x;
+    }
+
+    inline float random01 (unsigned seed)
+    {
+        return (float) (mixBits (seed) & 0xffffu) / 65535.0f;
+    }
+
+    // The fixed design height is the same at all editor zooms.
+    constexpr float fireflyScreenHeight = 1236.0f;
+    constexpr int playFireflies = 12, stopFireflies = 6;
+    constexpr float fireflyPixel = 3.0f;
+    constexpr float fireflyExitMargin = 24.0f;
+
+    struct FireflyMotion
+    {
+        unsigned key;
+        float born, speed;
+
+        float timeToExit (float height) const
+        {
+            // Includes the full sprite and halo, not just its centre point.
+            return born + (height + fireflyExitMargin + 18.0f) / speed;
+        }
+
+        juce::Point<float> position (float age, int index, int count, float width) const
+        {
+            // Each firefly occupies a slightly jittered column, avoiding clumps.
+            const float u = ((float) index + 0.16f + 0.68f * random01 (key + 2u)) / (float) count;
+            const float x0 = 24.0f + u * (width - 48.0f);
+            // A held, discrete path rather than a smooth diagonal streak. Each
+            // flutter changes direction on the same 3px grid as the phosphor.
+            const float tick = std::floor (age * (6.0f + 3.0f * random01 (key + 4u)));
+            const float phase = random01 (key + 5u) * 6.2831853f;
+            const float sway = std::sin (tick * 0.72f + phase) * (11.0f + 13.0f * random01 (key + 6u));
+            const float jitter = (random01 (key + (unsigned) juce::jmax (0.0f, tick) * 313u + 17u) - 0.5f) * 8.0f;
+            const float x = juce::jlimit (9.0f, width - 9.0f, std::round ((x0 + sway + jitter) / fireflyPixel) * fireflyPixel);
+            const float y = std::round ((-18.0f + speed * age) / fireflyPixel) * fireflyPixel;
+            return { x, y };
+        }
+    };
+
+    inline FireflyMotion makeFirefly (unsigned seed, int index, bool play)
+    {
+        const unsigned key = (unsigned) index * 1013u + seed * 7001u;
+        // All births occur in the initial short burst. Slower constant gravity
+        // gives the reference-like floating, rather than a rain-streak look.
+        return { key, random01 (key + 1u) * (play ? 1.55f : 0.85f),
+                 125.0f + 55.0f * random01 (key + 3u) };
+    }
+
+    inline float playDescentDuration (unsigned seed)
+    {
+        float end = 0.0f;
+        for (int i = 0; i < playFireflies; ++i)
+            end = juce::jmax (end, makeFirefly (seed, i, true).timeToExit (fireflyScreenHeight));
+        return end;
+    }
+
+    struct RainBurst
+    {
+        double started = -1.0;
+        float age = 0.0f, duration = 0.0f;
+        unsigned seed = 0;
+        bool play = false;
+
+        bool active() const { return started >= 0.0 && age < duration; }
+        void refresh (double now)
+        {
+            if (started >= 0.0)
+                age = (float) juce::jlimit (0.0, (double) duration, (now - started) / 1000.0);
+        }
+        void launch (unsigned s, bool p, double now)
+        {
+            seed = s; play = p; started = now; age = 0.0f;
+            duration = p ? playDescentDuration (s) : 4.0f;
+        }
+        float fade() const
+        {
+            // A Play firefly is never time-faded halfway down the screen.
+            // STOP retains the original four-second fade-out.
+            return ! active() ? 0.0f : play ? 1.0f : juce::jlimit (0.0f, 1.0f, (duration - age) / 0.85f);
+        }
+    };
+
+    // One per editor; monotonic time continues even after the audio host stops.
+    // A stop burst is separate so Play travellers are allowed to finish falling.
     struct RainClock
     {
-        static constexpr double durationMs = 4000.0;
         double started = -1.0;
-        float age = 4.0f;
+        float age = 0.0f;
         bool starting = true, manual = false, ready = false;
         bool armed = false, running = false, tapeStopped = false;
         int song = 0;
         unsigned seed = 1;
+        RainBurst playBurst, stopBurst;
 
         void initialise (bool a, bool r, bool t, int s)
         { armed = a; running = r; tapeStopped = t; song = s; ready = true; }
@@ -281,14 +370,18 @@ namespace lantern
         {
             starting = play; started = now; age = 0.0f; manual = direct;
             ++seed;
+            playBurst.refresh (now);
+            stopBurst.refresh (now);
+            if (play)
+            {
+                // Repeated play presses never cancel an in-flight descent or
+                // multiply the particle count. The next idle Play launches anew.
+                if (! playBurst.active()) playBurst.launch (seed, true, now);
+            }
+            else stopBurst.launch (seed, false, now);
         }
 
-        bool active() const { return age >= 0.0f && age < 4.0f; }
-        float fade() const
-        {
-            // A gentle final second of the exact four-second shower.
-            return active() ? juce::jlimit (0.0f, 1.0f, (4.0f - age) / 0.85f) : 0.0f;
-        }
+        bool active() const { return playBurst.active() || stopBurst.active(); }
 
         bool update (bool a, bool r, bool t, int s, double now)
         {
@@ -297,66 +390,55 @@ namespace lantern
             if (a != armed || r != running || t != tapeStopped || s != song)
             {
                 const bool play = s != song ? s != 0 : t != tapeStopped ? ! t : a != armed ? a : r;
-                // A button press changes the same atomics as the timer observes.
-                // Keep its original timestamp rather than starting two showers.
+                // Deduplicate a direct button event from the observed atomics.
                 if (! (manual && play == starting && started >= 0.0 && now - started < 250.0 && now >= started))
                     trigger (play, now, false);
                 initialise (a, r, t, s);
             }
-            if (started >= 0.0)
-                age = (float) juce::jlimit (0.0, 4.0, (now - started) / 1000.0);
+            if (started >= 0.0) age = (float) juce::jmax (0.0, (now - started) / 1000.0);
+            playBurst.refresh (now);
+            stopBurst.refresh (now);
             return was || active();
         }
     };
 
-    inline unsigned mixBits (unsigned x)
+    inline void drawFireflyBurst (juce::Graphics& g, const RainBurst& burst, float width, float height)
     {
-        x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15;
-        x *= 0x846ca68bu; x ^= x >> 16;
-        return x;
-    }
-    inline float random01 (unsigned seed)
-    {
-        return (float) (mixBits (seed) & 0xffffu) / 65535.0f;
+        if (! burst.active()) return;
+        const int count = burst.play ? playFireflies : stopFireflies;
+        const float fade = burst.fade();
+        for (int i = 0; i < count; ++i)
+        {
+            const auto motion = makeFirefly (burst.seed, i, burst.play);
+            const float age = burst.age - motion.born;
+            if (age < 0.0f) continue;
+            const auto pos = motion.position (age, i, count, width);
+            if (pos.y < -fireflyExitMargin || pos.y > height + fireflyExitMargin) continue;
+            const float a = fade * juce::jlimit (0.0f, 1.0f, age * 5.0f);
+            const auto gold = juce::Colour (0xffffbd35).interpolatedWith (juce::Colour (0xffffdf67), random01 (motion.key + 8u) * 0.65f);
+            const float rad = 7.5f + random01 (motion.key + 9u) * 4.0f;
+            // A gold halo and a changing little pixel-cross, as in the reference.
+            // No long vertical tail: each is a floating firefly, not a raindrop.
+            juce::ColourGradient halo (gold.withAlpha (a * 0.57f), pos,
+                                       gold.withAlpha (0.0f), pos.translated (rad, 0), true);
+            g.setGradientFill (halo);
+            g.fillEllipse (juce::Rectangle<float> (rad * 2.0f, rad * 2.0f).withCentre (pos));
+            const int flutter = (int) std::floor (age * 8.0f + random01 (motion.key + 10u) * 3.0f) % 3;
+            const float size = 2.4f;
+            const float left = flutter == 1 ? 3.0f : 1.0f;
+            const float right = flutter == 2 ? 3.0f : 1.0f;
+            g.setColour (gold.withAlpha (a));
+            g.fillRect (pos.x - left - size, pos.y - 1.0f, left + right + size * 2.0f, 2.0f);
+            g.fillRect (pos.x - 1.0f, pos.y - 3.6f, 2.0f, 7.2f);
+            g.setColour (juce::Colour (0xffffed91).withAlpha (a));
+            g.fillRect (pos.x - 1.5f, pos.y - 1.5f, 3.0f, 3.0f);
+        }
     }
 
     inline void drawRain (juce::Graphics& g, const RainClock& rain, float width, float height)
     {
-        if (! rain.active()) return;
-        const float t = rain.age, fade = rain.fade();
-        const juce::Colour firefly (rain.starting ? 0xfffaff9b : 0xffe4d6ff);
-        // Sparse original phosphor motes. Delayed births, different gravity-like
-        // velocities and caps; no allocations, no repeated spawn after four seconds.
-        for (int i = 0; i < 92; ++i)
-        {
-            const unsigned key = (unsigned) i * 1013u + rain.seed * 7001u;
-            const float born = random01 (key + 1u) * 2.45f;
-            const float age = t - born;
-            if (age < 0.0f) continue;
-            const float x0 = 14.0f + random01 (key + 2u) * (width - 28.0f);
-            const float speed = 125.0f + 290.0f * random01 (key + 3u);
-            const float drift = 9.0f * (random01 (key + 4u) - 0.5f);
-            const float x = std::round ((x0 + drift * age + std::sin (age * 2.0f + (float) i) * 4.0f) / 2.0f) * 2.0f;
-            const float y = std::round ((-25.0f + speed * age + 19.0f * age * age) / 2.0f) * 2.0f;
-            if (y < -22.0f || y > height + 12.0f) continue;
-            const float size = 2.2f + 2.2f * random01 (key + 5u);
-            const float a = fade * juce::jlimit (0.0f, 1.0f, age * 9.0f);
-            const auto c = firefly.interpolatedWith (juce::Colour (0xff6bece7), random01 (key + 6u) * 0.40f);
-            const float rad = size * 3.2f;
-            const juce::Point<float> pos (x, y);
-            juce::ColourGradient halo (c.withAlpha (a * 0.40f), pos,
-                                       c.withAlpha (0.0f), pos.translated (rad, 0), true);
-            g.setGradientFill (halo);
-            g.fillEllipse (juce::Rectangle<float> (rad * 2.0f, rad * 2.0f).withCentre (pos));
-            g.setColour (c.withAlpha (a * 0.44f));
-            g.fillRect (x - 0.7f, y - size * (2.0f + random01 (key + 7u) * 2.8f), 1.4f,
-                        size * (2.0f + random01 (key + 7u) * 2.8f));
-            g.setColour (c.withAlpha (a * 0.95f));
-            g.fillRect (x - size * 0.5f, y - 1.0f, size, 2.0f);
-            g.fillRect (x - 1.0f, y - size * 0.5f, 2.0f, size);
-            g.setColour (juce::Colours::white.withAlpha (a * 0.88f));
-            g.fillRect (x - 1.0f, y - 1.0f, 2.0f, 2.0f);
-        }
+        drawFireflyBurst (g, rain.playBurst, width, height);
+        drawFireflyBurst (g, rain.stopBurst, width, height);
     }
 
     inline void drawRaster (juce::Graphics& g, float width, float height)
