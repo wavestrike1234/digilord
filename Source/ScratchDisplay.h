@@ -2,7 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "DigilordLookAndFeel.h"
-#include "BinaryData.h"
+#include <cmath>
 
 //==============================================================================
 // OLED line-drawing of a DJ turntable (matches the cassette TapeDisplay style):
@@ -58,65 +58,100 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        auto b = getLocalBounds().toFloat();
-        // OLED bezel + screen (identical treatment to the cassette display)
-        g.setColour (juce::Colour (0xff101113));
-        g.fillRoundedRectangle (b, 6.0f);
-        g.setColour (dl::phos.withAlpha (0.35f));
-        g.drawRoundedRectangle (b.reduced (1.2f), 6.0f, 1.2f);
-        auto scr = b.reduced (5.0f);
-        g.setColour (dl::oledBg);
-        g.fillRoundedRectangle (scr, 4.0f);
+        const auto b = getLocalBounds().toFloat();
+        if (b.getWidth() < 16.0f || b.getHeight() < 16.0f)
+            return;
 
-        const juce::Colour ph = (fxActive || grabbed) ? juce::Colour (0xffb266ff) : dl::phos;
+        const juce::Colour bg (0xff090611), dim (0xff563581), mid (0xffa979e8),
+                           bright (0xffd994ff), ink (0xffeed8ff);
+        const auto ph = (fxActive || grabbed) ? ink : bright;
+        g.setColour (bg);
+        g.fillRect (b);
+        g.setColour (dim);
+        g.drawRect (b.reduced (0.7f), 1.0f);
 
-        // ---- the deck is Patrick's schematic PNG, embedded and used as an ALPHA MASK so it takes the
-        //      panel colour via fillAlphaChannelWithCurrentBrush: white-ish normally, purple while
-        //      scratching - exactly like the previous line-drawing did. ----
-        static const juce::Image deckMask = []
+        // A 3:4 vector deck replaces the raster mask. The fit and map to the
+        // spindle and record rim retain the original scratch grab zone.
+        const auto area = b.reduced (8.0f);
+        const float w = juce::jmin (area.getWidth(), area.getHeight() * 0.75f);
+        const float h = w / 0.75f;
+        const auto deck = juce::Rectangle<float> (w, h).withCentre (area.getCentre());
+        auto at = [&] (float x, float y)
         {
-            int sz = 0;
-            const void* d = BinaryData::getNamedResource ("turntable_png", sz);
-            juce::Image raw = (d != nullptr) ? juce::ImageFileFormat::loadFrom (d, (size_t) sz) : juce::Image();
-            if (! raw.isValid()) return juce::Image();
-            const int w = raw.getWidth(), h = raw.getHeight();
-            juce::Image m (juce::Image::ARGB, w, h, true);
-            const juce::Image::BitmapData sp (raw, juce::Image::BitmapData::readOnly);
-            juce::Image::BitmapData dp (m, juce::Image::BitmapData::writeOnly);
-            for (int y = 0; y < h; ++y)
-                for (int x = 0; x < w; ++x)
-                {
-                    const auto c = sp.getPixelColour (x, y);
-                    const int mn = juce::jmin ((int) c.getRed(), (int) c.getGreen(), (int) c.getBlue());
-                    dp.setPixelColour (x, y, juce::Colours::white.withAlpha ((juce::uint8) juce::jlimit (0, 255, 255 - mn)));
-                }
-            return m;
-        }();
-
-        if (deckMask.isValid())
+            return juce::Point<float> { deck.getX() + w * x, deck.getY() + h * y };
+        };
+        auto box = [&] (float x, float y, float width, float height)
         {
-            const float iw = (float) deckMask.getWidth(), ih = (float) deckMask.getHeight();
-            auto area = scr.reduced (3.0f);
-            const float s  = juce::jmin (area.getWidth() / iw, area.getHeight() / ih);
-            const float dw = iw * s, dh = ih * s;
-            const float dx = area.getCentreX() - dw * 0.5f, dy = area.getCentreY() - dh * 0.5f;
-            g.setColour (ph);     // dl::phos normally, purple when fxActive/grabbed - tints the whole drawing
-            g.drawImageTransformed (deckMask, juce::AffineTransform::scale (s).translated (dx, dy), true);
+            const auto p = at (x, y);
+            return juce::Rectangle<float> (p.x, p.y, w * width, h * height);
+        };
+        auto ring = [&] (juce::Point<float> p, float r, float line)
+        {
+            g.drawEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f, line);
+        };
+        const float stroke = juce::jlimit (0.8f, 1.8f, w * 0.012f);
+        const auto contour = juce::PathStrokeType (stroke, juce::PathStrokeType::curved,
+                                                   juce::PathStrokeType::rounded);
+        g.setColour (ph);
+        g.drawRect (deck, stroke);
 
-            // platter centre/radius taken from the drawing (image fractions) for scratch hit-testing,
-            // plus a thin spin marker on the label so movement is visible on the static artwork.
-            centre = { dx + dw * 0.501f, dy + dh * 0.583f };   // exact spindle/label centre (measured)
-            radius = dw * 0.455f;
-            const float ang = grabbed ? handAngle : dspAngle;
-            const float lr  = radius * 0.33f;
-            // orientation STRIPE across the top of the record (from just outside the label to near the
-            // rim). It rotates with the platter, so it shows spin/scratch movement - nothing in the centre.
-            const float th = ang - juce::MathConstants<float>::halfPi;      // points straight up at rest
-            const float r0 = lr * 1.08f, r1 = radius * 0.92f;
-            g.setColour (ph.withAlpha (grabbed ? 0.98f : 0.85f));
-            g.drawLine (centre.x + std::cos (th) * r0, centre.y + std::sin (th) * r0,
-                        centre.x + std::cos (th) * r1, centre.y + std::sin (th) * r1, 5.0f);
-        }
+        centre = at (0.501f, 0.583f);
+        radius = w * 0.455f;
+        const float labelR = radius * 0.33f;
+        ring (centre, radius, stroke);
+        ring (centre, labelR, stroke);
+        ring (centre, radius * 0.04f, stroke * 0.7f);
+        g.setColour (dim.withAlpha (0.76f));
+        ring (centre, radius * 0.87f, stroke * 0.58f);
+        ring (centre, radius * 0.75f, stroke * 0.58f);
+
+        // The play/scratch stripe is the only rotating deck graphic, and
+        // follows the same hand/DSP angle as the original display.
+        const float th = (grabbed ? handAngle : dspAngle) - juce::MathConstants<float>::halfPi;
+        const juce::Point<float> dir { std::cos (th), std::sin (th) };
+        const auto begin = centre + dir * (labelR * 1.08f);
+        const auto end = centre + dir * (radius * 0.92f);
+        g.setColour (grabbed ? ink : bright);
+        g.drawLine (juce::Line<float> (begin, end), stroke * 1.8f);
+
+        // Pivot, double-rail S-shaped arm and a simple headshell.
+        g.setColour (ph);
+        ring (at (0.235f, 0.142f), w * 0.157f, stroke);
+        juce::Path arm;
+        arm.startNewSubPath (at (0.105f, 0.061f));
+        arm.quadraticTo (at (0.155f, 0.085f), at (0.315f, 0.176f));
+        arm.cubicTo (at (0.43f, 0.242f), at (0.651f, 0.181f), at (0.733f, 0.305f));
+        arm.lineTo (at (0.783f, 0.377f));
+        arm.lineTo (at (0.755f, 0.398f));
+        arm.cubicTo (at (0.661f, 0.224f), at (0.611f, 0.262f), at (0.452f, 0.246f));
+        arm.quadraticTo (at (0.346f, 0.239f), at (0.286f, 0.201f));
+        arm.lineTo (at (0.075f, 0.102f));
+        arm.closeSubPath();
+        g.setColour (bg);
+        g.fillPath (arm);
+        g.setColour (ph);
+        g.strokePath (arm, contour);
+        juce::Path head;
+        head.startNewSubPath (at (0.747f, 0.372f));
+        head.lineTo (at (0.787f, 0.353f));
+        head.lineTo (at (0.864f, 0.475f));
+        head.lineTo (at (0.827f, 0.494f));
+        head.closeSubPath();
+        g.setColour (bg);
+        g.fillPath (head);
+        g.setColour (ph);
+        g.strokePath (head, contour);
+        for (const auto p : { at (0.798f, 0.407f), at (0.811f, 0.429f), at (0.824f, 0.450f) })
+            ring (p, w * 0.009f, stroke * 0.68f);
+
+        // Deck trim, speed slider and controls are outlines, not more buttons.
+        g.setColour (mid);
+        g.drawRect (box (0.51f, 0.041f, 0.43f, 0.051f), stroke * 0.75f);
+        g.drawRect (box (0.70f, 0.041f, 0.04f, 0.051f), stroke * 0.75f);
+        g.drawRect (box (0.88f, 0.875f, 0.081f, 0.089f), stroke * 0.75f);
+        ring (at (0.111f, 0.932f), w * 0.044f, stroke);
+        ring (at (0.111f, 0.932f), w * 0.012f, stroke * 0.72f);
+        ring (at (0.822f, 0.93f), w * 0.03f, stroke * 0.8f);
     }
 
 private:

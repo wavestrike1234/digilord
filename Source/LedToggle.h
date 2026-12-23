@@ -29,15 +29,7 @@ public:
         auto b = getLocalBounds().toFloat();
         const float d = juce::jmin (b.getWidth(), b.getHeight()) * 0.62f;
         auto led = juce::Rectangle<float> (d, d).withCentre (b.getCentre());
-        if (on)
-        {
-            g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.35f));
-            g.fillEllipse (led.expanded (3.0f));
-        }
-        g.setColour (on ? juce::Colour (0xffff3326) : juce::Colour (0xff4a1613));
-        g.fillEllipse (led);
-        g.setColour (juce::Colours::black.withAlpha (0.5f));
-        g.drawEllipse (led, 0.8f);
+        DigilordLookAndFeel::drawLed (g, led, on);
     }
 
 private:

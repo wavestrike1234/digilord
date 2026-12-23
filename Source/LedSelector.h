@@ -83,18 +83,13 @@ public:
         auto b = getLocalBounds().toFloat();
         const float midY = b.getCentreY();
 
-        // small square press button on the left
+        // Outline key and cycle chevron to the left of the choices.
         juce::Rectangle<float> btn (b.getX() + 1.0f, midY - btnSz * 0.5f, btnSz, btnSz);
-        g.setColour (juce::Colours::black.withAlpha (0.4f));
-        g.fillRoundedRectangle (btn.translated (0, 1.0f), 2.0f);
-        juce::ColourGradient bg (dl::blue.brighter (0.25f), btn.getX(), btn.getY(),
-                                 dl::blue.darker (0.35f), btn.getX(), btn.getBottom(), false);
-        g.setGradientFill (bg);
-        g.fillRoundedRectangle (btn, 2.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.3f));
-        g.drawLine (btn.getX() + 1.5f, btn.getY() + 1.2f, btn.getRight() - 1.5f, btn.getY() + 1.2f, 1.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.4f));
-        g.drawRoundedRectangle (btn, 2.0f, 0.7f);
+        DigilordLookAndFeel::paintTonverkKey (g, btn, 2.0f, isMouseOverOrDragging(), dl::lineBright);
+        const float cx = btn.getCentreX(), cy = btn.getCentreY(), d = btnSz * 0.19f;
+        g.setColour (dl::lineBright);
+        g.drawLine (cx - d, cy - d, cx + d, cy, 1.1f);
+        g.drawLine (cx + d, cy, cx - d, cy + d, 1.1f);
 
         // tightly-stacked LED rows just right of the button
         const float lx = btn.getRight() + 3.0f * kS;
@@ -105,16 +100,8 @@ public:
             const int vis = reversed ? (rows - 1 - (i - first)) : (i - first);
             const float cyr = ly + rowH * ((float) vis + 0.5f);
             const bool on = (i == index);
-            if (on)
-            {
-                g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.35f));
-                g.fillEllipse (lx - 1.0f * kS, cyr - 4.0f * kS, 8.0f * kS, 8.0f * kS);
-            }
-            g.setColour (on ? juce::Colour (0xffff3326) : juce::Colour (0xff4a1613));
-            g.fillEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS);
-            g.setColour (juce::Colours::black.withAlpha (0.5f));
-            g.drawEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS, 0.6f);
-            g.setColour (on ? juce::Colours::white : dl::inkDim);
+            DigilordLookAndFeel::drawLed (g, { lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS }, on);
+            g.setColour (on ? dl::ink : dl::inkDim);
             g.drawText (options[i], juce::Rectangle<float> (lx + 8.0f * kS, cyr - rowH * 0.5f, b.getRight() - (lx + 8.0f * kS), rowH),
                         juce::Justification::centredLeft, false);
         }

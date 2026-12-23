@@ -49,20 +49,20 @@ public:
     void paint (juce::Graphics& g) override
     {
         auto b = getLocalBounds().toFloat();
-        g.setColour (dl::oledBg);
-        g.fillRoundedRectangle (b, 4.0f);
-        g.setColour ((hover ? juce::Colour (0xffff3326) : dl::phos.withAlpha (0.55f)));
-        g.drawRoundedRectangle (b.reduced (1.0f), 4.0f, hover ? 1.6f : 1.0f);
+        g.setColour (juce::Colour (0xff090611));
+        g.fillRect (b);
+        g.setColour (juce::Colour (hover ? 0xffd994ff : 0xff563581));
+        g.drawRect (b.reduced (1.0f), hover ? 1.6f : 1.0f);
         g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
         if (path.isNotEmpty())
         {
-            g.setColour (juce::Colour (0xffff7a2f));
+            g.setColour (juce::Colour (0xffeed8ff));
             g.drawText ("SAMPLE:  " + juce::File (path).getFileNameWithoutExtension(),
                         getLocalBounds(), juce::Justification::centred, true);
         }
         else
         {
-            g.setColour (dl::phos.withAlpha (0.7f));
+            g.setColour (juce::Colour (0xffad91cd));
             g.drawText ("drop or click to load a sample  -  played polyphonically", getLocalBounds(),
                         juce::Justification::centred, false);
         }

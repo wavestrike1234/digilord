@@ -52,80 +52,49 @@ public:
         if (b.getWidth() < 32.0f || b.getHeight() < 32.0f)
             return;
 
-        const juce::Colour cyan (0xff9ddbea), amber (0xffffba57), violet (0xffcaa6ff);
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff484c4d), b.getX(), b.getY(),
-                                                 juce::Colour (0xff0c0f11), b.getX(), b.getBottom(), false));
-        g.fillRoundedRectangle (b, 6.0f);
-        auto screen = b.reduced (3.0f);
-        g.setColour (juce::Colour (0xff080f18));
-        g.fillRoundedRectangle (screen, 3.5f);
-        g.setColour (juce::Colour (0xff243647));
-        g.drawRoundedRectangle (screen.reduced (0.5f), 3.0f, 1.0f);
+        const juce::Colour bg (0xff090611), dim (0xff563581),
+                           mid (0xffa979e8), bright (0xffd994ff), ink (0xffeed8ff);
+        g.setColour (bg);
+        g.fillRect (b);
+        g.setColour (dim);
+        g.drawRect (b.reduced (0.7f), 1.0f);
+        auto screen = b.reduced (4.0f);
 
         auto content = screen.reduced (4.0f, 3.0f);
         auto header = content.removeFromTop (juce::jlimit (12.0f, 17.0f, screen.getHeight() * 0.15f));
         const float textSize = juce::jlimit (8.0f, 11.0f, header.getHeight() * 0.74f);
         g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
                                                  textSize, juce::Font::plain)));
-        g.setColour (cyan);
+        g.setColour (ink);
         g.drawText ("TAPE", header.removeFromLeft (header.getWidth() * 0.22f), juce::Justification::centredLeft);
         auto meter = header.removeFromRight (header.getWidth() * 0.43f).reduced (2.0f, 3.0f);
         auto sc = header.removeFromRight (header.getWidth() * 0.20f);
-        g.setColour (cyan.withAlpha (0.78f));
+        g.setColour (mid);
         g.drawText ("SC", sc, juce::Justification::centred);
-        g.setColour (fxActive ? violet : (running ? amber : cyan.withAlpha (0.65f)));
+        g.setColour (fxActive ? ink : (running ? bright : mid));
         g.drawText (fxActive ? "FX" : (running ? "RUN" : "STOP"), header, juce::Justification::centred);
         for (int i = 0; i < 8; ++i)
         {
             const float w = meter.getWidth() / 8.0f;
-            g.setColour (scLevel * 8.0f > (float) i + 0.05f ? amber : juce::Colour (0xff233446));
-            g.fillRect (juce::Rectangle<float> (meter.getX() + (float) i * w, meter.getY(),
-                                                juce::jmax (0.5f, w - 1.0f), meter.getHeight()));
+            const auto seg = juce::Rectangle<float> (meter.getX() + (float) i * w, meter.getY(),
+                                                       juce::jmax (0.5f, w - 1.0f), meter.getHeight());
+            const bool lit = scLevel * 8.0f > (float) i + 0.05f;
+            g.setColour (lit ? bright : dim);
+            g.drawRect (seg, 0.8f);
+            if (lit)
+            {
+                g.setColour (mid.withAlpha (0.48f));
+                g.fillRect (seg.reduced (1.2f));
+            }
         }
-        g.setColour (juce::Colour (0xff243647));
+        g.setColour (dim);
         g.drawHorizontalLine (juce::roundToInt (content.getY()), content.getX(), content.getRight());
-        const auto scr = content.withTrimmedTop (2.0f);
-        const float scrW = scr.getWidth(), scrH = scr.getHeight();
-        if (scrW < 12.0f || scrH < 8.0f)
-            return;
-
-        // Preserve color and thin geometry through a fine, hard-edged pixel raster.
-        const int lw = 256;
-        const int lh = juce::jlimit (8, 220, juce::roundToInt (lw * scrH / scrW));
-        const int hiW = lw * 2, hiH = lh * 2;
-        juce::Image hi (juce::Image::ARGB, hiW, hiH, true);
-        {
-            juce::Graphics ig (hi);
-            ig.addTransform (juce::AffineTransform::translation (-scr.getX(), -scr.getY())
-                                 .scaled ((float) hiW / scrW, (float) hiH / scrH));
-            drawContents (ig, scr, fxActive ? violet : cyan);
-        }
-        juce::Image lo (juce::Image::ARGB, lw, lh, true);
-        {
-            juce::Image::BitmapData source (hi, juce::Image::BitmapData::readOnly);
-            juce::Image::BitmapData dest (lo, juce::Image::BitmapData::writeOnly);
-            for (int y = 0; y < lh; ++y)
-                for (int x = 0; x < lw; ++x)
-                {
-                    auto strongest = source.getPixelColour (x * 2, y * 2);
-                    for (int sy = 0; sy < 2; ++sy)
-                        for (int sx = 0; sx < 2; ++sx)
-                        {
-                            const auto p = source.getPixelColour (x * 2 + sx, y * 2 + sy);
-                            if (p.getAlpha() > strongest.getAlpha())
-                                strongest = p;
-                        }
-                    const auto alpha = strongest.getAlpha();
-                    dest.setPixelColour (x, y, alpha < 42 ? juce::Colours::transparentBlack
-                                            : strongest.withAlpha (alpha < 105 ? 0.42f : (alpha < 175 ? 0.70f : 0.96f)));
-                }
-        }
-        juce::Graphics::ScopedSaveState saved (g);
-        g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
-        g.drawImage (lo, scr, juce::RectanglePlacement::stretchToFit);
+        const auto scr = content.withTrimmedTop (3.0f);
+        if (scr.getWidth() >= 12.0f && scr.getHeight() >= 8.0f)
+            drawContents (g, scr, fxActive ? ink : bright);
     }
 
-    // the cassette line-art, drawn into any Graphics at any screen rect (shared by the OLED and LCD paths)
+    // the cassette line-art, drawn directly as resolution-independent strokes
     void drawContents (juce::Graphics& g, juce::Rectangle<float> scr, juce::Colour ph)
     {
         const float twoPi  = juce::MathConstants<float>::twoPi;
@@ -138,7 +107,7 @@ public:
         auto px = [&] (float fx) { return x0 + fx * W; };
         auto py = [&] (float fy) { return y0 + fy * Hh; };
 
-        // shell: soft outer edge + bold inner outline + top label-strip line
+        // shell: two clean contours and a top label-strip line
         g.setColour (ph.withAlpha (0.4f));
         g.drawRoundedRectangle (shell, 13.0f, 1.3f);
         auto inner = shell.reduced (W * 0.022f, Hh * 0.04f);
@@ -149,7 +118,7 @@ public:
         // ----- geometry (ported from the approved v6 drawing) -----
         const float R   = juce::jmin (0.195f * W, 0.336f * Hh);          // reel radius
         const float cxL = px (0.277f), cxR = px (0.723f), cy = py (0.42f);
-        const float rg  = 0.036f * W;                                    // guide roller radius
+        const float rg  = juce::jmin (0.036f * W, 0.075f * Hh);                                    // guide roller radius
         const juce::Point<float> gL { px (0.085f), py (0.86f) };
         const juce::Point<float> gR { px (0.915f), py (0.86f) };
 
@@ -185,12 +154,12 @@ public:
             tape.quadraticTo (px (0.5f), bL.y - 0.06f * Hh, bR.x, bR.y);   // across: slight UPWARD bow over head
             arcTo (tape, gR, tg, halfPi, aPgR);                        // hug right guide: bottom -> right
             tape.lineTo (prR);
-            g.setColour (juce::Colour (0xffffba57).withAlpha (0.95f));
+            g.setColour (juce::Colour (0xffeed8ff).withAlpha (0.88f));
             g.strokePath (tape, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
         // reels (spin on the DSP angle)
-        const juce::Colour reelInk (0xff6ebaff);
+        const juce::Colour reelInk (0xffd994ff);
         drawReel (g, cxL, cy, R, phase,  reelInk);
         drawReel (g, cxR, cy, R, phaseR, reelInk);
 
@@ -325,7 +294,7 @@ private:
     bool  running { false };
     float scLevel { 0.0f };    // sidechain meter (0..1), drawn on the OLED above the reels
     float dragStartY { 0.0f }; // cassette varispeed drag anchor
-    bool  fxActive { false };  // purple tint when any tape effect is engaged
+    bool  fxActive { false };  // higher-contrast contours while a tape effect is engaged
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TapeDisplay)
 };

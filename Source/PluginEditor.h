@@ -129,23 +129,18 @@ public:
         PencilButton() : juce::Button ("pencil") {}
         void paintButton (juce::Graphics& g, bool over, bool down) override
         {
-            // black backlit (matches the LookAndFeel backlit style): white pencil, dim idle / bright on
+            // All pencil states share the same vector shell; intensity and
+            // weight identify the current tool, without relying on a glow.
             auto r = getLocalBounds().toFloat().reduced (1.5f);
-            const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
+            const float rad = juce::jmin (4.0f, r.getHeight() * 0.18f);
             const bool on = getToggleState() || down;
-            const juce::Colour hue (0xffeef1f5);
-            g.setColour (juce::Colours::black.withAlpha (0.5f));
-            g.fillRoundedRectangle (r.translated (0.0f, 1.2f), rad);
-            g.setColour (juce::Colour (0xff0a0b0d));                              // flat matte black face
+            const juce::Colour hue (0xffd994ff);
+            g.setColour (on ? hue.withAlpha (0.12f) : juce::Colour (0xff090611));
             g.fillRoundedRectangle (r, rad);
-            if (on)
-            {
-                g.setColour (hue.withAlpha (0.35f)); g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.4f);
-                g.setColour (hue); g.drawRoundedRectangle (r, rad, 1.5f);
-            }
-            else { g.setColour (juce::Colour (0xff2b2d33)); g.drawRoundedRectangle (r, rad, 1.0f); }
+            g.setColour (on || over ? hue : juce::Colour (0xff8056ae));
+            g.drawRoundedRectangle (r, rad, on ? 1.35f : 0.85f);
             auto b = r.reduced (r.getWidth() * 0.24f, r.getHeight() * 0.24f);
-            const juce::Colour ink = hue.withAlpha (on ? 1.0f : 0.34f);
+            const juce::Colour ink = hue.withAlpha (on ? 1.0f : 0.72f);
             juce::Point<float> lo (b.getX(), b.getBottom()), hi (b.getRight(), b.getY());
             const float along = 0.78f;
             juce::Point<float> neck (lo.x + (hi.x - lo.x) * along, lo.y + (hi.y - lo.y) * along);
@@ -153,8 +148,7 @@ public:
             g.drawLine ({ lo, neck }, juce::jmax (2.0f, b.getWidth() * 0.26f));
             juce::Path tip; tip.addTriangle (neck.x - b.getWidth() * 0.12f, neck.y + b.getHeight() * 0.12f,
                                              neck.x + b.getWidth() * 0.12f, neck.y - b.getHeight() * 0.12f, hi.x, hi.y);
-            g.fillPath (tip);
-            if (over) { g.setColour (juce::Colours::white.withAlpha (0.05f)); g.fillRoundedRectangle (r, rad); }
+            g.strokePath (tip, juce::PathStrokeType (0.9f));
         }
     };
     PencilButton pencilBtn;       // to the right of INST SEL: toggles pencil(draw)/arrow(select)
@@ -254,22 +248,23 @@ private:
                                float, float, juce::Slider::SliderStyle, juce::Slider&) override
         {
             const float cy = (float) y + h * 0.5f;
-            g.setColour (juce::Colour (0xff2a2d33));
-            g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5.0f, 2.5f);
-            g.setColour (juce::Colour (0x40ffffff));
-            g.drawRoundedRectangle ((float) x + 0.5f, cy - 2.5f, (float) w - 1.0f, 5.0f, 2.5f, 0.8f);
-            // the CENTRE..B (right) half is the silent zone: shade it, and draw the centre divider
+            const juce::Colour base (0xff090611), rail (0xff8056ae),
+                               bright (0xffd994ff), cut (0xffa979e8);
+            g.setColour (base);
+            g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5.0f, 2.0f);
+            g.setColour (rail);
+            g.drawRoundedRectangle ((float) x + 0.5f, cy - 2.5f, (float) w - 1.0f, 5.0f, 2.0f, 0.8f);
+            // Centre cutoff and X-fader state formerly red and purple:
+            // the solid centre mark and hollow moving handle stay distinct.
             const float cx = (float) x + w * 0.5f;
-            g.setColour (juce::Colour (0x33000000));
-            g.fillRoundedRectangle (cx, cy - 2.5f, (float) x + w - cx, 5.0f, 2.5f);
-            g.setColour (juce::Colour (0xffe03a3a));
-            g.fillRect (cx - 1.0f, (float) y + 1.0f, 2.0f, (float) h - 2.0f);   // centre cut line
-            const float hw = 16.0f, hh = (float) h - 2.0f;
+            g.setColour (cut);
+            g.drawLine (cx, (float) y + 1.0f, cx, (float) (y + h) - 1.0f, 1.0f);
+            const float hw = juce::jmin (16.0f, (float) w), hh = juce::jmax (2.0f, (float) h - 2.0f);
             const float hx = juce::jlimit ((float) x, (float) x + w - hw, pos - hw * 0.5f);
             juce::Rectangle<float> cap (hx, (float) y + 1.0f, hw, hh);
-            g.setColour (juce::Colour (0xffb266ff));  g.fillRoundedRectangle (cap, 3.0f);
-            g.setColour (juce::Colour (0xff101113));  g.drawRoundedRectangle (cap, 3.0f, 1.0f);
-            g.drawLine (cap.getCentreX(), cap.getY() + 3.0f, cap.getCentreX(), cap.getBottom() - 3.0f, 1.4f);
+            g.setColour (base);    g.fillRoundedRectangle (cap, 2.0f);
+            g.setColour (bright);  g.drawRoundedRectangle (cap, 2.0f, 1.35f);
+            g.drawLine (cap.getCentreX(), cap.getY() + 2.0f, cap.getCentreX(), cap.getBottom() - 2.0f, 0.9f);
         }
     };
     XfaderLNF xfaderLnf;

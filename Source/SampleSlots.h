@@ -70,36 +70,42 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        const juce::Colour bg (0xff090611), dim (0xff563581), mid (0xffa979e8),
+                           bright (0xffd994ff), ink (0xffeed8ff);
         auto area = getLocalBounds().toFloat();
-        g.setColour (dl::oledBg);
-        g.fillRoundedRectangle (area, 4.0f);
-        g.setColour (dl::phos.withAlpha (0.5f));
-        g.drawRoundedRectangle (area, 4.0f, 1.0f);
+        g.setColour (bg);
+        g.fillRect (area);
+        g.setColour (dim);
+        g.drawRect (area.reduced (0.6f), 1.0f);
 
         const int n = labels.size();
         for (int i = 0; i < n; ++i)
         {
             auto cell = cellBounds (i).reduced (4.0f);
             const bool hot = (i == hover);
-            g.setColour (hot ? dl::phos.withAlpha (0.18f) : dl::phos.withAlpha (0.05f));
-            g.fillRoundedRectangle (cell, 4.0f);
-            g.setColour (hot ? juce::Colour (0xffff3326) : dl::phos.withAlpha (0.55f));
-            g.drawRoundedRectangle (cell, 4.0f, hot ? 1.6f : 1.0f);
+            const bool loaded = files[i].isNotEmpty();
+            if (hot)
+            {
+                g.setColour (dim.withAlpha (0.22f));
+                g.fillRect (cell);
+            }
+            g.setColour (hot ? bright : (loaded ? mid : dim));
+            g.drawRect (cell, hot ? 1.6f : 1.0f);
 
             auto top = cell.removeFromTop (cell.getHeight() * 0.42f);
-            g.setColour (dl::phos);
+            g.setColour (ink);
             g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)).boldened());
             g.drawText (labels[i], top, juce::Justification::centred, false);
 
             g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)));
-            if (files[i].isNotEmpty())
+            if (loaded)
             {
-                g.setColour (juce::Colour (0xffff7a2f));
+                g.setColour (bright);
                 g.drawText (juce::File (files[i]).getFileNameWithoutExtension(), cell, juce::Justification::centred, true);
             }
             else
             {
-                g.setColour (dl::phos.withAlpha (0.4f));
+                g.setColour (mid);
                 g.drawText ("drop / click", cell, juce::Justification::centred, false);
             }
         }

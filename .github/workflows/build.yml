@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [ main, 'ui/tonverk-phase1' ]
+    branches: [ main, 'ui/tonverk-phase1', 'ui/purple-vector' ]
   workflow_dispatch:
 
 permissions:
@@ -46,4 +46,37 @@ jobs:
         with:
           name: DIGILORD-macOS
           path: dist/*.zip
+          if-no-files-found: error
+
+  editor-preview:
+    if: github.ref == 'refs/heads/ui/purple-vector'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux preview dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libasound2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libxrender-dev libxfixes-dev libfreetype-dev libfontconfig1-dev libgl1-mesa-dev
+
+      - name: Build the real editor preview harness
+        run: |
+          cmake -S . -B build-preview -DCMAKE_BUILD_TYPE=Release -DDL_RENDER=ON
+          cmake --build build-preview --target dl_render -j 2
+
+      - name: Render populated editor
+        run: |
+          render="build-preview/dl_render_artefacts/Release/dl_render"
+          mkdir -p previews
+          DL_CUSTOMKIT=1 DL_ROLLRUN=1 xvfb-run -a "$render"
+          test -s /tmp/dl_editor.png
+          mv /tmp/dl_editor.png previews/digilord-purple-vector.png
+          DL_CUSTOMKIT=1 DL_ROLLRUN=1 DL_SCALE=2 xvfb-run -a "$render"
+          test -s /tmp/dl_editor.png
+          mv /tmp/dl_editor.png previews/digilord-purple-vector-2x.png
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DIGILORD-Purple-Vector-Preview
+          path: previews/*.png
           if-no-files-found: error

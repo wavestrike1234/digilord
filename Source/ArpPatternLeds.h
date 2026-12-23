@@ -36,16 +36,12 @@ public:
         {
             auto c = ledCentre (i);
             const float r = ledRadius();
+            const auto dot = juce::Rectangle<float> (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
+            g.setColour (juce::Colour (on[i] ? 0xffd994ff : 0xff563581));
+            g.drawEllipse (dot, on[i] ? 1.25f : 0.85f);
             if (on[i])
-            {
-                g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.35f));
-                g.fillEllipse (c.x - r - 3.0f, c.y - r - 3.0f, (r + 3.0f) * 2.0f, (r + 3.0f) * 2.0f);
-            }
-            g.setColour (on[i] ? juce::Colour (0xffff3326) : juce::Colour (0xff4a1613));
-            g.fillEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
-            g.setColour (juce::Colours::black.withAlpha (0.55f));
-            g.drawEllipse (c.x - r, c.y - r, r * 2.0f, r * 2.0f, 0.8f);
-            g.setColour (on[i] ? juce::Colours::white : dl::inkDim);
+                g.fillEllipse (dot.reduced (r * 0.52f));
+            g.setColour (juce::Colour (on[i] ? 0xffeed8ff : 0xffad91cd));
             g.drawText (juce::String (i + 1), juce::Rectangle<float> (c.x - 8.0f, c.y + r + 1.0f, 16.0f, 11.0f),
                         juce::Justification::centred, false);
         }
