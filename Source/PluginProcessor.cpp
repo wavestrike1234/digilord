@@ -3177,6 +3177,15 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // PLAYING: seqRun is (host transport playing AND the RUN/PLAY button armed) in a host, or just the
         // RUN button in standalone. When PLAY is off (or the host is stopped) everything freezes: the record
         // parks and the audio passes straight through. No point scratching a track that isn't playing.
+        // Only do any work while the deck is slid out - otherwise the block is skipped entirely (ZERO cost,
+        // audio passes straight through). On the slide-out edge, FREEZE a copy of the tape's record buffer and
+        // scratch that snapshot (no second buffer, no continuous recording).
+        const bool shown = uiScratchShown.load();
+        if (shown && ! scratchWasShown)
+            scratch.freezeFrom (masterFx.tapeData (0), masterFx.tapeData (1), masterFx.tapeBufCap(), masterFx.tapeBufWrite());
+        scratchWasShown = shown;
+        if (shown)
+        {
         const bool grab    = uiScratchGrabbed.load()     && seqRun;
         const bool autoScr = uiScratchAutoScratch.load() && seqRun;
         const bool autoGt  = uiScratchAutoGate.load()    && seqRun;
@@ -3232,6 +3241,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                              grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos);
         scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
         uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow the gate in AUTO
+        }   // if (shown) - parked deck does no work
     }
     // DJ SCRATCH platter angle for the display: the record only MOVES when scratched - it rocks back and
     // forth with the AUTO-SCRATCH LFO (left side up on the rise), follows the hand when grabbed, else holds.

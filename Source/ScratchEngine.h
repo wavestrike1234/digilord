@@ -39,15 +39,31 @@ namespace dlscratch
         float autoCentreSec = 0.18f; // RECENTER: where in the buffer the AUTO oscillation is centred (seconds behind live)
         float autoShape = 0.0f;      // LFO SHAPE: 0 = symmetric triangle, 1 = shark fin (slow rise, fast fall)
         bool  gate16[16];            // crossfader on/off, one step per 16th across a bar (the "timing database")
+        bool  snapshotMode = false;  // true = play a FROZEN copy of the tape buffer (no recording of our own)
 
         void prepare (double rate)
         {
             sr = rate;
-            L = juce::jmax (4096, (int) (sr * 12.0));        // ~12 s continuous record buffer
+            L = juce::jmax (4096, (int) (sr * 23.0));        // sized to hold a frozen snapshot of the tape buffer (~22.5 s)
             cb[0].assign ((size_t) L, 0.0f); cb[1].assign ((size_t) L, 0.0f);
             writeIdx = 0; lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; smHandPos = 0.0; gateSm = 1.0f; xfSm = 1.0f; bPosSm = 0.0f; spdSm = 1.0f; moveSm = 0.0f; wasGrab = false; wasAuto = false; autoPhase = 0.25;
             spdK = 1.0f - std::exp (-1.0f / (0.0025f * (float) sr));   // ~2.5 ms slew
             for (int i = 0; i < 16; ++i) gate16[i] = true;
+            snapshotMode = false;
+        }
+
+        // Load a FROZEN snapshot of the tape buffer and play from it - the deck no longer records its own
+        // audio (no CPU/buffer overhead). The read head sweeps this fixed buffer forward (free-spin) and the
+        // hand/LFO scrubs it. Called once each time the deck slides out. cb is pre-sized in prepare().
+        void freezeFrom (const float* snapL, const float* snapR, int cap, int writePos)
+        {
+            cap = juce::jlimit (4096, (int) cb[0].size(), cap);
+            for (int i = 0; i < cap; ++i) { cb[0][(size_t) i] = snapL[i]; cb[1][(size_t) i] = snapR[i]; }
+            L = cap;
+            writeIdx = ((writePos % cap) + cap) % cap;
+            lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; smHandPos = 0.0;
+            gateSm = 1.0f; xfSm = 1.0f; spdSm = 1.0f; moveSm = 0.0f;
+            snapshotMode = true;
         }
 
         // 4-point cubic (Catmull-Rom/Hermite) interpolation - smooth pitch-shifted reads (no 8-bit grit)
@@ -135,9 +151,9 @@ namespace dlscratch
             const double manCoef = 1.0 - std::exp (-1.0 / (0.014 * sr));   // ~14 ms read-head glide
             for (int s = 0; s < n; ++s)
             {
-                if (! freeze)
-                {
-                    cb[0][(size_t) writeIdx] = L_[s];      // record, so the buffer is ready when slid in / scratched
+                if (! freeze && ! snapshotMode)            // snapshot mode never records - it plays the frozen
+                {                                          // tape buffer; writeIdx still sweeps it (free-spin / scrub)
+                    cb[0][(size_t) writeIdx] = L_[s];
                     cb[1][(size_t) writeIdx] = R_[s];
                 }
                 const float inL = L_[s], inR = R_[s];      // dry mix at this sample (the "B" side in B-mix mode)

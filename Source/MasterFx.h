@@ -233,6 +233,10 @@ namespace dlmaster
         float reelSpeed()    const { return reel; }    // cassette reel speed (incl. stutter hitch)
         double reelPhase()   const { return reelAngOut; } // reel angle delayed to the OUTPUT - matches what is heard
         int   stutterKicks() const { return kicks; }   // ++ on each stutter-loop restart
+        // tape record buffer (continuous master history) - the DJ deck snapshots this when it slides out
+        const float* tapData (int ch) const { return tap[(size_t) juce::jlimit (0, 1, ch)].data(); }
+        int   tapCapacity()  const { return tapCap; }
+        int   tapWrite()     const { return tapW; }
 
         void process (float* Lp, float* Rp, int n,
                       float wow, float flut, float hiss, float stretchKnob,
@@ -850,6 +854,10 @@ namespace dlmaster
         float tapeSpeed()      const { return tapeEngine.reelSpeed(); }     // cassette reel speed
         double tapeReelPhase() const { return tapeEngine.reelPhase(); }    // accumulated reel angle (matches audio)
         int   tapeStutterKicks() const { return tapeEngine.stutterKicks(); } // reel hitch counter
+        // tape record buffer, for the DJ deck to snapshot when it slides out (no second buffer / no extra CPU)
+        const float* tapeData (int ch) const { return tapeEngine.tapData (ch); }
+        int   tapeBufCap()    const { return tapeEngine.tapCapacity(); }
+        int   tapeBufWrite()  const { return tapeEngine.tapWrite(); }
     private:
         TapeVari tapeVari;
     };
