@@ -1,7 +1,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
-#include <ClassicFontData.h>
+#include <BinaryData.h>
 
 #ifndef DL_VIRUS
  #define DL_VIRUS 1
@@ -43,9 +43,9 @@ namespace dl
     inline juce::FontOptions classicOptions (float height, bool bold = false)
     {
         static const juce::Typeface::Ptr regular = juce::Typeface::createSystemTypefaceFor (
-            ClassicFontData::ClassicPixelRegular_ttf, ClassicFontData::ClassicPixelRegular_ttfSize);
+            BinaryData::ClassicPixelRegular_ttf, BinaryData::ClassicPixelRegular_ttfSize);
         static const juce::Typeface::Ptr heavy = juce::Typeface::createSystemTypefaceFor (
-            ClassicFontData::ClassicPixelBold_ttf, ClassicFontData::ClassicPixelBold_ttfSize);
+            BinaryData::ClassicPixelBold_ttf, BinaryData::ClassicPixelBold_ttfSize);
         return juce::FontOptions (bold ? heavy : regular).withHeight (height);
     }
     inline juce::Font classicFont (float height, bool bold = false)
@@ -70,6 +70,61 @@ namespace dl
         g.setColour (raised ? low : high);
         g.fillRect (x + w, bottom - w, r.getWidth() - w, w);
         g.fillRect (right - w, y + w, w, r.getHeight() - w);
+    }
+
+    // Common logical pixel lattice, comparable to each bitmap typeface cell.
+    // Curves are actually rasterised into this resolution, then scaled with
+    // nearest-neighbour. The hard alpha cutoff removes modern smoothing.
+    static constexpr float classicPixelPitch = 1.65f;
+    template <typename Painter>
+    inline void pixelCanvas (juce::Graphics& destination, juce::Rectangle<float> area,
+                             Painter&& painter, bool opaque = false)
+    {
+        if (area.isEmpty()) return;
+        const int w = juce::jmax (1, juce::roundToInt (area.getWidth() / classicPixelPitch));
+        const int h = juce::jmax (1, juce::roundToInt (area.getHeight() / classicPixelPitch));
+        juce::Image img (juce::Image::ARGB, w, h, true);
+        {
+            juce::Graphics g (img);
+            g.addTransform (juce::AffineTransform::translation (-area.getX(), -area.getY())
+                             .scaled ((float) w / area.getWidth(), (float) h / area.getHeight()));
+            painter (g);
+        }
+        {
+            juce::Image::BitmapData pixels (img, juce::Image::BitmapData::readWrite);
+            // Tiny artwork uses a 1990s-style finite gray ramp. On the
+            // transparent glyph layers only harden alpha; leave the ink colour.
+            static constexpr int levels[] { 8, 32, 64, 96, 120, 150, 163, 188, 197, 221, 241, 255 };
+            for (int y = 0; y < h; ++y)
+                for (int x = 0; x < w; ++x)
+                {
+                    auto c = pixels.getPixelColour (x, y);
+                    if (c.getAlpha() < 106) { pixels.setPixelColour (x, y, juce::Colours::transparentBlack); continue; }
+                    if (opaque)
+                    {
+                        const int gray = (int) c.getRed();
+                        int best = levels[0];
+                        for (auto v : levels) if (std::abs (gray - v) < std::abs (gray - best)) best = v;
+                        c = juce::Colour ((juce::uint8) best, (juce::uint8) best, (juce::uint8) best);
+                    }
+                    else c = c.withAlpha (1.0f);
+                    pixels.setPixelColour (x, y, c);
+                }
+        }
+        juce::Graphics::ScopedSaveState restore (destination);
+        destination.setOpacity (1.0f);
+        destination.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
+        destination.drawImage (img, area);
+    }
+
+    inline void pixelStroke (juce::Graphics& g, const juce::Path& p, juce::Colour ink, float width)
+    {
+        if (p.isEmpty()) return;
+        pixelCanvas (g, p.getBounds().expanded (width + 1.0f), [&] (juce::Graphics& raster)
+        {
+            raster.setColour (ink);
+            raster.strokePath (p, juce::PathStrokeType (width));
+        });
     }
 
 }
@@ -122,26 +177,27 @@ public:
         const float cx = bounds.getCentreX(), cy = bounds.getCentreY();
         const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.42f;
         if (radius < 2.0f) return;
-
         const bool engaged = slider.isMouseOverOrDragging();
-        const float w = juce::jlimit (0.9f, 1.5f, radius * 0.09f);
-        const auto dial = juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre ({ cx, cy });
-        g.setColour (juce::Colour (0xffeeeeee));
-        g.drawEllipse (dial.translated (-0.9f, -0.9f), w + 0.9f);
-        g.setColour (juce::Colour (0xff777777));
-        g.drawEllipse (dial.translated (0.9f, 0.9f), w + 0.6f);
-        g.setColour (engaged ? juce::Colour (0xffa8a8a8) : dl::surface);
-        g.fillEllipse (dial);
-        g.setColour ((engaged ? dl::lineBright : dl::line).withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.5f));
-        g.drawEllipse (dial.reduced (w * 0.5f), w * 0.85f);
-
-        const float angle = startAngle + pos * (endAngle - startAngle);
-        const float sn = std::sin (angle), cs = std::cos (angle);
-        g.setColour (dl::ink.withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.5f));
-        g.drawLine (cx + sn * radius * 0.25f, cy - cs * radius * 0.25f,
-                    cx + sn * radius * 0.79f, cy - cs * radius * 0.79f, w * 1.35f);
-        g.setColour (dl::lineDim);
-        g.drawEllipse (juce::Rectangle<float> (w * 2.7f, w * 2.7f).withCentre ({ cx, cy }), w * 0.65f);
+        const float ringWidth = juce::jlimit (2.5f, 3.4f, radius * 0.28f);
+        // Same physical pixels as the tracker font, not a smooth vector ring.
+        // The centre remains empty; only the bold edge and angle marker remain.
+        dl::pixelCanvas (g, bounds, [&] (juce::Graphics& raster)
+        {
+            const auto dial = juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre ({ cx, cy });
+            raster.setColour (juce::Colour (0xffeeeeee));
+            raster.drawEllipse (dial.translated (-1.0f, -1.0f), 2.1f);
+            raster.setColour (juce::Colour (0xff777777));
+            raster.drawEllipse (dial.translated (1.0f, 1.0f), 2.1f);
+            raster.setColour (engaged ? juce::Colour (0xffa8a8a8) : dl::surface);
+            raster.fillEllipse (dial);
+            raster.setColour (slider.isEnabled() ? juce::Colours::black : juce::Colour (0xff777777));
+            raster.drawEllipse (dial.reduced (ringWidth * 0.45f), ringWidth);
+            const float angle = startAngle + pos * (endAngle - startAngle);
+            const float sn = std::sin (angle), cs = std::cos (angle);
+            raster.drawLine (cx + sn * radius * 0.20f, cy - cs * radius * 0.20f,
+                             cx + sn * radius * 0.78f, cy - cs * radius * 0.78f,
+                             juce::jmax (2.5f, ringWidth * 0.90f));
+        });
     }
 
     void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -201,9 +257,10 @@ public:
         paintTonverkKey (g, bounds, 2.0f, down || box.hasKeyboardFocus (true), dl::lineBright);
         const float cx = (float) buttonX + (float) buttonW * 0.5f;
         const float cy = (float) buttonY + (float) buttonH * 0.5f;
-        g.setColour (box.isEnabled() ? dl::ink : dl::lineDim);
-        g.drawLine (cx - 3.5f, cy - 1.5f, cx, cy + 2.0f, 1.1f);
-        g.drawLine (cx, cy + 2.0f, cx + 3.5f, cy - 1.5f, 1.1f);
+        juce::Path arrow;
+        arrow.startNewSubPath (cx - 4.0f, cy - 2.0f); arrow.lineTo (cx, cy + 2.0f);
+        arrow.lineTo (cx + 4.0f, cy - 2.0f);
+        dl::pixelStroke (g, arrow, box.isEnabled() ? dl::ink : dl::lineDim, 2.0f);
     }
 
     void drawTickBox (juce::Graphics& g, juce::Component&, float x, float y, float w, float h,
@@ -217,8 +274,7 @@ public:
             tick.startNewSubPath (r.getX() + r.getWidth() * 0.23f, r.getCentreY());
             tick.lineTo (r.getX() + r.getWidth() * 0.44f, r.getBottom() - r.getHeight() * 0.25f);
             tick.lineTo (r.getRight() - r.getWidth() * 0.20f, r.getY() + r.getHeight() * 0.26f);
-            g.setColour (enabled ? dl::ink : dl::line);
-            g.strokePath (tick, juce::PathStrokeType (1.3f));
+            dl::pixelStroke (g, tick, enabled ? dl::ink : dl::line, 2.0f);
         }
     }
 
@@ -275,15 +331,21 @@ public:
     // Musical-note glyphs for two 16ths, triplet, and half note.
     static void drawNoteGlyph (juce::Graphics& g, juce::Button& b, int type, bool on)
     {
+        dl::pixelCanvas (g, b.getLocalBounds().toFloat(), [&] (juce::Graphics& pixel)
+        { drawNoteGlyphPixels (pixel, b, type, on); });
+    }
+
+    static void drawNoteGlyphPixels (juce::Graphics& g, juce::Button& b, int type, bool on)
+    {
         auto r = b.getLocalBounds().toFloat();
         g.setColour (on ? juce::Colour (0xffeeeeee) : dl::ink);
         const float hw = r.getHeight() * 0.13f, hh = r.getHeight() * 0.10f;   // notehead half-size
-        const float stem = r.getHeight() * 0.40f, sw = juce::jmax (1.2f, hw * 0.42f);
+        const float stem = r.getHeight() * 0.40f, sw = juce::jmax (2.0f, hw * 0.42f);
         auto head = [&] (float x, float y, bool filled)
         {
             juce::Path p; p.addEllipse (x - hw, y - hh, hw * 2.0f, hh * 2.0f);
             p.applyTransform (juce::AffineTransform::rotation (-0.32f, x, y));
-            if (filled) g.fillPath (p); else g.strokePath (p, juce::PathStrokeType (hh * 0.72f));
+            if (filled) g.fillPath (p); else g.strokePath (p, juce::PathStrokeType (juce::jmax (2.0f, hh * 0.72f)));
         };
         if (type == 2)   // HALF NOTE
         {
@@ -337,8 +399,10 @@ public:
         else                                              // REC circle
             p.addEllipse (juce::Rectangle<float> (s * 1.8f, s * 1.8f).withCentre ({ cx, cy }));
 
-        g.setColour (on ? juce::Colour (0xffeeeeee) : dl::ink);
-        g.fillPath (p);
+        const auto ink = on ? juce::Colour (0xffeeeeee) : dl::ink;
+        dl::pixelCanvas (g, p.getBounds().expanded (1.0f), [&] (juce::Graphics& pixel)
+        { pixel.setColour (ink); pixel.fillPath (p); });
+        g.setColour (ink);
         if (label)
         {
             static const char* labels[] = { "Play", "Stop", "Record", "Rev" };

@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.255 CLASSIC"
+#define DL_BUILD "v10.257 CLASSIC"
 
 namespace {
     const juce::Colour vectorBase   (0xffbcbcbc);
@@ -3162,8 +3162,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         auto& r = barLedRects[li];
         const bool on = (li == tActive && proc.running.load());
         g.setColour (on ? vectorFocus : vectorGuide);
-        g.drawEllipse (r.toFloat(), on ? 1.25f : 0.75f);
-        if (on) g.fillEllipse (r.toFloat().reduced (2.0f));
+        g.drawRect (r.toFloat(), on ? 1.5f : 1.0f);
+        if (on) g.fillRect (r.toFloat().reduced (2.0f));
     }
     // TRANSPOSE sub-caption inside the ARP box
     if (! rTransposeCap.isEmpty())
@@ -3176,8 +3176,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! rDjEqScreen.isEmpty())
     {
         auto s = rDjEqScreen.toFloat();
-        g.setColour (juce::Colour (0xffe4e4e4)); g.fillRoundedRectangle (s, 3.0f);
-        g.setColour (dl::phos.withAlpha (0.35f)); g.drawRoundedRectangle (s, 3.0f, 1.0f);
+        g.setColour (juce::Colour (0xffe4e4e4)); g.fillRect (s);
+        g.setColour (dl::phos.withAlpha (0.35f)); g.drawRect (s, 1.0f);
         auto in = rDjEqScreen.reduced (4);
         // 10 live vertical meters
         constexpr int NB = 10;
@@ -3204,7 +3204,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         p.startNewSubPath (x0, gy (lo));
         p.quadraticTo (x0 + (x1 - x0) * 0.5f, gy (lo), x1, gy (mid));
         p.quadraticTo (x1 + (x2 - x1) * 0.5f, gy (hi), x2, gy (hi));
-        g.setColour (dl::orangeLit); g.strokePath (p, juce::PathStrokeType (2.0f));
+        dl::pixelStroke (g, p, dl::orangeLit, 2.5f);
     }
 
     // DJ SCRATCH: SCRATCH caption, MANUAL / AUTOMATIC LEDs, and the A..B crossfader markings
@@ -3267,8 +3267,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! rKeyScale.isEmpty())
     {
         auto kb = rKeyScale.toFloat();
-        g.setColour (dl::panel.darker (0.3f)); g.fillRoundedRectangle (kb, 4.0f);
-        g.setColour (dl::border);              g.drawRoundedRectangle (kb, 4.0f, 1.0f);
+        g.setColour (dl::panel.darker (0.3f)); g.fillRect (kb);
+        g.setColour (dl::border);              g.drawRect (kb, 1.0f);
         static const char* kN[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
         static const char* kS[5]  = { "PENTA","PHRYG","DORIAN","MAJOR","MINOR" };
         // LOCK on: show the chosen MASTER key/scale (the lock target). LOCK off: show what was DETECTED.
@@ -3290,8 +3290,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! rChordMode.isEmpty())
     {
         auto mb = rChordMode.toFloat();
-        g.setColour (dl::panel.darker (0.3f)); g.fillRoundedRectangle (mb, 4.0f);
-        g.setColour (dl::border);              g.drawRoundedRectangle (mb, 4.0f, 1.0f);
+        g.setColour (dl::panel.darker (0.3f)); g.fillRect (mb);
+        g.setColour (dl::border);              g.drawRect (mb, 1.0f);
         static const char* cm[3] = { "FREE", "AUTO", "DB" };
         const int mv = juce::jlimit (0, 2, (int) std::round (proc.apvts.getRawParameterValue ("chords_auto_chord")->load()));
         g.setColour (dl::orangeLit);
@@ -3359,8 +3359,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 else        { upper.lineTo (px, midY - h); lower.lineTo (px, midY + h); }
             }
             g.setColour (dl::lineBright);
-            g.strokePath (upper, juce::PathStrokeType (1.1f));
-            g.strokePath (lower, juce::PathStrokeType (1.1f));
+            dl::pixelStroke (g, upper, dl::lineBright, 2.3f);
+            dl::pixelStroke (g, lower, dl::lineBright, 2.3f);
         }
         else
         {
@@ -3518,8 +3518,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                                                 (float) (kSteps - onPage) * sw, (float) rNotes.getHeight()));
         }
         { auto hr = rollHandleRect();
-          g.setColour (vectorBase); g.fillRoundedRectangle (hr.toFloat(), 2.0f);
-          g.setColour (vectorFocus); g.drawRoundedRectangle (hr.toFloat(), 2.0f, 1.0f);
+          g.setColour (vectorBase); g.fillRect (hr.toFloat());
+          g.setColour (vectorFocus); g.drawRect (hr.toFloat(), 1.0f);
           for (int k = -1; k <= 1; ++k) g.drawVerticalLine (hr.getCentreX() + k * 3, (float) hr.getY() + 2, (float) hr.getBottom() - 2); }
 
         // keyboard keys (one per lane; accidentals shaded darker). lane 0 = top = highest note
@@ -3553,7 +3553,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             }
         }
         g.setColour (juce::Colour (0xff434343));
-        g.drawRoundedRectangle (rRollGrid.toFloat().reduced (0.5f), 2.0f, 0.75f);
+        g.drawRect (rRollGrid.toFloat().reduced (0.5f), 0.75f);
         // PLAYHEAD cursor: a translucent column at the continuous play position, exactly like
         // the drum grid. Drawn here (not via an overlay) so every frame repaints the whole roll
         // grid - notes stay correct and the cursor can't leave partial-repaint smears behind it.
@@ -3599,7 +3599,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (juce::Colour (0xffe5e5e5));
         g.fillRect (oled.toFloat());
         g.setColour (juce::Colour (0xff535353));
-        g.drawRoundedRectangle (oled.toFloat().reduced (0.5f), 2.0f, 0.7f);
+        g.drawRect (oled.toFloat().reduced (0.5f), 0.7f);
         juce::Graphics::ScopedSaveState clipState (g);
         g.reduceClipRegion (oled);
         if (activeDrum >= 0 && activeDrum < kDrumLanes)
@@ -3685,9 +3685,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         }
         auto hr = gridHandleRect();
         g.setColour (vectorBase);
-        g.fillRoundedRectangle (hr.toFloat(), 2.0f);
+        g.fillRect (hr.toFloat());
         g.setColour (vectorFocus);
-        g.drawRoundedRectangle (hr.toFloat(), 2.0f, 1.0f);
+        g.drawRect (hr.toFloat(), 1.0f);
         for (int k = -1; k <= 1; ++k)
             g.drawVerticalLine (hr.getCentreX() + k * 3, (float) hr.getY() + 2, (float) hr.getBottom() - 2);
 
@@ -3820,9 +3820,9 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
     {
         auto pr = smpPadRect (i).reduced (2).toFloat();
         g.setColour (i == selSlice ? vectorFocus.withAlpha (0.12f) : vectorBase);
-        g.fillRoundedRectangle (pr, 2.0f);
+        g.fillRect (pr);
         g.setColour (i == selSlice ? vectorFocus : vectorStroke);
-        g.drawRoundedRectangle (pr, 2.0f, i == selSlice ? 1.5f : 0.8f);
+        g.drawRect (pr, i == selSlice ? 1.5f : 0.8f);
         g.setColour (vectorText);
         g.drawText (juce::String (i + 1), pr, juce::Justification::centred, false);
     }
@@ -3850,8 +3850,8 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
             else        { upper.lineTo (px, midY - pk * halfH); lower.lineTo (px, midY + pk * halfH); }
         }
         g.setColour (dl::lineBright);
-        g.strokePath (upper, juce::PathStrokeType (1.1f));
-        g.strokePath (lower, juce::PathStrokeType (1.1f));
+        dl::pixelStroke (g, upper, dl::lineBright, 2.3f);
+        dl::pixelStroke (g, lower, dl::lineBright, 2.3f);
         g.setColour (dl::orange.withAlpha (0.75f));
         for (int d = 1; d < div; ++d)
             g.drawVerticalLine (main.getX() + (int) ((float) d / div * main.getWidth()),
@@ -3888,7 +3888,7 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
         for (int s = 0; s < kSteps; ++s)
             if (proc.smpCell[r][s].load())
             { auto cell = juce::Rectangle<float> (main.getX() + s * cw, ry, cw, rh).reduced (1.5f);
-              g.setColour (vectorFocus); g.drawRoundedRectangle (cell, 2.0f, 1.0f); }
+              g.setColour (vectorFocus); g.drawRect (cell, 1.0f); }
     }
     if (! has)
     { g.setColour (dl::phos.withAlpha (0.35f)); g.setFont (juce::Font (dl::classicOptions (10.0f)));
@@ -3961,9 +3961,9 @@ void DigilordAudioProcessorEditor::drawSongGrid (juce::Graphics& g)
         const bool filled = pat >= 1;
         const bool isPlay = (i == playing);
         g.setColour (isPlay ? vectorFocus.withAlpha (0.16f) : vectorBase);
-        g.fillRoundedRectangle (cell.toFloat(), 3.0f);
+        g.fillRect (cell.toFloat());
         g.setColour (isPlay ? vectorFocus : vectorGuide.withAlpha (filled ? 1.0f : 0.65f));
-        g.drawRoundedRectangle (cell.toFloat(), 3.0f, isPlay ? 2.0f : 1.0f);
+        g.drawRect (cell.toFloat(), isPlay ? 2.0f : 1.0f);
 
         auto ink = isPlay ? vectorText : dl::ink;
         // block index, top-left

@@ -58,6 +58,12 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        dl::pixelCanvas (g, getLocalBounds().toFloat(), [this] (juce::Graphics& pixel)
+        { paintClassicPixels (pixel); }, true);
+    }
+
+    void paintClassicPixels (juce::Graphics& g)
+    {
         const auto b = getLocalBounds().toFloat();
         if (b.getWidth() < 16.0f || b.getHeight() < 16.0f)
             return;
@@ -87,7 +93,7 @@ public:
         };
         auto ring = [&] (juce::Point<float> p, float r, float line)
         {
-            g.drawEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f, line);
+            g.drawEllipse (p.x - r, p.y - r, r * 2.0f, r * 2.0f, juce::jmax (2.2f, line));
         };
         const float stroke = juce::jlimit (0.8f, 1.8f, w * 0.012f);
         const auto contour = juce::PathStrokeType (stroke, juce::PathStrokeType::curved,

@@ -48,6 +48,12 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        dl::pixelCanvas (g, getLocalBounds().toFloat(), [this] (juce::Graphics& pixel)
+        { paintClassicPixels (pixel); }, true);
+    }
+
+    void paintClassicPixels (juce::Graphics& g)
+    {
         const auto b = getLocalBounds().toFloat();
         if (b.getWidth() < 32.0f || b.getHeight() < 32.0f)
             return;
@@ -105,11 +111,11 @@ public:
 
         // shell: two clean contours and a top label-strip line
         g.setColour (ph.withAlpha (0.4f));
-        g.drawRoundedRectangle (shell, 13.0f, 1.3f);
+        g.drawRoundedRectangle (shell, 13.0f, 2.6f);
         auto inner = shell.reduced (W * 0.022f, Hh * 0.04f);
         g.setColour (ph.withAlpha (0.8f));
-        g.drawRoundedRectangle (inner, 9.0f, 1.6f);
-        g.drawLine (inner.getX(), py (0.14f), inner.getRight(), py (0.14f), 1.4f);   // top label strip
+        g.drawRoundedRectangle (inner, 9.0f, 2.6f);
+        g.drawLine (inner.getX(), py (0.14f), inner.getRight(), py (0.14f), 2.3f);   // top label strip
 
         // ----- geometry (ported from the approved v6 drawing) -----
         const float R   = juce::jmin (0.195f * W, 0.336f * Hh);          // reel radius
@@ -127,7 +133,7 @@ public:
             cov.lineTo (px (0.95f), py (0.95f));
             cov.lineTo (px (0.05f), py (0.95f));
             cov.closeSubPath();
-            g.strokePath (cov, juce::PathStrokeType (1.2f));
+            g.strokePath (cov, juce::PathStrokeType (2.35f));
         }
 
         // ----- tape: slopes off the OUTER side of each reel down to the OUTER side of
@@ -151,7 +157,7 @@ public:
             arcTo (tape, gR, tg, halfPi, aPgR);                        // hug right guide: bottom -> right
             tape.lineTo (prR);
             g.setColour (juce::Colour (0xff080808).withAlpha (0.88f));
-            g.strokePath (tape, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            g.strokePath (tape, juce::PathStrokeType (2.35f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
         // reels (spin on the DSP angle)
@@ -163,28 +169,28 @@ public:
         g.setColour (ph.withAlpha (0.85f));
         for (auto gp : { gL, gR })
         {
-            g.drawEllipse (gp.x - rg, gp.y - rg, rg * 2.0f, rg * 2.0f, 1.4f);
+            g.drawEllipse (gp.x - rg, gp.y - rg, rg * 2.0f, rg * 2.0f, 2.6f);
             const float gh = rg * 0.33f;
-            g.drawEllipse (gp.x - gh, gp.y - gh, gh * 2.0f, gh * 2.0f, 1.0f);
+            g.drawEllipse (gp.x - gh, gp.y - gh, gh * 2.0f, gh * 2.0f, 1.8f);
         }
 
         // head opening (centre notch) — the tape rides on top of it
         g.setColour (ph.withAlpha (0.85f));
-        g.drawRoundedRectangle (px (0.45f), py (0.905f), 0.10f * W, py (0.95f) - py (0.905f), 2.5f, 1.4f);
+        g.drawRoundedRectangle (px (0.45f), py (0.905f), 0.10f * W, py (0.95f) - py (0.905f), 2.5f, 2.6f);
 
         // capstan holes: two rows, two holes each (inner pair higher, outer pair lower)
         const float ch = 0.016f * W;
         for (auto fp : { juce::Point<float> { 0.36f, 0.82f }, { 0.64f, 0.82f },
                          { 0.25f, 0.87f }, { 0.75f, 0.87f } })
-            g.drawEllipse (px (fp.x) - ch, py (fp.y) - ch, ch * 2.0f, ch * 2.0f, 1.1f);
+            g.drawEllipse (px (fp.x) - ch, py (fp.y) - ch, ch * 2.0f, ch * 2.0f, 1.8f);
 
         // case screws: four corners + centre-bottom
         const float sr = 0.014f * W, si = 0.005f * W;
         for (auto fp : { juce::Point<float> { 0.04f, 0.09f }, { 0.96f, 0.09f },
                          { 0.04f, 0.91f }, { 0.96f, 0.91f }, { 0.50f, 0.74f } })
         {
-            g.drawEllipse (px (fp.x) - sr, py (fp.y) - sr, sr * 2.0f, sr * 2.0f, 1.3f);
-            g.drawEllipse (px (fp.x) - si, py (fp.y) - si, si * 2.0f, si * 2.0f, 0.9f);
+            g.drawEllipse (px (fp.x) - sr, py (fp.y) - sr, sr * 2.0f, sr * 2.0f, 2.6f);
+            g.drawEllipse (px (fp.x) - si, py (fp.y) - si, si * 2.0f, si * 2.0f, 1.8f);
         }
     }
 
@@ -239,9 +245,9 @@ private:
         const float halfPi = juce::MathConstants<float>::halfPi;
 
         g.setColour (col.withAlpha (0.95f));
-        g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 1.7f);                      // flange rim
+        g.drawEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f, 2.6f);                      // flange rim
         g.setColour (col.withAlpha (0.55f));
-        g.drawEllipse (cx - r * 0.92f, cy - r * 0.92f, r * 0.92f * 2.0f, r * 0.92f * 2.0f, 1.0f);
+        g.drawEllipse (cx - r * 0.92f, cy - r * 0.92f, r * 0.92f * 2.0f, r * 0.92f * 2.0f, 1.8f);
 
         // 3 rounded-corner windows, 120 deg apart, one pointing down at ang=0
         g.setColour (col.withAlpha (0.92f));
@@ -249,12 +255,12 @@ private:
         {
             juce::Path w;
             buildWindow (w, cx, cy, r, ang + halfPi + (float) k * twoPi / 3.0f);
-            g.strokePath (w, juce::PathStrokeType (1.4f));
+            g.strokePath (w, juce::PathStrokeType (2.35f));
         }
 
         // hub: outer ring (static), nub spline (rotates), centre hole (static)
         g.setColour (col.withAlpha (0.9f));
-        g.drawEllipse (cx - 0.30f * r, cy - 0.30f * r, 0.60f * r, 0.60f * r, 1.3f);
+        g.drawEllipse (cx - 0.30f * r, cy - 0.30f * r, 0.60f * r, 0.60f * r, 2.6f);
         juce::Path hub;
         for (int i = 0; i <= 240; ++i)
         {
@@ -266,8 +272,8 @@ private:
             if (i == 0) hub.startNewSubPath (p); else hub.lineTo (p);
         }
         hub.closeSubPath();
-        g.strokePath (hub, juce::PathStrokeType (1.3f));
-        g.drawEllipse (cx - 0.07f * r, cy - 0.07f * r, 0.14f * r, 0.14f * r, 1.2f);    // centre hole
+        g.strokePath (hub, juce::PathStrokeType (2.35f));
+        g.drawEllipse (cx - 0.07f * r, cy - 0.07f * r, 0.14f * r, 0.14f * r, 2.6f);    // centre hole
     }
 
     void onFrame()

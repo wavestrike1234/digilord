@@ -145,7 +145,7 @@ public:
             g.drawLine ({ lo, neck }, juce::jmax (2.0f, b.getWidth() * 0.26f));
             juce::Path tip; tip.addTriangle (neck.x - b.getWidth() * 0.12f, neck.y + b.getHeight() * 0.12f,
                                              neck.x + b.getWidth() * 0.12f, neck.y - b.getHeight() * 0.12f, hi.x, hi.y);
-            g.strokePath (tip, juce::PathStrokeType (0.9f));
+            dl::pixelStroke (g, tip, ink, 1.8f);
         }
     };
     PencilButton pencilBtn;       // to the right of INST SEL: toggles pencil(draw)/arrow(select)
@@ -248,9 +248,9 @@ private:
             const juce::Colour base (0xffc5c5c5), rail (0xff777777),
                                bright (0xff101010), cut (0xff303030);
             g.setColour (base);
-            g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5.0f, 2.0f);
+            g.fillRect ((float) x, cy - 2.5f, (float) w, 5.0f);
             g.setColour (rail);
-            g.drawRoundedRectangle ((float) x + 0.5f, cy - 2.5f, (float) w - 1.0f, 5.0f, 2.0f, 0.8f);
+            g.drawRect (juce::Rectangle<float> ((float) x + 0.5f, cy - 2.5f, (float) w - 1.0f, 5.0f), 1.0f);
             // Centre cutoff and X-fader state formerly red and purple:
             // the solid centre mark and hollow moving handle stay distinct.
             const float cx = (float) x + w * 0.5f;
@@ -259,8 +259,8 @@ private:
             const float hw = juce::jmin (16.0f, (float) w), hh = juce::jmax (2.0f, (float) h - 2.0f);
             const float hx = juce::jlimit ((float) x, (float) x + w - hw, pos - hw * 0.5f);
             juce::Rectangle<float> cap (hx, (float) y + 1.0f, hw, hh);
-            g.setColour (base);    g.fillRoundedRectangle (cap, 2.0f);
-            g.setColour (bright);  g.drawRoundedRectangle (cap, 2.0f, 1.35f);
+            g.setColour (base);    g.fillRect (cap);
+            g.setColour (bright);  g.drawRect (cap, 1.4f);
             g.drawLine (cap.getCentreX(), cap.getY() + 2.0f, cap.getCentreX(), cap.getBottom() - 2.0f, 0.9f);
         }
     };
