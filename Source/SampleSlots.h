@@ -70,8 +70,8 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        const juce::Colour bg (0xff090611), dim (0xff563581), mid (0xffa979e8),
-                           bright (0xffd994ff), ink (0xffeed8ff);
+        const juce::Colour bg (0xffc5c5c5), dim (0xff777777), mid (0xff303030),
+                           bright (0xff101010), ink (0xff080808);
         auto area = getLocalBounds().toFloat();
         g.setColour (bg);
         g.fillRect (area);
@@ -94,10 +94,10 @@ public:
 
             auto top = cell.removeFromTop (cell.getHeight() * 0.42f);
             g.setColour (ink);
-            g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)).boldened());
+            g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (12.0f)).boldened());
             g.drawText (labels[i], top, juce::Justification::centred, false);
 
-            g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)));
+            g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (10.0f)));
             if (loaded)
             {
                 g.setColour (bright);

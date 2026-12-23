@@ -62,8 +62,8 @@ public:
         if (b.getWidth() < 16.0f || b.getHeight() < 16.0f)
             return;
 
-        const juce::Colour bg (0xff090611), dim (0xff563581), mid (0xffa979e8),
-                           bright (0xffd994ff), ink (0xffeed8ff);
+        const juce::Colour bg (0xffc5c5c5), dim (0xff777777), mid (0xff303030),
+                           bright (0xff101010), ink (0xff080808);
         const auto ph = (fxActive || grabbed) ? ink : bright;
         g.setColour (bg);
         g.fillRect (b);

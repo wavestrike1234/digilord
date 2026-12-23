@@ -31,17 +31,17 @@ public:
     void paint (juce::Graphics& g) override
     {
         const int n = 8;
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
+        g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (9.0f)).boldened());
         for (int i = 0; i < n; ++i)
         {
             auto c = ledCentre (i);
             const float r = ledRadius();
             const auto dot = juce::Rectangle<float> (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
-            g.setColour (juce::Colour (on[i] ? 0xffd994ff : 0xff563581));
+            g.setColour (juce::Colour (on[i] ? 0xff101010 : 0xff777777));
             g.drawEllipse (dot, on[i] ? 1.25f : 0.85f);
             if (on[i])
                 g.fillEllipse (dot.reduced (r * 0.52f));
-            g.setColour (juce::Colour (on[i] ? 0xffeed8ff : 0xffad91cd));
+            g.setColour (juce::Colour (on[i] ? 0xff080808 : 0xff555555));
             g.drawText (juce::String (i + 1), juce::Rectangle<float> (c.x - 8.0f, c.y + r + 1.0f, 16.0f, 11.0f),
                         juce::Justification::centred, false);
         }

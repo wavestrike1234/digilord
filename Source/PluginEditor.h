@@ -134,11 +134,8 @@ public:
             auto r = getLocalBounds().toFloat().reduced (1.5f);
             const float rad = juce::jmin (4.0f, r.getHeight() * 0.18f);
             const bool on = getToggleState() || down;
-            const juce::Colour hue (0xffd994ff);
-            g.setColour (on ? hue.withAlpha (0.12f) : juce::Colour (0xff090611));
-            g.fillRoundedRectangle (r, rad);
-            g.setColour (on || over ? hue : juce::Colour (0xff8056ae));
-            g.drawRoundedRectangle (r, rad, on ? 1.35f : 0.85f);
+            const juce::Colour hue (0xff101010);
+            DigilordLookAndFeel::paintTonverkKey (g, r, rad, on, hue);
             auto b = r.reduced (r.getWidth() * 0.24f, r.getHeight() * 0.24f);
             const juce::Colour ink = hue.withAlpha (on ? 1.0f : 0.72f);
             juce::Point<float> lo (b.getX(), b.getBottom()), hi (b.getRight(), b.getY());
@@ -248,8 +245,8 @@ private:
                                float, float, juce::Slider::SliderStyle, juce::Slider&) override
         {
             const float cy = (float) y + h * 0.5f;
-            const juce::Colour base (0xff090611), rail (0xff8056ae),
-                               bright (0xffd994ff), cut (0xffa979e8);
+            const juce::Colour base (0xffc5c5c5), rail (0xff777777),
+                               bright (0xff101010), cut (0xff303030);
             g.setColour (base);
             g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5.0f, 2.0f);
             g.setColour (rail);

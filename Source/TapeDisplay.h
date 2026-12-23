@@ -52,8 +52,8 @@ public:
         if (b.getWidth() < 32.0f || b.getHeight() < 32.0f)
             return;
 
-        const juce::Colour bg (0xff090611), dim (0xff563581),
-                           mid (0xffa979e8), bright (0xffd994ff), ink (0xffeed8ff);
+        const juce::Colour bg (0xffc5c5c5), dim (0xff777777),
+                           mid (0xff303030), bright (0xff101010), ink (0xff080808);
         g.setColour (bg);
         g.fillRect (b);
         g.setColour (dim);
@@ -154,12 +154,12 @@ public:
             tape.quadraticTo (px (0.5f), bL.y - 0.06f * Hh, bR.x, bR.y);   // across: slight UPWARD bow over head
             arcTo (tape, gR, tg, halfPi, aPgR);                        // hug right guide: bottom -> right
             tape.lineTo (prR);
-            g.setColour (juce::Colour (0xffeed8ff).withAlpha (0.88f));
+            g.setColour (juce::Colour (0xff080808).withAlpha (0.88f));
             g.strokePath (tape, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
         // reels (spin on the DSP angle)
-        const juce::Colour reelInk (0xffd994ff);
+        const juce::Colour reelInk (0xff101010);
         drawReel (g, cxL, cy, R, phase,  reelInk);
         drawReel (g, cxR, cy, R, phaseR, reelInk);
 

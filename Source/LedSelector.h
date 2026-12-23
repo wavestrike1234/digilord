@@ -94,7 +94,7 @@ public:
         // tightly-stacked LED rows just right of the button
         const float lx = btn.getRight() + 3.0f * kS;
         float ly = midY - listH * 0.5f;
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f * kS)).boldened());
+        g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (9.5f * kS)).boldened());
         for (int i = first; i < n; ++i)
         {
             const int vis = reversed ? (rows - 1 - (i - first)) : (i - first);

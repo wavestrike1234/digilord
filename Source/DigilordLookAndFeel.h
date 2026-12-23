@@ -7,20 +7,20 @@
 #endif
 
 //==============================================================================
-// Violet vector palette: near-black substrate and three deliberate line weights
-// of light. Legacy names are kept for the editor's existing semantic roles.
+// Desktop Classic: neutral molded gray with black vector ink.
+// Legacy names are retained for the existing semantic roles.
 //==============================================================================
 namespace dl
 {
-    inline const juce::Colour background  { 0xff090611 };
-    inline const juce::Colour surface     { 0xff10091a };
-    inline const juce::Colour selected    { 0xff211034 };
-    inline const juce::Colour lineDim     { 0xff563581 };
-    inline const juce::Colour line        { 0xffa979e8 };
-    inline const juce::Colour lineBright  { 0xffd994ff };
-    inline const juce::Colour ink         { 0xffeed8ff };
-    inline const juce::Colour inkDim      { 0xffc5a5e4 };
-    inline const juce::Colour headerInk   { 0xffedbeff };
+    inline const juce::Colour background  { 0xffc5c5c5 };
+    inline const juce::Colour surface     { 0xffd3d3d3 };
+    inline const juce::Colour selected    { 0xffa3a3a3 };
+    inline const juce::Colour lineDim     { 0xff777777 };
+    inline const juce::Colour line        { 0xff303030 };
+    inline const juce::Colour lineBright  { 0xff101010 };
+    inline const juce::Colour ink         { 0xff080808 };
+    inline const juce::Colour inkDim      { 0xff303030 };
+    inline const juce::Colour headerInk   { 0xff080808 };
 
     inline const juce::Colour cream      = surface;
     inline const juce::Colour creamHi    = background;
@@ -29,14 +29,14 @@ namespace dl
     inline const juce::Colour woodLite   = surface;
     inline const juce::Colour panel      = surface;
     inline const juce::Colour border     = lineDim;
-    inline const juce::Colour orange     { 0xffc779ff };
-    inline const juce::Colour orangeLit  { 0xffeeb1ff };
-    inline const juce::Colour red        { 0xfff099ec };
-    inline const juce::Colour green      { 0xffb781fa };
-    inline const juce::Colour oledBg     { 0xff07040c };
-    inline const juce::Colour phos       { 0xffe2adff };
+    inline const juce::Colour orange     { 0xff151515 };
+    inline const juce::Colour orangeLit  { 0xff202020 };
+    inline const juce::Colour red        { 0xff181818 };
+    inline const juce::Colour green      { 0xff242424 };
+    inline const juce::Colour oledBg     { 0xffe5e5e5 };
+    inline const juce::Colour phos       { 0xff222222 };
     inline const juce::Colour blue       = surface;
-    inline const juce::Colour blueLit    = selected;
+    inline const juce::Colour blueLit    = lineBright;
     inline const juce::Colour keycap     = surface;
     inline const juce::Colour gridBg     = background;
 }
@@ -185,7 +185,18 @@ public:
 
     juce::Font getLabelFont (juce::Label& l) override
     {
-        return juce::Font (juce::FontOptions().withHeight (juce::jmin (11.0f, (float) l.getHeight())));
+        return juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (juce::jmin (11.0f, (float) l.getHeight())));
+    }
+
+    juce::Font getComboBoxFont (juce::ComboBox& b) override
+    {
+        return juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName())
+                           .withHeight (juce::jmin (12.0f, (float) b.getHeight() * 0.76f)));
+    }
+
+    juce::Font getPopupMenuFont() override
+    {
+        return juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (13.0f));
     }
 
     static juce::Colour buttonBase (juce::Button& b)
@@ -197,7 +208,7 @@ public:
     juce::Font getTextButtonFont (juce::TextButton& b, int buttonHeight) override
     {
         if (b.getProperties().getWithDefault ("bigGlyph", false))
-            return juce::Font (juce::FontOptions().withHeight (juce::jmin (26.0f, (float) buttonHeight * 0.95f)));
+            return juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (juce::jmin (26.0f, (float) buttonHeight * 0.95f)));
         return juce::LookAndFeel_V4::getTextButtonFont (b, buttonHeight);
     }
 
@@ -205,17 +216,13 @@ public:
     static bool backlitOn (juce::Button& b, bool isDown)
     {
         const auto bc = b.findColour (juce::TextButton::buttonColourId);
-        return b.getToggleState() || isDown || bc.getPerceivedBrightness() > 0.57f;
+        return b.getToggleState() || isDown || bc == dl::orange || bc == dl::selected
+            || (b.getProperties().contains ("backlit") && bc.getPerceivedBrightness() < 0.45f);
     }
 
     static juce::Colour backlitHue (juce::Button& b)
     {
-        const auto declared = b.getProperties().contains ("hue")
-            ? juce::Colour ((juce::uint32) (int) b.getProperties()["hue"])
-            : b.findColour (juce::TextButton::buttonOnColourId);
-        if (declared.getHue() >= 0.67f && declared.getHue() <= 0.92f
-            && declared.getPerceivedBrightness() > 0.55f)
-            return declared;
+        juce::ignoreUnused (b);
         return dl::lineBright;
     }
 
@@ -256,7 +263,7 @@ public:
             float sx[3]; const float top = y - stem;
             for (int i = 0; i < 3; ++i) { const float x = x0 + dx * i; head (x, y, true); sx[i] = x + hw * 0.9f; g.drawLine (sx[i], y - hh * 0.3f, sx[i], top, sw); }
             g.drawLine (sx[0] - sw * 0.5f, top, sx[2] + sw * 0.5f, top, hh * 0.85f);              // beam
-            g.setFont (juce::Font (juce::FontOptions().withHeight (r.getHeight() * 0.30f)).boldened());
+            g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (r.getHeight() * 0.30f)).boldened());
             g.drawText ("3", juce::Rectangle<float> (sx[0], top - r.getHeight() * 0.36f, sx[2] - sx[0], r.getHeight() * 0.30f),
                         juce::Justification::centred, false);
         }
@@ -267,8 +274,9 @@ public:
     static void drawTransportGlyph (juce::Graphics& g, juce::Button& b, int type, juce::Colour c, bool on)
     {
         auto r = b.getLocalBounds().toFloat();
-        const float s  = juce::jmin (r.getWidth(), r.getHeight()) * 0.30f;
-        const float cx = r.getCentreX(), cy = r.getCentreY();
+        const bool label = r.getHeight() >= 30.0f && r.getWidth() >= 36.0f;
+        const float s = juce::jmin (r.getWidth(), r.getHeight()) * (label ? 0.20f : 0.28f);
+        const float cx = r.getCentreX(), cy = r.getCentreY() - (label ? r.getHeight() * 0.12f : 0.0f);
         juce::Path p;
         if (type == 0 || type == 3)                       // PLAY / REV triangle
         {
@@ -279,13 +287,19 @@ public:
             p.closeSubPath();
         }
         else if (type == 1)                               // STOP square
-            p.addRoundedRectangle (juce::Rectangle<float> (s * 1.7f, s * 1.7f).withCentre ({ cx, cy }), s * 0.18f);
+            p.addRectangle (juce::Rectangle<float> (s * 1.7f, s * 1.7f).withCentre ({ cx, cy }));
         else                                              // REC circle
             p.addEllipse (juce::Rectangle<float> (s * 1.8f, s * 1.8f).withCentre ({ cx, cy }));
 
-        g.setColour (on ? c : dl::inkDim.withAlpha (0.80f));
-        g.strokePath (p, juce::PathStrokeType (juce::jlimit (1.2f, 2.4f, s * 0.18f),
-                                               juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.setColour (on ? c : dl::inkDim);
+        g.fillPath (p);
+        if (label)
+        {
+            static const char* labels[] = { "Play", "Stop", "Record", "Rev" };
+            g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (10.0f)).boldened());
+            g.drawFittedText (labels[juce::jlimit (0, 3, type)], b.getLocalBounds().removeFromBottom (15).reduced (3, 1),
+                              juce::Justification::centred, 1, 0.8f);
+        }
     }
 
     // Flat, single vector outline. The subtle fill only separates the face
@@ -293,12 +307,21 @@ public:
     static void paintTonverkKey (juce::Graphics& g, juce::Rectangle<float> r, float rad,
                                  bool on, juce::Colour hue)
     {
+        juce::ignoreUnused (rad, hue);
         if (juce::jmin (r.getWidth(), r.getHeight()) < 3.0f) return;
-        rad = juce::jlimit (0.3f, 2.5f, rad);
-        g.setColour (on ? dl::selected : dl::background);
-        g.fillRoundedRectangle (r, rad);
-        g.setColour (on ? hue : dl::line);
-        g.drawRoundedRectangle (r, rad, on ? 1.25f : 0.95f);
+        g.setColour (on ? juce::Colour (0xffb3b3b3) : juce::Colour (0xffdddddd));
+        g.fillRect (r);
+        // Thin, bright upper/left faces and a deliberate heavy lower/right
+        // shadow. Depressed keys reverse the relief; no rounded/glossy shading.
+        const float x = r.getX(), y = r.getY(), right = r.getRight(), bottom = r.getBottom();
+        g.setColour (on ? juce::Colour (0xff343434) : juce::Colour (0xfff3f3f3));
+        g.fillRect (x, y, r.getWidth(), on ? 2.0f : 1.0f);
+        g.fillRect (x, y, on ? 2.0f : 1.0f, r.getHeight());
+        g.setColour (on ? juce::Colour (0xffededed) : juce::Colour (0xff252525));
+        g.fillRect (x, bottom - (on ? 1.0f : 2.0f), r.getWidth(), on ? 1.0f : 2.0f);
+        g.fillRect (right - (on ? 1.0f : 2.0f), y, on ? 1.0f : 2.0f, r.getHeight());
+        g.setColour (juce::Colour (0xff555555));
+        g.drawRect (r, 0.7f);
     }
 
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
@@ -309,7 +332,7 @@ public:
         // Transport uses the same contour when running or idle: only its icon
         // conveys latched state, while a press may still brighten the key.
         const bool transport = b.getProperties().contains ("xport");
-        const bool active = b.isEnabled() && ((transport ? isDown : on) || isOver || b.hasKeyboardFocus (true));
+        const bool active = b.isEnabled() && (on || isDown);
         const auto lineColour = on && !transport ? backlitHue (b) : dl::lineBright;
         paintTonverkKey (g, r, 2.1f, active, lineColour);
         if (!transport && !on && bc == dl::selected && r.getWidth() > 8.0f && r.getHeight() > 8.0f)
@@ -336,7 +359,7 @@ public:
         const auto& txt = b.getButtonText();
         const bool big = b.getProperties().getWithDefault ("bigGlyph", false);
         const float cap = big ? 24.0f : (b.getProperties().contains ("backlit") ? 15.0f : 12.0f);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (
+        g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (
             juce::jmin (cap, (float) b.getHeight() * (big ? 0.86f : 0.58f)))).boldened());
         const auto labelColour = on ? backlitHue (b).interpolatedWith (dl::ink, 0.58f) : dl::inkDim;
         g.setColour (labelColour.withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.62f));
@@ -347,14 +370,14 @@ public:
     {
         if (lamp.getWidth() < 2.0f || lamp.getHeight() < 2.0f) return;
         g.setColour (dl::background);
-        g.fillEllipse (lamp);
+        g.fillRect (lamp);
         g.setColour (on ? dl::lineBright : dl::lineDim);
         const float w = juce::jlimit (0.7f, 1.25f, lamp.getWidth() * 0.12f);
-        g.drawEllipse (lamp, w);
+        g.drawRect (lamp, w);
         if (on)
         {
             g.setColour (dl::ink);
-            g.fillEllipse (lamp.withSizeKeepingCentre (w * 1.8f, w * 1.8f));
+            g.fillRect (lamp.reduced (w * 0.5f));
         }
     }
 };

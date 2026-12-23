@@ -2,7 +2,7 @@ name: build
 
 on:
   push:
-    branches: [ main, 'ui/tonverk-phase1', 'ui/purple-vector' ]
+    branches: [ main, 'ui/tonverk-phase1', 'ui/purple-vector', 'ui/desktop-classic' ]
   workflow_dispatch:
 
 permissions:
@@ -49,7 +49,7 @@ jobs:
           if-no-files-found: error
 
   editor-preview:
-    if: github.ref == 'refs/heads/ui/purple-vector'
+    if: github.ref == 'refs/heads/ui/purple-vector' || github.ref == 'refs/heads/ui/desktop-classic'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -72,13 +72,13 @@ jobs:
           DL_AUDIOTEST=1 xvfb-run -a "$render"
           DL_VOICE=1 DL_CUSTOMKIT=1 DL_ROLLRUN=1 xvfb-run -a "$render"
           test -s /tmp/dl_editor.png
-          mv /tmp/dl_editor.png previews/digilord-purple-vector.png
+          mv /tmp/dl_editor.png previews/digilord-editor.png
           DL_VOICE=1 DL_CUSTOMKIT=1 DL_ROLLRUN=1 DL_SCALE=2 xvfb-run -a "$render"
           test -s /tmp/dl_editor.png
-          mv /tmp/dl_editor.png previews/digilord-purple-vector-2x.png
+          mv /tmp/dl_editor.png previews/digilord-editor-2x.png
 
       - uses: actions/upload-artifact@v4
         with:
-          name: DIGILORD-Purple-Vector-Preview
+          name: DIGILORD-Editor-Preview
           path: previews/*.png
           if-no-files-found: error
