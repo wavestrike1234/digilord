@@ -99,7 +99,7 @@ namespace {
             return juce::String (v, 2);
         };
         s.setColour (juce::Slider::textBoxTextColourId,       dl::ink);
-        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::black.withAlpha (0.35f));
+        s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xffe7e7e7));
         s.setColour (juce::Slider::textBoxOutlineColourId,    dl::phos.withAlpha (0.4f));
         s.setMouseCursor (juce::MouseCursor::NormalCursor);
         s.updateText();
@@ -691,7 +691,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     rollLenKnob.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
     rollLenKnob.valueFromTextFunction = [] (const juce::String& t) { return (double) t.getIntValue(); };
     rollLenKnob.setColour (juce::Slider::textBoxTextColourId, dl::ink);
-    rollLenKnob.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::black.withAlpha (0.35f));
+    rollLenKnob.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xffe7e7e7));
     rollLenKnob.setColour (juce::Slider::textBoxOutlineColourId, dl::phos.withAlpha (0.4f));
     addAndMakeVisible (rollLenKnob);
     rollLenCap.setText ("LENGTH", juce::dontSendNotification);
@@ -3091,7 +3091,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! rSongPatTop.isEmpty())
     {
         auto b = rSongPatTop.toFloat();
-        g.setColour (juce::Colours::black.withAlpha (0.4f)); g.fillRoundedRectangle (b, 3.0f);
+        g.setColour (juce::Colour (0xffe7e7e7)); g.fillRect (b);
         g.setColour (dl::phos.withAlpha (0.5f));             g.drawRoundedRectangle (b, 3.0f, 1.0f);
         g.setColour (dl::phos.withAlpha (0.8f));
         g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (9.0f)).boldened());
@@ -3133,10 +3133,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     // PIANO ROLL header: draggable number-box bodies + outlines
     for (auto& r : dragBoxRects)
     {
-        g.setColour (juce::Colours::black.withAlpha (0.35f));
-        g.fillRoundedRectangle (r.toFloat(), 2.0f);
-        g.setColour (dl::phos.withAlpha (0.55f));
-        g.drawRoundedRectangle (r.toFloat(), 2.0f, 1.0f);
+        g.setColour (juce::Colour (0xffe7e7e7));
+        g.fillRect (r.toFloat());
+        g.setColour (dl::lineDim);
+        g.drawRect (r.toFloat(), 1.0f);
     }
     // PIANO ROLL header captions (PATTERN / SHIFT / LENGTH ...)
     g.setColour (dl::inkDim);
@@ -3379,7 +3379,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         else
         {
             g.setColour (dl::phos.withAlpha (0.5f));
-            g.setFont (juce::Font (13.0f));
+            g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain)));
             g.drawText ("drop a sample on the SAMPLE pad to see its waveform", wave, juce::Justification::centred);
         }
         if (n > 0)
@@ -3984,11 +3984,11 @@ void DigilordAudioProcessorEditor::drawSongGrid (juce::Graphics& g)
         auto ink = isPlay ? vectorText : dl::ink;
         // block index, top-left
         g.setColour (ink.withAlpha (0.7f));
-        g.setFont (juce::Font (11.0f));
+        g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain)));
         g.drawText (juce::String (i + 1), cell.getX() + 4, cell.getY() + 2, 24, 13, juce::Justification::left);
         // big pattern value (or dash) centred in the upper portion
         g.setColour (ink);
-        g.setFont (juce::Font (30.0f, juce::Font::bold));
+        g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 30.0f, juce::Font::bold)));
         g.drawText (filled ? juce::String (pat) : juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94")),
                     cell.withTrimmedBottom (cell.getHeight() * 2 / 5), juce::Justification::centred);
         // BARS / TIMES stacked along the bottom (number right-aligned), like the Max
@@ -3996,7 +3996,7 @@ void DigilordAudioProcessorEditor::drawSongGrid (juce::Graphics& g)
         {
             auto bot = cell.removeFromBottom (30).reduced (6, 2);
             auto r1 = bot.removeFromTop (bot.getHeight() / 2);
-            g.setFont (juce::Font (10.0f));
+            g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::plain)));
             g.setColour (ink.withAlpha (0.65f));
             g.drawText ("BARS",  r1, juce::Justification::left);
             g.drawText ("TIMES", bot, juce::Justification::left);
@@ -4016,7 +4016,7 @@ void DigilordAudioProcessorEditor::drawSongGrid (juce::Graphics& g)
         g.setColour (on ? vectorText : dl::ink);
         g.setFont (juce::Font (glyphFont, juce::Font::bold));
         g.drawText (glyph, r.withTrimmedBottom (14), juce::Justification::centred);
-        g.setFont (juce::Font (9.0f));
+        g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 9.0f, juce::Font::plain)));
         g.drawText (cap, r.removeFromBottom (13), juce::Justification::centred);
     };
     drawBtn (songRunBtnRect(),  1, juce::CharPointer_UTF8 ("\xe2\x96\xb6\xef\xbd\x9c"), "PLAY");         // ▶｜

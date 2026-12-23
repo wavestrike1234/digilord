@@ -185,7 +185,7 @@ public:
 
     juce::Font getLabelFont (juce::Label& l) override
     {
-        return juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (juce::jmin (11.0f, (float) l.getHeight())));
+        return juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (juce::jmin (12.0f, (float) l.getHeight())));
     }
 
     juce::Font getComboBoxFont (juce::ComboBox& b) override
@@ -274,7 +274,7 @@ public:
     static void drawTransportGlyph (juce::Graphics& g, juce::Button& b, int type, juce::Colour c, bool on)
     {
         auto r = b.getLocalBounds().toFloat();
-        const bool label = r.getHeight() >= 30.0f && r.getWidth() >= 36.0f;
+        const bool label = r.getHeight() >= 26.0f && r.getWidth() >= 36.0f;
         const float s = juce::jmin (r.getWidth(), r.getHeight()) * (label ? 0.20f : 0.28f);
         const float cx = r.getCentreX(), cy = r.getCentreY() - (label ? r.getHeight() * 0.12f : 0.0f);
         juce::Path p;
@@ -302,8 +302,7 @@ public:
         }
     }
 
-    // Flat, single vector outline. The subtle fill only separates the face
-    // from the background; the brighter contour carries interaction state.
+    // Classic rectangular plastic key. Unequal edge weights convey depth.
     static void paintTonverkKey (juce::Graphics& g, juce::Rectangle<float> r, float rad,
                                  bool on, juce::Colour hue)
     {
@@ -329,8 +328,7 @@ public:
     {
         const auto r = b.getLocalBounds().toFloat().reduced (1.0f);
         const bool on = backlitOn (b, isDown);
-        // Transport uses the same contour when running or idle: only its icon
-        // conveys latched state, while a press may still brighten the key.
+        // Latched or held buttons use visibly recessed edges.
         const bool transport = b.getProperties().contains ("xport");
         const bool active = b.isEnabled() && (on || isDown);
         const auto lineColour = on && !transport ? backlitHue (b) : dl::lineBright;
