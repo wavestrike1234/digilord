@@ -98,6 +98,10 @@ public:
     ~DigilordAudioProcessorEditor() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    // UI frame update, also used by the deterministic screenshot harness.
+    void updateWellLights (juce::Point<int> mouse, bool inside);
+
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
@@ -134,10 +138,10 @@ public:
             auto r = getLocalBounds().toFloat().reduced (1.5f);
             const float rad = juce::jmin (4.0f, r.getHeight() * 0.18f);
             const bool on = getToggleState() || down;
-            const juce::Colour hue (0xffd994ff);
-            g.setColour (on ? hue.withAlpha (0.12f) : juce::Colour (0xff090611));
+            const juce::Colour hue (0xff8be9cb);
+            g.setColour (on ? hue.withAlpha (0.12f) : juce::Colour (0xff05040b));
             g.fillRoundedRectangle (r, rad);
-            g.setColour (on || over ? hue : juce::Colour (0xff8056ae));
+            g.setColour (on || over ? hue : juce::Colour (0xff496987));
             g.drawRoundedRectangle (r, rad, on ? 1.35f : 0.85f);
             auto b = r.reduced (r.getWidth() * 0.24f, r.getHeight() * 0.24f);
             const juce::Colour ink = hue.withAlpha (on ? 1.0f : 0.72f);
@@ -216,6 +220,12 @@ private:
 
     DigilordAudioProcessor& proc;
     DigilordLookAndFeel lnf;
+    float wellDrums = 0.0f, wellSynth = 0.0f, wellMaster = 0.0f, wellBeat = 0.0f;
+    float wellPulse = 0.0f, wellLantern = 0.0f;
+    juce::Point<float> wellMouse;
+    juce::Colour wellWarm { 0xffd68a91 }, wellCool { 0xff6b9cbd }, wellMain { 0xff8be9cb };
+    juce::Colour wellPanelColour (const juce::String&, juce::Rectangle<int>) const;
+
 
     juce::OwnedArray<Ctl> ctls;                 // parallel to dlp::PARAMS
 
@@ -248,8 +258,8 @@ private:
                                float, float, juce::Slider::SliderStyle, juce::Slider&) override
         {
             const float cy = (float) y + h * 0.5f;
-            const juce::Colour base (0xff090611), rail (0xff8056ae),
-                               bright (0xffd994ff), cut (0xffa979e8);
+            const juce::Colour base (0xff05040b), rail (0xff496987),
+                               bright (0xff8be9cb), cut (0xff6b9cbd);
             g.setColour (base);
             g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5.0f, 2.0f);
             g.setColour (rail);

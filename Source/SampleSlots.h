@@ -70,8 +70,8 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        const juce::Colour bg (0xff090611), dim (0xff563581), mid (0xffa979e8),
-                           bright (0xffd994ff), ink (0xffeed8ff);
+        const juce::Colour bg (0xff05040b), dim (0xff34405f), mid (0xff6b9cbd),
+                           bright (0xff8be9cb), ink (0xffe6f3d8);
         auto area = getLocalBounds().toFloat();
         g.setColour (bg);
         g.fillRect (area);

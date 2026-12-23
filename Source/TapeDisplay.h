@@ -24,6 +24,7 @@ public:
         vblank = juce::VBlankAttachment (this, [this] { onFrame(); });
     }
 
+    void setWellLight (juce::Colour c) { if (lightColour != c) { lightColour = c; repaint(); } }
     void setRunning (bool shouldRun) { running = shouldRun; }
     // the reels now follow the ACTUAL accumulated tape angle from the DSP (set via this
     // source), so their motion matches the audio exactly: stop-slur, reverse, varispeed and
@@ -52,8 +53,8 @@ public:
         if (b.getWidth() < 32.0f || b.getHeight() < 32.0f)
             return;
 
-        const juce::Colour bg (0xff090611), dim (0xff563581),
-                           mid (0xffa979e8), bright (0xffd994ff), ink (0xffeed8ff);
+        const juce::Colour bg (0xff05040b), dim (0xff34405f),
+                           mid (0xff6b9cbd), bright (lightColour), ink (0xffe6f3d8);
         g.setColour (bg);
         g.fillRect (b);
         g.setColour (dim);
@@ -154,12 +155,12 @@ public:
             tape.quadraticTo (px (0.5f), bL.y - 0.06f * Hh, bR.x, bR.y);   // across: slight UPWARD bow over head
             arcTo (tape, gR, tg, halfPi, aPgR);                        // hug right guide: bottom -> right
             tape.lineTo (prR);
-            g.setColour (juce::Colour (0xffeed8ff).withAlpha (0.88f));
+            g.setColour (juce::Colour (0xffe6f3d8).withAlpha (0.88f));
             g.strokePath (tape, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
 
         // reels (spin on the DSP angle)
-        const juce::Colour reelInk (0xffd994ff);
+        const juce::Colour reelInk (0xff8be9cb);
         drawReel (g, cxL, cy, R, phase,  reelInk);
         drawReel (g, cxR, cy, R, phaseR, reelInk);
 
@@ -193,6 +194,8 @@ public:
     }
 
 private:
+    juce::Colour lightColour { dl::lineBright };
+
     // append an arc (centre c, radius r, a0->a1) to a path that already has a current point
     static void arcTo (juce::Path& p, juce::Point<float> c, float r, float a0, float a1)
     {

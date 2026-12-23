@@ -37,11 +37,11 @@ public:
             auto c = ledCentre (i);
             const float r = ledRadius();
             const auto dot = juce::Rectangle<float> (c.x - r, c.y - r, r * 2.0f, r * 2.0f);
-            g.setColour (juce::Colour (on[i] ? 0xffd994ff : 0xff563581));
+            g.setColour (juce::Colour (on[i] ? 0xff8be9cb : 0xff34405f));
             g.drawEllipse (dot, on[i] ? 1.25f : 0.85f);
             if (on[i])
                 g.fillEllipse (dot.reduced (r * 0.52f));
-            g.setColour (juce::Colour (on[i] ? 0xffeed8ff : 0xffad91cd));
+            g.setColour (juce::Colour (on[i] ? 0xffe6f3d8 : 0xffa7bbc4));
             g.drawText (juce::String (i + 1), juce::Rectangle<float> (c.x - 8.0f, c.y + r + 1.0f, 16.0f, 11.0f),
                         juce::Justification::centred, false);
         }

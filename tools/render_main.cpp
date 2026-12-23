@@ -797,6 +797,39 @@ int main()
         return bad ? 2 : 0;
     }
 
+    // Verify the visual envelopes are derived from actual audio and that muting
+    // lets every light decay. No synthetic meter values in the production path.
+    if (std::getenv ("DL_WELLTEST"))
+    {
+        auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setp ("master_volume", 0.8f);
+        proc.uiRun.store (true);
+        proc.uiActiveVoice.store (1);
+        proc.generatePattern();
+        for (int j = 0; j < DigilordAudioProcessor::kRollSteps; ++j)
+            proc.voiceSeq[1][j].store (j % 4 == 0 ? 36 : -1);
+        for (int j = 0; j < 32; ++j) proc.drumGrid[0][j].store (j % 4 == 0 ? 1 : 0);
+        juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
+        float drums = 0, synth = 0, main = 0, audible = 0, phase = 0;
+        for (int j = 0; j < 180; ++j)
+        {
+            buf.clear(); proc.processBlock (buf, midi); midi.clear();
+            drums = juce::jmax (drums, proc.uiLightDrums.load());
+            synth = juce::jmax (synth, proc.uiLightSynth.load());
+            main = juce::jmax (main, proc.uiLightMaster.load());
+            phase = juce::jmax (phase, proc.uiLightBeat.load());
+            audible = juce::jmax (audible, buf.getMagnitude (0, buf.getNumSamples()));
+        }
+        setp ("master_volume", 0.0f);
+        proc.uiRun.store (false);
+        for (int j = 0; j < 160; ++j) { buf.clear(); proc.processBlock (buf, midi); midi.clear(); }
+        const float tail = juce::jmax (proc.uiLightDrums.load(), proc.uiLightSynth.load(), proc.uiLightMaster.load());
+        const bool ok = drums > 0.015f && synth > 0.015f && main > 0.015f && audible > 0.015f
+                     && phase > 0.2f && phase < 4.0f && tail < 0.002f;
+        printf ("DL_WELLTEST drums=%.3f synth=%.3f master=%.3f audio=%.3f beat=%.3f mutedTail=%.6f %s\n", drums, synth, main, audible, phase, tail, ok ? "PASS" : "FAIL");
+        return ok ? 0 : 2;
+    }
+
     if (std::getenv ("DL_SMPEDIT"))              // SAMPLE voice EDIT waveform view
     {
         if (auto* p = proc.apvts.getParameter ("roll_sample_view")) p->setValueNotifyingHost (1.0f);
@@ -970,6 +1003,57 @@ int main()
             } };
         findSel (ed.get());
         if (engSel) engSel->advance();   // same code path as a user click
+    }
+    if (const char* frame = std::getenv ("DL_WELLFRAME"))
+    {
+        const int mode = atoi (frame);
+        auto* well = dynamic_cast<DigilordAudioProcessorEditor*> (ed.get());
+        if (well != nullptr)
+        {
+            juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
+            proc.uiRun.store (true);
+            const auto size = ed->getLocalBounds();
+            auto cursor = juce::Point<int> (size.getWidth() * 45 / 100, size.getHeight() * 43 / 100);
+            if (mode == 2) cursor = { size.getWidth() * 68 / 100, size.getHeight() * 87 / 100 };
+            for (int k = 0; k < 36; ++k)
+            {
+                b.clear(); proc.processBlock (b, m); m.clear();
+                if (k % 3 == 0) well->updateWellLights (cursor, mode != 0);
+            }
+        }
+    }
+    if (std::getenv ("DL_WELLDEMO"))
+    {
+        auto* well = dynamic_cast<DigilordAudioProcessorEditor*> (ed.get());
+        if (well == nullptr) return 3;
+        auto dir = juce::File ("/tmp/digilord-well-demo"); dir.createDirectory();
+        const int blocksPerFrame = 7, frames = 48;
+        juce::AudioBuffer<float> b (2, 512), audio (2, frames * blocksPerFrame * 512);
+        juce::MidiBuffer m; proc.uiRun.store (true);
+        int sample = 0;
+        const auto size = ed->getLocalBounds();
+        for (int f = 0; f < frames; ++f)
+        {
+            const float stage = (float) f / (float) (frames - 1);
+            auto cursor = juce::Point<int> ((int) (size.getWidth() * (0.18f + 0.55f * stage)),
+                (int) (size.getHeight() * (0.16f + 0.70f * stage + 0.10f * std::sin (stage * juce::MathConstants<float>::twoPi))));
+            for (int j = 0; j < blocksPerFrame; ++j)
+            {
+                b.clear(); proc.processBlock (b, m); m.clear();
+                for (int ch = 0; ch < 2; ++ch) audio.copyFrom (ch, sample, b, ch, 0, 512);
+                sample += 512;
+                if (j % 3 == 0) well->updateWellLights (cursor, true);
+            }
+            auto snap = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            auto out = dir.getChildFile (juce::String::formatted ("frame%03d.png", f));
+            out.deleteFile(); juce::FileOutputStream stream (out);
+            juce::PNGImageFormat format; if (! format.writeImageToStream (snap, stream)) return 4;
+        }
+        auto wav = dir.getChildFile ("audio.wav"); wav.deleteFile();
+        juce::WavAudioFormat fmt;
+        auto writer = std::unique_ptr<juce::AudioFormatWriter> (fmt.createWriterFor (wav.createOutputStream().release(), 44100.0, 2, 16, {}, 0));
+        if (! writer || ! writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples())) return 5;
+        return 0;
     }
     const float snapScale = std::getenv ("DL_SCALE") ? (float) atof (std::getenv ("DL_SCALE")) : 1.0f;
     juce::Image img = ed->createComponentSnapshot (ed->getLocalBounds(), true, snapScale);

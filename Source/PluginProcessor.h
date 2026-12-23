@@ -27,7 +27,7 @@ public:
     ~DigilordAudioProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
+    void releaseResources() override { uiLightDrums.store (0); uiLightSynth.store (0); uiLightMaster.store (0); uiLightBeat.store (0); }
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
@@ -63,6 +63,9 @@ public:
 
     std::atomic<int>  currentStep { 0 };
     std::atomic<long> seqAbsUi { 0 };            // UI-safe mirror of seqAbs (per-lane playhead)
+    // Read-only peak-followers for the reactive skin, never parameters or saved state.
+    std::atomic<float> uiLightDrums { 0.0f }, uiLightSynth { 0.0f }, uiLightMaster { 0.0f };
+    std::atomic<float> uiLightBeat { 0.0f }; // beat position, wrapped to a 4-beat cycle
     std::atomic<float> uiSeqPhase { 0.0f };      // CONTINUOUS 16th-step position for a smooth (non-snapping) UI playhead
     std::atomic<bool> running     { false };
     std::atomic<bool> uiRun       { false };   // RUN button on the panel
