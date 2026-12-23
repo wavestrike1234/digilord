@@ -3038,12 +3038,13 @@ void DigilordAudioProcessorEditor::updateWellLights (juce::Point<int> mouse, boo
     wellBeat = proc.uiLightBeat.load (std::memory_order_relaxed);
     const float beatFrac = wellBeat - std::floor (wellBeat);
     wellPulse = proc.running.load() ? std::pow (1.0f - beatFrac, 2.0f) * (0.25f + 0.75f * wellMaster) : 0.0f;
-    wellWarm = juce::Colour (0xffa2649b).interpolatedWith (juce::Colour (0xffffcf83), 0.15f + 0.8f * wellDrums);
-    wellCool = juce::Colour (0xff7469ce).interpolatedWith (juce::Colour (0xff76ffe0), 0.22f + 0.72f * wellSynth);
+    wellWarm = juce::Colour::fromHSV (0.92f + 0.14f * wellDrums > 1.0f ? 0.92f + 0.14f * wellDrums - 1.0f : 0.92f + 0.14f * wellDrums,
+                                        0.70f, 0.85f + 0.15f * wellDrums, 1.0f);
+    wellCool = juce::Colour::fromHSV (0.68f - 0.23f * wellSynth, 0.72f, 0.89f + 0.11f * wellSynth, 1.0f);
     const float sum = wellDrums + wellSynth + 0.001f;
     const float balance = (wellDrums + 0.0005f) / sum;
-    wellMain = wellCool.interpolatedWith (wellWarm, balance * 0.72f)
-               .interpolatedWith (juce::Colour (0xffe4f9af), wellPulse * 0.46f);
+    wellMain = juce::Colour::fromHSV (0.43f + 0.40f * balance + 0.08f * wellPulse,
+                                      0.64f + 0.22f * wellMaster, 0.87f + 0.13f * wellMaster, 1.0f);
     lnf.setWellLight (wellMain, wellMaster);
     tapeDisplay.setWellLight (wellCool.interpolatedWith (wellWarm, 0.28f * wellDrums));
     const float scale = (float) kDesignW / (float) juce::jmax (1, getWidth());
@@ -3082,16 +3083,16 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     p.lineTo (right - cut, bottom); p.lineTo (x + cut, bottom);
     p.lineTo (x + cut, bottom - cut); p.lineTo (x, bottom - cut);
     p.lineTo (x, y + cut); p.lineTo (x + cut, y + cut); p.closeSubPath();
-    const auto base = juce::Colour (0xff080918).interpolatedWith (colour, 0.045f + 0.028f * energy);
+    const auto base = juce::Colour (0xff080918).interpolatedWith (colour, 0.034f + 0.040f * energy);
     g.setColour (base); g.fillPath (p);
     // A compact pool of coloured light, stronger on actual rhythmic peaks.
     const auto centre = juce::Point<float> (rf.getCentreX(), y + rf.getHeight() * 0.2f);
-    juce::ColourGradient pool (colour.withAlpha (0.085f + 0.13f * energy), centre,
+    juce::ColourGradient pool (colour.withAlpha (0.075f + 0.18f * energy), centre,
         juce::Colours::transparentBlack, centre.translated (juce::jmax (50.0f, rf.getWidth() * 0.52f), 0.0f), true);
     g.setGradientFill (pool); g.fillPath (p);
-    g.setColour (colour.withAlpha (0.12f + 0.14f * energy));
+    g.setColour (colour.withAlpha (0.19f + 0.22f * energy));
     g.strokePath (p, juce::PathStrokeType (4.0f));
-    g.setColour (colour.withAlpha (0.52f + 0.25f * energy));
+    g.setColour (colour.withAlpha (0.72f + 0.25f * energy));
     g.strokePath (p, juce::PathStrokeType (1.1f));
 
     // Hand-shaped little masonry clusters along the border, not over the controls.
@@ -3101,14 +3102,26 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     {
         const unsigned n = (unsigned) (r.getX() * 131 + r.getY() * 61 + i * 193);
         const float xx = x + 8.0f + (float) i * (rf.getWidth() - 16.0f) / (float) blocks;
-        const float hh = (float) (2 + (n % 4));
-        g.setColour (colour.withAlpha (0.10f + 0.09f * (float) (n % 3) + energy * 0.12f));
-        g.fillRect (xx, bottom - hh - 2.0f, 3.0f, hh);
-        if (n % 3 == 0) g.fillRect (xx + 3.0f, bottom - 4.0f, 5.0f, 2.0f);
+        const float hh = (float) (3 + (n % 4) * 2);
+        g.setColour (colour.withAlpha (0.16f + 0.12f * (float) (n % 3) + energy * 0.16f));
+        g.fillRect (xx, bottom - hh - 1.0f, 3.0f, hh);
+        g.fillRect (xx + 3.0f, bottom - 5.0f, 5.0f, 3.0f);
+        if (n % 3 == 0)
+        {
+            g.fillRect (xx - 3.0f, bottom - 4.0f, 3.0f, 2.0f);
+            g.fillRect (xx + 6.0f, bottom - 8.0f, 2.0f, 4.0f);
+        }
         if (n % 5 == 0)
         {
-            g.setColour (colour.withAlpha (0.32f + energy * 0.28f));
-            g.fillRect (xx, bottom - 3.0f, 2.0f, 2.0f);
+            g.setColour (colour.withAlpha (0.68f + energy * 0.25f));
+            g.fillRect (xx, bottom - hh - 1.0f, 3.0f, 2.0f);
+            g.fillRect (xx + 10.0f, bottom - 5.0f, 2.0f, 2.0f);
+        }
+        if (n % 4 == 0)
+        {
+            g.setColour (colour.withAlpha (0.20f + 0.16f * energy));
+            g.fillRect (xx + 7.0f, y + 1.0f, 3.0f, 4.0f + (float) (n % 3) * 2.0f);
+            g.fillRect (xx + 10.0f, y + 1.0f, 3.0f, 3.0f);
         }
     }
     if (title.isNotEmpty())
@@ -3122,7 +3135,7 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
         g.drawHorizontalLine ((int) tab.getY(), tab.getX() + 1.0f, tab.getRight() - 4.0f);
         g.fillRect (tab.getX() + 2.0f, tab.getY() + 4.0f, 3.0f, 3.0f);
         g.fillRect (tab.getX() + 2.0f, tab.getY() + 9.0f, 3.0f, 3.0f);
-        g.setColour (colour.interpolatedWith (dl::ink, 0.37f));
+        g.setColour (colour.interpolatedWith (dl::ink, 0.18f));
         g.drawText (title, tab.withTrimmedLeft (9.0f), juce::Justification::centredLeft, false);
     }
 }
@@ -3143,8 +3156,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             const float yy = 12.0f + (float) i * (H - 24.0f) / 66.0f;
             const float xx = side == 0 ? 12.0f + (float) (i * 11 % 17) : W - 28.0f + (float) (i * 13 % 17);
             const auto c = i % 3 == 0 ? wellWarm : wellCool;
-            g.setColour (c.withAlpha (0.11f + 0.22f * wellMaster + 0.10f * wellPulse));
+            g.setColour (c.withAlpha (0.25f + 0.32f * wellMaster + 0.11f * wellPulse));
             g.fillRect (xx, yy, 3.0f, (i % 4 == 0 ? 8.0f : 3.0f));
+            if (i % 4 == 0) { g.fillRect (xx - 3.0f, yy + 3.0f, 3.0f, 2.0f); g.fillRect (xx + 3.0f, yy + 6.0f, 4.0f, 2.0f); }
             if (i % 9 == 0) { g.setColour (c.withAlpha (0.7f)); g.fillRect (xx + 3.0f, yy + 3.0f, 2.0f, 2.0f); }
         }
     g.setColour (vectorGuide);
@@ -3588,7 +3602,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             const auto noteColour = accented ? wellWarm.interpolatedWith (juce::Colour (0xffffdc9a), 0.43f) : wellCool;
             g.setColour (noteColour.withAlpha (accented ? 0.23f + 0.14f * wellSynth : 0.09f + 0.23f * wellSynth));
             g.fillRect (cell);
-            g.setColour (noteColour.interpolatedWith (dl::ink, 0.28f));
+            g.setColour (noteColour.interpolatedWith (dl::ink, 0.11f));
             g.drawRect (cell, 0.85f);
             if (accented && cell.getWidth() > 3.0f)
                 g.drawLine (cell.getX() + 1.4f, cell.getCentreY(),
@@ -3822,17 +3836,17 @@ void DigilordAudioProcessorEditor::paintOverChildren (juce::Graphics& g)
     const auto pos = wellMouse;
     // Leave text and hit targets readable outside the pool. No custom cursor and
     // no event-intercepting component; the normal cursor remains above the light.
-    const float radius = 255.0f + 65.0f * wellMaster;
+    const float radius = 285.0f + 70.0f * wellMaster;
     juce::ColourGradient shadow (juce::Colours::transparentBlack, pos,
-        juce::Colours::black.withAlpha (0.38f * wellLantern), pos.translated (radius, 0.0f), true);
+        juce::Colours::black.withAlpha (0.27f * wellLantern), pos.translated (radius, 0.0f), true);
     shadow.addColour (0.32, juce::Colours::transparentBlack);
-    shadow.addColour (0.68, juce::Colours::black.withAlpha (0.18f * wellLantern));
+    shadow.addColour (0.68, juce::Colours::black.withAlpha (0.12f * wellLantern));
     g.setGradientFill (shadow);
     g.fillRect (0.0f, 0.0f, (float) kDesignW, (float) kDesignH);
-    const auto glowColour = juce::Colour (0xfff9e6a3).interpolatedWith (wellMain, 0.28f + wellMaster * 0.25f);
-    juce::ColourGradient light (glowColour.withAlpha ((0.14f + wellMaster * 0.055f) * wellLantern), pos,
+    const auto glowColour = juce::Colour (0xffffde86).interpolatedWith (wellMain, 0.10f + wellMaster * 0.14f);
+    juce::ColourGradient light (glowColour.withAlpha ((0.24f + wellMaster * 0.06f) * wellLantern), pos,
         glowColour.withAlpha (0.0f), pos.translated (radius * 0.72f, 0.0f), true);
-    light.addColour (0.40, glowColour.withAlpha (0.045f * wellLantern));
+    light.addColour (0.40, glowColour.withAlpha (0.09f * wellLantern));
     g.setGradientFill (light);
     g.fillEllipse (juce::Rectangle<float> (radius * 1.44f, radius * 1.44f).withCentre (pos));
 
@@ -3843,7 +3857,7 @@ void DigilordAudioProcessorEditor::paintOverChildren (juce::Graphics& g)
         const float rr = (35.0f + (float) ((i * 31) % 112)) * (0.92f + 0.13f * wellPulse);
         const float gx = std::round ((pos.x + std::cos (angle) * rr) / 3.0f) * 3.0f;
         const float gy = std::round ((pos.y + std::sin (angle) * rr) / 3.0f) * 3.0f;
-        g.setColour (glowColour.withAlpha ((0.20f + wellPulse * 0.30f) * wellLantern));
+        g.setColour (glowColour.withAlpha ((0.40f + wellPulse * 0.38f) * wellLantern));
         g.fillRect (gx, gy, 2.0f, 2.0f);
         if (i % 3 == 0) { g.fillRect (gx - 2.0f, gy + 0.5f, 6.0f, 1.0f); g.fillRect (gx + 0.5f, gy - 2.0f, 1.0f, 6.0f); }
     }

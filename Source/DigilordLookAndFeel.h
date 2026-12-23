@@ -16,10 +16,10 @@ namespace dl
     inline const juce::Colour surface     { 0xff0b1020 };
     inline const juce::Colour selected    { 0xff183039 };
     inline const juce::Colour lineDim     { 0xff34405f };
-    inline const juce::Colour line        { 0xff6b9cbd };
+    inline const juce::Colour line        { 0xff6f9cd5 };
     inline const juce::Colour lineBright  { 0xff8be9cb };
     inline const juce::Colour ink         { 0xffe6f3d8 };
-    inline const juce::Colour inkDim      { 0xffa6c8c7 };
+    inline const juce::Colour inkDim      { 0xffc0d8db };
     inline const juce::Colour headerInk   { 0xffc9eecb };
 
     inline const juce::Colour cream      = surface;
@@ -101,9 +101,9 @@ public:
         const bool engaged = slider.isMouseOverOrDragging();
         const float w = juce::jlimit (0.9f, 1.5f, radius * 0.09f);
         const auto dial = juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre ({ cx, cy });
-        g.setColour (livingAccent.withAlpha (0.07f + 0.19f * livingEnergy));
+        g.setColour (livingAccent.withAlpha (0.10f + 0.24f * livingEnergy));
         g.drawEllipse (dial.reduced (w * 0.5f), w + 4.0f);
-        g.setColour ((engaged ? livingAccent : dl::line.interpolatedWith (livingAccent, 0.45f + 0.35f * livingEnergy)).withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.5f));
+        g.setColour ((engaged ? livingAccent : dl::line.interpolatedWith (livingAccent, 0.75f + 0.20f * livingEnergy)).withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.5f));
         g.drawEllipse (dial.reduced (w * 0.5f), w);
 
         const float angle = startAngle + pos * (endAngle - startAngle);
@@ -320,7 +320,7 @@ public:
             g.setColour (hue.withAlpha (0.15f));
             g.strokePath (key, juce::PathStrokeType (3.0f));
         }
-        g.setColour (on ? hue : dl::line.interpolatedWith (hue, 0.22f));
+        g.setColour (on ? hue : dl::line.interpolatedWith (hue, 0.48f));
         g.strokePath (key, juce::PathStrokeType (on ? 1.3f : 0.95f));
     }
 
