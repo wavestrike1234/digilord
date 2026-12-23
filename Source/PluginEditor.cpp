@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.250  2026-12-22"
+#define DL_BUILD "v10.251  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2590,13 +2590,14 @@ void DigilordAudioProcessorEditor::resized()
               const int rw = 84;                       // narrow, centred readout (was full column width)
               rChordMode = { full.getCentreX() - rw / 2, full.getBottom() - 13, rw, 12 };
           } }
-        // PLAY (left) / REC (right) below the CHORD MODE control - symbols, matching the cassette
-        runButton.setBounds (squareIn (gL.removeFromTop (50)));             // PLAY (play triangle)
+        // PLAY (left) / REC (right) below the CHORD MODE control - larger rectangular backlit keys with
+        // the transport symbol on each; no separate LED, the key itself lights up (green PLAY / red REC).
+        runButton.setBounds (gL.removeFromTop (54).reduced (5, 3));         // PLAY - wide rectangle, play symbol
         { const int ri = rid ("record");
-          putBtn (ri, squareIn (gR.removeFromTop (50)), "");               // REC (red dot)
+          putBtn (ri, gR.removeFromTop (54).reduced (5, 3), "");           // REC - wide rectangle
           if (ri >= 0) { auto& rc = ctls[ri]->button;
-              rc.getProperties().set ("xport", 2);                         // record = filled dot
-              rc.getProperties().set ("hue", (int) 0xffff4030); } }        // red
+              rc.getProperties().set ("xport", 2);                         // record symbol (filled dot)
+              rc.getProperties().set ("hue", (int) 0xffff4030); } }        // lights red when armed
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
     rFX = { 1110, top + 308, 450, 282 };
