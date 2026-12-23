@@ -31,7 +31,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         const int n = 8;
-        g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (9.0f)).boldened());
+        g.setFont (juce::Font (dl::classicOptions (9.0f, true)));
         for (int i = 0; i < n; ++i)
         {
             auto c = ledCentre (i);

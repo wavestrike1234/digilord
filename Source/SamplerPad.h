@@ -53,7 +53,7 @@ public:
         g.fillRect (b);
         g.setColour (juce::Colour (hover ? 0xff101010 : 0xff777777));
         g.drawRect (b.reduced (1.0f), hover ? 1.6f : 1.0f);
-        g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (11.0f)).boldened());
+        g.setFont (juce::Font (dl::classicOptions (11.0f, true)));
         if (path.isNotEmpty())
         {
             g.setColour (juce::Colour (0xff080808));

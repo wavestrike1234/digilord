@@ -94,10 +94,10 @@ public:
 
             auto top = cell.removeFromTop (cell.getHeight() * 0.42f);
             g.setColour (ink);
-            g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (12.0f)).boldened());
+            g.setFont (juce::Font (dl::classicOptions (12.0f, true)));
             g.drawText (labels[i], top, juce::Justification::centred, false);
 
-            g.setFont (juce::Font (juce::FontOptions().withName (juce::Font::getDefaultMonospacedFontName()).withHeight (10.0f)));
+            g.setFont (juce::Font (dl::classicOptions (10.0f)));
             if (loaded)
             {
                 g.setColour (bright);

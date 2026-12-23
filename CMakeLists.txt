@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.253.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.255.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -69,6 +69,13 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/kits/kit9/kit9_cowbell.wav
   Source/turntable.png)
 set_target_properties(DigilordSamples PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+# Self-contained tracker-era pixel outline typeface.
+juce_add_binary_data(DigilordClassicFont
+  HEADER_NAME ClassicFontData.h
+  NAMESPACE ClassicFontData
+  SOURCES Source/ClassicFont/ClassicPixelRegular.ttf Source/ClassicFont/ClassicPixelBold.ttf)
+set_target_properties(DigilordClassicFont PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
 
 target_sources(DIGILORD PRIVATE
   Source/PluginProcessor.cpp
@@ -90,6 +97,7 @@ target_compile_definitions(DIGILORD PUBLIC
 target_link_libraries(DIGILORD
   PRIVATE
     DigilordSamples
+    DigilordClassicFont
     juce::juce_audio_processors
     juce::juce_dsp
     juce::juce_gui_basics
@@ -114,6 +122,7 @@ if(UNIX AND NOT APPLE AND DEFINED DL_RENDER)
     JUCE_STANDALONE_APPLICATION=0 JUCE_MODAL_LOOPS_PERMITTED=1)
   target_link_libraries(dl_render PRIVATE
     DigilordSamples
+    DigilordClassicFont
     juce::juce_audio_processors juce::juce_dsp juce::juce_gui_basics juce::juce_gui_extra
     juce::juce_graphics
     PUBLIC juce::juce_recommended_config_flags)

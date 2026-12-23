@@ -54,17 +54,13 @@ public:
 
         const juce::Colour bg (0xffc5c5c5), dim (0xff777777),
                            mid (0xff303030), bright (0xff101010), ink (0xff080808);
-        g.setColour (bg);
-        g.fillRect (b);
-        g.setColour (dim);
-        g.drawRect (b.reduced (0.7f), 1.0f);
+        dl::bevel (g, b, false, 2.5f, bg);
         auto screen = b.reduced (4.0f);
 
         auto content = screen.reduced (4.0f, 3.0f);
         auto header = content.removeFromTop (juce::jlimit (12.0f, 17.0f, screen.getHeight() * 0.15f));
         const float textSize = juce::jlimit (8.0f, 11.0f, header.getHeight() * 0.74f);
-        g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                                 textSize, juce::Font::plain)));
+        g.setFont (juce::Font (dl::classicOptions (textSize)));
         g.setColour (ink);
         g.drawText ("TAPE", header.removeFromLeft (header.getWidth() * 0.22f), juce::Justification::centredLeft);
         auto meter = header.removeFromRight (header.getWidth() * 0.43f).reduced (2.0f, 3.0f);
