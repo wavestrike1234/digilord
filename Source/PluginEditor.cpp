@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.257 CLASSIC"
+#define DL_BUILD "v10.259 CLASSIC"
 
 namespace {
     const juce::Colour vectorBase   (0xffbcbcbc);
