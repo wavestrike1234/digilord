@@ -24,7 +24,6 @@ public:
         vblank = juce::VBlankAttachment (this, [this] { onFrame(); });
     }
 
-    void setWellLight (juce::Colour c) { if (lightColour != c) { lightColour = c; repaint(); } }
     void setRunning (bool shouldRun) { running = shouldRun; }
     // the reels now follow the ACTUAL accumulated tape angle from the DSP (set via this
     // source), so their motion matches the audio exactly: stop-slur, reverse, varispeed and
@@ -194,7 +193,7 @@ public:
     }
 
 private:
-    juce::Colour lightColour { dl::lineBright };
+    const juce::Colour lightColour { dl::wellPurple };
 
     // append an arc (centre c, radius r, a0->a1) to a path that already has a current point
     static void arcTo (juce::Path& p, juce::Point<float> c, float r, float a0, float a1)

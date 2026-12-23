@@ -150,7 +150,6 @@ DigilordAudioProcessor::createParameterLayout()
 void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
 {
     sampleRate  = sr;
-    uiLightDrums.store (0); uiLightSynth.store (0); uiLightMaster.store (0); uiLightBeat.store (0);
     djEq.prepare (sr, djEqMeter);
     scratch.prepare (sr);
     // default AUTO scratch: record swings once per beat; crossfader gate = a classic transformer-style
@@ -2738,11 +2737,6 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             phaseCont = (double) seqAbs + frac;
         }
         uiSeqPhase.store ((float) phaseCont);
-        // Use the actual host PPQ, or the actual free-running step division.
-        // This animation clock follows the sequencer including its triplet/half modes.
-        const double beat = hasHostTransport ? ppqStart + ppqPerSample * (double) juce::jmax (0, numSamples - 1)
-                                             : phaseCont / stepsPerBeat;
-        uiLightBeat.store ((float) (beat - 4.0 * std::floor (beat / 4.0)), std::memory_order_relaxed);
         // SMP waveform cursor = bar phase (phaseCont runs 0..16 per measure in every time mode),
         // so the cursor sweeps the one-measure window once, at constant speed, whatever the
         // break_pitch / varispeed is doing to the audio read rate.
@@ -2897,7 +2891,6 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const int  scTarget = juce::jlimit (0, 7, (int) std::round (getParam ("sidechain_target")));
     const bool scMixMode = (scTarget == 0);   // MIX: compress the whole post-FX mix (reverb/delay/drive), kick + tape exempt
     float scPeak = 0.0f;
-    float lightDrums = 0.0f, lightSynth = 0.0f;
 
     // --- DJ filter SOURCE: 0 DRUMS, 1 SYNTHS filter their bus here (pre-FX); 2 MIX filters the whole
     //     output at the END of the master FX chain (see masterFx). ---
@@ -3023,9 +3016,6 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (djAmt < 0.0f) { kOutL = djBusLP.processSample (2, kOutL); kOutR = djBusLP.processSample (3, kOutR); }
             else              { kOutL = djBusHP.processSample (2, kOutL); kOutR = djBusHP.processSample (3, kOutR); }
         }
-        // Observe the already-computed audible buses. Do not touch audio samples or routing.
-        lightDrums = juce::jmax (lightDrums, std::abs (drmL + kOutL), std::abs (drmR + kOutR));
-        lightSynth = juce::jmax (lightSynth, std::abs (synL), std::abs (synR));
         if (scMixMode) { scKickL[(size_t) i] = kOutL; scKickR[(size_t) i] = kOutR; }
         else           { l += kOutL; r += kOutR; scKickL[(size_t) i] = scKickR[(size_t) i] = 0.0f; }
 
@@ -3163,28 +3153,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             uiScratchAngle.store (scratch.autoPos * scratch.autoScrub * 0.1745f);   // rock LOCKED to the audio swing (full turn at max depth)
         // (grabbed -> the display uses handAngle directly; idle -> the stored angle just holds)
     }
-    float lightMaster = 0.0f;
     for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)
     {
         auto* w = mainBus.getWritePointer (ch);
         for (int i = 0; i < numSamples; ++i)
         {
             w[i] = std::tanh (w[i] * 1.2f) * 0.84f;
-            lightMaster = juce::jmax (lightMaster, std::abs (w[i]));
         }
     }
-    // Fast attack, ~150ms release holds short drum transients for the UI frame.
-    // No allocation, locks, parameter changes, or graphics on the audio thread.
-    const float lightDecay = (float) std::exp (-(double) numSamples / (0.15 * juce::jmax (1.0, sampleRate)));
-    const auto publishLight = [lightDecay] (std::atomic<float>& meter, float peak)
-    {
-        const auto safe = std::isfinite (peak) ? juce::jlimit (0.0f, 1.0f, peak) : 0.0f;
-        meter.store (juce::jmax (safe, meter.load (std::memory_order_relaxed) * lightDecay), std::memory_order_relaxed);
-    };
-    publishLight (uiLightDrums, lightDrums * juce::jlimit (0.0f, 1.0f, master));
-    publishLight (uiLightSynth, lightSynth * juce::jlimit (0.0f, 1.0f, master));
-    publishLight (uiLightMaster, lightMaster);
-
     // --- drum MIDI out: send this block's drum hits (clamped within the block) ---
     for (const auto meta : drumMidiBuf)
         midi.addEvent (meta.getMessage(), juce::jmin (meta.samplePosition, numSamples - 1));

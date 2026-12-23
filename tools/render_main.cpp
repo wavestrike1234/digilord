@@ -797,8 +797,7 @@ int main()
         return bad ? 2 : 0;
     }
 
-    // Verify the visual envelopes are derived from actual audio and that muting
-    // lets every light decay. No synthetic meter values in the production path.
+    // Verify that the sparse firefly shower remains transport-only.
     if (std::getenv ("DL_RAINTEST"))
     {
         lantern::RainClock c;
@@ -812,17 +811,19 @@ int main()
         const bool stillFalling = c.playBurst.active() && c.playBurst.fade() == 1.0f && c.playBurst.seed == first;
         c.update (false, false, false, 0, 5500.0);
         const bool preserves = c.playBurst.active() && c.playBurst.seed == first && c.stopBurst.active();
-        const double endStop = c.stopBurst.started + 4000.0;
+        const double endStop = c.stopBurst.started + 1000.0 * c.stopBurst.duration;
         c.update (false, false, false, 0, endStop - 400.0);
         const bool fades = c.stopBurst.active() && c.stopBurst.fade() > 0.0f && c.stopBurst.fade() < 0.6f;
         c.update (false, false, false, 0, endStop + 1.0);
         const bool stopEnds = ! c.stopBurst.active();
         bool fullDescent = true, stepped = false;
+        float minBorn = 100.0f, maxBorn = 0.0f;
         for (int i = 0; i < lantern::playFireflies; ++i)
         {
             const auto m = lantern::makeFirefly (first, i, true);
             const auto end = m.position (c.playBurst.duration - m.born, i, lantern::playFireflies, 1600.0f);
-            fullDescent = fullDescent && end.y > lantern::fireflyScreenHeight + 20.0f && m.speed <= 180.0f;
+            fullDescent = fullDescent && end.y > lantern::fireflyScreenHeight + 20.0f && m.speed >= 70.0f && m.speed <= 105.0f;
+            minBorn = juce::jmin (minBorn, m.born); maxBorn = juce::jmax (maxBorn, m.born);
             for (int j = 1; j < 20; ++j)
             {
                 const auto a = m.position ((float) j / 10.0f, i, lantern::playFireflies, 1600.0f);
@@ -842,40 +843,61 @@ int main()
         const auto repeatSeed = c.playBurst.seed;
         c.trigger (true, later + 200.0);
         const bool noFlood = c.playBurst.seed == repeatSeed && lantern::playFireflies == 12 && lantern::stopFireflies == 6;
-        const bool ok = idle && starts && stillFalling && preserves && fades && stopEnds && fullDescent && stepped && ends && noRepeat && dedup && noFlood;
-        printf ("DL_RAINTEST idle=%d start=%d beyond4sec=%d preservesPlay=%d stopFade=%d stopEnds=%d fullDescent=%d stepped=%d ends=%d noRepeat=%d dedup=%d noFlood=%d %s\n",
-                idle, starts, stillFalling, preserves, fades, stopEnds, fullDescent, stepped, ends, noRepeat, dedup, noFlood, ok ? "PASS" : "FAIL");
+        const bool longerTap = minBorn < 0.5f && maxBorn > 5.5f && maxBorn < lantern::playSpawnSeconds
+                           && endPlay > 16000.0;
+        const bool ok = idle && starts && stillFalling && preserves && fades && stopEnds && fullDescent && stepped && ends && noRepeat && dedup && noFlood && longerTap;
+        printf ("DL_RAINTEST idle=%d start=%d beyond4sec=%d preservesPlay=%d stopFade=%d stopEnds=%d fullDescent=%d stepped=%d ends=%d noRepeat=%d dedup=%d noFlood=%d longerTap=%d %s\n",
+                idle, starts, stillFalling, preserves, fades, stopEnds, fullDescent, stepped, ends, noRepeat, dedup, noFlood, longerTap, ok ? "PASS" : "FAIL");
         return ok ? 0 : 2;
     }
 
     if (std::getenv ("DL_WELLTEST"))
     {
+        // Exercise actual editor snapshots before and during an audible pattern.
+        // Sample the fixed left borders, not playheads or genuine audio meters.
         auto setp = [&] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
         setp ("master_volume", 0.8f);
-        proc.uiRun.store (true);
+        proc.uiRun.store (false);
         proc.uiActiveVoice.store (1);
         proc.generatePattern();
         for (int j = 0; j < DigilordAudioProcessor::kRollSteps; ++j)
             proc.voiceSeq[1][j].store (j % 4 == 0 ? 36 : -1);
         for (int j = 0; j < 32; ++j) proc.drumGrid[0][j].store (j % 4 == 0 ? 1 : 0);
+        std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+        editor->setBounds (0, 0, editor->getWidth(), editor->getHeight());
+        const auto before = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+        proc.uiRun.store (true);
         juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi;
-        float drums = 0, synth = 0, main = 0, audible = 0, phase = 0;
+        float audible = 0;
         for (int j = 0; j < 180; ++j)
         {
             buf.clear(); proc.processBlock (buf, midi); midi.clear();
-            drums = juce::jmax (drums, proc.uiLightDrums.load());
-            synth = juce::jmax (synth, proc.uiLightSynth.load());
-            main = juce::jmax (main, proc.uiLightMaster.load());
-            phase = juce::jmax (phase, proc.uiLightBeat.load());
             audible = juce::jmax (audible, buf.getMagnitude (0, buf.getNumSamples()));
         }
-        setp ("master_volume", 0.0f);
-        proc.uiRun.store (false);
-        for (int j = 0; j < 160; ++j) { buf.clear(); proc.processBlock (buf, midi); midi.clear(); }
-        const float tail = juce::jmax (proc.uiLightDrums.load(), proc.uiLightSynth.load(), proc.uiLightMaster.load());
-        const bool ok = drums > 0.015f && synth > 0.015f && main > 0.015f && audible > 0.015f
-                     && phase > 0.2f && phase < 4.0f && tail < 0.002f;
-        printf ("DL_WELLTEST drums=%.3f synth=%.3f master=%.3f audio=%.3f beat=%.3f mutedTail=%.6f %s\n", drums, synth, main, audible, phase, tail, ok ? "PASS" : "FAIL");
+        const auto after = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+        const float scale = (float) before.getWidth() / 1600.0f;
+        const auto border = [&] (const juce::Image& im, int x, int y)
+        { return im.getPixelAt (juce::roundToInt (x * scale), juce::roundToInt (y * scale)); };
+        const auto red = border (before, 40, 125), cyan = border (before, 40, 425);
+        const auto green = border (before, 40, 990), purple = border (before, 40, 720);
+        const bool stable = red == border (after, 40, 125) && cyan == border (after, 40, 425)
+                         && green == border (after, 40, 990) && purple == border (after, 40, 720);
+        const bool correct = red.getRed() > red.getGreen() && cyan.getBlue() > cyan.getRed()
+                          && cyan.getGreen() > cyan.getRed() && green.getGreen() > green.getRed()
+                          && green.getGreen() > green.getBlue() && purple.getBlue() > purple.getGreen()
+                          && purple.getRed() > purple.getGreen();
+        bool sectionControls = true;
+        for (auto* c : editor->getChildren())
+            if (dynamic_cast<juce::Slider*> (c) != nullptr && c->isVisible())
+            {
+                const auto centre = c->getBounds().getCentre();
+                if (juce::Rectangle<int> (40, 66, 1144, 300).contains (centre)) sectionControls &= dl::componentHue (*c) == dl::wellRed;
+                if (juce::Rectangle<int> (40, 374, 1066, 282).contains (centre)) sectionControls &= dl::componentHue (*c) == dl::wellCyan;
+                if (juce::Rectangle<int> (40, 922, 852, 290).contains (centre)) sectionControls &= dl::componentHue (*c) == dl::wellGreen;
+            }
+        const bool ok = stable && correct && sectionControls && audible > 0.015f;
+        printf ("DL_WELLTEST fixed=%d sectionControls=%d palette=%d red=%08x cyan=%08x green=%08x purple=%08x audio=%.3f %s\n",
+                stable, sectionControls, correct, red.getARGB(), cyan.getARGB(), green.getARGB(), purple.getARGB(), audible, ok ? "PASS" : "FAIL");
         return ok ? 0 : 2;
     }
 
@@ -1059,23 +1081,18 @@ int main()
         findSel (ed.get());
         if (engSel) engSel->advance();   // same code path as a user click
     }
-    if (const char* frame = std::getenv ("DL_WELLFRAME"))
+    if (std::getenv ("DL_WELLFRAME"))
     {
-        const int mode = atoi (frame);
         auto* well = dynamic_cast<DigilordAudioProcessorEditor*> (ed.get());
         if (well != nullptr)
         {
             juce::AudioBuffer<float> b (2, 512); juce::MidiBuffer m;
             proc.uiRun.store (true);
-            const auto size = ed->getLocalBounds();
-            auto cursor = juce::Point<int> (size.getWidth() * 45 / 100, size.getHeight() * 43 / 100);
-            if (mode == 2) cursor = { size.getWidth() * 68 / 100, size.getHeight() * 87 / 100 };
             for (int k = 0; k < 36; ++k)
             {
                 b.clear(); proc.processBlock (b, m); m.clear();
                 if (k % 3 == 0)
-                    well->updateWellLights (cursor, mode != 0,
-                        std::getenv ("DL_WELLRAIN") ? 1000.0 + (double) k * 62.0 : -1.0);
+                    well->updateWellRain (std::getenv ("DL_WELLRAIN") ? 1000.0 + (double) k * 62.0 : -1.0);
             }
         }
     }
@@ -1084,24 +1101,20 @@ int main()
         auto* well = dynamic_cast<DigilordAudioProcessorEditor*> (ed.get());
         if (well == nullptr) return 3;
         auto dir = juce::File ("/tmp/digilord-well-demo"); dir.createDirectory();
-        const int blocksPerFrame = 7, frames = 205;
+        const int blocksPerFrame = 7, frames = 340;
         juce::AudioBuffer<float> b (2, 512), audio (2, frames * blocksPerFrame * 512);
         juce::MidiBuffer m; proc.uiRun.store (false);
         int sample = 0;
-        const auto size = ed->getLocalBounds();
         for (int f = 0; f < frames; ++f)
         {
             if (f == 2) proc.uiRun.store (true);
-            if (f == 150) proc.uiRun.store (false);
-            const float stage = (float) f / (float) (frames - 1);
-            auto cursor = juce::Point<int> ((int) (size.getWidth() * (0.18f + 0.55f * stage)),
-                (int) (size.getHeight() * (0.16f + 0.70f * stage + 0.10f * std::sin (stage * juce::MathConstants<float>::twoPi))));
+            if (f == 220) proc.uiRun.store (false);
             for (int j = 0; j < blocksPerFrame; ++j)
             {
                 b.clear(); proc.processBlock (b, m); m.clear();
                 for (int ch = 0; ch < 2; ++ch) audio.copyFrom (ch, sample, b, ch, 0, 512);
                 sample += 512;
-                if (j % 3 == 0) well->updateWellLights (cursor, true, 1000.0 + (double) sample / 44.1);
+                if (j % 3 == 0) well->updateWellRain (1000.0 + (double) sample / 44.1);
             }
             auto snap = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
             auto out = dir.getChildFile (juce::String::formatted ("frame%03d.png", f));

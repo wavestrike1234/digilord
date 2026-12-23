@@ -29,7 +29,7 @@ public:
         auto b = getLocalBounds().toFloat();
         const float d = juce::jmin (b.getWidth(), b.getHeight()) * 0.62f;
         auto led = juce::Rectangle<float> (d, d).withCentre (b.getCentre());
-        DigilordLookAndFeel::drawLed (g, led, on);
+        DigilordLookAndFeel::drawLed (g, led, on, dl::componentHue (*this));
     }
 
 private:

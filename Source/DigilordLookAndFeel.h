@@ -12,12 +12,32 @@
 //==============================================================================
 namespace dl
 {
+    // Permanent section hues: coral, turquoise, moss green and violet.
+    inline const juce::Colour wellRed     { 0xffef776d };
+    inline const juce::Colour wellCyan    { 0xff50cfdc };
+    inline const juce::Colour wellGreen   { 0xff94d979 };
+    inline const juce::Colour wellPurple  { 0xffb68be9 };
+    inline juce::Colour wellSection (const juce::String& title)
+    {
+        if (title == "DRUMS" || title == "DJ EQ" || title == "SIDECHAIN") return wellRed;
+        if (title == "PIANO ROLL") return wellCyan;
+        if (title == "ARP" || title == "FX" || title == "TAPE" || title == "VINYL"
+            || title == "BREAKDOWN" || title.endsWith (" SYNTH")) return wellPurple;
+        return wellGreen;
+    }
+    inline juce::Colour componentHue (const juce::Component& c)
+    {
+        for (auto* p = &c; p != nullptr; p = p->getParentComponent())
+            if (p->getProperties().contains ("wellHue"))
+                return juce::Colour ((juce::uint32) (int) p->getProperties()["wellHue"]);
+        return wellGreen;
+    }
     inline const juce::Colour background  { 0xff05040b };
     inline const juce::Colour surface     { 0xff0b1020 };
     inline const juce::Colour selected    { 0xff183039 };
     inline const juce::Colour lineDim     { 0xff34405f };
     inline const juce::Colour line        { 0xff6f9cd5 };
-    inline const juce::Colour lineBright  { 0xff8be9cb };
+    inline const juce::Colour lineBright  { 0xff94d979 };
     inline const juce::Colour ink         { 0xffe6f3d8 };
     inline const juce::Colour inkDim      { 0xffc0d8db };
     inline const juce::Colour headerInk   { 0xffc9eecb };
@@ -32,9 +52,9 @@ namespace dl
     inline const juce::Colour orange     { 0xffe7c481 };
     inline const juce::Colour orangeLit  { 0xfff8df9c };
     inline const juce::Colour red        { 0xfff08aa7 };
-    inline const juce::Colour green      { 0xff75d9bf };
+    inline const juce::Colour green      { 0xff94d979 };
     inline const juce::Colour oledBg     { 0xff03050c };
-    inline const juce::Colour phos       { 0xffafe7d5 };
+    inline const juce::Colour phos       { 0xffc3edb4 };
     inline const juce::Colour blue       = surface;
     inline const juce::Colour blueLit    = selected;
     inline const juce::Colour keycap     = surface;
@@ -80,14 +100,6 @@ public:
         setColour (juce::ScrollBar::thumbColourId, dl::line);
     }
 
-    void setWellLight (juce::Colour accent, float energy)
-    {
-        livingAccent = accent;
-        livingEnergy = juce::jlimit (0.0f, 1.0f, energy);
-    }
-    juce::Colour liveInk() const { return livingAccent; }
-    float liveEnergy() const { return livingEnergy; }
-
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                            float pos, float startAngle, float endAngle,
                            juce::Slider& slider) override
@@ -98,12 +110,13 @@ public:
         const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.42f;
         if (radius < 2.0f) return;
 
+        const auto livingAccent = dl::componentHue (slider);
         const bool engaged = slider.isMouseOverOrDragging();
         const float w = juce::jlimit (0.9f, 1.5f, radius * 0.09f);
         const auto dial = juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre ({ cx, cy });
-        g.setColour (livingAccent.withAlpha (0.10f + 0.24f * livingEnergy));
+        g.setColour (livingAccent.withAlpha (0.23f));
         g.drawEllipse (dial.reduced (w * 0.5f), w + 4.0f);
-        g.setColour ((engaged ? livingAccent : dl::line.interpolatedWith (livingAccent, 0.75f + 0.20f * livingEnergy)).withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.5f));
+        g.setColour ((engaged ? livingAccent : dl::line.interpolatedWith (livingAccent, 0.91f)).withMultipliedAlpha (slider.isEnabled() ? 1.0f : 0.5f));
         g.drawEllipse (dial.reduced (w * 0.5f), w);
 
         const float angle = startAngle + pos * (endAngle - startAngle);
@@ -138,6 +151,7 @@ public:
 
         const auto r = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height);
         const bool vertical = style == juce::Slider::LinearVertical;
+        const auto livingAccent = dl::componentHue (s);
         const bool engaged = s.isMouseOverOrDragging();
         const auto centre = r.getCentre();
         const auto rail = vertical ? juce::Line<float> { centre.x, r.getY() + 3.0f, centre.x, r.getBottom() - 3.0f }
@@ -169,7 +183,7 @@ public:
                        int buttonX, int buttonY, int buttonW, int buttonH, juce::ComboBox& box) override
     {
         const auto bounds = juce::Rectangle<float> ((float) width, (float) height).reduced (0.75f);
-        paintTonverkKey (g, bounds, 2.0f, down || box.hasKeyboardFocus (true), livingAccent);
+        paintTonverkKey (g, bounds, 2.0f, down || box.hasKeyboardFocus (true), dl::componentHue (box));
         const float cx = (float) buttonX + (float) buttonW * 0.5f;
         const float cy = (float) buttonY + (float) buttonH * 0.5f;
         g.setColour (box.isEnabled() ? dl::ink : dl::lineDim);
@@ -177,11 +191,11 @@ public:
         g.drawLine (cx, cy + 2.0f, cx + 3.5f, cy - 1.5f, 1.1f);
     }
 
-    void drawTickBox (juce::Graphics& g, juce::Component&, float x, float y, float w, float h,
+    void drawTickBox (juce::Graphics& g, juce::Component& component, float x, float y, float w, float h,
                       bool on, bool enabled, bool highlight, bool down) override
     {
         const auto r = juce::Rectangle<float> (x, y, w, h).reduced (1.5f);
-        paintTonverkKey (g, r, 2.0f, (on || down || highlight) && enabled, dl::lineBright);
+        paintTonverkKey (g, r, 2.0f, (on || down || highlight) && enabled, dl::componentHue (component));
         if (on)
         {
             juce::Path tick;
@@ -224,8 +238,8 @@ public:
             ? juce::Colour ((juce::uint32) (int) b.getProperties()["hue"])
             : b.findColour (juce::TextButton::buttonOnColourId);
         if (declared.getPerceivedBrightness() > 0.45f)
-            return declared.interpolatedWith (livingAccent, 0.25f + 0.55f * livingEnergy);
-        return livingAccent;
+            return declared.interpolatedWith (dl::componentHue (b), 0.35f);
+        return dl::componentHue (b);
     }
 
     // Musical-note glyphs for two 16ths, triplet, and half note.
@@ -333,7 +347,7 @@ public:
         // conveys latched state, while a press may still brighten the key.
         const bool transport = b.getProperties().contains ("xport");
         const bool active = b.isEnabled() && ((transport ? isDown : on) || isOver || b.hasKeyboardFocus (true));
-        const auto lineColour = on && !transport ? backlitHue (b) : livingAccent;
+        const auto lineColour = on && !transport ? backlitHue (b) : dl::componentHue (b);
         paintTonverkKey (g, r, 2.1f, active, lineColour);
         if (!transport && !on && bc == dl::selected && r.getWidth() > 8.0f && r.getHeight() > 8.0f)
         {
@@ -366,12 +380,12 @@ public:
         g.drawFittedText (txt, bounds, juce::Justification::centred, 1, 0.67f);
     }
 
-    static void drawLed (juce::Graphics& g, juce::Rectangle<float> lamp, bool on)
+    static void drawLed (juce::Graphics& g, juce::Rectangle<float> lamp, bool on, juce::Colour hue = dl::lineBright)
     {
         if (lamp.getWidth() < 2.0f || lamp.getHeight() < 2.0f) return;
         g.setColour (dl::background);
         g.fillRect (lamp);
-        g.setColour (on ? dl::lineBright : dl::lineDim);
+        g.setColour (on ? hue : dl::lineDim);
         const float w = juce::jlimit (0.7f, 1.25f, lamp.getWidth() * 0.12f);
         g.drawRect (lamp, w);
         if (on)
@@ -380,8 +394,5 @@ public:
             g.fillRect (lamp.withSizeKeepingCentre (w * 1.8f, w * 1.8f));
         }
     }
-private:
-    juce::Colour livingAccent { dl::lineBright };
-    float livingEnergy = 0.0f;
 
 };

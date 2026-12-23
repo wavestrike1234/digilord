@@ -85,9 +85,9 @@ public:
 
         // Outline key and cycle chevron to the left of the choices.
         juce::Rectangle<float> btn (b.getX() + 1.0f, midY - btnSz * 0.5f, btnSz, btnSz);
-        DigilordLookAndFeel::paintTonverkKey (g, btn, 2.0f, isMouseOverOrDragging(), dl::lineBright);
+        DigilordLookAndFeel::paintTonverkKey (g, btn, 2.0f, isMouseOverOrDragging(), dl::componentHue (*this));
         const float cx = btn.getCentreX(), cy = btn.getCentreY(), d = btnSz * 0.19f;
-        g.setColour (dl::lineBright);
+        g.setColour (dl::componentHue (*this));
         g.drawLine (cx - d, cy - d, cx + d, cy, 1.1f);
         g.drawLine (cx + d, cy, cx - d, cy + d, 1.1f);
 
@@ -100,7 +100,7 @@ public:
             const int vis = reversed ? (rows - 1 - (i - first)) : (i - first);
             const float cyr = ly + rowH * ((float) vis + 0.5f);
             const bool on = (i == index);
-            DigilordLookAndFeel::drawLed (g, { lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS }, on);
+            DigilordLookAndFeel::drawLed (g, { lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS }, on, dl::componentHue (*this));
             g.setColour (on ? dl::ink : dl::inkDim);
             g.drawText (options[i], juce::Rectangle<float> (lx + 8.0f * kS, cyr - rowH * 0.5f, b.getRight() - (lx + 8.0f * kS), rowH),
                         juce::Justification::centredLeft, false);
