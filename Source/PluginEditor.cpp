@@ -3428,14 +3428,19 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             const float half = (float) wave.getHeight() * 0.46f;
             g.setColour (dl::phos.withAlpha (0.2f));
             g.drawHorizontalLine ((int) midY, (float) wave.getX(), (float) wave.getRight());
-            g.setColour (dl::phos.withAlpha (0.85f));   // gray, matching the drum/SMP waveform
+            juce::Path upper, lower;
             for (int x = 0; x < wave.getWidth(); ++x)
             {
                 const int pi = (int) ((double) x / wave.getWidth() * n);
                 const float pk = proc.rollPeaks[juce::jlimit (0, n - 1, pi)].load();
                 const float h = pk * half;
-                g.drawVerticalLine (wave.getX() + x, midY - h, midY + h);
+                const auto px = (float) (wave.getX() + x);
+                if (x == 0) { upper.startNewSubPath (px, midY - h); lower.startNewSubPath (px, midY + h); }
+                else        { upper.lineTo (px, midY - h); lower.lineTo (px, midY + h); }
             }
+            g.setColour (dl::lineBright);
+            g.strokePath (upper, juce::PathStrokeType (1.1f));
+            g.strokePath (lower, juce::PathStrokeType (1.1f));
         }
         else
         {
@@ -3906,13 +3911,20 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
           g.drawText ("drop or click to load a sample", main, juce::Justification::centred, false); return; }
         const int n = proc.breakPeakCount.load();
         const float midY = (float) main.getCentreY(), halfH = (float) main.getHeight() * 0.45f;
-        g.setColour (dl::phos.withAlpha (0.85f));
+        g.setColour (dl::lineDim);
+        g.drawHorizontalLine ((int) midY, (float) main.getX(), (float) main.getRight());
+        juce::Path upper, lower;
         for (int x = 0; x < main.getWidth(); ++x)
         {
             const int pi = juce::jlimit (0, n - 1, x * n / juce::jmax (1, main.getWidth()));
             const float pk = proc.breakPeaks[pi].load();
-            g.drawVerticalLine (main.getX() + x, midY - pk * halfH, midY + pk * halfH);
+            const auto px = (float) (main.getX() + x);
+            if (x == 0) { upper.startNewSubPath (px, midY - pk * halfH); lower.startNewSubPath (px, midY + pk * halfH); }
+            else        { upper.lineTo (px, midY - pk * halfH); lower.lineTo (px, midY + pk * halfH); }
         }
+        g.setColour (dl::lineBright);
+        g.strokePath (upper, juce::PathStrokeType (1.1f));
+        g.strokePath (lower, juce::PathStrokeType (1.1f));
         g.setColour (dl::orange.withAlpha (0.75f));
         for (int d = 1; d < div; ++d)
             g.drawVerticalLine (main.getX() + (int) ((float) d / div * main.getWidth()),
