@@ -229,20 +229,21 @@ namespace dlsample
                     const double endP   = juce::jlimit (startP + 1.0, maxP, (double) p.end * maxP);
                     const double ls     = juce::jlimit (0.0, maxP, (double) juce::jmin (p.loopStart, p.loopEnd) * maxP);
                     const double le     = juce::jlimit (ls + 1.0, maxP, (double) juce::jmax (p.loopStart, p.loopEnd) * maxP);
-                    if (v.inLoop)
+                    if (v.inLoop && v.env != Release)
                     {
-                        // sustaining the loop region [ls, le] (either direction), never-ending
+                        // sustaining the loop region [ls, le] -- ONLY while the key is held
                         if (v.pos >= le) v.pos = ls + (v.pos - le);
                         if (v.pos < ls)  v.pos = le - (ls - v.pos);
                     }
                     else
                     {
-                        // initial playthrough: forward start->END, reverse END->start
+                        // initial playthrough (start->END), or releasing: exit the loop and run to the end.
                         const bool reachedEnd = p.reverse ? (v.pos <= startP) : (v.pos >= endP);
                         if (reachedEnd)
                         {
-                            if (p.loop) { v.inLoop = true; v.pos = p.reverse ? le : ls; }   // enter the loop
-                            else        { v.active = false; }                               // one-shot done
+                            if (p.loop && v.env != Release) { v.inLoop = true; v.pos = p.reverse ? le : ls; }   // enter loop while held
+                            else if (v.env == Release)      { v.pos = p.reverse ? startP : endP; }             // released: hold at end, release env fades (no click)
+                            else                            { v.active = false; }                              // non-loop one-shot done
                         }
                     }
                 }
