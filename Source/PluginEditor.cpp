@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.295  2026-12-23"
+#define DL_BUILD "v10.296  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3673,7 +3673,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         {
             const int semi = ((vbase + (kRollLanes - 1 - i)) % 12 + 12) % 12;   // note of this lane
             auto kr = juce::Rectangle<float> ((float) rKeys.getX(), rNotes.getY() + (float) i * lh, (float) rKeys.getWidth(), lh);
-            g.setColour (blackKey[semi] ? juce::Colour (0xff202228) : juce::Colour (0xffd8dadf));
+            if (dl::skin == dl::Classic)
+                g.setColour (blackKey[semi] ? juce::Colour (0xff000000) : juce::Colour (0xffffffff));
+            else
+                g.setColour (blackKey[semi] ? juce::Colour (0xff202228) : juce::Colour (0xffd8dadf));
             g.fillRect (kr.reduced (0.0f, 0.5f));
             g.setColour (dl::border.withAlpha (0.5f));
             g.drawHorizontalLine ((int) kr.getY(), (float) rKeys.getX(), (float) rKeys.getRight());
