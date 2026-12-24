@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.269  2026-12-23"
+#define DL_BUILD "v10.270  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2446,7 +2446,8 @@ void DigilordAudioProcessorEditor::resized()
         // the LOCK button sits on its own strip at the bottom of the panel.
         std::vector<int> knobs; int lockIdx = -1;
         for (int id : mp) { if (ctls[id]->isButton) lockIdx = id; else knobs.push_back (id); }
-        auto lockStrip = inner.removeFromBottom (26);
+        inner.removeFromBottom (12);                 // gap -> lift KEY LOCK up off the bottom border
+        auto lockStrip = inner.removeFromBottom (28);
         const int cols = 2, rows = 3;   // 6 encoders -> 2 columns x 3 rows, perfectly aligned
         const int cw = inner.getWidth() / cols, rh = inner.getHeight() / rows;
         for (int n = 0; n < (int) knobs.size(); ++n)
@@ -2460,8 +2461,8 @@ void DigilordAudioProcessorEditor::resized()
             ctls[lockIdx]->button.getProperties().set ("strip", "key_lock");   // pre-rendered keycap
             // width = just wider than the label (not the whole panel strip), centred
             juce::Font lf (juce::FontOptions (14.0f).withStyle ("Bold"));
-            const int lw = lf.getStringWidth ("KEY LOCK") + 30;
-            ctls[lockIdx]->button.setBounds (lockStrip.withSizeKeepingCentre (lw, lockStrip.getHeight()).reduced (0, 3));
+            const int lw = (int) ((lf.getStringWidth ("KEY LOCK") + 30) * 1.1f);   // 10% larger
+            ctls[lockIdx]->button.setBounds (lockStrip.withSizeKeepingCentre (lw, lockStrip.getHeight() - 2));
         }
     }
 
@@ -3150,7 +3151,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 
     // ---- header: DIGILORD MUSIC PROGRAMMER on one line ----
     juce::Rectangle<int> logo (woodW + 10, 6, 560, 54);
-    g.setColour (dl::cream);                 // same gray as the tab sections
+    g.setColour (dl::creamHi);               // black, blends with the rest of the top portion
     g.fillRoundedRectangle (logo.toFloat(), 4.0f);
     const int bx = logo.getX() + 14;
     juce::Font big (juce::FontOptions().withHeight (28.0f)); big = big.boldened();
