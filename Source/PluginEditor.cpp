@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.276  2026-12-23"
+#define DL_BUILD "v10.278  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1058,16 +1058,17 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
                                               int maxSz, int boxW, const char* label, int forcedLabH)
 {
     const int boxH = 13;
-    const juce::String ltxt = label ? juce::String (label) : c.label.getText();
+    const bool hideLabel = (label != nullptr && label[0] == '\0');   // "" -> no caption (reserve no height)
+    const juce::String ltxt = hideLabel ? juce::String() : (label ? juce::String (label) : c.label.getText());
     // forcedLabH lets a whole row share one caption height so the encoders line up
-    const int labH = forcedLabH > 0 ? forcedLabH : (ltxt.containsChar ('\n') ? 20 : 11);
+    const int labH = hideLabel ? 0 : (forcedLabH > 0 ? forcedLabH : (ltxt.containsChar ('\n') ? 20 : 11));
     const int availH = cell.getHeight() - boxH - labH;
     const int sz = juce::jmax (12, juce::jmin (juce::jmin (cell.getWidth(), availH), maxSz));
-    c.showLabel = true;
+    c.showLabel = ! hideLabel;
     // caption pinned to the top of the cell (so a row's labels all align), body hugging below
     c.label.setBounds (cell.getX(), cell.getY(), cell.getWidth(), labH);
     c.label.setJustificationType (juce::Justification::centred);
-    if (label) c.label.setText (label, juce::dontSendNotification);
+    if (label && ! hideLabel) c.label.setText (label, juce::dontSendNotification);
     styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, boxW), boxH);
     // POLYMETER / length knobs read as whole step counts and snap to integers
     // (break_gate_length is a 0..1 duty and fx_gate_length is the 0-10 gate WIDTH -
@@ -2402,38 +2403,40 @@ void DigilordAudioProcessorEditor::resized()
             else if (id == "chords_arp") onb = i;
             else if (id == "chords_arp_pattern") pat = i;
         }
-        // ON/OFF button (lights when on) + RATE knob
-        auto topR = inner.removeFromTop (60);
-        if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.getProperties().set ("strip", "arp_on"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (50, 27)); }   // 20% smaller
-        if (rate >= 0) { placeKnob (*ctls[rate], topR.removeFromRight (84), 36, 48); }
-        inner.removeFromTop (6);
-        // PATTERN dropdown
+        // ON button centred at the top
+        auto onRow = inner.removeFromTop (30);
+        if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.getProperties().set ("strip", "arp_on"); ctls[onb]->button.setBounds (onRow.withSizeKeepingCentre (52, 27)); }
+        inner.removeFromTop (4);
+        // PATTERN (left) + RATE (right) side by side
         juce::ignoreUnused (pat);
-        auto patR = inner.removeFromTop (44);
-        patR.removeFromTop (13);   // "PATTERN" caption (drawn in paint)
-        { auto pr = patR.reduced (18, 2).withHeight (24);
-          arpPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth() * 3 / 4, pr.getHeight())); }   // 25% narrower, centred
+        auto prRow = inner.removeFromTop (56);
+        auto rateCell = prRow.removeFromRight (prRow.getWidth() / 2);
+        auto patCell  = prRow;
+        if (rate >= 0) placeKnob (*ctls[rate], rateCell, 36, 48);        // RATE (knob caption from its param label)
+        { auto pd = patCell; pd.removeFromTop (14);                      // "PATTERN" caption painted over the box
+          arpPatternBox.setBounds (pd.withSizeKeepingCentre (juce::jmin (pd.getWidth() - 6, 92), 24)); }
         if (arpLeds) arpLeds->setVisible (false);   // CUSTOM pattern removed -> no step LEDs
 
-        // TRANSPOSE lives in the lower half of the ARP box: SPEED on top, BAR 1/2 over 3/4
-        inner.removeFromTop (8);
+        // TRANSPOSE SPEED on one caption line + a compact knob -> frees height for the 4 bar knobs
+        inner.removeFromTop (6);
         auto tid = [this] (const char* id) -> int {
             for (int i = 0; i < ctls.size(); ++i) if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i; return -1; };
-        rTransposeCap = inner.removeFromTop (12);           // "TRANSPOSE" caption (paint)
-        rTranspose = inner;                                 // timer animates the bar LEDs within this rect
-        auto speedRow = inner.removeFromTop (50);
+        rTransposeCap = inner.removeFromTop (12);           // "TRANSPOSE SPEED" one-line caption (paint)
+        auto speedRow = inner.removeFromTop (40);
         if (int s = tid ("transpose_speed"); s >= 0)
-            placeKnob (*ctls[s], speedRow.withSizeKeepingCentre (72, speedRow.getHeight()), 34, 46, "SPEED");
+            placeKnob (*ctls[s], speedRow.withSizeKeepingCentre (62, speedRow.getHeight()), 30, 44, "");   // no sub-label (caption above)
+        inner.removeFromTop (2);
+        rTranspose = inner;                                 // timer animates the bar LEDs within this rect
         barLedRects.clear();
         const char* bars[4] = { "transpose_bar_1", "transpose_bar_2", "transpose_bar_3", "transpose_bar_4" };
         const char* blab[4] = { "1", "2", "3", "4" };
         const int cw = inner.getWidth() / 2, rh = inner.getHeight() / 2;
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < 4; ++k)                         // bigger, less crowded 2x2 grid
         {
             juce::Rectangle<int> cell (inner.getX() + (k % 2) * cw, inner.getY() + (k / 2) * rh, cw, rh);
             auto led = cell.removeFromRight (12);
-            barLedRects.push_back ({ led.getCentreX() - 3, led.getY() + 10, 6, 6 });
-            if (int b = tid (bars[k]); b >= 0) placeKnob (*ctls[b], cell, 30, 42, blab[k]);
+            barLedRects.push_back ({ led.getCentreX() - 3, led.getY() + 12, 6, 6 });
+            if (int b = tid (bars[k]); b >= 0) placeKnob (*ctls[b], cell, 40, 48, blab[k]);
         }
     }
     {   // MASTER: 6 encoders, each with a value number-box indicator
@@ -3282,7 +3285,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         g.setColour (dl::ink.withAlpha (0.7f));
         g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
-        g.drawText ("TRANSPOSE", rTransposeCap, juce::Justification::centred);
+        g.drawText ("TRANSPOSE SPEED", rTransposeCap, juce::Justification::centred);
     }
     // DJ EQ: OLED display with a horizontal EQ curve over 10 live vertical level meters
     if (! rDjEqScreen.isEmpty())
