@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.310  2026-12-24"
+#define DL_BUILD "v10.311  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3204,19 +3204,20 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.fillRoundedRectangle (logo.toFloat(), 4.0f);
     const int bx = logo.getX() + 14;
     const bool hdrClassic = (dl::skin == dl::Classic);
-    juce::Font big = hdrClassic ? dl::classicFont (24.0f)                 // CLASSIC: same size as the sub-title (50% larger)
+    const int hx = bx + (hdrClassic ? 48 : 0);                           // CLASSIC: shift the logo to the right
+    juce::Font big = hdrClassic ? dl::classicFont (29.0f)                 // CLASSIC: 20% larger
                                 : dl::divineFont (34.0f);                 // MODERN: Divine logo face
     g.setColour (hdrClassic ? juce::Colours::black : juce::Colour (0xffe53935));  // CLASSIC Digilord black / MODERN red
     g.setFont (big);
     const juce::String title1 = hdrClassic ? dl::classicCase ("DIGILORD") : juce::String ("digilord");
-    g.drawText (title1, bx, logo.getY() + 6, 260, 42, juce::Justification::left);
+    g.drawText (title1, hx, logo.getY() + 6, 280, 42, juce::Justification::left);
     const int w1 = big.getStringWidth (title1);
     const int gap = hdrClassic ? 6 : 14;                                 // CLASSIC: tight single-space gap
-    juce::Font sub = hdrClassic ? dl::classicFont (24.0f)                 // same size as Digilord
+    juce::Font sub = hdrClassic ? dl::classicFont (29.0f)                 // same size as Digilord
                                 : juce::Font (juce::FontOptions().withHeight (13.0f)).boldened();
     g.setColour (juce::Colours::white);                                  // Music Programmer white
     g.setFont (sub);
-    g.drawText (dl::classicCase ("MUSIC PROGRAMMER"), bx + w1 + gap, logo.getY() + 6, 300, 42, juce::Justification::left);
+    g.drawText (dl::classicCase ("MUSIC PROGRAMMER"), hx + w1 + gap, logo.getY() + 6, 320, 42, juce::Justification::left);
     // build stamp — confirm the loaded build
     g.setColour (dl::orange);
     g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
