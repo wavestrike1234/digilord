@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.273  2026-12-23"
+#define DL_BUILD "v10.274  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2696,7 +2696,7 @@ void DigilordAudioProcessorEditor::resized()
         { auto sec = inner.removeFromTop (secH);
           auto left = sec.removeFromLeft (34);
           mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 25, 26, 24), "M", "mute");   // match REVERB M
-          mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() + 1,  26, 24), "PP", "pp");   // enlarged
+          mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 1, left.getCentreY() + 1,  31, 29), "PP", "pp");   // 20% larger
           rDelayHd = sec.removeFromTop (14);
           auto body = sec.reduced (2, 2);
           const int sw = 56;                                         // HZ/S switch strip (wide enough for the labels)
