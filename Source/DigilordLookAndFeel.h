@@ -593,6 +593,14 @@ public:
                 classicBevel (g, arrB, isDown);                          // sunken only while pressed
                 return;
             }
+            // coloured hot-cue buttons keep their colour in CLASSIC (raised, or sunken when pressed)
+            if (b.getProperties().contains ("cuecol"))
+            {
+                g.setColour (juce::Colour ((juce::uint32) (int) b.getProperties()["cuecol"]));
+                g.fillRect (r);
+                classicBevel (g, r, isDown);
+                return;
+            }
             // raised bevelled button (light from upper-left); solid black when selected/pressed
             if (on)
             {
@@ -731,7 +739,7 @@ public:
                 g.drawFittedText (dl::classicCase (t), bounds.reduced (5, 0), juce::Justification::centred, 1, 1.0f);
                 return;
             }
-            g.setColour (on ? juce::Colours::white : juce::Colours::black);
+            g.setColour (b.getProperties().contains ("cuecol") ? juce::Colours::white : (on ? juce::Colours::white : juce::Colours::black));
             g.setFont (dl::classicFont (juce::jmin (17.0f, (float) b.getHeight() * 0.74f)));   // fills the button
             g.drawFittedText (dl::classicCase (t), bounds, juce::Justification::centred, 1, 1.0f);
             return;

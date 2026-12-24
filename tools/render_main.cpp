@@ -937,6 +937,14 @@ int main()
           if (s % 8 == 0) proc.customGrid[2][s].store (1);   // lane 2: over the red hits
           if (s % 2 == 0) proc.customGrid[5][s].store (1); } // lane 5: mixed
     }
+    if (std::getenv ("DL_SAMPLEVIEW"))   // preview: fill a dummy waveform + show the SAMPLE edit view
+    {
+        const int n = DigilordAudioProcessor::kBreakPeaks;
+        for (int i = 0; i < n; ++i)
+            proc.rollPeaks[i].store (0.3f + 0.6f * std::abs (std::sin (i * 0.11f)) * (0.5f + 0.5f * std::cos (i * 0.03f)));
+        proc.rollPeakCount.store (n);
+        if (auto* pr = proc.apvts.getParameter ("roll_sample_view")) pr->setValueNotifyingHost (1.0f);
+    }
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
     if (const char* fv = std::getenv ("DL_M2FLIP"))   // start on one engine, then CLICK the SH/TB selector to flip

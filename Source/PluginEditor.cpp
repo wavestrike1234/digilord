@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.319  2026-12-24"
+#define DL_BUILD "v10.321  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -368,6 +368,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         scratchCueBtn[i].setColour (juce::TextButton::buttonColourId, juce::Colour (kCueCol[i]));
         scratchCueBtn[i].setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+        scratchCueBtn[i].getProperties().set ("cuecol", (int) kCueCol[i]);   // CLASSIC: colour the face
         scratchCueBtn[i].setTooltip ("Hot cue " + juce::String (i + 1) + ": play the sample from marker " + juce::String (i + 1) + ".");
         scratchCueBtn[i].onClick = [this, i] { proc.uiScratchCueReq.store (proc.apvts.getRawParameterValue (kCueParam[i])->load()); };
         tapeSlot.addChildComponent (scratchCueBtn[i]);
@@ -3598,8 +3599,24 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setColour (dl::green);  g.drawText ("S", sx + 2, wave.getBottom() - 13, 14, 11, juce::Justification::left);
             g.setColour (dl::orange); g.drawText ("E", ex - 14, wave.getBottom() - 13, 12, 11, juce::Justification::right);
 
-            // playback cursor: a white line sweeping the waveform while the sample is sounding
-            const float pp = proc.uiSamplePlayPos.load();
+            // 4 hot-cue markers (coloured flags matching the vinyl cue buttons 1-4)
+            static const juce::uint32 cueCol[4] = { 0xffe53935, 0xffffb300, 0xff43a047, 0xff1e88e5 };
+            for (int ci = 0; ci < 4; ++ci)
+            {
+                const juce::String cid = "scratch_cue" + juce::String (ci + 1);
+                const int mx = wave.getX() + (int) (juce::jlimit (0.0f, 1.0f, proc.getParam (cid.toRawUTF8())) * wave.getWidth());
+                g.setColour (juce::Colour (cueCol[ci]));
+                g.fillRect (mx - 1, wave.getY(), 2, wave.getHeight());
+                g.fillRect (mx - 1, wave.getY(), 13, 13);                 // number flag
+                g.setColour (juce::Colours::white);
+                g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
+                g.drawText (juce::String (ci + 1), mx - 1, wave.getY(), 13, 13, juce::Justification::centred);
+            }
+
+            // playback cursor: a white line sweeping the waveform while the sample sounds (or the SMPLR deck plays)
+            float pp = proc.uiSamplePlayPos.load();
+            const float smpPos = proc.uiScratchSmplrPos.load();
+            if (smpPos >= 0.0f) pp = smpPos;
             if (pp >= 0.0f)
             {
                 const int cxp = wave.getX() + (int) (juce::jlimit (0.0f, 1.0f, pp) * wave.getWidth());
@@ -4341,12 +4358,22 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             auto hx = [this] (const char* id) {
                 return rRollGrid.getX() + (int) (proc.getParam (id) * rRollGrid.getWidth()); };
             struct H { const char* id; int x; };
-            std::vector<H> hs = { { "sample_start", hx ("sample_start") }, { "sample_end", hx ("sample_end") } };
-            if (loopOn) { hs.push_back ({ "sample_loop_start", hx ("sample_loop_start") });
-                          hs.push_back ({ "sample_loop_end",   hx ("sample_loop_end") }); }
+            static const char* cueIds[4] = { "scratch_cue1", "scratch_cue2", "scratch_cue3", "scratch_cue4" };
+            const bool topFlags = (p.y - rRollGrid.getY()) < 16;   // the cue flags live along the top edge
+            std::vector<H> hs;
+            if (topFlags)
+                for (int ci = 0; ci < 4; ++ci) hs.push_back ({ cueIds[ci], hx (cueIds[ci]) });
+            else
+            {
+                hs.push_back ({ "sample_start", hx ("sample_start") });
+                hs.push_back ({ "sample_end",   hx ("sample_end") });
+                if (loopOn) { hs.push_back ({ "sample_loop_start", hx ("sample_loop_start") });
+                              hs.push_back ({ "sample_loop_end",   hx ("sample_loop_end") }); }
+            }
             int best = 0, bestD = 1 << 30;
             for (int i = 0; i < (int) hs.size(); ++i) { int d = std::abs (hs[i].x - p.x); if (d < bestD) { bestD = d; best = i; } }
-            static const std::map<juce::String,int> hid = { {"sample_start",0},{"sample_end",1},{"sample_loop_start",2},{"sample_loop_end",3} };
+            static const std::map<juce::String,int> hid = { {"sample_start",0},{"sample_end",1},{"sample_loop_start",2},{"sample_loop_end",3},
+                                                            {"scratch_cue1",4},{"scratch_cue2",5},{"scratch_cue3",6},{"scratch_cue4",7} };
             sampleDragHandle = hid.at (hs[best].id);
             const float v = juce::jlimit (0.0f, 1.0f, (float) (p.x - rRollGrid.getX()) / (float) rRollGrid.getWidth());
             if (auto* pr = proc.apvts.getParameter (hs[best].id)) pr->setValueNotifyingHost (v);
@@ -4570,7 +4597,8 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 
     if (sampleDragHandle >= 0 && ! rRollGrid.isEmpty())    // SAMPLE EDIT: drag a waveform handle
     {
-        static const char* ids[4] = { "sample_start", "sample_end", "sample_loop_start", "sample_loop_end" };
+        static const char* ids[8] = { "sample_start", "sample_end", "sample_loop_start", "sample_loop_end",
+                                      "scratch_cue1", "scratch_cue2", "scratch_cue3", "scratch_cue4" };
         const float v = juce::jlimit (0.0f, 1.0f, (float) (p.x - rRollGrid.getX()) / (float) rRollGrid.getWidth());
         if (auto* pr = proc.apvts.getParameter (ids[sampleDragHandle])) pr->setValueNotifyingHost (v);
         repaintDesign (rRollGrid);
