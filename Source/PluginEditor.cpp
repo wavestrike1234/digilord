@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.256  2026-12-23"
+#define DL_BUILD "v10.257  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2244,14 +2244,15 @@ void DigilordAudioProcessorEditor::resized()
               auto bid = [&] (const char* suf) { return byId ((bp + suf).toRawUTF8()); };
               // place directly (not via placeCtl, which caps button height at 22px) so BOUNCE/SYNC/REV
               // fill their cells and are properly tall
-              auto placeTall = [this] (int idx, juce::Rectangle<int> cell, const char* lbl) {
+              auto placeTall = [this] (int idx, juce::Rectangle<int> cell, const char* lbl, const char* strip = nullptr) {
                   if (idx < 0) return; auto& c = *ctls[idx];
                   c.button.setButtonText (lbl);
+                  if (strip) c.button.getProperties().set ("strip", strip);
                   c.button.setBounds (cell.reduced (4, 2)
                                           .withSizeKeepingCentre (juce::jmin (cell.getWidth() - 6, 76),
                                                                   juce::jlimit (18, 22, cell.getHeight() - 4))); };   // cap height
-              placeTall (bid ("_bounce"),      { btns.getX(), btns.getY(),          btns.getWidth(), bh }, "BOUNCE");
-              placeTall (bid ("_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC");
+              placeTall (bid ("_bounce"),      { btns.getX(), btns.getY(),          btns.getWidth(), bh }, "BOUNCE", "bounce");
+              placeTall (bid ("_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC", "sync");
               placeTall (bid ("_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV");
               placeCtl (bid ("_bounce_time"), c4, "TIME");               // bottom = TIME knob
               // ACCENT in col 2, bottom row - in line with POLYMETER (col 1, row 3)
@@ -2261,7 +2262,8 @@ void DigilordAudioProcessorEditor::resized()
             // col 6: named PATTERN save/load (TAL-style) / CLEAR GRID / UNDO|REDO / GENERATE
             // (numbered PATTERN dropdown removed) - evenly spaced, pulled toward the top
             { auto col = C[5].reduced (3, 0);
-              const int bh = 32, rows = 4;                        // taller buttons so the labels fit comfortably
+              const int rows = 5;                                 // preset + CLEAR / GEN / UNDO / REDO (uniform column)
+              const int bh = juce::jlimit (20, 30, (col.getHeight() * 92 / 100) / rows - 4);
               const int pitch = (col.getHeight() * 92 / 100 - bh) / (rows - 1);
               const int y0 = col.getY() + 4, x = col.getX(), w = col.getWidth();
               auto rowRect = [&] (int i) { return juce::Rectangle<int> (x, y0 + i * pitch, w, bh); };
@@ -2269,11 +2271,10 @@ void DigilordAudioProcessorEditor::resized()
                   { const int bi = byId (id); if (bi < 0) return; auto& c = *ctls[bi]; c.button.setButtonText (lbl); c.button.setBounds (r);
                     if (strip) c.button.getProperties().set ("strip", strip); };
               presetNameBtn[kDrumPreset].setBounds (rowRect (0));
-              setBtn ("drums_clear_grid", rowRect (1), "CLEAR GRID", "clear");
-              { auto ur = rowRect (2);
-                setBtn ("drums_clear_edits", ur.withWidth (ur.getWidth() / 2 - 1),      "UNDO", "undo");
-                setBtn ("drums_redo",        ur.withTrimmedLeft (ur.getWidth() / 2 + 1), "REDO", "redo"); }
-              setBtn ("drums_generate", rowRect (3), "GENERATE", "gen"); }
+              setBtn ("drums_clear_grid",  rowRect (1), "CLEAR GRID", "clear");  // all four buttons: same width/height, stacked
+              setBtn ("drums_generate",    rowRect (2), "GENERATE",   "gen");
+              setBtn ("drums_clear_edits", rowRect (3), "UNDO",       "undo");
+              setBtn ("drums_redo",        rowRect (4), "REDO",       "redo"); }
         }
         else
         {
@@ -2301,6 +2302,8 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (byId ("break_gate_length"), slot (C[3], 2, 3), "LEN");
             // col 5: BOUNCE effect — BOUNCE / TIME / (SYN | REV) kept together
             placeCtl (byId ("break_bounce"),      slot (C[4], 0, 3), "BOUNCE");
+            if (int bbi = byId ("break_bounce"); bbi >= 0 && ctls[bbi]->isButton)
+                ctls[bbi]->button.getProperties().set ("strip", "bounce");
             placeCtl (byId ("break_bounce_time"), slot (C[4], 1, 3), "TIME");
             { auto sr = slot (C[4], 2, 3);
               const int gap = 5;
@@ -2308,9 +2311,10 @@ void DigilordAudioProcessorEditor::resized()
               const int bw = juce::jmax (30, (int) (sr.getWidth() * 0.40f));
               const int x0 = sr.getCentreX() - (bw * 2 + gap) / 2;             // centered under the TIME readout
               const int by = sr.getY() - 14;                                   // moved up, closer under the TIME readout
-              auto placeSmpBtn = [this] (int idx, juce::Rectangle<int> b, const char* lbl) {
-                  if (idx < 0) return; auto& c = *ctls[idx]; c.button.setButtonText (lbl); c.button.setBounds (b); };
-              placeSmpBtn (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYN");
+              auto placeSmpBtn = [this] (int idx, juce::Rectangle<int> b, const char* lbl, const char* strip = nullptr) {
+                  if (idx < 0) return; auto& c = *ctls[idx]; c.button.setButtonText (lbl); c.button.setBounds (b);
+                  if (strip) c.button.getProperties().set ("strip", strip); };
+              placeSmpBtn (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYN", "sync");
               placeSmpBtn (byId ("break_bounce_rev"),  { x0 + bw + gap, by, bw, bh }, "REV"); }
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
