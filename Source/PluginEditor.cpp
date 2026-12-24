@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.290  2026-12-23"
+#define DL_BUILD "v10.292  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3047,7 +3047,7 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
         if (title.isNotEmpty())
         {
             const juce::String tt = dl::classicCase (title);
-            juce::Font f (juce::FontOptions (dl::classicFaceName(), 11.0f, juce::Font::bold));
+            juce::Font f = dl::classicFont (11.0f);
             const int tw = f.getStringWidth (tt) + 14;
             juce::Rectangle<int> tab (r.getX() + 6, r.getY() - 7, tw, 15);     // raised title tab on the top edge
             g.setColour (dl::cream); g.fillRect (tab);

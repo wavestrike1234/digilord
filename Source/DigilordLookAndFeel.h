@@ -66,17 +66,24 @@ namespace dl
         return out;
     }
 
-    // Preferred CLASSIC face: real Chicago if installed (user's Mac), else bold system monospace.
-    inline juce::String classicFaceName()
+    // Preferred CLASSIC face name (routing name for explicit fonts): the embedded ChicagoFLF
+    // is returned by the LookAndFeel's getTypefaceForFont, so the name just needs to route there.
+    inline juce::String classicFaceName() { return juce::Font::getDefaultMonospacedFontName(); }
+
+    // The embedded ChicagoFLF typeface (bundled in BinaryData), loaded once.
+    inline juce::Typeface::Ptr classicTypeface()
     {
-        static juce::String name = []
-        {
-            auto all = juce::Font::findAllTypefaceNames();
-            for (auto* cand : { "Chicago", "ChicagoFLF", "Charcoal" })
-                if (all.contains (cand)) return juce::String (cand);
-            return juce::Font::getDefaultMonospacedFontName();
-        }();
-        return name;
+        static juce::Typeface::Ptr tf = juce::Typeface::createSystemTypefaceFor (
+            BinaryData::ChicagoFLF_ttf, (size_t) BinaryData::ChicagoFLF_ttfSize);
+        return tf;
+    }
+
+    // A Font bound directly to the embedded ChicagoFLF typeface (so raw g.setFont uses it).
+    inline juce::Font classicFont (float height)
+    {
+        if (auto tf = classicTypeface())
+            return juce::Font (tf).withHeight (height);
+        return juce::Font (juce::FontOptions (classicFaceName(), height, juce::Font::bold));
     }
 
     inline void applySkin (int s)
@@ -130,13 +137,8 @@ public:
     // CLASSIC skin uses a monospaced (pixel-ish) system face for everything
     juce::Typeface::Ptr getTypefaceForFont (const juce::Font& font) override
     {
-        if (dl::skin == dl::Classic && font.getTypefaceName() != dl::classicFaceName())
-        {
-            juce::Font m (font);
-            m.setTypefaceName (dl::classicFaceName());
-            m.setBold (true);                 // chunky old-software weight
-            return getTypefaceForFont (m);
-        }
+        if (dl::skin == dl::Classic)
+            if (auto tf = dl::classicTypeface()) return tf;    // embedded ChicagoFLF for all text
         return juce::LookAndFeel_V4::getTypefaceForFont (font);
     }
 
@@ -151,15 +153,14 @@ public:
                 g.setColour (juce::Colours::white); g.fillRect (r);
                 classicBevel (g, r, true);
                 g.setColour (juce::Colours::black);
-                g.setFont (juce::Font (juce::FontOptions (dl::classicFaceName(),
-                                                         juce::jmin (12.0f, (float) r.getHeight() * 0.82f), juce::Font::bold)));
+                g.setFont (dl::classicFont (juce::jmin (12.0f, (float) r.getHeight() * 0.82f)));
                 g.drawText (label.getText(), r.reduced (2, 0), juce::Justification::centred, false);
                 return;
             }
             // caption label: title-case, keep its own colour/justification
             g.fillAll (label.findColour (juce::Label::backgroundColourId));
             g.setColour (label.findColour (juce::Label::textColourId));
-            g.setFont (juce::Font (juce::FontOptions (dl::classicFaceName(), label.getFont().getHeight(), juce::Font::bold)));
+            g.setFont (dl::classicFont (label.getFont().getHeight()));
             g.drawFittedText (dl::classicCase (label.getText()), label.getLocalBounds().reduced (label.getBorderSize().getLeftAndRight() / 2, 0),
                               label.getJustificationType(), 1, 0.9f);
             return;
@@ -652,8 +653,7 @@ public:
                                 tri.addTriangle (af.getX(), af.getY(), af.getRight(), af.getY(), af.getCentreX(), af.getBottom());
                                 g.fillPath (tri); } }
             g.setColour (on ? juce::Colours::white : juce::Colours::black);
-            g.setFont (juce::Font (juce::FontOptions (dl::classicFaceName(),
-                                                      juce::jmin (13.0f, (float) b.getHeight() * 0.62f), juce::Font::bold)));
+            g.setFont (dl::classicFont (juce::jmin (13.0f, (float) b.getHeight() * 0.62f)));
             g.drawFittedText (dl::classicCase (t), bounds, juce::Justification::centred, 1, 0.9f);
             return;
         }
