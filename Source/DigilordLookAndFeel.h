@@ -131,13 +131,25 @@ public:
 
         if (dl::skin == dl::Classic)
         {
-            // flat B&W dial: white disc, 1px black outline, black pointer line
+            // "high" raised dial: grey face, light from upper-left (white upper-left arc,
+            // black lower-right arc), black pointer line
             const float kr = R * 0.88f;
-            g.setColour (juce::Colours::white);
+            g.setColour (juce::Colour (0xffd4d0c8));
             g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
+            const float pi = juce::MathConstants<float>::pi;
+            auto arc = [&] (float a0, float a1, juce::Colour col)
+            {
+                juce::Path p; const int N = 28;
+                for (int i = 0; i <= N; ++i)
+                { const float a = a0 + (a1 - a0) * (float) i / (float) N;
+                  const float px = cx + std::sin (a) * kr, py = cy - std::cos (a) * kr;
+                  if (i == 0) p.startNewSubPath (px, py); else p.lineTo (px, py); }
+                g.setColour (col); g.strokePath (p, juce::PathStrokeType (1.4f));
+            };
+            arc (5.0f * pi / 4.0f, 9.0f * pi / 4.0f, juce::Colours::white);   // upper-left highlight
+            arc (pi / 4.0f,        5.0f * pi / 4.0f, juce::Colours::black);   // lower-right shadow
             g.setColour (juce::Colours::black);
-            g.drawEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f, 1.0f);
-            g.drawLine (cx, cy, cx + std::sin (ang) * kr * 0.92f, cy - std::cos (ang) * kr * 0.92f, 1.4f);
+            g.drawLine (cx, cy, cx + std::sin (ang) * kr * 0.84f, cy - std::cos (ang) * kr * 0.84f, 1.6f);
             return;
         }
 
