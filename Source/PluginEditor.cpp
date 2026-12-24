@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.255  2026-12-23"
+#define DL_BUILD "v10.256  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2941,7 +2941,6 @@ void DigilordAudioProcessorEditor::resized()
         if (Ctl* save = findCtl ("xfade_save"); save && save->isButton)
         {
             save->button.setButtonText ("SAVE");
-            save->button.getProperties().set ("strip", "save");   // pre-rendered keycap
             const int saveY = leftCell.getY() + labH + 1 + bodyH + 5;
             save->button.setBounds (rightCell.getX() + 3, saveY, rightCell.getWidth() - 6,
                                     juce::jmin (22, saveRow.getBottom() - saveY));
