@@ -57,8 +57,9 @@ public:
         const int first = hideFirst ? 1 : 0;
         int longest = 0;
         for (int i = first; i < options.size(); ++i) longest = juce::jmax (longest, options[i].length());
-        if (longest == 0) return (int) (28.0f * kS);           // button + LED only
-        return (int) (31.0f * kS) + (int) ((float) longest * 7.0f * kS) + 3;   // button + LED + widest label
+        const int lead = (int) (15.0f * kS) + 10;              // base button + LED column offset
+        if (longest == 0) return lead + (int) (12.0f * kS);    // button + LED only
+        return lead + (int) (8.0f * kS) + (int) ((float) longest * 7.0f * kS) + 4;   // + widest label
     }
 
     void mouseDown (const juce::MouseEvent&) override { advance(); }
@@ -78,14 +79,18 @@ public:
         const int first = hideFirst ? 1 : 0;
         const int n = options.size();
         const int rows = n - first;
-        const float baseBtn = 15.0f * kS, rowH = 12.0f * kS, gap = 3.0f * kS;
+        const float baseBtn = 15.0f * kS, rowH = 12.0f * kS;
+        const float ledCol = 10.0f;                 // LED column offset past the base button (fixed, so LEDs align)
+        const float clear  = 5.0f;                  // minimum gap between the square and the LEDs
         const float listH = rowH * (float) rows;
         auto b = getLocalBounds().toFloat();
         const float midY = b.getCentreY();
 
-        // square press button on the left — grown ~25% where there is room, but never
-        // past the LED gap (so labels never move) nor past the control height.
-        float btnSz = juce::jmin (juce::jmin (baseBtn * 1.25f, baseBtn + gap), b.getHeight() - 1.0f);
+        // square press button on the left — grown a little where there is room, but kept
+        // a clear gap short of the LED column (so the square never touches the LEDs) and
+        // within the control height. The LED column is fixed, so labels never shift.
+        float btnSz = juce::jmin (baseBtn * 1.2f, b.getHeight() - 1.0f);
+        btnSz = juce::jmin (btnSz, baseBtn + ledCol - clear);
         btnSz = juce::jmax (btnSz, baseBtn);
         juce::Rectangle<float> btn (b.getX() + 1.0f, midY - btnSz * 0.5f, btnSz, btnSz);
         g.setColour (juce::Colours::black.withAlpha (0.4f));
@@ -99,9 +104,9 @@ public:
         g.setColour (juce::Colours::black.withAlpha (0.4f));
         g.drawRoundedRectangle (btn, 2.0f, 0.7f);
 
-        // tightly-stacked LED rows just right of the button (anchored to the BASE
-        // button width so enlarging the square never shifts the LEDs/labels)
-        const float lx = b.getX() + 1.0f + baseBtn + gap;
+        // tightly-stacked LED rows on a fixed column (so they align, and sit clear of
+        // the square whatever its grown size)
+        const float lx = b.getX() + 1.0f + baseBtn + ledCol;
         float ly = midY - listH * 0.5f;
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f * kS)).boldened());
         for (int i = first; i < n; ++i)

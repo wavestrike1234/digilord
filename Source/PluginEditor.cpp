@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.261  2026-12-23"
+#define DL_BUILD "v10.262  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2650,9 +2650,10 @@ void DigilordAudioProcessorEditor::resized()
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
             return -1; };
-        auto mBtn = [this] (int idx, juce::Rectangle<int> r, const char* lov) {
+        auto mBtn = [this] (int idx, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             if (idx < 0) return; auto& c = *ctls[idx];
-            if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } };
+            if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r);
+                if (strip) c.button.getProperties().set ("strip", strip); } };
         auto fxEnc = [this] (int idx, juce::Rectangle<int> cell, const char* lov) {
             if (idx < 0) return; placeKnob (*ctls[idx], cell, 36, 48, lov); };
         auto encRow = [&] (juce::Rectangle<int> row, std::initializer_list<std::pair<const char*, const char*>> ids) {
@@ -2666,7 +2667,7 @@ void DigilordAudioProcessorEditor::resized()
         // ---- REVERB ---- (heading sits over the encoders)
         { auto sec = inner.removeFromTop (secH);
           auto left = sec.removeFromLeft (34);
-          mBtn (fid ("fx_reverb_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 12, 26, 24), "M");
+          mBtn (fid ("fx_reverb_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 12, 26, 24), "M", "mute");
           auto selc = sec.removeFromRight (92);
           if (revTypeSel) revTypeSel->setBounds (selc.reduced (6, 8));
           rReverbHd = sec.removeFromTop (14);
@@ -2676,7 +2677,7 @@ void DigilordAudioProcessorEditor::resized()
         // ---- DELAY ----
         { auto sec = inner.removeFromTop (secH);
           auto left = sec.removeFromLeft (34);
-          mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 23, 26, 20), "M");
+          mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 23, 26, 20), "M", "mute");
           mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() + 1,  26, 20), "PP");
           rDelayHd = sec.removeFromTop (14);
           auto body = sec.reduced (2, 2);
