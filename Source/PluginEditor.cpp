@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.251  2026-12-23"
+#define DL_BUILD "v10.252  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -214,6 +214,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         b->setClickingTogglesState (false);
         b->onClick = [this, i] { activeDrum = i; proc.uiActiveDrum.store (i); updateVisibility(); resized(); repaint(); };
         makeBacklit (*b, kDrumHue[i]);
+        b->getProperties().set ("strip", i < 8 ? juce::String (kDrumLabel[i]).toLowerCase() : juce::String ("smp"));
         addAndMakeVisible (b);
         drumSel.add (b);
     }
@@ -224,7 +225,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     runButton.setColour (juce::TextButton::buttonOnColourId, dl::green);
     runButton.onClick = [this] { proc.uiRun.store (runButton.getToggleState()); };
     makeBacklit (runButton, 0xff6ad16a);              // PLAY glows green
-    runButton.getProperties().set ("xport", 0);       // play triangle (matches the cassette PLAY)
+    runButton.getProperties().set ("strip", "tl_play");   // pre-rendered large PLAY key (lit green while running)
     addAndMakeVisible (runButton);
 
     // MIXER global clears: momentary buttons that turn ALL mutes / ALL solos off and
@@ -887,12 +888,14 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto* kp = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter ("drum_kit")))
     {
         static const char* kn[5] = { "KIT DS", "KIT 9", "KIT 8", "KIT 7", "CUSTOM" };
+        static const char* ks[5] = { "kit_ds", "kit_9", "kit_8", "kit_7", "custom" };
         for (int i = 0; i < 5; ++i)
         {
             auto* b = new juce::TextButton (kn[i]);
             if (i < 4) b->onClick = [this, kp, i] { customKit = false; customKitEdit = false; proc.uiCustomKit.store (false); kp->setValueNotifyingHost ((float) i / 3.0f); updateKitButtons(); resized(); repaint(); };
             else       b->onClick = [this]        { customKit = true;  customKitEdit = false; proc.uiCustomKit.store (true);  updateKitButtons(); resized(); repaint(); };   // show the grid with the purple custom layer; EDIT opens the drop-in screen
             makeBacklit (*b);
+            b->getProperties().set ("strip", ks[i]);
             addAndMakeVisible (b);
             kitBtns.add (b);
         }
@@ -2596,8 +2599,7 @@ void DigilordAudioProcessorEditor::resized()
         { const int ri = rid ("record");
           putBtn (ri, gR.removeFromTop (54).reduced (5, 3), "");           // REC - wide rectangle
           if (ri >= 0) { auto& rc = ctls[ri]->button;
-              rc.getProperties().set ("xport", 2);                         // record symbol (filled dot)
-              rc.getProperties().set ("hue", (int) 0xffff4030); } }        // lights red when armed
+              rc.getProperties().set ("strip", "tl_record"); } }           // pre-rendered large REC key (lit red when armed)
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
     rFX = { 1110, top + 308, 450, 282 };

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "BinaryData.h"   // pre-rendered button filmstrips (embedded via DigilordSamples)
 
 #ifndef DL_VIRUS
  #define DL_VIRUS 1
@@ -342,9 +343,36 @@ public:
         g.fillPath (p);
     }
 
+    // Pre-rendered button filmstrip (6 frames stacked: off/dim/lit up, then off/dim/lit down).
+    // Loaded once and cached by name via the embedded binary data.
+    static juce::Image stripFor (const juce::String& name)
+    {
+        int sz = 0;
+        const char* data = BinaryData::getNamedResource ((name + "_png").toRawUTF8(), sz);
+        if (data == nullptr || sz == 0) return {};
+        return juce::ImageCache::getFromMemory (data, sz);   // ImageCache de-dupes by data
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {
+        // ---- PRE-RENDERED ART (opt-in via the "strip" property): pick the frame from the filmstrip by
+        //      light state (dim at rest, lit when active) and press. Label/symbol is baked into the art. ----
+        if (b.getProperties().contains ("strip"))
+        {
+            auto img = stripFor (b.getProperties()["strip"].toString());
+            if (img.isValid())
+            {
+                const int fw = img.getWidth(), fh = img.getHeight() / 6;
+                const int light = backlitOn (b, isDown) ? 2 : 1;      // 0 off, 1 dim, 2 lit
+                const int frame = light + 3 * (isDown ? 1 : 0);
+                auto db = b.getLocalBounds();
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+                g.drawImage (img, db.getX(), db.getY(), db.getWidth(), db.getHeight(),
+                             0, frame * fh, fw, fh, false);
+                return;
+            }
+        }
         // ---- BLACK BACKLIT style (opt-in via the "backlit" property): matte black face, the glyph
         //      colour (hue) backlit - dim when idle, bright + glow + lit edge when selected. ----
         if (b.getProperties().contains ("backlit"))
@@ -421,6 +449,7 @@ public:
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool isDown) override
     {
+        if (b.getProperties().contains ("strip")) return;   // label is baked into the filmstrip art
         if (b.getProperties().contains ("noteglyph"))
         {
             drawNoteGlyph (g, b, (int) b.getProperties()["noteglyph"], backlitOn (b, isDown));

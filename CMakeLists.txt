@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.251.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.252.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -67,7 +67,51 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/kits/kit9/kit9_chat.wav
   Source/kits/kit9/kit9_ohat.wav
   Source/kits/kit9/kit9_cowbell.wav
-  Source/turntable.png)
+  Source/turntable.png
+  Source/btn/bd.png
+  Source/btn/bounce.png
+  Source/btn/cb.png
+  Source/btn/ch.png
+  Source/btn/clear.png
+  Source/btn/copy.png
+  Source/btn/custom.png
+  Source/btn/gen.png
+  Source/btn/gen1.png
+  Source/btn/geninf.png
+  Source/btn/half.png
+  Source/btn/hc.png
+  Source/btn/kit_7.png
+  Source/btn/kit_8.png
+  Source/btn/kit_9.png
+  Source/btn/kit_ds.png
+  Source/btn/m_off.png
+  Source/btn/mt.png
+  Source/btn/mute.png
+  Source/btn/oh.png
+  Source/btn/paste.png
+  Source/btn/redo.png
+  Source/btn/rs.png
+  Source/btn/s_off.png
+  Source/btn/sd.png
+  Source/btn/smp.png
+  Source/btn/solo.png
+  Source/btn/straight.png
+  Source/btn/sync.png
+  Source/btn/t_play.png
+  Source/btn/t_record.png
+  Source/btn/t_reverse.png
+  Source/btn/t_stop.png
+  Source/btn/tape_1_16.png
+  Source/btn/tape_1_2.png
+  Source/btn/tape_1_4.png
+  Source/btn/tape_1_8.png
+  Source/btn/tape_1bar.png
+  Source/btn/tl_play.png
+  Source/btn/tl_record.png
+  Source/btn/tl_reverse.png
+  Source/btn/tl_stop.png
+  Source/btn/triplet.png
+  Source/btn/undo.png)
 set_target_properties(DigilordSamples PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 target_sources(DIGILORD PRIVATE
