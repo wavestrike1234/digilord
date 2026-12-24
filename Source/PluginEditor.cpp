@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.300  2026-12-24"
+#define DL_BUILD "v10.301  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3214,13 +3214,17 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (dl::creamHi);               // black, blends with the rest of the top portion
     g.fillRoundedRectangle (logo.toFloat(), 4.0f);
     const int bx = logo.getX() + 14;
-    juce::Font big (juce::FontOptions().withHeight (28.0f)); big = big.boldened();
+    const bool hdrClassic = (dl::skin == dl::Classic);
+    juce::Font big = hdrClassic ? dl::classicFont (30.0f)
+                                : juce::Font (juce::FontOptions().withHeight (28.0f)).boldened();
     g.setColour (dl::headerInk);
     g.setFont (big);
-    g.drawText ("DIGILORD", bx, logo.getY() + 6, 200, 42, juce::Justification::left);
-    const int w1 = big.getStringWidth ("DIGILORD");
-    juce::Font sub (juce::FontOptions().withHeight (13.0f)); sub = sub.boldened();
-    g.setColour (juce::Colours::white);
+    const juce::String title1 = dl::classicCase ("DIGILORD");
+    g.drawText (title1, bx, logo.getY() + 6, 220, 42, juce::Justification::left);
+    const int w1 = big.getStringWidth (title1);
+    juce::Font sub = hdrClassic ? dl::classicFont (15.0f)
+                                : juce::Font (juce::FontOptions().withHeight (13.0f)).boldened();
+    g.setColour (hdrClassic ? juce::Colours::black : juce::Colours::white);
     g.setFont (sub);
     g.drawText (dl::classicCase ("MUSIC PROGRAMMER"), bx + w1 + 14, logo.getY() + 6, 260, 42, juce::Justification::left);
     // build stamp — confirm the loaded build
