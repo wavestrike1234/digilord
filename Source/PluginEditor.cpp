@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.268  2026-12-23"
+#define DL_BUILD "v10.269  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -278,9 +278,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             g.drawLine (ax + 3.0f, ab - 4.0f, ax, ab, 1.4f);
         }
         // SCRATCH: caption + A..B crossfader markings (the AUTO GATE / AUTO SCRATCH buttons draw themselves)
-        if (scratchSlide > 0.001f && ! scratchAutoGateBtn.getBounds().isEmpty())
+        if (scratchSlide > 0.001f && ! scratchAutoScratchBtn.getBounds().isEmpty())
         {
-            auto mb = scratchAutoGateBtn.getBounds();
+            auto mb = scratchAutoScratchBtn.getBounds();
             g.setColour (dl::ink);
             g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
             g.drawText ("SCRATCH", mb.getX(), mb.getY() - 18, 140, 16, juce::Justification::centredLeft, false);
@@ -329,12 +329,14 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     tapeSlot.addChildComponent (scratchAutoGateBtn);
     scratchAutoScratchBtn.setClickingTogglesState (true);
     scratchAutoScratchBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-    scratchAutoScratchBtn.setTooltip ("AUTO SCRATCH: the record rocks back and forth on the LFO.");
+    scratchAutoScratchBtn.getProperties().set ("strip", "auto");   // AUTO keycap
+    scratchAutoScratchBtn.setTooltip ("AUTO: the record rocks back and forth on the LFO.");
     scratchAutoScratchBtn.onClick = [this] { proc.uiScratchAutoScratch.store (scratchAutoScratchBtn.getToggleState()); };
     tapeSlot.addChildComponent (scratchAutoScratchBtn);
     scratchToggle.setClickingTogglesState (true);
     scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-    scratchToggle.setTooltip ("Slide between the TAPE delay and the DJ SCRATCH deck");
+    scratchToggle.getProperties().set ("strip", "vinyl");   // VINYL keycap (slides the deck in)
+    scratchToggle.setTooltip ("Slide between the TAPE delay and the VINYL deck");
     scratchToggle.onClick = [this]
     {
         showScratch = scratchToggle.getToggleState();
@@ -2876,6 +2878,7 @@ void DigilordAudioProcessorEditor::resized()
                 if (c->isButton) tapeSlot.addChildComponent (c->button);
             }
         }
+        rightCol.removeFromTop (22);                  // push WOW/FLUTTER (and the tape knob block) down, clear of the VINYL button
         layoutGroup (group ("Tape"), rightCol, 2);
         const int xbw = xport.getWidth() / 3;        // PLAY / STOP / REV (SYNC removed)
         for (int i = 0; i < 3; ++i)
@@ -2887,22 +2890,19 @@ void DigilordAudioProcessorEditor::resized()
         auto sbody = slotR.reduced (8).translated (scrDX, 0); sbody.removeFromTop (18);
         auto sRight = sbody.removeFromRight (206); sbody.removeFromRight (8);   // wider control column -> narrower deck
         sbody.removeFromTop (2);                                               // less top padding -> taller deck
+        // crossfader sits DIRECTLY UNDER the turntable (A .. B/MIX, drawn by XfaderLNF)
+        auto xfRow = sbody.removeFromBottom (34); sbody.removeFromBottom (4);
         scratchDisplay.setBounds (sbody.reduced (0, 2));
+        { rScrXfRow = xfRow;
+          auto fr = xfRow; fr.removeFromLeft (18); fr.removeFromRight (22);
+          scratchXfader.setBounds (fr.reduced (2, 10));
+          scratchBBtn.setBounds (xfRow.getRight() - 20, xfRow.getY() + 8, 19, xfRow.getHeight() - 14); }
         { auto col = sRight;
           col.removeFromTop (28);                            // SCRATCH caption painted here
-          auto modeRow = col.removeFromTop (48);
-          scratchAutoGateBtn.setBounds    (modeRow.removeFromTop (23).reduced (4, 1));
-          modeRow.removeFromTop (2);
-          scratchAutoScratchBtn.setBounds (modeRow.removeFromTop (23).reduced (4, 1));
-          // crossfader in the right third: A .. B(MIX) with a handle (drawn by XfaderLNF); B is a lit switch
-          col.removeFromTop (8);
-          auto xf = col.removeFromTop (36);
-          rScrXfRow = xf;
-          auto fr = xf; fr.removeFromLeft (18); fr.removeFromRight (22);
-          scratchXfader.setBounds (fr.reduced (2, 10));
-          scratchBBtn.setBounds (xf.getRight() - 20, xf.getY() + 8, 19, xf.getHeight() - 14);
+          // single AUTO button (AUTO GATE removed)
+          scratchAutoScratchBtn.setBounds (col.removeFromTop (26).reduced (4, 1));
           // LFO ROW: rate encoder, LINK switch, DEPTH, RECENTER (captions painted)
-          col.removeFromTop (8);
+          col.removeFromTop (12);
           auto knobRow = col.removeFromTop (56);
           scratchLfoDiv.setBounds (knobRow.removeFromLeft (52).reduced (5, 2));
           if (scratchLinkSel) scratchLinkSel->setBounds (knobRow.removeFromLeft (40).reduced (3, 12));
@@ -2927,7 +2927,7 @@ void DigilordAudioProcessorEditor::resized()
         { auto* c = ctls[gi]; c->slider.setVisible (tapeVis); c->label.setVisible (tapeVis);
           if (c->isButton) c->button.setVisible (tapeVis); }
         scratchDisplay.setVisible (scrVis);
-        scratchAutoGateBtn.setVisible (scrVis);
+        scratchAutoGateBtn.setVisible (false);              // AUTO GATE removed
         scratchAutoScratchBtn.setVisible (scrVis);
         scratchXfader.setVisible (scrVis);
         scratchBBtn.setVisible (scrVis);
@@ -2938,7 +2938,7 @@ void DigilordAudioProcessorEditor::resized()
         if (scratchSyncSel) scratchSyncSel->setVisible (scrVis);
         if (scratchRandSel) scratchRandSel->setVisible (scrVis);
         if (scratchLinkSel) scratchLinkSel->setVisible (scrVis);
-        scratchToggle.setBounds (rTape.getRight() - 40, rTape.getY() + 4, 32, 18);
+        scratchToggle.setBounds (rTape.getRight() - 66, rTape.getY() + 4, 58, 22);   // VINYL button
     }
     {   // SIDECHAIN: TARGET dropdown on top, HOLD / RELEASE / DEPTH knobs below
         juce::Rectangle<int> rSC { 1400, top + 856, 160, 140 };

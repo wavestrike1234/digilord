@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.268.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.269.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -120,7 +120,9 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn/tl_reverse.png
   Source/btn/tl_stop.png
   Source/btn/triplet.png
-  Source/btn/undo.png)
+  Source/btn/undo.png
+  Source/btn/vinyl.png
+  Source/btn/auto.png)
 set_target_properties(DigilordSamples PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 target_sources(DIGILORD PRIVATE

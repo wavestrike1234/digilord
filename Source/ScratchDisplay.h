@@ -97,21 +97,25 @@ public:
         {
             const float iw = (float) deckMask.getWidth(), ih = (float) deckMask.getHeight();
             auto area = scr.reduced (3.0f);
-            const float s  = juce::jmin (area.getWidth() / iw, area.getHeight() / ih);
-            const float dw = iw * s, dh = ih * s;
-            const float dx = area.getCentreX() - dw * 0.5f, dy = area.getCentreY() - dh * 0.5f;
+            const float rot = juce::MathConstants<float>::halfPi;   // turntable rotated 90 deg clockwise
+            // after a 90 deg turn the footprint is ih wide x iw tall -> fit to that
+            const float s  = juce::jmin (area.getWidth() / ih, area.getHeight() / iw);
+            // image centred at origin, rotated, scaled, then moved to the area centre
+            auto tf = juce::AffineTransform::translation (-iw * 0.5f, -ih * 0.5f)
+                          .rotated (rot).scaled (s).translated (area.getCentreX(), area.getCentreY());
             g.setColour (ph);     // dl::phos normally, purple when fxActive/grabbed - tints the whole drawing
-            g.drawImageTransformed (deckMask, juce::AffineTransform::scale (s).translated (dx, dy), true);
+            g.drawImageTransformed (deckMask, tf, true);
 
             // platter centre/radius taken from the drawing (image fractions) for scratch hit-testing,
             // plus a thin spin marker on the label so movement is visible on the static artwork.
-            centre = { dx + dw * 0.501f, dy + dh * 0.583f };   // exact spindle/label centre (measured)
-            radius = dw * 0.455f;
+            float sx = iw * 0.501f, sy = ih * 0.583f;              // spindle/label centre (image fractions)
+            tf.transformPoint (sx, sy);
+            centre = { sx, sy };
+            radius = iw * 0.455f * s;                              // record radius (unchanged by rotation)
             const float ang = grabbed ? handAngle : dspAngle;
             const float lr  = radius * 0.33f;
-            // orientation STRIPE across the top of the record (from just outside the label to near the
-            // rim). It rotates with the platter, so it shows spin/scratch movement - nothing in the centre.
-            const float th = ang - juce::MathConstants<float>::halfPi;      // points straight up at rest
+            // orientation STRIPE on the record; rotated with the graphic so it still tracks spin/scratch.
+            const float th = ang - juce::MathConstants<float>::halfPi + rot;
             const float r0 = lr * 1.08f, r1 = radius * 0.92f;
             g.setColour (ph.withAlpha (grabbed ? 0.98f : 0.85f));
             g.drawLine (centre.x + std::cos (th) * r0, centre.y + std::sin (th) * r0,
