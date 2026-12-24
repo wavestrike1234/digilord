@@ -297,6 +297,23 @@ private:
         void drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
                                float, float, juce::Slider::SliderStyle, juce::Slider&) override
         {
+            if (dl::skin == dl::Classic)
+            {
+                const float cyC = (float) y + h * 0.5f;
+                juce::Rectangle<int> tr (x, (int) (cyC - 3.0f), w, 6);           // sunken white track
+                g.setColour (juce::Colours::white); g.fillRect (tr);
+                DigilordLookAndFeel::classicBevel (g, tr, true);
+                const float cxC = (float) x + w * 0.5f;                          // centre cut line
+                g.setColour (juce::Colours::black); g.fillRect (cxC - 1.0f, (float) y + 1.0f, 2.0f, (float) h - 2.0f);
+                const float hwC = 16.0f, hhC = (float) h - 2.0f;
+                const float hxC = juce::jlimit ((float) x, (float) x + w - hwC, pos - hwC * 0.5f);
+                juce::Rectangle<int> capC ((int) hxC, y + 1, (int) hwC, (int) hhC);   // raised grey handle
+                g.setColour (dl::cream); g.fillRect (capC);
+                DigilordLookAndFeel::classicBevel (g, capC, false);
+                g.setColour (juce::Colours::black);
+                g.drawLine (capC.getCentreX(), capC.getY() + 3.0f, capC.getCentreX(), capC.getBottom() - 3.0f, 1.4f);
+                return;
+            }
             const float cy = (float) y + h * 0.5f;
             g.setColour (juce::Colour (0xff2a2d33));
             g.fillRoundedRectangle ((float) x, cy - 2.5f, (float) w, 5.0f, 2.5f);
