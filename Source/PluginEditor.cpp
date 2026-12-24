@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.278  2026-12-23"
+#define DL_BUILD "v10.279  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -280,10 +280,6 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         // SCRATCH: caption + A..B crossfader markings (the AUTO GATE / AUTO SCRATCH buttons draw themselves)
         if (scratchSlide > 0.001f && ! scratchAutoScratchBtn.getBounds().isEmpty())
         {
-            auto mb = scratchAutoScratchBtn.getBounds();
-            g.setColour (dl::ink);
-            g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
-            g.drawText ("SCRATCH", mb.getX(), mb.getY() - 18, 140, 16, juce::Justification::centredLeft, false);
             if (! rScrXfRow.isEmpty())
             {
                 g.setColour (dl::ink);
@@ -305,8 +301,6 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             if (! db.isEmpty()) g.drawText ("DEPTH", db.getX() - 10, db.getY() - 10, db.getWidth() + 20, 10, juce::Justification::centred, false);
             auto rb = scratchRecenter.getBounds();
             if (! rb.isEmpty()) g.drawText ("RECENTER", rb.getX() - 14, rb.getY() - 10, rb.getWidth() + 28, 10, juce::Justification::centred, false);
-            auto hb = scratchLfoShape.getBounds();
-            if (! hb.isEmpty()) g.drawText ("SHAPE", hb.getX() - 10, hb.getY() - 10, hb.getWidth() + 20, 10, juce::Justification::centred, false);
         }
     };
     tapeSlot.addAndMakeVisible (tapeDisplay);
@@ -2908,25 +2902,25 @@ void DigilordAudioProcessorEditor::resized()
           scratchXfader.setBounds (fr.reduced (2, 10));
           scratchBBtn.setBounds (xfRow.getRight() - 20, xfRow.getY() + 8, 19, xfRow.getHeight() - 14); }
         { auto col = sRight;
-          col.removeFromTop (28);                            // SCRATCH caption painted here
-          // single AUTO button (AUTO GATE removed)
-          scratchAutoScratchBtn.setBounds (col.removeFromTop (26).reduced (4, 1));
-          // LFO ROW: rate encoder, LINK switch, DEPTH, RECENTER (captions painted)
-          col.removeFromTop (12);
-          auto knobRow = col.removeFromTop (56);
-          scratchLfoDiv.setBounds (knobRow.removeFromLeft (52).reduced (5, 2));
-          if (scratchLinkSel) scratchLinkSel->setBounds (knobRow.removeFromLeft (40).reduced (3, 12));
-          auto depthCell = knobRow.removeFromLeft (56);
-          scratchLfoDepth.setBounds (depthCell.reduced (5, 2));
-          scratchRecenter.setBounds (knobRow.reduced (5, 2));
-          // bottom: SYNC/HZ + RND stacked on the left (under LFO/LINK); SHAPE encoder under DEPTH
-          col.removeFromTop (4);
-          auto botRow = col.removeFromTop (56);
-          scratchLfoShape.setBounds (juce::Rectangle<int> (depthCell.getX(), botRow.getY(), depthCell.getWidth(), botRow.getHeight()).reduced (5, 2));
-          auto swCol = botRow.removeFromLeft (92);
+          col.removeFromLeft (12);                           // nudge the controls right, give the column some air
+          col.removeFromTop (16);
+          // single AUTO button (AUTO GATE removed; SCRATCH caption removed)
+          scratchAutoScratchBtn.setBounds (col.removeFromTop (28).removeFromLeft (120).reduced (4, 1));
+          // LFO ROW: rate encoder, LINK switch, DEPTH (RECENTER + SHAPE moved/removed)
+          col.removeFromTop (18);
+          auto knobRow = col.removeFromTop (58);
+          scratchLfoDiv.setBounds (knobRow.removeFromLeft (56).reduced (6, 2));
+          if (scratchLinkSel) scratchLinkSel->setBounds (knobRow.removeFromLeft (46).reduced (4, 14));
+          auto depthCell = knobRow.removeFromLeft (60);
+          scratchLfoDepth.setBounds (depthCell.reduced (6, 2));
+          // bottom row: SYNC/HZ + RND on the left, RECENTER moved down on the right (SHAPE removed)
+          col.removeFromTop (16);
+          auto botRow = col.removeFromTop (58);
+          auto swCol = botRow.removeFromLeft (96);
           auto syncR = swCol.removeFromTop (30);
           if (scratchSyncSel) scratchSyncSel->setBounds (syncR.reduced (6, 1));
-          if (scratchRandSel) scratchRandSel->setBounds (swCol.reduced (6, 2)); }
+          if (scratchRandSel) scratchRandSel->setBounds (swCol.reduced (6, 2));
+          scratchRecenter.setBounds (botRow.removeFromLeft (64).reduced (6, 2)); }   // RECENTER moved down
 
         // visibility follows the slide; the DJ toggle sits in the panel's top-right corner (always on)
         const bool tapeVis = scratchSlide < 0.999f, scrVis = scratchSlide > 0.001f;
@@ -2944,7 +2938,7 @@ void DigilordAudioProcessorEditor::resized()
         scratchLfoDiv.setVisible (scrVis);
         scratchRecenter.setVisible (scrVis);
         scratchLfoDepth.setVisible (scrVis);
-        scratchLfoShape.setVisible (scrVis);
+        scratchLfoShape.setVisible (false);                 // SHAPE encoder removed
         if (scratchSyncSel) scratchSyncSel->setVisible (scrVis);
         if (scratchRandSel) scratchRandSel->setVisible (scrVis);
         if (scratchLinkSel) scratchLinkSel->setVisible (scrVis);
