@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.280  2026-12-23"
+#define DL_BUILD "v10.282  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1611,7 +1611,7 @@ void DigilordAudioProcessorEditor::resized()
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
             const int selH = it->second->contentHeight();
             auto body = juce::Rectangle<int> (bx, cell.getY() + labH + 1, cwid,
-                                              juce::jmin (cell.getHeight() - labH - 1, selH));
+                                              juce::jmin (cell.getHeight() - labH - 1, juce::jmax (selH, 26)));
             it->second->setBounds (body); };
         auto twoRows = [] (juce::Rectangle<int> bd, int& topH) {
             topH = bd.getHeight() / 2; };
@@ -1715,7 +1715,7 @@ void DigilordAudioProcessorEditor::resized()
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
             const int selH = it->second->contentHeight();
             auto body = juce::Rectangle<int> (bx, cell.getY() + labH + 1, cwid,
-                                              juce::jmin (cell.getHeight() - labH - 1, selH));
+                                              juce::jmin (cell.getHeight() - labH - 1, juce::jmax (selH, 26)));
             it->second->setBounds (body); };
         auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
@@ -1774,7 +1774,7 @@ void DigilordAudioProcessorEditor::resized()
           knob ("bass_accent", { bd.getX(), bd.getY() + rh,       bd.getWidth(), rh }, "ACCENT");
           knob ("bass_slide",  { bd.getX(), bd.getY() + 2 * rh,   bd.getWidth(), rh }, "SLIDE"); }
         // MOD: FILTER on top (RATE / AMT / SINE·S&H), RESONANCE at the bottom (RATE / AMT)
-        { auto bd = panel ("MOD", 150);
+        { auto bd = panel ("MOD", 170);        // wider -> room for the enlarged S&H square at the right
           auto topH = bd.removeFromTop (bd.getHeight() / 2); auto botH = bd;
           { synthCaps.push_back ({ topH.removeFromTop (13), "FILTER" });
             const int cw = topH.getWidth() / 3;
@@ -1786,7 +1786,7 @@ void DigilordAudioProcessorEditor::resized()
             knob ("bass_lfo2_rate", { botH.getX(),      botH.getY(), cw, botH.getHeight() }, "RATE");
             knob ("bass_lfo2_amt",  { botH.getX() + cw, botH.getY(), cw, botH.getHeight() }, "AMT"); } }
         // AMP: VOL + OVERDRIVE (guitar-pedal overdrive)
-        { auto bd = panel ("AMP", 86); const int rh = bd.getHeight() / 2;
+        { auto bd = panel ("AMP", 66); const int rh = bd.getHeight() / 2;   // narrowed to give MOD its space
           knob ("bass_volume",    { bd.getX(), bd.getY(),      bd.getWidth(), rh }, "VOL");
           knob ("bass_overdrive", { bd.getX(), bd.getY() + rh, bd.getWidth(), rh }, "OD"); }
     };
@@ -1810,7 +1810,7 @@ void DigilordAudioProcessorEditor::resized()
             const int bx = cell.getCentreX() - cwid / 2;
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
             const int selH = it->second->contentHeight();
-            it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, selH) }); };
+            it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, juce::jmax (selH, 26)) }); };
         auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
@@ -1912,7 +1912,7 @@ void DigilordAudioProcessorEditor::resized()
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
             const int selH = it->second->contentHeight();
             auto body = juce::Rectangle<int> (bx, cell.getY() + labH + 1, cwid,
-                                              juce::jmin (cell.getHeight() - labH - 1, selH));
+                                              juce::jmin (cell.getHeight() - labH - 1, juce::jmax (selH, 26)));
             it->second->setBounds (body); };
         auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
@@ -2007,7 +2007,7 @@ void DigilordAudioProcessorEditor::resized()
             const int bx = cell.getCentreX() - cwid / 2;
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
             const int selH = it->second->contentHeight();
-            it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, selH) }); };
+            it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, juce::jmax (selH, 26)) }); };
         auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
@@ -2107,7 +2107,7 @@ void DigilordAudioProcessorEditor::resized()
             const int bx = cell.getCentreX() - cwid / 2;
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
             const int selH = it->second->contentHeight();
-            it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, selH) }); };
+            it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, juce::jmax (selH, 26)) }); };
         auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
