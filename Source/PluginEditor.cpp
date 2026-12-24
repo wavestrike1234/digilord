@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.266  2026-12-23"
+#define DL_BUILD "v10.267  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -599,6 +599,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // SHIFT: nudge the whole sequence one step left / right (momentary)
     shiftL.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25C0));   // left triangle
     shiftR.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25B6));   // right triangle
+    shiftL.getProperties().set ("strip", "nav_left");    // pre-rendered < key
+    shiftR.getProperties().set ("strip", "nav_right");   // pre-rendered > key
     auto shiftRoll = [this] (int dir)
     {
         const int av = juce::jlimit (0, 4, activeVoice);
@@ -2375,9 +2377,14 @@ void DigilordAudioProcessorEditor::resized()
             kitEditBtn->setToggleState (customKitEdit, juce::dontSendNotification);
         }
         rGrid = inner.reduced (2);
-        const int laneH = rGrid.getHeight() / kDrumLanes;
+        // match the grid's float row boundaries exactly (integer laneH drifted down the lanes)
+        const float laneHf = (float) rGrid.getHeight() / (float) kDrumLanes;
         for (int i = 0; i < drumSel.size(); ++i)
-            drumSel[i]->setBounds (selCol.getX() + 2, rGrid.getY() + i * laneH + 1, 54, laneH - 2);
+        {
+            const int y0 = rGrid.getY() + (int) std::round ((float) i       * laneHf);
+            const int y1 = rGrid.getY() + (int) std::round ((float) (i + 1) * laneHf);
+            drumSel[i]->setBounds (selCol.getX() + 2, y0 + 1, 54, (y1 - y0) - 2);
+        }
         sampleSlots.setBounds (rGrid);                 // sample slots occupy the grid area
         sampleSlots.setVisible ((customKit && customKitEdit) || sampleMode);
     }
