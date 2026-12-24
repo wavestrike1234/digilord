@@ -144,7 +144,8 @@ public:
                 g.drawEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS, 0.6f);
             }
             g.setColour (classic ? juce::Colours::black : (on ? juce::Colours::white : dl::inkDim));
-            g.drawText (options[i], juce::Rectangle<float> (lx + 8.0f * kS, cyr - rowH * 0.5f, b.getRight() - (lx + 8.0f * kS), rowH),
+            g.drawText (classic ? dl::classicCase (options[i]) : options[i],
+                        juce::Rectangle<float> (lx + 8.0f * kS, cyr - rowH * 0.5f, b.getRight() - (lx + 8.0f * kS), rowH),
                         juce::Justification::centredLeft, false);
         }
     }

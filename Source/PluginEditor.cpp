@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.289  2026-12-23"
+#define DL_BUILD "v10.290  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -286,7 +286,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
             auto cap = rTapeCap;
             auto textRow = cap.removeFromTop (12);
-            g.drawText ("VARISPEED / TAPE STOP", textRow, juce::Justification::centred, false);
+            g.drawText (dl::classicCase ("VARISPEED / TAPE STOP"), textRow, juce::Justification::centred, false);
             const float ax = (float) cap.getCentreX(), ay = (float) cap.getY(), ab = (float) cap.getBottom() - 1.0f;
             g.drawLine (ax, ay, ax, ab, 1.4f);
             g.drawLine (ax - 3.0f, ab - 4.0f, ax, ab, 1.4f);
@@ -303,19 +303,19 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 // "MIX" caption sits above the B button (the B button itself is drawn by the component)
                 g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
                 auto bb = scratchBBtn.getBounds();
-                if (! bb.isEmpty()) g.drawText ("MIX", bb.getX() - 6, bb.getY() - 10, bb.getWidth() + 12, 10, juce::Justification::centred, false);
+                if (! bb.isEmpty()) g.drawText (dl::classicCase ("MIX"), bb.getX() - 6, bb.getY() - 10, bb.getWidth() + 12, 10, juce::Justification::centred, false);
             }
             // LFO / LINK / DEPTH / RECENTER captions (row order)
             g.setColour (dl::ink);
             g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
             auto lb = scratchLfoDiv.getBounds();
-            if (! lb.isEmpty()) g.drawText ("LFO", lb.getX() - 6, lb.getY() - 10, lb.getWidth() + 12, 10, juce::Justification::centred, false);
+            if (! lb.isEmpty()) g.drawText (dl::classicCase ("LFO"), lb.getX() - 6, lb.getY() - 10, lb.getWidth() + 12, 10, juce::Justification::centred, false);
             if (scratchLinkSel) { auto kb = scratchLinkSel->getBounds();
-                if (! kb.isEmpty()) g.drawText ("LINK", kb.getX() - 8, kb.getY() - 12, kb.getWidth() + 16, 10, juce::Justification::centred, false); }
+                if (! kb.isEmpty()) g.drawText (dl::classicCase ("LINK"), kb.getX() - 8, kb.getY() - 12, kb.getWidth() + 16, 10, juce::Justification::centred, false); }
             auto db = scratchLfoDepth.getBounds();
-            if (! db.isEmpty()) g.drawText ("DEPTH", db.getX() - 10, db.getY() - 10, db.getWidth() + 20, 10, juce::Justification::centred, false);
+            if (! db.isEmpty()) g.drawText (dl::classicCase ("DEPTH"), db.getX() - 10, db.getY() - 10, db.getWidth() + 20, 10, juce::Justification::centred, false);
             auto rb = scratchRecenter.getBounds();
-            if (! rb.isEmpty()) g.drawText ("RECENTER", rb.getX() - 14, rb.getY() - 10, rb.getWidth() + 28, 10, juce::Justification::centred, false);
+            if (! rb.isEmpty()) g.drawText (dl::classicCase ("RECENTER"), rb.getX() - 14, rb.getY() - 10, rb.getWidth() + 28, 10, juce::Justification::centred, false);
         }
     };
     tapeSlot.addAndMakeVisible (tapeDisplay);
@@ -3046,13 +3046,14 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
         DigilordLookAndFeel::classicBevel (g, r, true);
         if (title.isNotEmpty())
         {
-            juce::Font f (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::bold));
-            const int tw = f.getStringWidth (title) + 14;
+            const juce::String tt = dl::classicCase (title);
+            juce::Font f (juce::FontOptions (dl::classicFaceName(), 11.0f, juce::Font::bold));
+            const int tw = f.getStringWidth (tt) + 14;
             juce::Rectangle<int> tab (r.getX() + 6, r.getY() - 7, tw, 15);     // raised title tab on the top edge
             g.setColour (dl::cream); g.fillRect (tab);
             DigilordLookAndFeel::classicBevel (g, tab, false);
             g.setColour (juce::Colours::black); g.setFont (f);
-            g.drawText (title, tab, juce::Justification::centred);
+            g.drawText (tt, tab, juce::Justification::centred);
         }
         return;
     }
@@ -3199,7 +3200,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     juce::Font sub (juce::FontOptions().withHeight (13.0f)); sub = sub.boldened();
     g.setColour (juce::Colours::white);
     g.setFont (sub);
-    g.drawText ("MUSIC PROGRAMMER", bx + w1 + 14, logo.getY() + 6, 260, 42, juce::Justification::left);
+    g.drawText (dl::classicCase ("MUSIC PROGRAMMER"), bx + w1 + 14, logo.getY() + 6, 260, 42, juce::Justification::left);
     // build stamp — confirm the loaded build
     g.setColour (dl::orange);
     g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
@@ -3221,13 +3222,13 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (dl::phos.withAlpha (0.5f));             g.drawRoundedRectangle (b, 3.0f, 1.0f);
         g.setColour (dl::phos.withAlpha (0.8f));
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
-        g.drawText ("PATTERN", rSongPatTop.getX(), rSongPatTop.getY() - 11, rSongPatTop.getWidth(), 10, juce::Justification::centred);
+        g.drawText (dl::classicCase ("PATTERN"), rSongPatTop.getX(), rSongPatTop.getY() - 11, rSongPatTop.getWidth(), 10, juce::Justification::centred);
     }
     if (! rSongStateCap.isEmpty())
     {
         g.setColour (dl::phos.withAlpha (0.8f));
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
-        g.drawText ("SAVE STATE", rSongStateCap, juce::Justification::centred);
+        g.drawText (dl::classicCase ("SAVE STATE"), rSongStateCap, juce::Justification::centred);
     }
 
     g.setColour (juce::Colours::white);
@@ -3269,20 +3270,20 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
     for (auto& cap : rollCaps)
         if (! cap.first.isEmpty())
-            g.drawText (cap.second, cap.first, juce::Justification::centred, false);
+            g.drawText (dl::classicCase (cap.second), cap.first, juce::Justification::centred, false);
 
     // GENERATE sub-column heading (no tab; it is part of the piano roll)
     if (! rGenerate.isEmpty())
     {
         g.setColour (juce::Colours::white);
         g.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
-        g.drawText ("GENERATE", rGenerate.getX(), rGenerate.getY(), rGenerate.getWidth(), 15,
+        g.drawText (dl::classicCase ("GENERATE"), rGenerate.getX(), rGenerate.getY(), rGenerate.getWidth(), 15,
                     juce::Justification::centred, false);
         if (! rDensCap.isEmpty())                        // "DENS" caption above the OFF/ON selector
         {
             g.setColour (dl::ink);                        // match the knob labels (getLabelFont: 11px, regular)
             g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)));
-            g.drawText ("DENS", rDensCap, juce::Justification::centred, false);
+            g.drawText (dl::classicCase ("DENS"), rDensCap, juce::Justification::centred, false);
         }
     }
 
@@ -3292,7 +3293,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)));   // match knob-label size (getLabelFont)
         for (auto& cap : synthCaps)
-            if (! cap.first.isEmpty()) g.drawText (cap.second, cap.first, juce::Justification::centred, false);
+            if (! cap.first.isEmpty()) g.drawText (dl::classicCase (cap.second), cap.first, juce::Justification::centred, false);
     }
 
     // TRANSPOSE: red LED beside each bar (active bar lit, others dim)
@@ -3320,7 +3321,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         g.setColour (dl::ink.withAlpha (0.7f));
         g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
-        g.drawText ("TRANSPOSE SPEED", rTransposeCap, juce::Justification::centred);
+        g.drawText (dl::classicCase ("TRANSPOSE SPEED"), rTransposeCap, juce::Justification::centred);
     }
     // DJ EQ: OLED display with a horizontal EQ curve over 10 live vertical level meters
     if (! rDjEqScreen.isEmpty())
@@ -3383,7 +3384,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         g.setColour (dl::ink);
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
-        g.drawText ("SOURCE MIXER", rSourceMixer.getX() + 7, rSourceMixer.getY(),
+        g.drawText (dl::classicCase ("SOURCE MIXER"), rSourceMixer.getX() + 7, rSourceMixer.getY(),
                     rSourceMixer.getWidth() - 7, rSourceMixer.getHeight(), juce::Justification::centredLeft, false);
     }
 
@@ -3391,9 +3392,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         g.setColour (juce::Colours::white);
         g.setFont (juce::Font (juce::FontOptions().withHeight (12.0f)).boldened());
-        if (! rReverbHd.isEmpty()) g.drawText ("REVERB", rReverbHd, juce::Justification::centredLeft, false);
-        if (! rDelayHd .isEmpty()) g.drawText ("DELAY",  rDelayHd,  juce::Justification::centredLeft, false);
-        if (! rGateHd  .isEmpty()) g.drawText ("GATE",   rGateHd,   juce::Justification::centredLeft, false);
+        if (! rReverbHd.isEmpty()) g.drawText (dl::classicCase ("REVERB"), rReverbHd, juce::Justification::centredLeft, false);
+        if (! rDelayHd .isEmpty()) g.drawText (dl::classicCase ("DELAY"),  rDelayHd,  juce::Justification::centredLeft, false);
+        if (! rGateHd  .isEmpty()) g.drawText (dl::classicCase ("GATE"),   rGateHd,   juce::Justification::centredLeft, false);
     }
 
     // (PAGE caption is now a rollCap, aligned with SHIFT)
@@ -3402,10 +3403,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (dl::inkDim);
     g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());
     if (! arpPatternBox.getBounds().isEmpty())
-        g.drawText ("PATTERN", arpPatternBox.getBounds().translated (0, -13).withHeight (12),
+        g.drawText (dl::classicCase ("PATTERN"), arpPatternBox.getBounds().translated (0, -13).withHeight (12),
                     juce::Justification::centred, false);
     if (arpLeds != nullptr && arpLeds->isVisible() && ! arpLeds->getBounds().isEmpty())
-        g.drawText ("CUSTOM PATTERN", arpLeds->getBounds().translated (0, -13).withHeight (12),
+        g.drawText (dl::classicCase ("CUSTOM PATTERN"), arpLeds->getBounds().translated (0, -13).withHeight (12),
                     juce::Justification::centred, false);
 
     // KEY / SCALE readout box (top-right of the piano roll) — shows the key+scale detected

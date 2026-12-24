@@ -42,6 +42,43 @@ namespace dl
     enum Skin { Modern = 0, Classic = 1 };
     inline int skin = Modern;                 // active skin (set by applySkin)
 
+    // CLASSIC descriptions read "Capital then lower case" (Mac Chicago style). Short all-caps
+    // tokens (<=3 chars: VCF, LFO, ENV, BD, ON...) stay as acronyms; longer words get title case.
+    inline juce::String classicCase (const juce::String& s)
+    {
+        if (skin != Classic) return s;
+        juce::String out, word;
+        auto flush = [&]
+        {
+            if (word.isEmpty()) return;
+            bool hasDigit = false; for (auto c : word) if (juce::CharacterFunctions::isDigit (c)) hasDigit = true;
+            if (word.length() <= 3 || hasDigit) out += word;     // acronym / number token stays as-is
+            else out += word.substring (0, 1).toUpperCase() + word.substring (1).toLowerCase();
+            word.clear();
+        };
+        for (int i = 0; i < s.length(); ++i)
+        {
+            auto c = s[i];
+            if (juce::CharacterFunctions::isLetter (c) || juce::CharacterFunctions::isDigit (c)) word += juce::String::charToString (c);
+            else { flush(); out += juce::String::charToString (c); }
+        }
+        flush();
+        return out;
+    }
+
+    // Preferred CLASSIC face: real Chicago if installed (user's Mac), else bold system monospace.
+    inline juce::String classicFaceName()
+    {
+        static juce::String name = []
+        {
+            auto all = juce::Font::findAllTypefaceNames();
+            for (auto* cand : { "Chicago", "ChicagoFLF", "Charcoal" })
+                if (all.contains (cand)) return juce::String (cand);
+            return juce::Font::getDefaultMonospacedFontName();
+        }();
+        return name;
+    }
+
     inline void applySkin (int s)
     {
         skin = s;
@@ -93,10 +130,10 @@ public:
     // CLASSIC skin uses a monospaced (pixel-ish) system face for everything
     juce::Typeface::Ptr getTypefaceForFont (const juce::Font& font) override
     {
-        if (dl::skin == dl::Classic && font.getTypefaceName() != juce::Font::getDefaultMonospacedFontName())
+        if (dl::skin == dl::Classic && font.getTypefaceName() != dl::classicFaceName())
         {
             juce::Font m (font);
-            m.setTypefaceName (juce::Font::getDefaultMonospacedFontName());
+            m.setTypefaceName (dl::classicFaceName());
             m.setBold (true);                 // chunky old-software weight
             return getTypefaceForFont (m);
         }
@@ -106,15 +143,25 @@ public:
     // CLASSIC: a slider's value readout becomes a SUNKEN white number field (early-90s dialog style)
     void drawLabel (juce::Graphics& g, juce::Label& label) override
     {
-        if (dl::skin == dl::Classic && dynamic_cast<juce::Slider*> (label.getParentComponent()) != nullptr)
+        if (dl::skin == dl::Classic)
         {
-            auto r = label.getLocalBounds();
-            g.setColour (juce::Colours::white); g.fillRect (r);
-            classicBevel (g, r, true);
-            g.setColour (juce::Colours::black);
-            g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                                     juce::jmin (12.0f, (float) r.getHeight() * 0.82f), juce::Font::plain)));
-            g.drawText (label.getText(), r.reduced (2, 0), juce::Justification::centred, false);
+            if (dynamic_cast<juce::Slider*> (label.getParentComponent()) != nullptr)
+            {
+                auto r = label.getLocalBounds();                 // "low" sunken white number field
+                g.setColour (juce::Colours::white); g.fillRect (r);
+                classicBevel (g, r, true);
+                g.setColour (juce::Colours::black);
+                g.setFont (juce::Font (juce::FontOptions (dl::classicFaceName(),
+                                                         juce::jmin (12.0f, (float) r.getHeight() * 0.82f), juce::Font::bold)));
+                g.drawText (label.getText(), r.reduced (2, 0), juce::Justification::centred, false);
+                return;
+            }
+            // caption label: title-case, keep its own colour/justification
+            g.fillAll (label.findColour (juce::Label::backgroundColourId));
+            g.setColour (label.findColour (juce::Label::textColourId));
+            g.setFont (juce::Font (juce::FontOptions (dl::classicFaceName(), label.getFont().getHeight(), juce::Font::bold)));
+            g.drawFittedText (dl::classicCase (label.getText()), label.getLocalBounds().reduced (label.getBorderSize().getLeftAndRight() / 2, 0),
+                              label.getJustificationType(), 1, 0.9f);
             return;
         }
         juce::LookAndFeel_V4::drawLabel (g, label);
@@ -605,9 +652,9 @@ public:
                                 tri.addTriangle (af.getX(), af.getY(), af.getRight(), af.getY(), af.getCentreX(), af.getBottom());
                                 g.fillPath (tri); } }
             g.setColour (on ? juce::Colours::white : juce::Colours::black);
-            g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+            g.setFont (juce::Font (juce::FontOptions (dl::classicFaceName(),
                                                       juce::jmin (13.0f, (float) b.getHeight() * 0.62f), juce::Font::bold)));
-            g.drawFittedText (t, bounds, juce::Justification::centred, 1, 0.9f);
+            g.drawFittedText (dl::classicCase (t), bounds, juce::Justification::centred, 1, 0.9f);
             return;
         }
         if (b.getProperties().contains ("strip")) return;   // label is baked into the filmstrip art
