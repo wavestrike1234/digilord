@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.311  2026-12-24"
+#define DL_BUILD "v10.312  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3656,11 +3656,21 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             // everything else orange
             const bool accented = (av == 1) && proc.voiceAcc[av][off + s].load() > 0;
             const bool selected = rollSel.count (off + s) > 0;
-            juce::Colour glow = accented ? juce::Colour (0xff2f6be0) : dl::orange;
-            juce::Colour body = accented ? juce::Colour (0xff5a93ff) : dl::orangeLit;
-            if (selected) { glow = juce::Colour (0xff8a3df0); body = juce::Colour (0xffb06bff); }
-            g.setColour (glow.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
-            g.setColour (body); g.fillRoundedRectangle (cell, 2.0f);
+            if (dl::skin == dl::Classic)
+            {
+                // CLASSIC: normal note = solid black; accent = outline only (selected stays solid)
+                g.setColour (juce::Colours::black);
+                if (accented && ! selected) g.drawRect (cell, 1.6f);
+                else                        g.fillRect (cell);
+            }
+            else
+            {
+                juce::Colour glow = accented ? juce::Colour (0xff2f6be0) : dl::orange;
+                juce::Colour body = accented ? juce::Colour (0xff5a93ff) : dl::orangeLit;
+                if (selected) { glow = juce::Colour (0xff8a3df0); body = juce::Colour (0xffb06bff); }
+                g.setColour (glow.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
+                g.setColour (body); g.fillRoundedRectangle (cell, 2.0f);
+            }
 
             // CHORDS FREE mode: stacked chord notes, drawn solid like the primary
             if (av == 0)
