@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.263.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.266.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -80,6 +80,15 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn/geninf.png
   Source/btn/half.png
   Source/btn/hc.png
+  Source/btn/pencil.png
+  Source/btn/save.png
+  Source/btn/rev.png
+  Source/btn/key_lock.png
+  Source/btn/arp_on.png
+  Source/btn/on_blue.png
+  Source/btn/pp.png
+  Source/btn/nav_left.png
+  Source/btn/nav_right.png
   Source/btn/kit_7.png
   Source/btn/kit_8.png
   Source/btn/kit_9.png

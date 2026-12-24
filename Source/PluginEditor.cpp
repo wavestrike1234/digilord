@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.263  2026-12-23"
+#define DL_BUILD "v10.266  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -767,6 +767,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         b.setColour (juce::TextButton::textColourOffId, dl::ink.brighter (0.4f));
         b.onClick = [this, v] { showPresetMenu (v); };
         makeBacklit (b);
+        b.getProperties().set ("dropdown", true);   // draw a down-arrow so it reads as a dropdown
         addChildComponent (b);
     }
 
@@ -2271,7 +2272,7 @@ void DigilordAudioProcessorEditor::resized()
                                                                   juce::jlimit (18, 22, cell.getHeight() - 4))); };   // cap height
               placeTall (bid ("_bounce"),      { btns.getX(), btns.getY(),          btns.getWidth(), bh }, "BOUNCE", "bounce");
               placeTall (bid ("_bounce_sync"), { btns.getX(), btns.getY() + bh,     btns.getWidth(), bh }, "SYNC", "sync");
-              placeTall (bid ("_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV");
+              placeTall (bid ("_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV", "rev");
               placeCtl (bid ("_bounce_time"), c4, "TIME");               // bottom = TIME knob
               // ACCENT in col 2, bottom row - in line with POLYMETER (col 1, row 3)
               placeCtl (byId ("drum_accent"), slot (C[1], 2, 3)); }
@@ -2333,7 +2334,7 @@ void DigilordAudioProcessorEditor::resized()
                   if (idx < 0) return; auto& c = *ctls[idx]; c.button.setButtonText (lbl); c.button.setBounds (b);
                   if (strip) c.button.getProperties().set ("strip", strip); };
               placeSmpBtn (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYN", "sync");
-              placeSmpBtn (byId ("break_bounce_rev"),  { x0 + bw + gap, by, bw, bh }, "REV"); }
+              placeSmpBtn (byId ("break_bounce_rev"),  { x0 + bw + gap, by, bw, bh }, "REV", "rev"); }
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
               breakPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
@@ -2394,14 +2395,15 @@ void DigilordAudioProcessorEditor::resized()
         }
         // ON/OFF button (lights when on) + RATE knob
         auto topR = inner.removeFromTop (60);
-        if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (62, 34)); }
+        if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.getProperties().set ("strip", "arp_on"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (62, 34)); }
         if (rate >= 0) { placeKnob (*ctls[rate], topR.removeFromRight (84), 36, 48); }
         inner.removeFromTop (6);
         // PATTERN dropdown
         juce::ignoreUnused (pat);
         auto patR = inner.removeFromTop (44);
         patR.removeFromTop (13);   // "PATTERN" caption (drawn in paint)
-        arpPatternBox.setBounds (patR.reduced (18, 2).withHeight (24));
+        { auto pr = patR.reduced (18, 2).withHeight (24);
+          arpPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth() * 3 / 4, pr.getHeight())); }   // 25% narrower, centred
         if (arpLeds) arpLeds->setVisible (false);   // CUSTOM pattern removed -> no step LEDs
 
         // TRANSPOSE lives in the lower half of the ARP box: SPEED on top, BAR 1/2 over 3/4
@@ -2446,6 +2448,7 @@ void DigilordAudioProcessorEditor::resized()
         if (lockIdx >= 0 && ctls[lockIdx]->isButton)
         {
             ctls[lockIdx]->button.setButtonText ("KEY LOCK");
+            ctls[lockIdx]->button.getProperties().set ("strip", "key_lock");   // pre-rendered keycap
             // width = just wider than the label (not the whole panel strip), centred
             juce::Font lf (juce::FontOptions (14.0f).withStyle ("Bold"));
             const int lw = lf.getStringWidth ("KEY LOCK") + 30;
@@ -2678,7 +2681,7 @@ void DigilordAudioProcessorEditor::resized()
         { auto sec = inner.removeFromTop (secH);
           auto left = sec.removeFromLeft (34);
           mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 23, 26, 20), "M", "mute");
-          mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() + 1,  26, 20), "PP");
+          mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() + 1,  26, 20), "PP", "pp");
           rDelayHd = sec.removeFromTop (14);
           auto body = sec.reduced (2, 2);
           const int cw = (body.getWidth() - 46) / 4;                 // 4 encoders + a 46px S/T switch strip
@@ -2695,7 +2698,7 @@ void DigilordAudioProcessorEditor::resized()
           rGateHd = sec.removeFromTop (14);
           auto left = sec.removeFromLeft (34);         // match REVERB/DELAY -> ON aligns with M column
           mBtn (fid ("fx_gate_mute"),
-                juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 12, 30, 24), "ON");
+                juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 12, 30, 24), "ON", "on_blue");
           encRow (sec.reduced (2, 2), { {"fx_gate_pattern","RATE"}, {"fx_gate_length","WIDTH"},
                                         {"fx_gate_depth","DEPTH"}, {"fx_gate_target","TARGET"} }); }
     }
@@ -2968,6 +2971,7 @@ void DigilordAudioProcessorEditor::resized()
         if (Ctl* save = findCtl ("xfade_save"); save && save->isButton)
         {
             save->button.setButtonText ("SAVE");
+            save->button.getProperties().set ("strip", "save");   // pre-rendered keycap
             const int saveY = leftCell.getY() + labH + 1 + bodyH + 5;
             save->button.setBounds (rightCell.getX() + 3, saveY, rightCell.getWidth() - 6,
                                     juce::jmin (22, saveRow.getBottom() - saveY));

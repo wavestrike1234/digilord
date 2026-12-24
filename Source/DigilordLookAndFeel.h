@@ -469,7 +469,11 @@ public:
         {
             const bool on = backlitOn (b, isDown);
             const juce::Colour hue = backlitHue (b);
-            const auto bounds = b.getLocalBounds();
+            auto bounds = b.getLocalBounds();
+            const bool dropdown = b.getProperties().contains ("dropdown");
+            juce::Rectangle<int> arrB;
+            if (dropdown)                                      // reserve a strip on the right for the arrow
+                arrB = bounds.removeFromRight (juce::jlimit (12, 20, b.getHeight()));
             const auto txt = b.getButtonText();
             g.setFont (juce::Font (juce::FontOptions().withHeight (
                 juce::jmin (17.0f, (float) b.getHeight() * 0.62f))).boldened());   // larger - fills the button
@@ -482,6 +486,15 @@ public:
             }
             g.setColour (hue.withAlpha (on ? 1.0f : 0.62f));   // brighter when off
             g.drawFittedText (txt, bounds, juce::Justification::centred, 1, 0.72f);
+            if (dropdown)                                      // down-arrow -> reads as a dropdown
+            {
+                auto a = arrB.toFloat().withSizeKeepingCentre (juce::jmin (9.0f, arrB.getWidth() * 0.7f),
+                                                               juce::jmin (6.0f, arrB.getHeight() * 0.3f));
+                juce::Path tri;
+                tri.addTriangle (a.getX(), a.getY(), a.getRight(), a.getY(), a.getCentreX(), a.getBottom());
+                g.setColour (hue.withAlpha (on ? 0.95f : 0.6f));
+                g.fillPath (tri);
+            }
             return;
         }
         const bool lightText = buttonBase (b).getPerceivedBrightness() < 0.58f;
