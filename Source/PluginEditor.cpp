@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.301  2026-12-24"
+#define DL_BUILD "v10.302  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3610,11 +3610,13 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 const int pitch = shadeBase + (lanes - 1 - i);
                 const int pc = ((pitch % 12) + 12) % 12;
                 const bool white = (pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11);
-                if (white)
+                // CLASSIC: gray goes with the DARK (sharp) keys; MODERN keeps its wash on the white lanes
+                const bool shadeThis = (dl::skin == dl::Classic) ? (! white) : white;
+                if (shadeThis)
                 {
                     // darker than the drum cells' own colour: these fill the whole row solid (no dark
                     // gaps between chiclets), so a lower, darker wash reads the same as the drum grid.
-                    g.setColour (dl::skin == dl::Classic ? juce::Colour (0xff000000).withAlpha (0.07f)
+                    g.setColour (dl::skin == dl::Classic ? juce::Colour (0xffcccccc)
                                                          : juce::Colour (0xff2e323a).withAlpha (0.55f));
                     g.fillRect (juce::Rectangle<float> ((float) rNotes.getX(), rNotes.getY() + (float) i * lh,
                                                         (float) rNotes.getWidth(), lh));
