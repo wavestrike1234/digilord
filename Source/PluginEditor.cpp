@@ -1,9 +1,18 @@
 #include "PluginEditor.h"
 #include <cstdlib>
 
+// Skin-aware font for painted labels/headings: embedded Chicago (50% larger) in CLASSIC,
+// the regular bold sans otherwise. Keeps every painted sub-label consistent with the skin.
+static inline juce::Font skinFont (float h, bool bold = true)
+{
+    if (dl::skin == dl::Classic) return dl::classicFont (h * 1.5f);
+    auto f = juce::Font (juce::FontOptions().withHeight (h));
+    return bold ? f.boldened() : f;
+}
+
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.299  2026-12-23"
+#define DL_BUILD "v10.300  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -283,7 +292,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         if (scratchSlide < 0.999f && ! rTapeCap.isEmpty())
         {
             g.setColour (dl::ink);
-            g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
+            g.setFont (skinFont (11.0f));
             auto cap = rTapeCap;
             auto textRow = cap.removeFromTop (12);
             g.drawText (dl::classicCase ("VARISPEED / TAPE STOP"), textRow, juce::Justification::centred, false);
@@ -1623,7 +1632,7 @@ void DigilordAudioProcessorEditor::resized()
             if (ip < 0) return; placeKnob (*ctls[ip], cell, 36, 48, lov); };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
-            const int labH = (cap && *cap) ? 11 : 0;
+            const int labH = (cap && *cap) ? (dl::skin == dl::Classic ? 17 : 11) : 0;
             const int cwid = juce::jmin (cell.getWidth(), it->second->contentWidth());
             const int bx = cell.getCentreX() - cwid / 2;    // centre the button+LED block in the cell
             // caption centred over the full cell (content is centred too), so it sits over the control without clipping
@@ -1727,7 +1736,7 @@ void DigilordAudioProcessorEditor::resized()
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 48, lov); return; } };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
-            const int labH = (cap && *cap) ? 11 : 0;
+            const int labH = (cap && *cap) ? (dl::skin == dl::Classic ? 17 : 11) : 0;
             const int cwid = juce::jmin (cell.getWidth(), it->second->contentWidth());
             const int bx = cell.getCentreX() - cwid / 2;    // centre the button+LED block in the cell
             // caption centred over the full cell (content is centred too), so it sits over the control without clipping
@@ -1824,7 +1833,7 @@ void DigilordAudioProcessorEditor::resized()
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 46, lov); return; } };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
-            const int labH = (cap && *cap) ? 11 : 0;
+            const int labH = (cap && *cap) ? (dl::skin == dl::Classic ? 17 : 11) : 0;
             const int cwid = juce::jmin (cell.getWidth(), it->second->contentWidth());
             const int bx = cell.getCentreX() - cwid / 2;
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
@@ -1924,7 +1933,7 @@ void DigilordAudioProcessorEditor::resized()
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 48, lov); return; } };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
-            const int labH = (cap && *cap) ? 11 : 0;
+            const int labH = (cap && *cap) ? (dl::skin == dl::Classic ? 17 : 11) : 0;
             const int cwid = juce::jmin (cell.getWidth(), it->second->contentWidth());
             const int bx = cell.getCentreX() - cwid / 2;    // centre the button+LED block in the cell
             // caption centred over the full cell (content is centred too), so it sits over the control without clipping
@@ -2021,7 +2030,7 @@ void DigilordAudioProcessorEditor::resized()
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 46, lov); return; } };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
-            const int labH = (cap && *cap) ? 11 : 0;
+            const int labH = (cap && *cap) ? (dl::skin == dl::Classic ? 17 : 11) : 0;
             const int cwid = juce::jmin (cell.getWidth(), it->second->contentWidth());
             const int bx = cell.getCentreX() - cwid / 2;
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
@@ -2121,7 +2130,7 @@ void DigilordAudioProcessorEditor::resized()
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) { placeKnob (*ctls[i], cell, 36, 46, lov); return; } };
         auto putSel = [this] (const char* id, juce::Rectangle<int> cell, const char* cap) {
             auto it = synthSel.find (id); if (it == synthSel.end() || ! it->second) return;
-            const int labH = (cap && *cap) ? 11 : 0;
+            const int labH = (cap && *cap) ? (dl::skin == dl::Classic ? 17 : 11) : 0;
             const int cwid = juce::jmin (cell.getWidth(), it->second->contentWidth());
             const int bx = cell.getCentreX() - cwid / 2;
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
@@ -3147,15 +3156,6 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
 #endif
 }
 
-// Skin-aware font for painted labels/headings: embedded Chicago (50% larger) in CLASSIC,
-// the regular bold sans otherwise. Keeps every painted sub-label consistent with the skin.
-static inline juce::Font skinFont (float h, bool bold = true)
-{
-    if (dl::skin == dl::Classic) return dl::classicFont (h * 1.5f);
-    auto f = juce::Font (juce::FontOptions().withHeight (h));
-    return bold ? f.boldened() : f;
-}
-
 void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.addTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kDesignW));  // scale to window
@@ -3271,8 +3271,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! rXfadeCap.isEmpty())
     {
         g.setColour (dl::ink);
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
-        g.drawText ("XFADE", rXfadeCap, juce::Justification::centred, false);
+        g.setFont (skinFont (9.0f, false));
+        g.drawText (dl::classicCase ("XFADE"), rXfadeCap, juce::Justification::centred, false);
     }
 
     // TAPE: VARISPEED / TAPE STOP caption on top, a centred down-arrow below it
@@ -3315,7 +3315,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (dl::ink);
         g.setFont (skinFont (11.0f, false));   // match knob-label size (getLabelFont)
         for (auto& cap : synthCaps)
-            if (! cap.first.isEmpty()) g.drawText (dl::classicCase (cap.second), cap.first, juce::Justification::centred, false);
+            if (! cap.first.isEmpty()) g.drawFittedText (dl::classicCase (cap.second), cap.first, juce::Justification::centred, 1, 0.6f);
     }
 
     // TRANSPOSE: red LED beside each bar (active bar lit, others dim)
@@ -3494,10 +3494,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         const int knobH   = (inner.getHeight() - 4 - 30 - 4) / 4;   // four equal knob cells
         const bool mxClassic = (dl::skin == dl::Classic);
         g.setColour (dl::inkDim);
-        g.setFont (mxClassic ? dl::classicFont (12.0f) : juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
+        g.setFont (mxClassic ? dl::classicFont (16.0f) : juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
         auto rowLbl = [&] (const char* t, int centreY)
-        { g.drawFittedText (t, gx - 2, centreY - 8, 28, 16, juce::Justification::right, 1, 0.85f); };
-        rowLbl ("M S", y0 + 2 + 15);                              // M/S button row (30px tall)
+        { g.drawFittedText (t, gx - 6, centreY - 10, 32, 20, juce::Justification::right, 1, 0.8f); };
+        if (! mxClassic) rowLbl ("M S", y0 + 2 + 15);            // M/S button row (30px tall) — dropped in CLASSIC
         rowLbl ("REV", knobTop + knobH / 2);                      // REV knob row
         rowLbl ("DLY", knobTop + knobH + knobH / 2);              // DLY knob row
         rowLbl ("PAN", knobTop + 2 * knobH + knobH / 2);          // PAN knob row

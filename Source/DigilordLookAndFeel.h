@@ -52,7 +52,8 @@ namespace dl
         {
             if (word.isEmpty()) return;
             bool hasDigit = false; for (auto c : word) if (juce::CharacterFunctions::isDigit (c)) hasDigit = true;
-            if (word.length() <= 3 || hasDigit) out += word;     // acronym / number token stays as-is
+            const bool realWord = (word.toUpperCase() == "WOW");  // short real words that aren't acronyms
+            if (! realWord && (word.length() <= 3 || hasDigit)) out += word;     // acronym / number token stays as-is
             else out += word.substring (0, 1).toUpperCase() + word.substring (1).toLowerCase();
             word.clear();
         };

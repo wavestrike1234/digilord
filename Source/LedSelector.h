@@ -96,8 +96,10 @@ public:
         juce::Rectangle<float> btn (b.getX() + 1.0f, midY - btnSz * 0.5f, btnSz, btnSz);
         if (classic)
         {
-            g.setColour (juce::Colours::white);  g.fillRect (btn);
-            g.setColour (juce::Colours::black);  g.drawRect (btn, 1.0f);
+            // raised "high" button like M / S (grey face, light from upper-left)
+            auto bi = btn.toNearestInt();
+            g.setColour (dl::cream);  g.fillRect (bi);
+            DigilordLookAndFeel::classicBevel (g, bi, false);
         }
         else
         {
