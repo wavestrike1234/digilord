@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.313  2026-12-24"
+#define DL_BUILD "v10.314  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -76,6 +76,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         const int ns = (dl::skin == dl::Classic) ? dl::Modern : dl::Classic;
         dl::applySkin (ns); lnf.refreshColours();
+        voiceKnobCap.setColour (juce::Label::textColourId, dl::ink);      // cached label colours must follow the skin
+        rollLenCap.setColour  (juce::Label::textColourId, dl::inkDim);
         proc.uiSkin.store (ns);
         skinBtn.setButtonText (ns == dl::Classic ? "CLASSIC" : "MODERN");
         resized(); repaint();
@@ -1089,6 +1091,7 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     // caption pinned to the top of the cell (so a row's labels all align), body hugging below
     c.label.setBounds (cell.getX(), cell.getY(), cell.getWidth(), labH);
     c.label.setFont (juce::Font (juce::FontOptions().withHeight (9.0f * sc)));
+    c.label.setColour (juce::Label::textColourId, dl::ink);   // refresh on skin switch (cached at build time otherwise)
     c.label.setJustificationType (juce::Justification::centred);
     if (label && ! hideLabel) c.label.setText (label, juce::dontSendNotification);
     styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, boxW), boxH);
