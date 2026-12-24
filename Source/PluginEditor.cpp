@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.274  2026-12-23"
+#define DL_BUILD "v10.276  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2353,13 +2353,13 @@ void DigilordAudioProcessorEditor::resized()
         auto topStrip = inner.removeFromTop (30);
         {
             const bool smp = onSmpPage();                 // SMP page -> its own M/S (the mixer SMP channel)
-            auto ms = topStrip.removeFromLeft (56);
-            auto mcell = ms.removeFromLeft (28);
+            auto ms = topStrip.removeFromLeft (64);        // wider -> M/S match the mixer size
+            auto mcell = ms.removeFromLeft (32);
             // the drum-group M/S hide on the SMP page; the SMP channel M/S take their place
-            if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "mute"); ctls[i]->button.setBounds (mcell.reduced (3, 5)); ctls[i]->button.setVisible (! smp); }
-            if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "solo"); ctls[i]->button.setBounds (ms.reduced (3, 5));    ctls[i]->button.setVisible (! smp); }
-            smpMuteBtn.setBounds (mcell.reduced (3, 5)); smpMuteBtn.setVisible (smp);
-            smpSoloBtn.setBounds (ms.reduced (3, 5));    smpSoloBtn.setVisible (smp);
+            if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "mute"); ctls[i]->button.setBounds (mcell.reduced (2, 1)); ctls[i]->button.setVisible (! smp); }
+            if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "solo"); ctls[i]->button.setBounds (ms.reduced (2, 1));    ctls[i]->button.setVisible (! smp); }
+            smpMuteBtn.setBounds (mcell.reduced (2, 1)); smpMuteBtn.setVisible (smp);
+            smpSoloBtn.setBounds (ms.reduced (2, 1));    smpSoloBtn.setVisible (smp);
         }
 
         // grid + selector buttons (left remainder)
@@ -2404,7 +2404,7 @@ void DigilordAudioProcessorEditor::resized()
         }
         // ON/OFF button (lights when on) + RATE knob
         auto topR = inner.removeFromTop (60);
-        if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.getProperties().set ("strip", "arp_on"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (62, 34)); }
+        if (onb >= 0) { ctls[onb]->button.setButtonText ("ON"); ctls[onb]->button.getProperties().set ("strip", "arp_on"); ctls[onb]->button.setBounds (topR.removeFromLeft (70).withSizeKeepingCentre (50, 27)); }   // 20% smaller
         if (rate >= 0) { placeKnob (*ctls[rate], topR.removeFromRight (84), 36, 48); }
         inner.removeFromTop (6);
         // PATTERN dropdown
