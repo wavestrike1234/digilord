@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.284  2026-12-23"
+#define DL_BUILD "v10.285  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -55,8 +55,23 @@ namespace {
 DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcessor& p)
     : juce::AudioProcessorEditor (&p), proc (p)
 {
+    int skin0 = proc.uiSkin.load();
+    if (auto* sk = std::getenv ("DL_SKIN")) skin0 = juce::jlimit (0, 1, atoi (sk));   // preview override
+    dl::applySkin (skin0); lnf.refreshColours();
     setLookAndFeel (&lnf);
     buildControls();
+
+    // top-bar skin selector: cycles MODERN <-> CLASSIC, persists, relayouts
+    skinBtn.setButtonText (dl::skin == dl::Classic ? "CLASSIC" : "MODERN");
+    skinBtn.onClick = [this]
+    {
+        const int ns = (dl::skin == dl::Classic) ? dl::Modern : dl::Classic;
+        dl::applySkin (ns); lnf.refreshColours();
+        proc.uiSkin.store (ns);
+        skinBtn.setButtonText (ns == dl::Classic ? "CLASSIC" : "MODERN");
+        resized(); repaint();
+    };
+    addAndMakeVisible (skinBtn);
 
     // momentary action buttons (generate while held / clear now)
     auto wireAction = [this] (const char* id, std::function<void()> fn)
@@ -1544,6 +1559,7 @@ void DigilordAudioProcessorEditor::resized()
         // whole-device STATE name button (TAL-style: Save/Load/Show Folder + browse .digistate)
         rSongStateCap = { sx, sy - 11, 150, 10 };
         presetNameBtn[kStatePreset].setBounds (sx, sy, 150, 26);
+        skinBtn.setBounds (sx + 150 + 14, sy, 74, 26);   // top-bar skin selector
         // the old momentary SAVE is superseded by the state button; park it off-screen + hidden
         if (auto* ss = findCtl ("song_save")) { if (ss->isButton) ss->button.setBounds (-100, -100, 10, 10); }
     }

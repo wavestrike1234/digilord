@@ -596,6 +596,7 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
 {
     if (! s.isValid()) return;
     if (s.hasProperty ("customKitActive")) uiCustomKit.store ((int) s.getProperty ("customKitActive") != 0);   // restore CUSTOM-KIT flag
+    if (s.hasProperty ("uiSkin")) uiSkin.store ((int) s.getProperty ("uiSkin"));   // restore the UI skin
     if (s.hasProperty ("drumGrid"))
     { const juce::String d = s.getProperty ("drumGrid").toString();
       if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
@@ -648,6 +649,7 @@ void DigilordAudioProcessor::foldLivePatternIntoState()
 {
     auto s = apvts.state.getOrCreateChildWithName ("liveGrids", nullptr);
     s.setProperty ("customKitActive", uiCustomKit.load() ? 1 : 0, nullptr);   // persist the CUSTOM-KIT flag with the state
+    s.setProperty ("uiSkin", uiSkin.load(), nullptr);                          // persist the UI skin
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
@@ -813,6 +815,7 @@ juce::String DigilordAudioProcessor::exportDrumPatternFile() const
     // remember the chosen KIT with the pattern: the drum_kit index (DS/9/8/7) above, plus whether the
     // CUSTOM drop-in kit is active (its samples are embedded below under <customKit>).
     xml.setAttribute ("customKit", uiCustomKit.load() ? 1 : 0);
+    xml.setAttribute ("uiSkin", uiSkin.load());
     // also save the SMP grid + break params so the pattern recalls its sliced-sample programming
     {
         juce::String smpg;
@@ -864,6 +867,7 @@ bool DigilordAudioProcessor::importDrumPatternFile (const juce::String& text)
     }
     // restore the chosen KIT (CUSTOM flag; the drum_kit index was restored in the loop above)
     uiCustomKit.store (xml->getIntAttribute ("customKit", uiCustomKit.load() ? 1 : 0) != 0);
+    uiSkin.store (xml->getIntAttribute ("uiSkin", uiSkin.load()));
     // SMP grid
     { const juce::String smpg = xml->getStringAttribute ("smpGrid");
       if (smpg.length() >= kSmpSlices * kSteps)

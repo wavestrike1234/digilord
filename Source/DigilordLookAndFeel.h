@@ -16,59 +16,90 @@
 //==============================================================================
 namespace dl
 {
-#if DL_VIRUS
-    const juce::Colour cream      { 0xff202228 };   // section fill (slightly darker blue-gray)
-    const juce::Colour creamHi     { 0xff000000 };   // background (black)
-    const juce::Colour creamLo     { 0xff000000 };
-    const juce::Colour woodDark     { 0xff0a0a0b };
-    const juce::Colour woodLite      { 0xff0a0a0b };
-    const juce::Colour panel        { 0xff1c1d20 };  // tab label block
-    const juce::Colour border       { 0xff8c97a8 };  // blue-gray divider/outline (Access Virus)
-    const juce::Colour ink           { 0xffffffff };  // bright white text
-    const juce::Colour headerInk      { 0xffffffff };
-    const juce::Colour inkDim         { 0xffffffff };
-    const juce::Colour orange          { 0xffe11818 };  // red accent/LED
-    const juce::Colour orangeLit        { 0xffff3a2a };
-#else
-    const juce::Colour cream      { 0xffe7e6e2 };   // TR-909 off-white panel
-    const juce::Colour creamHi     { 0xffefeeea };
-    const juce::Colour creamLo     { 0xffd9d8d3 };
-    const juce::Colour woodDark     { 0xff6a3417 };   // mahogany end-cheeks
-    const juce::Colour woodLite      { 0xffa05f33 };
-    const juce::Colour panel        { 0xff141414 };  // black header blocks
-    const juce::Colour ink           { 0xff1c1c18 };  // dark text on cream
-    const juce::Colour headerInk      { 0xfff0ece2 };  // light text on black
-    const juce::Colour inkDim         { 0xff6a655c };
-    const juce::Colour orange          { 0xffe24e12 };
-    const juce::Colour orangeLit        { 0xffff7a2f };
-#endif
-    const juce::Colour red               { 0xffc01808 };
-    const juce::Colour green              { 0xff2fae3a };
-    const juce::Colour oledBg             { 0xff050607 };   // OLED screen black
-    const juce::Colour phos               { 0xffd6e4ff };   // cool-white phosphor
-#if DL_VIRUS
-    const juce::Colour blue               { 0xff303236 };   // dark buttons
-    const juce::Colour blueLit             { 0xff44464a };
-    const juce::Colour keycap              { 0xff303236 };
-    const juce::Colour gridBg             { 0xff161619 };  // dark sequencer cells
-#else
-    const juce::Colour blue               { 0xff2f72b0 };   // device square buttons
-    const juce::Colour blueLit             { 0xff4a93d6 };
-    const juce::Colour keycap              { 0xffcdc8bb };   // cream/key buttons
-    const juce::Colour gridBg             { 0xffcfc9ba };  // light sequencer cells
-#endif
+    // Palette is now runtime-switchable so the plugin can carry alternate SKINS.
+    // These hold the MODERN (default dark) values; applySkin() swaps them.
+    inline juce::Colour cream      { 0xff202228 };   // section fill
+    inline juce::Colour creamHi     { 0xff000000 };   // background
+    inline juce::Colour creamLo     { 0xff000000 };
+    inline juce::Colour woodDark     { 0xff0a0a0b };
+    inline juce::Colour woodLite      { 0xff0a0a0b };
+    inline juce::Colour panel        { 0xff1c1d20 };  // tab label block
+    inline juce::Colour border       { 0xff8c97a8 };  // divider/outline
+    inline juce::Colour ink           { 0xffffffff };  // text
+    inline juce::Colour headerInk      { 0xffffffff };
+    inline juce::Colour inkDim         { 0xffffffff };
+    inline juce::Colour orange          { 0xffe11818 };  // accent/LED
+    inline juce::Colour orangeLit        { 0xffff3a2a };
+    inline juce::Colour red               { 0xffc01808 };
+    inline juce::Colour green              { 0xff2fae3a };
+    inline juce::Colour oledBg             { 0xff050607 };   // screen background
+    inline juce::Colour phos               { 0xffd6e4ff };   // screen phosphor
+    inline juce::Colour blue               { 0xff303236 };   // buttons
+    inline juce::Colour blueLit             { 0xff44464a };
+    inline juce::Colour keycap              { 0xff303236 };
+    inline juce::Colour gridBg             { 0xff161619 };   // sequencer cells
+
+    enum Skin { Modern = 0, Classic = 1 };
+    inline int skin = Modern;                 // active skin (set by applySkin)
+
+    inline void applySkin (int s)
+    {
+        skin = s;
+        auto C = [] (juce::uint32 v) { return juce::Colour (v); };
+        if (s == Classic)
+        {
+            // CLASSIC: early-90s greyscale (Sonic Foundry / Cubase / Notator on Mac)
+            cream = C(0xffd4d0c8); creamHi = C(0xffc8c4bc); creamLo = C(0xffbcb8b0);   // light grey window
+            woodDark = C(0xff808080); woodLite = C(0xff909090);                        // grey outer border
+            panel = C(0xffd4d0c8);                                                     // header label blocks
+            border = C(0xff000000);                                                   // black 1px outlines
+            ink = C(0xff000000); headerInk = C(0xff000000); inkDim = C(0xff000000);    // black text
+            orange = C(0xff000000); orangeLit = C(0xff000000);                         // LEDs -> filled black
+            red = C(0xff000000); green = C(0xff000000);
+            oledBg = C(0xffffffff); phos = C(0xff000000);                              // white screens, black ink
+            blue = C(0xffd4d0c8); blueLit = C(0xffffffff);                             // flat grey buttons
+            keycap = C(0xffd4d0c8); gridBg = C(0xffffffff);                            // white grid
+        }
+        else
+        {
+            cream = C(0xff202228); creamHi = C(0xff000000); creamLo = C(0xff000000);
+            woodDark = C(0xff0a0a0b); woodLite = C(0xff0a0a0b);
+            panel = C(0xff1c1d20); border = C(0xff8c97a8);
+            ink = C(0xffffffff); headerInk = C(0xffffffff); inkDim = C(0xffffffff);
+            orange = C(0xffe11818); orangeLit = C(0xffff3a2a);
+            red = C(0xffc01808); green = C(0xff2fae3a);
+            oledBg = C(0xff050607); phos = C(0xffd6e4ff);
+            blue = C(0xff303236); blueLit = C(0xff44464a);
+            keycap = C(0xff303236); gridBg = C(0xff161619);
+        }
+    }
 }
 
 class DigilordLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
-    DigilordLookAndFeel()
+    DigilordLookAndFeel() { refreshColours(); }
+
+    // re-pull palette colours after a skin switch
+    void refreshColours()
     {
         setColour (juce::Label::textColourId, dl::ink);
         setColour (juce::Slider::textBoxTextColourId, dl::ink);
         setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         setColour (juce::TextButton::textColourOffId, dl::ink);
-        setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+        setColour (juce::TextButton::textColourOnId, dl::skin == dl::Classic ? juce::Colours::black : juce::Colours::white);
+    }
+
+    // CLASSIC skin uses a monospaced (pixel-ish) system face for everything
+    juce::Typeface::Ptr getTypefaceForFont (const juce::Font& font) override
+    {
+        if (dl::skin == dl::Classic && font.getTypefaceName() != juce::Font::getDefaultMonospacedFontName())
+        {
+            juce::Font m (font);
+            m.setTypefaceName (juce::Font::getDefaultMonospacedFontName());
+            return getTypefaceForFont (m);
+        }
+        return juce::LookAndFeel_V4::getTypefaceForFont (font);
     }
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -79,6 +110,18 @@ public:
         const float cx = b.getCentreX(), cy = b.getCentreY();
         const float R  = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f;
         const float ang = startAngle + pos * (endAngle - startAngle);
+
+        if (dl::skin == dl::Classic)
+        {
+            // flat B&W dial: white disc, 1px black outline, black pointer line
+            const float kr = R * 0.88f;
+            g.setColour (juce::Colours::white);
+            g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
+            g.setColour (juce::Colours::black);
+            g.drawEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f, 1.0f);
+            g.drawLine (cx, cy, cx + std::sin (ang) * kr * 0.92f, cy - std::cos (ang) * kr * 0.92f, 1.4f);
+            return;
+        }
 
         // tick ring on the faceplate
         const int ticks = 11;
@@ -353,9 +396,51 @@ public:
         return juce::ImageCache::getFromMemory (data, sz);   // ImageCache de-dupes by data
     }
 
+    // Map a filmstrip name to a short text label for the CLASSIC (text) skin.
+    static juce::String classicStripLabel (const juce::String& s)
+    {
+        if (s == "tl_play"  || s == "t_play")    return "PLAY";
+        if (s == "tl_record"|| s == "t_record")  return "REC";
+        if (s == "tl_reverse"|| s == "t_reverse")return "REV";
+        if (s == "tl_stop"  || s == "t_stop")    return "STOP";
+        if (s == "gen1")    return "1";
+        if (s == "geninf")  return "LOOP";
+        if (s == "m_off")   return "M OFF";
+        if (s == "s_off")   return "S OFF";
+        if (s == "mute")    return "M";
+        if (s == "solo")    return "S";
+        if (s == "arp_on" || s == "on_blue") return "ON";
+        if (s == "pp")      return "PP";
+        if (s == "key_lock")return "KEY LOCK";
+        if (s == "pencil")  return "EDIT";
+        if (s == "vinyl")   return "VINYL";
+        if (s == "auto")    return "AUTO";
+        if (s == "nav_left")return "<";
+        if (s == "nav_right")return ">";
+        if (s == "tape_1bar") return "1 BAR";
+        if (s.startsWith ("tape_1_")) return "1/" + s.substring (7);
+        if (s.startsWith ("kit_")) return "KIT " + s.substring (4).toUpperCase();
+        if (s == "custom")  return "CUSTOM";
+        if (s == "straight")return "1/4";
+        if (s == "triplet") return "3";
+        if (s == "half")    return "1/2";
+        return s.toUpperCase();   // bd/sd/mt/... and the edit keys read as their names
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {
+        if (dl::skin == dl::Classic)
+        {
+            // flat black-and-white button; inverts (black fill) when on/pressed
+            const bool on = backlitOn (b, isDown) || isDown;
+            auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+            g.setColour (on ? juce::Colours::black : juce::Colours::white);
+            g.fillRect (r);
+            g.setColour (juce::Colours::black);
+            g.drawRect (r, 1.0f);
+            return;
+        }
         // ---- PRE-RENDERED ART (opt-in via the "strip" property): pick the frame from the filmstrip by
         //      light state (dim at rest, lit when active) and press. Label/symbol is baked into the art. ----
         if (b.getProperties().contains ("strip"))
@@ -454,6 +539,26 @@ public:
 
     void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool isDown) override
     {
+        if (dl::skin == dl::Classic)
+        {
+            const bool on = backlitOn (b, isDown) || isDown;
+            juce::String t = b.getButtonText();
+            if (t.isEmpty() && b.getProperties().contains ("strip"))
+                t = classicStripLabel (b.getProperties()["strip"].toString());
+            if (b.getProperties().contains ("noteglyph")) t = "N";
+            auto bounds = b.getLocalBounds();
+            const bool dropdown = b.getProperties().contains ("dropdown");
+            if (dropdown) { auto a = bounds.removeFromRight (12);           // down-arrow
+                            if (! on) { g.setColour (juce::Colours::black);
+                                juce::Path tri; auto af = a.toFloat().withSizeKeepingCentre (7.0f, 4.0f);
+                                tri.addTriangle (af.getX(), af.getY(), af.getRight(), af.getY(), af.getCentreX(), af.getBottom());
+                                g.fillPath (tri); } }
+            g.setColour (on ? juce::Colours::white : juce::Colours::black);
+            g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                      juce::jmin (13.0f, (float) b.getHeight() * 0.62f), juce::Font::plain)));
+            g.drawFittedText (t, bounds, juce::Justification::centred, 1, 0.9f);
+            return;
+        }
         if (b.getProperties().contains ("strip")) return;   // label is baked into the filmstrip art
         if (b.getProperties().contains ("noteglyph"))
         {

@@ -238,6 +238,7 @@ private:
 
     DigilordAudioProcessor& proc;
     DigilordLookAndFeel lnf;
+    juce::TextButton skinBtn;                   // top-bar skin selector (MODERN / CLASSIC)
 
     juce::OwnedArray<Ctl> ctls;                 // parallel to dlp::PARAMS
 
