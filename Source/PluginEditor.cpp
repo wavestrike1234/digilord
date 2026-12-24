@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.267  2026-12-23"
+#define DL_BUILD "v10.268  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2527,11 +2527,11 @@ void DigilordAudioProcessorEditor::resized()
         // VOICE encoder (under the PIANO ROLL title): one rotary selecting CHORDS / BASS / MELODY /
         // MEL 2 / SAMPLE. Replaces the old row of voice buttons above the grid.
         { auto row = leftCol.removeFromTop (62);
-          voiceKnobCap.setBounds (row.getX(), row.getY(), row.getWidth(), 11);
           auto body = row.withTrimmedTop (12);                        // 50 tall
           // bigger INST SEL encoder on the left, PENCIL/arrow tool button to its right
-          const int knobW = 104, pencW = 26, gp = 8;
+          const int knobW = 104, pencW = 30, gp = 8;                  // pencil 15% larger (was 26)
           const int grpX = body.getX() + juce::jmax (0, (body.getWidth() - (knobW + gp + pencW)) / 2);
+          voiceKnobCap.setBounds (grpX, row.getY(), knobW, 11);       // INST SEL caption centred over the knob (MELODY dial)
           voiceKnob.setBounds (grpX, body.getY(), knobW, body.getHeight());
           pencilBtn.setBounds (grpX + knobW + gp, body.getCentreY() - pencW / 2, pencW, pencW);
           voiceKnob.setValue ((double) activeVoice, juce::dontSendNotification);
@@ -2580,8 +2580,9 @@ void DigilordAudioProcessorEditor::resized()
           if (pageFollowSel)
           {
               const int w = juce::jmin (pf.getWidth() - 4, pageFollowSel->contentWidth());
-              const int h = juce::jmin (pf.getHeight() - 16, pageFollowSel->contentHeight());
-              pageFollowSel->setBounds (pf.getX() + 2, pf.getY() + 15, w, h);
+              const int h = juce::jmin (pf.getHeight() - 16, 30);   // taller -> square enlarges like the rest
+              const int x = pf.getX() + juce::jmax (2, (pf.getWidth() - w) / 2);   // centred under the PAGE FOLLOW caption
+              pageFollowSel->setBounds (x, pf.getY() + 15, w, h);
           } }
 
         // SAMPLE instrument: no drop-zone strip (it shrank the roll). Instead, dropping a sample
