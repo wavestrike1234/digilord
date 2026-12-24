@@ -427,18 +427,37 @@ public:
         return s.toUpperCase();   // bd/sd/mt/... and the edit keys read as their names
     }
 
+    // early-90s 3D edge. raised = white top/left + black bottom/right; sunken = the reverse.
+    static void classicBevel (juce::Graphics& g, juce::Rectangle<int> r, bool sunken)
+    {
+        const float x = (float) r.getX(), y = (float) r.getY(), w = (float) r.getWidth(), h = (float) r.getHeight();
+        const juce::Colour lite (0xffffffff), dark (0xff000000);
+        g.setColour (sunken ? dark : lite);
+        g.fillRect (x, y, w, 1.0f);                 // top
+        g.fillRect (x, y, 1.0f, h);                 // left
+        g.setColour (sunken ? lite : dark);
+        g.fillRect (x, y + h - 1.0f, w, 1.0f);      // bottom
+        g.fillRect (x + w - 1.0f, y, 1.0f, h);      // right
+    }
+
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                const juce::Colour&, bool, bool isDown) override
     {
         if (dl::skin == dl::Classic)
         {
-            // flat black-and-white button; inverts (black fill) when on/pressed
+            // raised bevelled button (light from upper-left); solid black when selected/pressed
             const bool on = backlitOn (b, isDown) || isDown;
-            auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-            g.setColour (on ? juce::Colours::black : juce::Colours::white);
-            g.fillRect (r);
-            g.setColour (juce::Colours::black);
-            g.drawRect (r, 1.0f);
+            auto r = b.getLocalBounds();
+            if (on)
+            {
+                g.setColour (juce::Colours::black); g.fillRect (r);
+                classicBevel (g, r, true);           // sunken frame around the lit button
+            }
+            else
+            {
+                g.setColour (juce::Colour (0xffd4d0c8)); g.fillRect (r);
+                classicBevel (g, r, false);          // raised
+            }
             return;
         }
         // ---- PRE-RENDERED ART (opt-in via the "strip" property): pick the frame from the filmstrip by
@@ -542,9 +561,11 @@ public:
         if (dl::skin == dl::Classic)
         {
             const bool on = backlitOn (b, isDown) || isDown;
-            juce::String t = b.getButtonText();
-            if (t.isEmpty() && b.getProperties().contains ("strip"))
+            juce::String t;
+            if (b.getProperties().contains ("strip"))                     // strip label wins over hidden text
                 t = classicStripLabel (b.getProperties()["strip"].toString());
+            else
+                t = b.getButtonText();
             if (b.getProperties().contains ("noteglyph")) t = "N";
             auto bounds = b.getLocalBounds();
             const bool dropdown = b.getProperties().contains ("dropdown");

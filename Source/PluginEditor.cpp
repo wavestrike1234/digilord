@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.285  2026-12-23"
+#define DL_BUILD "v10.287  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3038,6 +3038,24 @@ void DigilordAudioProcessorEditor::resized()
 void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<int> r,
                                              const juce::String& title)
 {
+    if (dl::skin == dl::Classic)
+    {
+        // "low" sunken tab panel: light from upper-left -> dark top/left, light bottom/right
+        g.setColour (dl::cream);
+        g.fillRect (r);
+        DigilordLookAndFeel::classicBevel (g, r, true);
+        if (title.isNotEmpty())
+        {
+            juce::Font f (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::bold));
+            const int tw = f.getStringWidth (title) + 14;
+            juce::Rectangle<int> tab (r.getX() + 6, r.getY() - 7, tw, 15);     // raised title tab on the top edge
+            g.setColour (dl::cream); g.fillRect (tab);
+            DigilordLookAndFeel::classicBevel (g, tab, false);
+            g.setColour (juce::Colours::black); g.setFont (f);
+            g.drawText (title, tab, juce::Justification::centred);
+        }
+        return;
+    }
     auto rf = r.toFloat();
 #if DL_VIRUS
     // Access Virus: the section name sits in a folder-tab that is part of the
@@ -3283,6 +3301,13 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         auto& r = barLedRects[li];
         const bool on = (li == tActive && proc.running.load());
+        if (dl::skin == dl::Classic)
+        {
+            g.setColour (juce::Colours::white); g.fillEllipse (r.toFloat());
+            g.setColour (juce::Colours::black);
+            if (on) g.fillEllipse (r.toFloat()); else g.drawEllipse (r.toFloat(), 1.0f);
+            continue;
+        }
         g.setColour (juce::Colour (0xffff2a1a).withAlpha (on ? 0.5f : 0.12f));
         g.fillEllipse (r.toFloat().expanded (2.0f));
         g.setColour (on ? juce::Colour (0xffff5544) : juce::Colour (0xff6e1a14));
@@ -3301,8 +3326,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     if (! rDjEqScreen.isEmpty())
     {
         auto s = rDjEqScreen.toFloat();
-        g.setColour (juce::Colour (0xff09130f)); g.fillRoundedRectangle (s, 3.0f);
-        g.setColour (dl::phos.withAlpha (0.35f)); g.drawRoundedRectangle (s, 3.0f, 1.0f);
+        g.setColour (dl::skin == dl::Classic ? dl::oledBg : juce::Colour (0xff09130f)); g.fillRoundedRectangle (s, 3.0f);
+        g.setColour (dl::skin == dl::Classic ? juce::Colours::black : dl::phos.withAlpha (0.35f)); g.drawRoundedRectangle (s, 3.0f, 1.0f);
         auto in = rDjEqScreen.reduced (4);
         // 10 live vertical meters
         constexpr int NB = 10;
@@ -3549,7 +3574,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 {
                     // darker than the drum cells' own colour: these fill the whole row solid (no dark
                     // gaps between chiclets), so a lower, darker wash reads the same as the drum grid.
-                    g.setColour (juce::Colour (0xff2e323a).withAlpha (0.55f));
+                    g.setColour (dl::skin == dl::Classic ? juce::Colour (0xff000000).withAlpha (0.07f)
+                                                         : juce::Colour (0xff2e323a).withAlpha (0.55f));
                     g.fillRect (juce::Rectangle<float> ((float) rNotes.getX(), rNotes.getY() + (float) i * lh,
                                                         (float) rNotes.getWidth(), lh));
                 }
@@ -3754,26 +3780,52 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 auto cell = cellRect (lane, s);
                 const bool red    = data[s].load() != 0;
                 const bool purple = custMode && proc.customGrid[lane][s].load() != 0;
+                const bool classic = (dl::skin == dl::Classic);
                 if (red)
                 {
-                    // glow expands only vertically + to the right/inside, never past the left column edge
-                    auto glow = cell.toFloat().expanded (0.0f, 1.5f);
-                    g.setColour (dl::orange.withAlpha (0.30f));
-                    g.fillRoundedRectangle (glow, 2.0f);
-                    g.setColour (dl::orangeLit);
-                    g.fillRoundedRectangle (cell.toFloat(), 1.0f);
+                    if (classic)
+                    {
+                        g.setColour (juce::Colours::black);          // solid black hit
+                        g.fillRect (cell.toFloat().reduced (1.0f));
+                    }
+                    else
+                    {
+                        // glow expands only vertically + to the right/inside, never past the left column edge
+                        auto glow = cell.toFloat().expanded (0.0f, 1.5f);
+                        g.setColour (dl::orange.withAlpha (0.30f));
+                        g.fillRoundedRectangle (glow, 2.0f);
+                        g.setColour (dl::orangeLit);
+                        g.fillRoundedRectangle (cell.toFloat(), 1.0f);
+                    }
                 }
                 else
                 {
                     const bool beat = (s % 4 == 0);           // accent the downbeat columns
-                    g.setColour (juce::Colour (0xff3a3f47).withAlpha (beat ? 0.80f : 0.55f));
-                    g.fillRoundedRectangle (cell.toFloat(), 1.5f);   // visible empty slot
-                    g.setColour (dl::border.withAlpha (0.55f));
-                    g.drawRoundedRectangle (cell.toFloat(), 1.5f, 0.7f);
+                    if (classic)
+                    {
+                        g.setColour (juce::Colours::white);
+                        g.fillRect (cell.toFloat());
+                        g.setColour (juce::Colours::black.withAlpha (beat ? 0.45f : 0.22f));
+                        g.drawRect (cell.toFloat(), 0.6f);
+                    }
+                    else
+                    {
+                        g.setColour (juce::Colour (0xff3a3f47).withAlpha (beat ? 0.80f : 0.55f));
+                        g.fillRoundedRectangle (cell.toFloat(), 1.5f);   // visible empty slot
+                        g.setColour (dl::border.withAlpha (0.55f));
+                        g.drawRoundedRectangle (cell.toFloat(), 1.5f, 0.7f);
+                    }
                 }
                 // CUSTOM-KIT layer trigger (cassette purple): plays the dropped sample. Over a red hit
                 // it is a purple core (both sounds play); on its own it fills the slot in purple.
-                if (purple)
+                if (purple && classic)
+                {
+                    // CUSTOM layer in CLASSIC: an open box (outline only) so it reads apart from solid hits
+                    g.setColour (juce::Colours::black);
+                    g.drawRect (cell.toFloat().reduced (1.5f), 1.2f);
+                    if (! red) { g.setColour (juce::Colours::white); g.fillRect (cell.toFloat().reduced (3.0f)); g.setColour (juce::Colours::black); g.drawRect (cell.toFloat().reduced (1.5f), 1.2f); }
+                }
+                else if (purple)
                 {
                     const juce::Colour pc0 (0xffb266ff);
                     if (red)

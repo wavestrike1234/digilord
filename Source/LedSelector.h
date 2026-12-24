@@ -92,17 +92,26 @@ public:
         float btnSz = juce::jmin (baseBtn * 1.2f, b.getHeight() - 1.0f);
         btnSz = juce::jmin (btnSz, baseBtn + ledCol - clear);
         btnSz = juce::jmax (btnSz, baseBtn);
+        const bool classic = (dl::skin == dl::Classic);
         juce::Rectangle<float> btn (b.getX() + 1.0f, midY - btnSz * 0.5f, btnSz, btnSz);
-        g.setColour (juce::Colours::black.withAlpha (0.4f));
-        g.fillRoundedRectangle (btn.translated (0, 1.0f), 2.0f);
-        juce::ColourGradient bg (dl::blue.brighter (0.25f), btn.getX(), btn.getY(),
-                                 dl::blue.darker (0.35f), btn.getX(), btn.getBottom(), false);
-        g.setGradientFill (bg);
-        g.fillRoundedRectangle (btn, 2.0f);
-        g.setColour (juce::Colours::white.withAlpha (0.3f));
-        g.drawLine (btn.getX() + 1.5f, btn.getY() + 1.2f, btn.getRight() - 1.5f, btn.getY() + 1.2f, 1.0f);
-        g.setColour (juce::Colours::black.withAlpha (0.4f));
-        g.drawRoundedRectangle (btn, 2.0f, 0.7f);
+        if (classic)
+        {
+            g.setColour (juce::Colours::white);  g.fillRect (btn);
+            g.setColour (juce::Colours::black);  g.drawRect (btn, 1.0f);
+        }
+        else
+        {
+            g.setColour (juce::Colours::black.withAlpha (0.4f));
+            g.fillRoundedRectangle (btn.translated (0, 1.0f), 2.0f);
+            juce::ColourGradient bg (dl::blue.brighter (0.25f), btn.getX(), btn.getY(),
+                                     dl::blue.darker (0.35f), btn.getX(), btn.getBottom(), false);
+            g.setGradientFill (bg);
+            g.fillRoundedRectangle (btn, 2.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.3f));
+            g.drawLine (btn.getX() + 1.5f, btn.getY() + 1.2f, btn.getRight() - 1.5f, btn.getY() + 1.2f, 1.0f);
+            g.setColour (juce::Colours::black.withAlpha (0.4f));
+            g.drawRoundedRectangle (btn, 2.0f, 0.7f);
+        }
 
         // tightly-stacked LED rows on a fixed column (so they align, and sit clear of
         // the square whatever its grown size)
@@ -114,16 +123,27 @@ public:
             const int vis = reversed ? (rows - 1 - (i - first)) : (i - first);
             const float cyr = ly + rowH * ((float) vis + 0.5f);
             const bool on = (i == index);
-            if (on)
+            if (classic)
             {
-                g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.35f));
-                g.fillEllipse (lx - 1.0f * kS, cyr - 4.0f * kS, 8.0f * kS, 8.0f * kS);
+                // filled black dot when on, open circle when off
+                g.setColour (juce::Colours::white); g.fillEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS);
+                g.setColour (juce::Colours::black);
+                if (on) g.fillEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS);
+                else    g.drawEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS, 1.0f);
             }
-            g.setColour (on ? juce::Colour (0xffff3326) : juce::Colour (0xff4a1613));
-            g.fillEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS);
-            g.setColour (juce::Colours::black.withAlpha (0.5f));
-            g.drawEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS, 0.6f);
-            g.setColour (on ? juce::Colours::white : dl::inkDim);
+            else
+            {
+                if (on)
+                {
+                    g.setColour (juce::Colour (0xffff2a1a).withAlpha (0.35f));
+                    g.fillEllipse (lx - 1.0f * kS, cyr - 4.0f * kS, 8.0f * kS, 8.0f * kS);
+                }
+                g.setColour (on ? juce::Colour (0xffff3326) : juce::Colour (0xff4a1613));
+                g.fillEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS);
+                g.setColour (juce::Colours::black.withAlpha (0.5f));
+                g.drawEllipse (lx, cyr - 3.0f * kS, 6.0f * kS, 6.0f * kS, 0.6f);
+            }
+            g.setColour (classic ? juce::Colours::black : (on ? juce::Colours::white : dl::inkDim));
             g.drawText (options[i], juce::Rectangle<float> (lx + 8.0f * kS, cyr - rowH * 0.5f, b.getRight() - (lx + 8.0f * kS), rowH),
                         juce::Justification::centredLeft, false);
         }

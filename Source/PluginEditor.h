@@ -129,6 +129,19 @@ public:
         PencilButton() : juce::Button ("pencil") {}
         void paintButton (juce::Graphics& g, bool over, bool down) override
         {
+            if (dl::skin == dl::Classic)
+            {
+                const bool on = getToggleState() || down;
+                auto r = getLocalBounds().toFloat().reduced (0.5f);
+                g.setColour (on ? juce::Colours::black : juce::Colours::white); g.fillRect (r);
+                g.setColour (juce::Colours::black); g.drawRect (r, 1.0f);
+                // simple pencil: diagonal line with a tip
+                auto c = r.reduced (r.getWidth() * 0.22f, r.getHeight() * 0.22f);
+                g.setColour (on ? juce::Colours::white : juce::Colours::black);
+                g.drawLine (c.getX(), c.getBottom(), c.getRight(), c.getY(), 1.4f);
+                g.drawLine (c.getX(), c.getBottom(), c.getX() + c.getWidth() * 0.28f, c.getBottom() - c.getHeight() * 0.28f, 1.4f);
+                return;
+            }
             // pre-rendered keycap filmstrip (yellow pencil glyph)
             if (auto img = DigilordLookAndFeel::stripFor ("pencil"); img.isValid())
             {
