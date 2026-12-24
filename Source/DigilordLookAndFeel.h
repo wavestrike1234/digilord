@@ -539,7 +539,7 @@ public:
         if (s == "tl_reverse"|| s == "t_reverse")return "REV";
         if (s == "tl_stop"  || s == "t_stop")    return "STOP";
         if (s == "gen1")    return "1";
-        if (s == "geninf")  return "LOOP";
+        if (s == "geninf")  return juce::String::fromUTF8 ("\xE2\x88\x9E");   // infinity symbol
         if (s == "m_off")   return "M OFF";
         if (s == "s_off")   return "S OFF";
         if (s == "mute")    return "M";
