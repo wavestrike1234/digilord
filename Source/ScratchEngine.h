@@ -41,6 +41,15 @@ namespace dlscratch
         bool  gate16[16];            // crossfader on/off, one step per 16th across a bar (the "timing database")
         bool  snapshotMode = false;  // true = play a FROZEN copy of the tape buffer (no recording of our own)
 
+        // ---- SMPLR mode: the deck plays the SAMPLE instrument's buffer (full record rotation = whole sample,
+        //      play to the end then loop, no LFO; a grab scrubs the cursor across the sample) ----
+        bool   smplr = false;
+        const float* smpData = nullptr; int smpLen = 0; double smpRate = 48000.0;
+        double smplrPos = 0.0;          // play cursor, in samples
+        float  smplrCueReq = -1.0f;     // >=0: jump the cursor to this 0..1 position next block (hot cue)
+        void   setSmplrSample (const float* d, int nSamp, double rate) { smpData = d; smpLen = nSamp; smpRate = rate > 0 ? rate : sr; }
+        float  smplrNormPos() const { return (smpLen > 1) ? (float) juce::jlimit (0.0, 1.0, smplrPos / (double) (smpLen - 1)) : -1.0f; }
+
         void prepare (double rate)
         {
             sr = rate;
@@ -112,6 +121,7 @@ namespace dlscratch
                       bool autoScratch, bool autoGate, bool active, double beatPos0, double beatsPerSample,
                       bool bMix = false, float xfPos = 0.0f)
         {
+            if (smplr && smpData && smpLen > 1) { processSmplr (L_, R_, n, manualGrab, handPos, handGate); return; }
             const double maxlag = (double) (L - 64);
             // On the grab DOWN-stroke, drop the read head back ~a measure so the user has buffer audio on
             // BOTH sides - they can push the record forward (toward live) without hitting the empty future.
@@ -264,6 +274,50 @@ namespace dlscratch
                 if (! freeze) writeIdx = (writeIdx + 1) % L;   // frozen snapshot while the hand is down
             }
             prevHandPos = (double) handPos;   // next block interpolates from here -> continuous across seams
+        }
+
+        // SMPLR playback: the sample is mapped across one full record rotation. Free-running it plays forward
+        // at natural pitch and loops at the end; a grab scrubs the cursor to the platter (mouse) angle.
+        void processSmplr (float* L_, float* R_, int n, bool grab, float handPos, float handGate)
+        {
+            if (smplrCueReq >= 0.0f) { smplrPos = juce::jlimit (0.0, (double) (smpLen - 1), (double) smplrCueReq * (smpLen - 1)); smplrCueReq = -1.0f; }
+            const double adv  = juce::jmax (1.0e-6, smpRate / sr);          // natural-pitch forward rate
+            const double span = (double) (smpLen - 1);
+            const double posCoef = 1.0 - std::exp (-1.0 / (0.012 * sr));    // scrub glide
+            for (int s = 0; s < n; ++s)
+            {
+                const double prevPos = smplrPos;
+                if (grab)
+                {
+                    double frac = (double) handPos / juce::MathConstants<double>::twoPi;   // one revolution = whole sample
+                    frac -= std::floor (frac);
+                    smplrPos += (frac * span - smplrPos) * posCoef;
+                }
+                else
+                {
+                    smplrPos += adv;
+                    if (smplrPos > span) smplrPos -= span;                  // loop at the end
+                    if (smplrPos < 0.0)  smplrPos += span;
+                }
+                const int   i0 = juce::jlimit (0, smpLen - 1, (int) smplrPos);
+                const int   i1 = juce::jmin (smpLen - 1, i0 + 1);
+                const float fr = (float) (smplrPos - (double) i0);
+                const float smp = smpData[i0] * (1.0f - fr) + smpData[i1] * fr;
+                xfSm += (handGate - xfSm) * 0.05f;                          // crossfader master cut
+                float amp = xfSm;
+                if (grab)                                                   // silent when the record is held still
+                {
+                    const float spd = (float) (std::abs (smplrPos - prevPos) / adv);
+                    moveSm += (juce::jlimit (0.0f, 1.0f, spd) - moveSm) * 0.08f;
+                    amp *= moveSm;
+                }
+                else moveSm += (1.0f - moveSm) * 0.05f;
+                curGate  = handGate;
+                curSpeed = grab ? (float) ((smplrPos - prevPos) / adv) : 1.0f;
+                L_[s] = smp * amp;
+                R_[s] = smp * amp;
+            }
+            prevHandPos = (double) handPos;
         }
     };
 }

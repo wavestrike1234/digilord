@@ -120,6 +120,9 @@ public:
     std::atomic<bool>  uiScratchAutoScratch { false };  // AUTO SCRATCH: record LFO oscillation
     std::atomic<bool>  uiScratchAutoGate    { false };  // AUTO GATE: crossfader gate-database chop
     std::atomic<bool>  uiScratchShown { false };  // scratch deck slid in -> its crossfader/scratch affect audio
+    std::atomic<bool>  uiScratchSmplr { false };  // SMPLR mode: deck plays the SAMPLE instrument's buffer
+    std::atomic<float> uiScratchCueReq { -1.0f }; // >=0: hot-cue request (0..1 sample position), consumed by the engine
+    std::atomic<float> uiScratchSmplrPos { -1.0f }; // engine -> UI: current SMPLR play cursor (0..1), -1 when idle
     std::atomic<float> uiScratchAngle  { 0.0f };  // accumulated platter angle (rad) for the display
     // DJ SCRATCH deck is SHELVED for now: the button is hidden and the engine is skipped entirely (zero DSP,
     // records nothing). All the code/params stay wired - flip this to true to bring the deck back later.

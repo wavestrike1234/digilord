@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.318  2026-12-24"
+#define DL_BUILD "v10.319  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -354,6 +354,24 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchAutoScratchBtn.setTooltip ("AUTO: the record rocks back and forth on the LFO.");
     scratchAutoScratchBtn.onClick = [this] { proc.uiScratchAutoScratch.store (scratchAutoScratchBtn.getToggleState()); };
     tapeSlot.addChildComponent (scratchAutoScratchBtn);
+    // SMPLR: latching toggle (persisted via param) - the deck plays the SAMPLE instrument's buffer
+    scratchSmplrBtn.setClickingTogglesState (true);
+    makeBacklit (scratchSmplrBtn, 0xff41d0c0);
+    scratchSmplrBtn.getProperties().set ("strip", "smplr");
+    scratchSmplrBtn.setTooltip ("SMPLR: the vinyl plays the SAMPLE instrument's sample (one rotation = whole sample, loops at the end).");
+    smplrAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "scratch_smplr", scratchSmplrBtn);
+    tapeSlot.addChildComponent (scratchSmplrBtn);
+    // 4 hot-cue buttons (different colours): jump SMPLR playback to marker N
+    static const juce::uint32 kCueCol[4] = { 0xffe53935, 0xffffb300, 0xff43a047, 0xff1e88e5 };   // red / amber / green / blue
+    static const char* kCueParam[4] = { "scratch_cue1", "scratch_cue2", "scratch_cue3", "scratch_cue4" };
+    for (int i = 0; i < 4; ++i)
+    {
+        scratchCueBtn[i].setColour (juce::TextButton::buttonColourId, juce::Colour (kCueCol[i]));
+        scratchCueBtn[i].setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+        scratchCueBtn[i].setTooltip ("Hot cue " + juce::String (i + 1) + ": play the sample from marker " + juce::String (i + 1) + ".");
+        scratchCueBtn[i].onClick = [this, i] { proc.uiScratchCueReq.store (proc.apvts.getRawParameterValue (kCueParam[i])->load()); };
+        tapeSlot.addChildComponent (scratchCueBtn[i]);
+    }
     scratchToggle.setClickingTogglesState (true);
     scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
     scratchToggle.getProperties().set ("strip", "vinyl");   // VINYL keycap (slides the deck in)
@@ -2926,8 +2944,16 @@ void DigilordAudioProcessorEditor::resized()
         { auto col = sRight;
           col.removeFromLeft (12);                           // nudge the controls right, give the column some air
           col.removeFromTop (16);
-          // single AUTO button (AUTO GATE removed; SCRATCH caption removed)
-          scratchAutoScratchBtn.setBounds (col.removeFromTop (28).removeFromLeft (120).reduced (4, 1));
+          // AUTO button, with the SMPLR toggle to its right
+          { auto topRow = col.removeFromTop (28);
+            scratchAutoScratchBtn.setBounds (topRow.removeFromLeft (112).reduced (4, 1));
+            scratchSmplrBtn.setBounds (topRow.removeFromLeft (70).reduced (2, 1)); }
+          // 4 numbered hot-cue buttons (coloured) in a row
+          { col.removeFromTop (6);
+            auto cueRow = col.removeFromTop (24);
+            const int cbw = cueRow.getWidth() / 4;
+            for (int i = 0; i < 4; ++i)
+                scratchCueBtn[i].setBounds (juce::Rectangle<int> (cueRow.getX() + i * cbw, cueRow.getY(), cbw, cueRow.getHeight()).reduced (3, 1)); }
           // LFO ROW: rate encoder, LINK switch, DEPTH (RECENTER + SHAPE moved/removed)
           col.removeFromTop (18);
           auto knobRow = col.removeFromTop (58);
@@ -2955,6 +2981,8 @@ void DigilordAudioProcessorEditor::resized()
         scratchDisplay.setVisible (scrVis);
         scratchAutoGateBtn.setVisible (false);              // AUTO GATE removed
         scratchAutoScratchBtn.setVisible (scrVis);
+        scratchSmplrBtn.setVisible (scrVis);
+        for (auto& cb : scratchCueBtn) cb.setVisible (scrVis);
         scratchXfader.setVisible (scrVis);
         scratchBBtn.setVisible (scrVis);
         scratchLfoDiv.setVisible (scrVis);

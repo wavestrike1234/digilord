@@ -234,6 +234,11 @@ namespace dlp
         { "scratch_lfo_sync", "Scratch LFO Sync", "Scratch", "MISC", "SYNC", Choice, 0.0f, 1.0f, 0.0f },   // 0 = HZ (free), 1 = SYNC -> default HZ
         { "scratch_lfo_link", "Scratch LFO Link", "Scratch", "MISC", "LINK", Choice, 0.0f, 1.0f, 1.0f },   // 1 = DEPTH slows LFO to hold pitch; 0 = independent -> default on
         { "scratch_lfo_random", "Scratch LFO Random", "Scratch", "MISC", "RND", Button, 0.0f, 1.0f, 0.0f },
+        { "scratch_smplr", "Scratch Sampler Mode", "Scratch", "MISC", "SMPLR", Button, 0.0f, 1.0f, 0.0f },   // deck plays the SAMPLE instrument's buffer
+        { "scratch_cue1", "Scratch Cue 1", "Scratch", "CUE", "CUE 1", Knob, 0.0f, 1.0f, 0.0f },
+        { "scratch_cue2", "Scratch Cue 2", "Scratch", "CUE", "CUE 2", Knob, 0.0f, 1.0f, 0.25f },
+        { "scratch_cue3", "Scratch Cue 3", "Scratch", "CUE", "CUE 3", Knob, 0.0f, 1.0f, 0.5f },
+        { "scratch_cue4", "Scratch Cue 4", "Scratch", "CUE", "CUE 4", Knob, 0.0f, 1.0f, 0.75f },
         { "scratch_lfo_shape", "Scratch LFO Shape", "Scratch", "MISC", "SHAPE", Knob, 0.0f, 1.0f, 0.0f },   // 0 = triangle, 1 = shark fin
         { "scratch_recenter", "Scratch Recenter", "Scratch", "MISC", "RECENTER", Knob, 0.0f, 1.0f, 0.5f },   // displays 5 (v*10)
         { "scratch_lfo_depth", "Scratch LFO Depth", "Scratch", "MISC", "DEPTH", Knob, 0.0f, 1.0f, 1.0f },   // displays 10 -> full depth

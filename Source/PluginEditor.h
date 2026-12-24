@@ -289,6 +289,8 @@ private:
     ScratchDisplay scratchDisplay;
     juce::TextButton scratchAutoGateBtn    { "AUTO GATE" };    // latching: crossfader gate-database chop
     juce::TextButton scratchAutoScratchBtn { "AUTO SCRATCH" }; // latching: record LFO scratch
+    juce::TextButton scratchSmplrBtn       { "SMPLR" };        // latching: deck plays the SAMPLE instrument's buffer
+    juce::TextButton scratchCueBtn[4]      { juce::TextButton ("1"), juce::TextButton ("2"), juce::TextButton ("3"), juce::TextButton ("4") };   // hot cues
     juce::Rectangle<int> rScrXfRow;                       // crossfader strip (A..B labels + ticks drawn in paint)
     juce::TextButton scratchToggle { "DJ" };             // slides TAPE out / SCRATCH in
     // crossfader look: a track with a prominent DJ-style handle cap
@@ -378,6 +380,7 @@ private:
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
     juce::TextButton smpMuteBtn { "M" }, smpSoloBtn { "S" };   // SMP-page M/S (mirror the mixer SMP channel)
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> smpMuteAttach, smpSoloAttach;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> smplrAttach;
     std::unique_ptr<juce::ParameterAttachment> rollViewAttach;   // SAMPLE GRID/EDIT flip -> repaint the roll
     juce::Slider rollLenKnob;                        // LENGTH encoder for the selected voice (1..64)
     juce::Label  rollLenCap;                         // "LENGTH" caption

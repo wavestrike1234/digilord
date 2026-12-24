@@ -3226,10 +3226,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // (just like the tape) and only FREEZES that buffer when the record is grabbed/auto-scratched.
         const bool shown = uiScratchShown.load();
         scratchWasShown = shown;
+        // SMPLR mode: point the deck at the SAMPLE instrument's buffer; relay any pending hot-cue jump
+        scratch.smplr = getParam ("scratch_smplr") > 0.5f;
+        if (scratch.smplr) scratch.setSmplrSample (sampler.data(), sampler.numSamples(), sampler.getFileRate());
+        { const float cue = uiScratchCueReq.exchange (-1.0f); if (cue >= 0.0f) scratch.smplrCueReq = cue; }
         if (shown)
         {
-        const bool grab    = uiScratchGrabbed.load()     && seqRun;
-        const bool autoScr = uiScratchAutoScratch.load() && seqRun;
+        const bool grab    = uiScratchGrabbed.load()     && (seqRun || scratch.smplr);   // SMPLR scrubs anytime
+        const bool autoScr = uiScratchAutoScratch.load() && seqRun && ! scratch.smplr;   // no LFO in SMPLR mode
         const bool autoGt  = uiScratchAutoGate.load()    && seqRun;
         const double beatsPerSample = juce::jlimit (40.0, 220.0, tempo) / 60.0 / juce::jmax (1.0, sampleRate);
         // scratch clock: lock to the song beat when the transport plays, free-run otherwise, so the
@@ -3283,6 +3287,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                              grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos);
         scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
         uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow the gate in AUTO
+        uiScratchSmplrPos.store (scratch.smplr ? scratch.smplrNormPos() : -1.0f);   // cursor -> UI
         }   // if (shown) - parked deck does no work
     }
     // DJ SCRATCH platter angle for the display: the record only MOVES when scratched - it rocks back and
