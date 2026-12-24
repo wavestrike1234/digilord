@@ -258,7 +258,7 @@ private:
         // the reels simply display the DSP's accumulated tape angle, sampled at the display
         // refresh. No integration here - the angle already encodes the real motion, so the
         // reels can never drift out of step with what's heard.
-        if (reelPhaseSource)
+        if (running && reelPhaseSource)        // reels only turn while the transport is playing
         {
             const float a = reelPhaseSource();
             phase  = a;
