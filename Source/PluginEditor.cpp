@@ -702,9 +702,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // TIME: STRAIGHT / TRIPLET / HALF as three square radio buttons (captions drawn above)
     for (auto* b : { &timeStraight, &timeTriplet, &timeHalf })
     { b->setButtonText (""); b->setColour (juce::TextButton::buttonOnColourId, dl::orange); makeBacklit (*b); addAndMakeVisible (*b); }
-    timeStraight.getProperties().set ("noteglyph", 0);   // two 16th notes
-    timeTriplet .getProperties().set ("noteglyph", 1);   // triplet (3 beamed notes + 3)
-    timeHalf    .getProperties().set ("noteglyph", 2);   // half note
+    timeStraight.getProperties().set ("strip", "straight");   // pre-rendered note glyphs
+    timeTriplet .getProperties().set ("strip", "triplet");
+    timeHalf    .getProperties().set ("strip", "half");
     if (auto* pt = proc.apvts.getParameter ("time_mode"))
     {
         timeModeAttach = std::make_unique<juce::ParameterAttachment> (*pt,
@@ -927,8 +927,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                         : i == 6 ? juce::Colour (0xffb5301f)       // STOP lit = red
                                  : dl::orange);                    // everything else lit = orange
             makeBacklit (*b, i == 5 ? 0xff6ad16a : i == 6 ? 0xffff5436 : kBacklitWhite);   // PLAY green, STOP red
-            if (i >= 5) { b->getProperties().set ("xport", i == 5 ? 0 : i == 6 ? 1 : 3);   // PLAY / STOP / REV symbols
-                          b->setButtonText (juce::String()); }
+            static const char* tstrip[8] = { "tape_1bar", "tape_1_2", "tape_1_4", "tape_1_8", "tape_1_16",
+                                             "t_play", "t_stop", "t_reverse" };
+            b->getProperties().set ("strip", tstrip[i]);   // pre-rendered cassette keys
             tapeSlot.addAndMakeVisible (b);
             tapeBtns.add (b);
         }
