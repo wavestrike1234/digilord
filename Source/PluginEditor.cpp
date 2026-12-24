@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.279  2026-12-23"
+#define DL_BUILD "v10.280  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2652,7 +2652,7 @@ void DigilordAudioProcessorEditor::resized()
           const int bw = juce::jmin (76, (gR.getRight() - gL.getX()) / 2 - 12);
           const int gap = 8;                                               // small gap -> PLAY/REC sit close together
           const int y  = rowY + (54 - bh) / 2;
-          runButton.setBounds ({ cx - gap / 2 - bw, y, bw, bh });          // PLAY just left of centre
+          runButton.setBounds (juce::Rectangle<int> (cx - gap / 2 - bw, y, bw, bh).reduced (2));   // PLAY (reduced(2) to match REC via putBtn)
           const int ri = rid ("record");
           putBtn (ri, { cx + gap / 2, y, bw, bh }, "");                    // REC just right of centre
           if (ri >= 0) ctls[ri]->button.getProperties().set ("strip", "tl_record"); }
