@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.257  2026-12-23"
+#define DL_BUILD "v10.258  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2754,7 +2754,7 @@ void DigilordAudioProcessorEditor::resized()
         inner.removeFromTop (17);                  // channel-name strip at the TOP (above M/S)
         // reserve a slim bar at the very bottom for the global MUTES OFF / SOLOS OFF buttons;
         // this tightens the knob stack above so the encoders move up
-        auto bottomBar = inner.removeFromBottom (22);
+        auto bottomBar = inner.removeFromBottom (28);
         inner.removeFromBottom (3);
         inner.removeFromLeft (30);                 // row-label gutter (REV/DLY/PAN/VOL)
         const int n = 14, cw = inner.getWidth() / n;
@@ -2773,9 +2773,9 @@ void DigilordAudioProcessorEditor::resized()
                 else if (a == "Pan") pan = i; else if (a == "Volume") vol = i;
             }
             auto c2 = col.reduced (2);
-            // compact M / S push buttons, centred as a tight pair (frees column width)
-            auto ms = c2.removeFromTop (22);
-            const int bw = juce::jmin (20, (ms.getWidth() - 3) / 2);
+            // M / S push buttons, centred as a pair — enlarged to use the column width
+            auto ms = c2.removeFromTop (30);
+            const int bw = juce::jmin (28, (ms.getWidth() - 3) / 2);
             auto msc = ms.withSizeKeepingCentre (bw * 2 + 3, ms.getHeight());
             if (mute >= 0) { ctls[mute]->button.getProperties().set ("strip", "mute"); ctls[mute]->button.setBounds (msc.removeFromLeft (bw)); }
             msc.removeFromLeft (3);
@@ -2795,7 +2795,7 @@ void DigilordAudioProcessorEditor::resized()
                 }
         }
         // global MUTES OFF / SOLOS OFF, centred at the bottom, M/S button height
-        const int gbw = 78, gh = juce::jmin (20, bottomBar.getHeight());
+        const int gbw = 96, gh = juce::jmin (26, bottomBar.getHeight());
         auto gb = bottomBar.withSizeKeepingCentre (gbw * 2 + 10, gh);
         mutesOffBtn.setBounds (gb.removeFromLeft (gbw));
         gb.removeFromLeft (10);
