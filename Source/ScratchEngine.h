@@ -226,7 +226,8 @@ namespace dlscratch
 
                     curSpeed = spdSm; curGate = manualGrab ? handGate : patt;
                     gateSm += (patt - gateSm) * 0.05f;          // smooth AUTO pattern (crisp transformer cut)
-                    float amp = xfSm * gateSm;                   // crossfader master cut * pattern
+                    const float kRecGain = 0.9f;                 // record 10% quieter (was too loud)
+                    float amp = xfSm * gateSm * kRecGain;        // crossfader master cut * pattern
                     // MANUAL: silent when the record is held still, full as soon as it moves (volume is NOT
                     // tied to scrub speed, so the tone stays as smooth as the tape reverse).
                     if (manualGrab)
@@ -239,7 +240,7 @@ namespace dlscratch
                         // B-MIX (AUTO scratch only): crossfader blends the RECORD (A) against the dry mix (B).
                         // A (xfPos 0) = all scratch, B (xfPos 1) = all dry mix, with a blend in between.
                         bPosSm += (xfPos - bPosSm) * 0.05f;
-                        const float aG = 1.0f - bPosSm, bG = bPosSm;
+                        const float aG = (1.0f - bPosSm) * kRecGain, bG = bPosSm;   // record 10% quieter
                         L_[s] = readBehind (0, lag) * gateSm * aG + inL * bG;
                         R_[s] = readBehind (1, lag) * gateSm * aG + inR * bG;
                     }
