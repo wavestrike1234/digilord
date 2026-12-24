@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.260  2026-12-23"
+#define DL_BUILD "v10.261  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2630,13 +2630,17 @@ void DigilordAudioProcessorEditor::resized()
           } }
         // PLAY (left) / REC (right) below the CHORD MODE control - larger rectangular backlit keys with
         // the transport symbol on each; no separate LED, the key itself lights up (green PLAY / red REC).
-        auto shrink75 = [] (juce::Rectangle<int> r)                        // 25% smaller, centred (keeps art aspect)
-            { return r.withSizeKeepingCentre (r.getWidth() * 3 / 4, r.getHeight() * 3 / 4); };
-        runButton.setBounds (shrink75 (gL.removeFromTop (54).reduced (5, 3)));   // PLAY - wide rectangle, play symbol
-        { const int ri = rid ("record");
-          putBtn (ri, shrink75 (gR.removeFromTop (54).reduced (5, 3)), "");      // REC - wide rectangle
-          if (ri >= 0) { auto& rc = ctls[ri]->button;
-              rc.getProperties().set ("strip", "tl_record"); } }           // pre-rendered large REC key (lit red when armed)
+        { const int rowY = gL.getY();
+          gL.removeFromTop (54); gR.removeFromTop (54);                     // consume the row from both columns
+          const int cx = (gL.getX() + gR.getRight()) / 2;                  // panel midline
+          const int bh = 36;
+          const int bw = juce::jmin (76, (gR.getRight() - gL.getX()) / 2 - 12);
+          const int gap = 8;                                               // small gap -> PLAY/REC sit close together
+          const int y  = rowY + (54 - bh) / 2;
+          runButton.setBounds ({ cx - gap / 2 - bw, y, bw, bh });          // PLAY just left of centre
+          const int ri = rid ("record");
+          putBtn (ri, { cx + gap / 2, y, bw, bh }, "");                    // REC just right of centre
+          if (ri >= 0) ctls[ri]->button.getProperties().set ("strip", "tl_record"); }
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
     rFX = { 1110, top + 308, 450, 282 };
