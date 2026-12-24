@@ -42,7 +42,7 @@ public:
     void setHideFirst (bool b) { hideFirst = b; repaint(); }
 
     // height the LED rows actually occupy (so a caption can hug the control)
-    // global size scale for these LED toggle switches (20% larger)
+    // global size scale for these LED toggle switches
     static constexpr float kS = 1.2f;
 
     int contentHeight() const
@@ -78,12 +78,15 @@ public:
         const int first = hideFirst ? 1 : 0;
         const int n = options.size();
         const int rows = n - first;
-        const float btnSz = 15.0f * kS, rowH = 12.0f * kS;
+        const float baseBtn = 15.0f * kS, rowH = 12.0f * kS, gap = 3.0f * kS;
         const float listH = rowH * (float) rows;
         auto b = getLocalBounds().toFloat();
         const float midY = b.getCentreY();
 
-        // small square press button on the left
+        // square press button on the left — grown ~25% where there is room, but never
+        // past the LED gap (so labels never move) nor past the control height.
+        float btnSz = juce::jmin (juce::jmin (baseBtn * 1.25f, baseBtn + gap), b.getHeight() - 1.0f);
+        btnSz = juce::jmax (btnSz, baseBtn);
         juce::Rectangle<float> btn (b.getX() + 1.0f, midY - btnSz * 0.5f, btnSz, btnSz);
         g.setColour (juce::Colours::black.withAlpha (0.4f));
         g.fillRoundedRectangle (btn.translated (0, 1.0f), 2.0f);
@@ -96,8 +99,9 @@ public:
         g.setColour (juce::Colours::black.withAlpha (0.4f));
         g.drawRoundedRectangle (btn, 2.0f, 0.7f);
 
-        // tightly-stacked LED rows just right of the button
-        const float lx = btn.getRight() + 3.0f * kS;
+        // tightly-stacked LED rows just right of the button (anchored to the BASE
+        // button width so enlarging the square never shifts the LEDs/labels)
+        const float lx = b.getX() + 1.0f + baseBtn + gap;
         float ly = midY - listH * 0.5f;
         g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f * kS)).boldened());
         for (int i = first; i < n; ++i)
