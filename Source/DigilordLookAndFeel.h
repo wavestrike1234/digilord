@@ -87,6 +87,21 @@ namespace dl
         return juce::Font (juce::FontOptions (classicFaceName(), height, juce::Font::bold));
     }
 
+    // The embedded Divine typeface (MODERN header logo), loaded once.
+    inline juce::Typeface::Ptr divineTypeface()
+    {
+        static juce::Typeface::Ptr tf = juce::Typeface::createSystemTypefaceFor (
+            BinaryData::Divine_ttf, (size_t) BinaryData::Divine_ttfSize);
+        return tf;
+    }
+
+    inline juce::Font divineFont (float height)
+    {
+        if (auto tf = divineTypeface())
+            return juce::Font (tf).withHeight (height);
+        return juce::Font (juce::FontOptions().withHeight (height));
+    }
+
     inline void applySkin (int s)
     {
         skin = s;

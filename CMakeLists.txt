@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.302.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.303.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -44,6 +44,7 @@ juce_add_plugin(DIGILORD
 # Embedded drum-kit samples (KIT 7 = TR-707). Adds a BinaryData target.
 juce_add_binary_data(DigilordSamples SOURCES
   Source/fonts/ChicagoFLF.ttf
+  Source/fonts/Divine.ttf
   Source/kits/kit7/kit7_kick.wav
   Source/kits/kit7/kit7_snare.wav
   Source/kits/kit7/kit7_midtom.wav

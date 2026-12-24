@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.302  2026-12-24"
+#define DL_BUILD "v10.303  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3216,11 +3216,11 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     const int bx = logo.getX() + 14;
     const bool hdrClassic = (dl::skin == dl::Classic);
     juce::Font big = hdrClassic ? dl::classicFont (30.0f)
-                                : juce::Font (juce::FontOptions().withHeight (28.0f)).boldened();
-    g.setColour (dl::headerInk);
+                                : dl::divineFont (34.0f);                 // MODERN: Divine logo face
+    g.setColour (hdrClassic ? dl::headerInk : juce::Colour (0xffe53935));  // MODERN: red logo
     g.setFont (big);
-    const juce::String title1 = dl::classicCase ("DIGILORD");
-    g.drawText (title1, bx, logo.getY() + 6, 220, 42, juce::Justification::left);
+    const juce::String title1 = hdrClassic ? dl::classicCase ("DIGILORD") : juce::String ("digilord");
+    g.drawText (title1, bx, logo.getY() + 6, 240, 42, juce::Justification::left);
     const int w1 = big.getStringWidth (title1);
     juce::Font sub = hdrClassic ? dl::classicFont (15.0f)
                                 : juce::Font (juce::FontOptions().withHeight (13.0f)).boldened();
