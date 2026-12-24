@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.293  2026-12-23"
+#define DL_BUILD "v10.294  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3145,6 +3145,26 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
 
 void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
 {
+    // CLASSIC low-res pixelation: render the whole UI (bg + panels + controls) into a half-size
+    // image, then blow it back up with nearest-neighbour so everything reads as chunky 1992 pixels.
+    if (dl::skin == dl::Classic && ! inPixelSnapshot)
+    {
+        const float px = 3.0f;
+        const int iw = juce::jmax (1, juce::roundToInt ((float) getWidth()  / px));
+        const int ih = juce::jmax (1, juce::roundToInt ((float) getHeight() / px));
+        juce::Image img (juce::Image::ARGB, iw, ih, true);
+        {
+            juce::Graphics ig (img);
+            ig.addTransform (juce::AffineTransform::scale (1.0f / px));
+            inPixelSnapshot = true;
+            paintEntireComponent (ig, false);          // paints this + all child controls at low res
+            inPixelSnapshot = false;
+        }
+        g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);   // nearest-neighbour
+        g.drawImageTransformed (img, juce::AffineTransform::scale (px));
+        return;
+    }
+
     g.addTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kDesignW));  // scale to window
     const int woodW = 34;
     const float W = (float) kDesignW, H = (float) kDesignH;

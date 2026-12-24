@@ -68,7 +68,7 @@ public:
         g.setColour (dl::oledBg);
         g.fillRoundedRectangle (scr, 4.0f);
 
-        const juce::Colour ph = (fxActive || grabbed) ? juce::Colour (0xffb266ff) : dl::phos;
+        const juce::Colour ph = (dl::skin != dl::Classic && (fxActive || grabbed)) ? juce::Colour (0xffb266ff) : dl::phos;
 
         // ---- the deck is Patrick's schematic PNG, embedded and used as an ALPHA MASK so it takes the
         //      panel colour via fillAlphaChannelWithCurrentBrush: white-ish normally, purple while

@@ -61,7 +61,7 @@ public:
         g.setColour (dl::oledBg);
         g.fillRoundedRectangle (scr, 4.0f);
 
-        const juce::Colour ph = fxActive ? juce::Colour (0xffb266ff) : dl::phos;   // purple when an effect is active
+        const juce::Colour ph = (dl::skin != dl::Classic && fxActive) ? juce::Colour (0xffb266ff) : dl::phos;   // purple when an effect is active (not in CLASSIC)
 
         // ===== COMPACT CASSETTE (fractions relative to the shell, aspect ~1.72) =====
         auto shell = scr.reduced (scr.getWidth() * 0.02f, scr.getHeight() * 0.03f);
