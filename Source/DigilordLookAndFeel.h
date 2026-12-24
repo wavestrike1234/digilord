@@ -249,12 +249,12 @@ public:
                 { const float a = a0 + (a1 - a0) * (float) i / (float) N;
                   const float px = cx + std::sin (a) * kr, py = cy - std::cos (a) * kr;
                   if (i == 0) p.startNewSubPath (px, py); else p.lineTo (px, py); }
-                g.setColour (col); g.strokePath (p, juce::PathStrokeType (1.4f));
+                g.setColour (col); g.strokePath (p, juce::PathStrokeType (2.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
             };
-            arc (5.0f * pi / 4.0f, 9.0f * pi / 4.0f, juce::Colours::white);   // upper-left highlight
-            arc (pi / 4.0f,        5.0f * pi / 4.0f, juce::Colours::black);   // lower-right shadow
+            arc (5.0f * pi / 4.0f, 9.0f * pi / 4.0f, juce::Colours::white);   // upper-left highlight (thick)
+            arc (pi / 4.0f,        5.0f * pi / 4.0f, juce::Colours::black);   // lower-right shadow (thick)
             g.setColour (juce::Colours::black);
-            g.drawLine (cx, cy, cx + std::sin (ang) * kr * 0.84f, cy - std::cos (ang) * kr * 0.84f, 1.6f);
+            g.drawLine (cx, cy, cx + std::sin (ang) * kr * 0.84f, cy - std::cos (ang) * kr * 0.84f, 3.0f);
             return;
         }
 
