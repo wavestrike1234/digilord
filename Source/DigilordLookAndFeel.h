@@ -162,10 +162,51 @@ public:
             g.setColour (label.findColour (juce::Label::textColourId));
             g.setFont (dl::classicFont (label.getFont().getHeight()));
             g.drawFittedText (dl::classicCase (label.getText()), label.getLocalBounds().reduced (label.getBorderSize().getLeftAndRight() / 2, 0),
-                              label.getJustificationType(), 1, 0.9f);
+                              label.getJustificationType(), 1, 0.58f);
             return;
         }
         juce::LookAndFeel_V4::drawLabel (g, label);
+    }
+
+    // CLASSIC combo box: "low" sunken white info field + "high" raised grey arrow button (like a GEM dropdown)
+    void drawComboBox (juce::Graphics& g, int width, int height, bool isButtonDown,
+                       int buttonX, int buttonY, int buttonW, int buttonH, juce::ComboBox& box) override
+    {
+        if (dl::skin == dl::Classic)
+        {
+            auto r = juce::Rectangle<int> (0, 0, width, height);
+            const int aw = juce::jlimit (16, 22, height);
+            auto arrB = r.removeFromRight (aw);
+            g.setColour (juce::Colours::white); g.fillRect (r);       // info field (low)
+            classicBevel (g, r, true);
+            g.setColour (dl::cream); g.fillRect (arrB);               // arrow button (high)
+            classicBevel (g, arrB, isButtonDown);
+            g.setColour (juce::Colours::black);
+            auto af = arrB.toFloat().withSizeKeepingCentre (7.0f, 4.0f);
+            juce::Path tri;
+            tri.addTriangle (af.getX(), af.getY(), af.getRight(), af.getY(), af.getCentreX(), af.getBottom());
+            g.fillPath (tri);
+            return;
+        }
+        juce::LookAndFeel_V4::drawComboBox (g, width, height, isButtonDown, buttonX, buttonY, buttonW, buttonH, box);
+    }
+
+    void positionComboBoxText (juce::ComboBox& box, juce::Label& label) override
+    {
+        if (dl::skin == dl::Classic)
+        {
+            const int aw = juce::jlimit (16, 22, box.getHeight());
+            label.setBounds (1, 1, box.getWidth() - aw - 2, box.getHeight() - 2);
+            label.setFont (dl::classicFont (juce::jmin (15.0f, (float) box.getHeight() * 0.70f)));
+            return;
+        }
+        juce::LookAndFeel_V4::positionComboBoxText (box, label);
+    }
+
+    juce::Font getComboBoxFont (juce::ComboBox& box) override
+    {
+        if (dl::skin == dl::Classic) return dl::classicFont (juce::jmin (15.0f, (float) box.getHeight() * 0.70f));
+        return juce::LookAndFeel_V4::getComboBoxFont (box);
     }
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -523,9 +564,20 @@ public:
     {
         if (dl::skin == dl::Classic)
         {
-            // raised bevelled button (light from upper-left); solid black when selected/pressed
             const bool on = backlitOn (b, isDown) || isDown;
             auto r = b.getLocalBounds();
+            if (b.getProperties().contains ("dropdown"))
+            {
+                // two parts: a "low" sunken white info field + a "high" raised arrow button on the right
+                const int aw = juce::jlimit (16, 22, r.getHeight());
+                auto arrB = r.removeFromRight (aw);
+                g.setColour (juce::Colours::white); g.fillRect (r);       // info field (low, white)
+                classicBevel (g, r, true);
+                g.setColour (dl::cream); g.fillRect (arrB);               // arrow button (high)
+                classicBevel (g, arrB, isDown);                          // sunken only while pressed
+                return;
+            }
+            // raised bevelled button (light from upper-left); solid black when selected/pressed
             if (on)
             {
                 g.setColour (juce::Colours::black); g.fillRect (r);
@@ -647,11 +699,20 @@ public:
             if (b.getProperties().contains ("noteglyph")) t = "N";
             auto bounds = b.getLocalBounds();
             const bool dropdown = b.getProperties().contains ("dropdown");
-            if (dropdown) { auto a = bounds.removeFromRight (12);           // down-arrow
-                            if (! on) { g.setColour (juce::Colours::black);
-                                juce::Path tri; auto af = a.toFloat().withSizeKeepingCentre (7.0f, 4.0f);
-                                tri.addTriangle (af.getX(), af.getY(), af.getRight(), af.getY(), af.getCentreX(), af.getBottom());
-                                g.fillPath (tri); } }
+            if (dropdown)
+            {
+                const int aw = juce::jlimit (16, 22, b.getHeight());
+                auto arrB = bounds.removeFromRight (aw);                    // raised arrow button
+                g.setColour (juce::Colours::black);                        // down-arrow
+                auto af = arrB.toFloat().withSizeKeepingCentre (7.0f, 4.0f);
+                juce::Path tri;
+                tri.addTriangle (af.getX(), af.getY(), af.getRight(), af.getY(), af.getCentreX(), af.getBottom());
+                g.fillPath (tri);
+                g.setColour (juce::Colours::black);                        // info text on the white field
+                g.setFont (dl::classicFont (juce::jmin (15.0f, (float) b.getHeight() * 0.70f)));
+                g.drawFittedText (dl::classicCase (t), bounds.reduced (5, 0), juce::Justification::centred, 1, 1.0f);
+                return;
+            }
             g.setColour (on ? juce::Colours::white : juce::Colours::black);
             g.setFont (dl::classicFont (juce::jmin (17.0f, (float) b.getHeight() * 0.74f)));   // fills the button
             g.drawFittedText (dl::classicCase (t), bounds, juce::Justification::centred, 1, 1.0f);
