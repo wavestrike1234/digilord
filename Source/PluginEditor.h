@@ -252,7 +252,7 @@ private:
     DigilordAudioProcessor& proc;
     DigilordLookAndFeel lnf;
     juce::TextButton skinBtn;                   // top-bar skin selector (MODERN / CLASSIC)
-    bool inPixelSnapshot = false;               // guards the CLASSIC low-res pixelation pass
+    float capScale = 1.0f;                      // temporary knob-caption size multiplier (set around a panel's layout)
 
     juce::OwnedArray<Ctl> ctls;                 // parallel to dlp::PARAMS
 

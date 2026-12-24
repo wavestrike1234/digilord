@@ -117,7 +117,8 @@ public:
         // the square whatever its grown size)
         const float lx = b.getX() + 1.0f + baseBtn + ledCol;
         float ly = midY - listH * 0.5f;
-        g.setFont (juce::Font (juce::FontOptions().withHeight (9.5f * kS)).boldened());
+        g.setFont (classic ? dl::classicFont (10.5f * kS)
+                           : juce::Font (juce::FontOptions().withHeight (9.5f * kS)).boldened());
         for (int i = first; i < n; ++i)
         {
             const int vis = reversed ? (rows - 1 - (i - first)) : (i - first);

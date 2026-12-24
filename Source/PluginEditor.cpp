@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.297  2026-12-23"
+#define DL_BUILD "v10.298  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1070,12 +1070,14 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     const bool hideLabel = (label != nullptr && label[0] == '\0');   // "" -> no caption (reserve no height)
     const juce::String ltxt = hideLabel ? juce::String() : (label ? juce::String (label) : c.label.getText());
     // forcedLabH lets a whole row share one caption height so the encoders line up
-    const int labH = hideLabel ? 0 : (forcedLabH > 0 ? forcedLabH : (ltxt.containsChar ('\n') ? 20 : 11));
+    const int labH = hideLabel ? 0 : (forcedLabH > 0 ? forcedLabH
+                        : (int) std::round ((ltxt.containsChar ('\n') ? 20.0f : 11.0f) * capScale));
     const int availH = cell.getHeight() - boxH - labH;
     const int sz = juce::jmax (12, juce::jmin (juce::jmin (cell.getWidth(), availH), maxSz));
     c.showLabel = ! hideLabel;
     // caption pinned to the top of the cell (so a row's labels all align), body hugging below
     c.label.setBounds (cell.getX(), cell.getY(), cell.getWidth(), labH);
+    c.label.setFont (juce::Font (juce::FontOptions().withHeight (9.0f * capScale)));
     c.label.setJustificationType (juce::Justification::centred);
     if (label && ! hideLabel) c.label.setText (label, juce::dontSendNotification);
     styleValueBox (c.slider, juce::jmin (cell.getWidth() - 4, boxW), boxH);
@@ -2250,6 +2252,7 @@ void DigilordAudioProcessorEditor::resized()
         if (! brk)
         {
             // ---- normal per-drum controls ----
+            capScale = 1.5f;             // drum knob headings 50% larger
             // col 1: TUNE / DECAY / POLYMETER (active drum)
             placeCtl (drumP ("TUNE"),   slot (C[0], 0, 3));
             placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
@@ -2309,6 +2312,7 @@ void DigilordAudioProcessorEditor::resized()
               setBtn ("drums_generate",    rowRect (2), "GENERATE",   "gen");
               setBtn ("drums_clear_edits", rowRect (3), "UNDO",       "undo");
               setBtn ("drums_redo",        rowRect (4), "REDO",       "redo"); }
+            capScale = 1.0f;             // end drum-heading scale
         }
         else
         {
