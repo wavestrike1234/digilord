@@ -642,16 +642,18 @@ public:
             g.fillRoundedRectangle (r.translated (0.0f, 1.2f), rad);
             g.setColour (juce::Colour (0xff0a0b0d));                              // flat matte black face
             g.fillRoundedRectangle (r, rad);
-            if (on)                                                              // lit rim (with a faint outer halo)
+            if (on)                                                              // lit: interior glow + lit rim + halo
             {
-                g.setColour (hue.withAlpha (0.35f));
-                g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.4f);
+                g.setColour (hue.withAlpha (0.30f));                             // interior wash so the whole cap reads as lit
+                g.fillRoundedRectangle (r, rad);
+                g.setColour (hue.withAlpha (0.40f));
+                g.drawRoundedRectangle (r.expanded (0.8f), rad + 0.8f, 1.6f);
                 g.setColour (hue);
-                g.drawRoundedRectangle (r, rad, 1.5f);
+                g.drawRoundedRectangle (r, rad, 1.8f);
             }
             else
             {
-                g.setColour (juce::Colour (0xff2b2d33));                          // dim dark rim
+                g.setColour (juce::Colour (0xff232529));                          // dim dark rim (duller when off)
                 g.drawRoundedRectangle (r, rad, 1.0f);
             }
             return;
@@ -764,7 +766,7 @@ public:
                 for (auto o : { juce::Point<int> (1, 0), { -1, 0 }, { 0, 1 }, { 0, -1 } })
                     g.drawFittedText (txt, bounds.translated (o.x, o.y), juce::Justification::centred, 1, 0.72f);
             }
-            g.setColour (hue.withAlpha (on ? 1.0f : 0.62f));   // brighter when off
+            g.setColour (hue.withAlpha (on ? 1.0f : 0.32f));   // clearly brighter when on, duller when off
             g.drawFittedText (txt, bounds, juce::Justification::centred, 1, 0.72f);
             if (dropdown)                                      // down-arrow -> reads as a dropdown
             {
