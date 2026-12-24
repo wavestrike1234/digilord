@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.253  2026-12-23"
+#define DL_BUILD "v10.254  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1615,17 +1615,18 @@ void DigilordAudioProcessorEditor::resized()
             it->second->setBounds (body); };
         auto twoRows = [] (juce::Rectangle<int> bd, int& topH) {
             topH = bd.getHeight() / 2; };
-        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
-                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r);
+                        if (strip) c.button.getProperties().set ("strip", strip); } return; } };
 
         // widths tuned to fill the ~1046px band
         // HEADER: MUTE / SOLO / PRESET dropdown + SAVE / VOICES
         { auto bd = panel ("", 112);
           auto rowM = bd.removeFromTop (24);
-          putBtnLocal ("chords_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
-          putBtnLocal ("chords_solo", rowM.reduced (2, 1), "SOLO");
+          putBtnLocal ("chords_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE", "mute");
+          putBtnLocal ("chords_solo", rowM.reduced (2, 1), "SOLO", "solo");
           bd.removeFromTop (4);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); chordsPresetBox.setBounds (pr); presetNameBtn[0].setBounds (pr); }
@@ -1713,17 +1714,18 @@ void DigilordAudioProcessorEditor::resized()
             auto body = juce::Rectangle<int> (bx, cell.getY() + labH + 1, cwid,
                                               juce::jmin (cell.getHeight() - labH - 1, selH));
             it->second->setBounds (body); };
-        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
-                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r);
+                        if (strip) c.button.getProperties().set ("strip", strip); } return; } };
         auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
 
         // HEADER: MUTE / SOLO / PRESET dropdown + SAVE
         { auto bd = panel ("", 112);
           auto rowM = bd.removeFromTop (24);
-          putBtnLocal ("bass_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
-          putBtnLocal ("bass_solo", rowM.reduced (2, 1), "SOLO");
+          putBtnLocal ("bass_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE", "mute");
+          putBtnLocal ("bass_solo", rowM.reduced (2, 1), "SOLO", "solo");
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); bassPresetBox.setBounds (pr); presetNameBtn[1].setBounds (pr); } }
@@ -1803,17 +1805,18 @@ void DigilordAudioProcessorEditor::resized()
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
             const int selH = it->second->contentHeight();
             it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, selH) }); };
-        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
-                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r);
+                        if (strip) c.button.getProperties().set ("strip", strip); } return; } };
         auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
 
         // HEADER
         { auto bd = panel ("", 112);
           auto rowM = bd.removeFromTop (24);
-          putBtnLocal ("melody_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
-          putBtnLocal ("melody_solo", rowM.reduced (2, 1), "SOLO");
+          putBtnLocal ("melody_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE", "mute");
+          putBtnLocal ("melody_solo", rowM.reduced (2, 1), "SOLO", "solo");
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); melodyPresetBox.setBounds (pr); presetNameBtn[2].setBounds (pr); } }
@@ -1902,17 +1905,18 @@ void DigilordAudioProcessorEditor::resized()
             auto body = juce::Rectangle<int> (bx, cell.getY() + labH + 1, cwid,
                                               juce::jmin (cell.getHeight() - labH - 1, selH));
             it->second->setBounds (body); };
-        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
-                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r);
+                        if (strip) c.button.getProperties().set ("strip", strip); } return; } };
         auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
 
         // HEADER: MUTE / SOLO / PRESET dropdown + SAVE
         { auto bd = panel ("", 112);
           auto rowM = bd.removeFromTop (24);
-          putBtnLocal ("melody_2_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
-          putBtnLocal ("melody_2_solo", rowM.reduced (2, 1), "SOLO");
+          putBtnLocal ("melody_2_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE", "mute");
+          putBtnLocal ("melody_2_solo", rowM.reduced (2, 1), "SOLO", "solo");
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); presetNameBtn[3].setBounds (pr); } }
@@ -1992,17 +1996,18 @@ void DigilordAudioProcessorEditor::resized()
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
             const int selH = it->second->contentHeight();
             it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, selH) }); };
-        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
-                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r);
+                        if (strip) c.button.getProperties().set ("strip", strip); } return; } };
         auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
 
         // HEADER
         { auto bd = panel ("", 112);
           auto rowM = bd.removeFromTop (24);
-          putBtnLocal ("melody_2_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
-          putBtnLocal ("melody_2_solo", rowM.reduced (2, 1), "SOLO");
+          putBtnLocal ("melody_2_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE", "mute");
+          putBtnLocal ("melody_2_solo", rowM.reduced (2, 1), "SOLO", "solo");
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); presetNameBtn[3].setBounds (pr); } }
@@ -2088,17 +2093,18 @@ void DigilordAudioProcessorEditor::resized()
             if (labH) synthCaps.push_back ({ { cell.getX(), cell.getY(), cell.getWidth(), labH }, cap });
             const int selH = it->second->contentHeight();
             it->second->setBounds ({ bx, cell.getY() + labH + 1, cwid, juce::jmin (cell.getHeight() - labH - 1, selH) }); };
-        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov) {
+        auto putBtnLocal = [this] (const char* id, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) {
-                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r); } return; } };
+                    auto& c = *ctls[i]; if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r);
+                        if (strip) c.button.getProperties().set ("strip", strip); } return; } };
         auto half = [] (juce::Rectangle<int> bd) { return bd.getHeight() / 2; };
 
         // HEADER
         { auto bd = panel ("", 104);
           auto rowM = bd.removeFromTop (24);
-          putBtnLocal ("sample_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE");
-          putBtnLocal ("sample_solo", rowM.reduced (2, 1), "SOLO");
+          putBtnLocal ("sample_mute", rowM.removeFromLeft (rowM.getWidth() / 2).reduced (2, 1), "MUTE", "mute");
+          putBtnLocal ("sample_solo", rowM.reduced (2, 1), "SOLO", "solo");
           // PRESET name button (click -> Save/Load/browse, saves the sample + all synth settings)
           bd.removeFromTop (6);
           synthCaps.push_back ({ { bd.getX(), bd.getY(), bd.getWidth(), 11 }, "PRESET" });
@@ -2602,9 +2608,11 @@ void DigilordAudioProcessorEditor::resized()
           } }
         // PLAY (left) / REC (right) below the CHORD MODE control - larger rectangular backlit keys with
         // the transport symbol on each; no separate LED, the key itself lights up (green PLAY / red REC).
-        runButton.setBounds (gL.removeFromTop (54).reduced (5, 3));         // PLAY - wide rectangle, play symbol
+        auto shrink75 = [] (juce::Rectangle<int> r)                        // 25% smaller, centred (keeps art aspect)
+            { return r.withSizeKeepingCentre (r.getWidth() * 3 / 4, r.getHeight() * 3 / 4); };
+        runButton.setBounds (shrink75 (gL.removeFromTop (54).reduced (5, 3)));   // PLAY - wide rectangle, play symbol
         { const int ri = rid ("record");
-          putBtn (ri, gR.removeFromTop (54).reduced (5, 3), "");           // REC - wide rectangle
+          putBtn (ri, shrink75 (gR.removeFromTop (54).reduced (5, 3)), "");      // REC - wide rectangle
           if (ri >= 0) { auto& rc = ctls[ri]->button;
               rc.getProperties().set ("strip", "tl_record"); } }           // pre-rendered large REC key (lit red when armed)
     }

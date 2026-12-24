@@ -366,10 +366,15 @@ public:
                 const int fw = img.getWidth(), fh = img.getHeight() / 6;
                 const int light = backlitOn (b, isDown) ? 2 : 1;      // 0 off, 1 dim, 2 lit
                 const int frame = light + 3 * (isDown ? 1 : 0);
-                auto db = b.getLocalBounds();
+                // fit the frame inside the button KEEPING its aspect ratio (never stretch)
+                auto db = b.getLocalBounds().toFloat();
+                const float fa = (float) fw / (float) fh;             // frame aspect
+                float tw = db.getWidth(), th = tw / fa;               // try full width
+                if (th > db.getHeight()) { th = db.getHeight(); tw = th * fa; }  // else clamp to height
+                const float tx = db.getX() + (db.getWidth()  - tw) * 0.5f;
+                const float ty = db.getY() + (db.getHeight() - th) * 0.5f;
                 g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-                g.drawImage (img, db.getX(), db.getY(), db.getWidth(), db.getHeight(),
-                             0, frame * fh, fw, fh, false);
+                g.drawImage (img, tx, ty, tw, th, 0, frame * fh, fw, fh, false);
                 return;
             }
         }
