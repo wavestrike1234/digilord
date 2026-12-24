@@ -97,9 +97,27 @@ public:
         {
             juce::Font m (font);
             m.setTypefaceName (juce::Font::getDefaultMonospacedFontName());
+            m.setBold (true);                 // chunky old-software weight
             return getTypefaceForFont (m);
         }
         return juce::LookAndFeel_V4::getTypefaceForFont (font);
+    }
+
+    // CLASSIC: a slider's value readout becomes a SUNKEN white number field (early-90s dialog style)
+    void drawLabel (juce::Graphics& g, juce::Label& label) override
+    {
+        if (dl::skin == dl::Classic && dynamic_cast<juce::Slider*> (label.getParentComponent()) != nullptr)
+        {
+            auto r = label.getLocalBounds();
+            g.setColour (juce::Colours::white); g.fillRect (r);
+            classicBevel (g, r, true);
+            g.setColour (juce::Colours::black);
+            g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                     juce::jmin (12.0f, (float) r.getHeight() * 0.82f), juce::Font::plain)));
+            g.drawText (label.getText(), r.reduced (2, 0), juce::Justification::centred, false);
+            return;
+        }
+        juce::LookAndFeel_V4::drawLabel (g, label);
     }
 
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
@@ -576,7 +594,7 @@ public:
                                 g.fillPath (tri); } }
             g.setColour (on ? juce::Colours::white : juce::Colours::black);
             g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                                      juce::jmin (13.0f, (float) b.getHeight() * 0.62f), juce::Font::plain)));
+                                                      juce::jmin (13.0f, (float) b.getHeight() * 0.62f), juce::Font::bold)));
             g.drawFittedText (t, bounds, juce::Justification::centred, 1, 0.9f);
             return;
         }
