@@ -3222,11 +3222,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // RUN button in standalone. When PLAY is off (or the host is stopped) everything freezes: the record
         // parks and the audio passes straight through. No point scratching a track that isn't playing.
         // Only do any work while the deck is slid out - otherwise the block is skipped entirely (ZERO cost,
-        // audio passes straight through). On the slide-out edge, FREEZE a copy of the tape's record buffer and
-        // scratch that snapshot (no second buffer, no continuous recording).
+        // audio passes straight through). While shown, the deck ACCUMULATES its own continuous record buffer
+        // (just like the tape) and only FREEZES that buffer when the record is grabbed/auto-scratched.
         const bool shown = uiScratchShown.load();
-        if (shown && ! scratchWasShown)
-            scratch.freezeFrom (masterFx.tapeData (0), masterFx.tapeData (1), masterFx.tapeBufCap(), masterFx.tapeBufWrite());
         scratchWasShown = shown;
         if (shown)
         {

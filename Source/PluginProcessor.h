@@ -123,7 +123,7 @@ public:
     std::atomic<float> uiScratchAngle  { 0.0f };  // accumulated platter angle (rad) for the display
     // DJ SCRATCH deck is SHELVED for now: the button is hidden and the engine is skipped entirely (zero DSP,
     // records nothing). All the code/params stay wired - flip this to true to bring the deck back later.
-    static constexpr bool kDjEnabled = true;   // DJ deck: plays a frozen snapshot of the tape buffer (no 2nd buffer)
+    static constexpr bool kDjEnabled = true;   // DJ deck: accumulates its own continuous record buffer, freezes on grab
     bool scratchWasShown = false;              // edge-detect the slide-out to freeze the tape snapshot
     std::atomic<float> uiScratchXfade  { 1.0f };  // crossfader: 1 = audio open, 0 = cut (hand-set)
     std::atomic<float> uiScratchXfadeNow { 1.0f };// crossfader position in use (so the UI fader auto-moves on techniques)
