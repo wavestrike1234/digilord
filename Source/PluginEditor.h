@@ -135,11 +135,24 @@ public:
                 auto r = getLocalBounds().toFloat().reduced (0.5f);
                 g.setColour (on ? juce::Colours::black : juce::Colours::white); g.fillRect (r);
                 g.setColour (juce::Colours::black); g.drawRect (r, 1.0f);
-                // simple pencil: diagonal line with a tip
-                auto c = r.reduced (r.getWidth() * 0.22f, r.getHeight() * 0.22f);
+                // outline pencil: body + tapered tip (lower-left) + eraser ferrule (upper-right)
+                const float cx = r.getCentreX(), cy = r.getCentreY();
+                const float m  = juce::jmin (r.getWidth(), r.getHeight());
+                const float len = m * 0.42f, hw = m * 0.145f, tipLen = m * 0.22f;
+                const float s = 0.70710678f;
+                auto P = [&] (float along, float across) {
+                    return juce::Point<float> (cx + s * along + s * across, cy - s * along + s * across); };  // axis up-right
+                const float lw = juce::jmax (1.6f, m * 0.085f);
                 g.setColour (on ? juce::Colours::white : juce::Colours::black);
-                g.drawLine (c.getX(), c.getBottom(), c.getRight(), c.getY(), 1.4f);
-                g.drawLine (c.getX(), c.getBottom(), c.getX() + c.getWidth() * 0.28f, c.getBottom() - c.getHeight() * 0.28f, 1.4f);
+                auto A = P (len, hw),  B = P (len, -hw);                      // eraser-end corners
+                auto E = P (-len + tipLen, hw), F = P (-len + tipLen, -hw);   // collar corners
+                auto TIP = P (-len, 0.0f);
+                juce::Path pencil;
+                pencil.startNewSubPath (A); pencil.lineTo (B); pencil.lineTo (F);
+                pencil.lineTo (TIP); pencil.lineTo (E); pencil.closeSubPath();
+                g.strokePath (pencil, juce::PathStrokeType (lw, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.drawLine ({ E, F }, lw);                                    // wood/graphite collar
+                g.drawLine ({ P (len - m * 0.17f, hw), P (len - m * 0.17f, -hw) }, lw);   // eraser ferrule band
                 return;
             }
             // pre-rendered keycap filmstrip (yellow pencil glyph)
