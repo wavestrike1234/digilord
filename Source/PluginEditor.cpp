@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.306  2026-12-24"
+#define DL_BUILD "v10.307  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3829,10 +3829,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 const bool classic = (dl::skin == dl::Classic);
                 if (red)
                 {
+                    // RATCHET: a step split into N even sub-hits draws as N divided pieces
+                    const int rN = (lane < 8) ? juce::jlimit (1, 8, proc.drumRatchet[lane][s].load()) : 1;
                     if (classic)
                     {
-                        g.setColour (juce::Colours::black);          // solid black hit
-                        g.fillRect (cell.toFloat().reduced (1.0f));
+                        g.setColour (juce::Colours::black);          // solid black hit (or N divided pieces)
+                        auto cr = cell.toFloat().reduced (1.0f);
+                        if (rN <= 1) g.fillRect (cr);
+                        else { const float gap = 1.6f; const float pw = (cr.getWidth() - gap * (rN - 1)) / (float) rN;
+                               for (int k = 0; k < rN; ++k) g.fillRect (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight()); }
                     }
                     else
                     {
@@ -3841,7 +3846,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                         g.setColour (dl::orange.withAlpha (0.30f));
                         g.fillRoundedRectangle (glow, 2.0f);
                         g.setColour (dl::orangeLit);
-                        g.fillRoundedRectangle (cell.toFloat(), 1.0f);
+                        auto cr = cell.toFloat();
+                        if (rN <= 1) g.fillRoundedRectangle (cr, 1.0f);
+                        else { const float gap = 1.6f; const float pw = (cr.getWidth() - gap * (rN - 1)) / (float) rN;
+                               for (int k = 0; k < rN; ++k) g.fillRoundedRectangle (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight(), 1.0f); }
                     }
                 }
                 else
@@ -4387,6 +4395,15 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             paintValue = d[step].load() ? 0 : 1;        // drag paints this value across cells
             paintingGrid = true;
             d[step].store (paintValue);
+            // RATCHET: a fresh trigger on a real drum lane can be pulled right to split into a triplet
+            const bool ratchetable = (lane < 8) && ! (proc.uiCustomKit.load() && ! customKitEdit);
+            if (ratchetable)
+            {
+                proc.drumRatchet[lane][step].store (1);                  // reset to single on any edit
+                ratchetDragStep = (paintValue == 1) ? step : -1;        // only a placed hit can ratchet
+                ratchetDragLane = lane; ratchetDragX0 = p.x;
+            }
+            else ratchetDragStep = -1;
             repaintDesign (rDrums);
         }
         return;
@@ -4568,6 +4585,22 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
         }
         return;
     }
+    // RATCHET: pull a freshly-placed trigger to the right to split it into a triplet (3 even sub-hits)
+    if (ratchetDragStep >= 0 && ! rGrid.isEmpty())
+    {
+        const float cw = (float) rGrid.getWidth() / (float) kSteps;
+        const int laneNow = (int) ((float) (p.y - rGrid.getY()) / rGrid.getHeight() * kDrumLanes);
+        const float dx = (float) (p.x - ratchetDragX0);
+        if (laneNow == ratchetDragLane && dx < cw * 1.6f)
+        {
+            const int n = (dx > cw * 0.35f) ? 3 : 1;                 // a small right pull -> triplet
+            proc.drumRatchet[ratchetDragLane][ratchetDragStep].store (n);
+            paintingGrid = (n == 1);                                 // ratcheted -> this stroke no longer paints
+            repaintDesign (rDrums);
+            return;
+        }
+        ratchetDragStep = -1;                                        // long sweep / other lane -> normal painting
+    }
     // paint triggers while dragging across the grid
     if (paintingGrid && ! rGrid.isEmpty() && rGrid.contains (p))
     {
@@ -4610,6 +4643,7 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 
 void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 {
+    ratchetDragStep = -1;                 // end any ratchet-drag gesture
     // ARROW marquee released: select every note whose onset cell falls inside the box (purple).
     if (rollMarquee)
     {

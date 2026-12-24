@@ -70,6 +70,9 @@ DigilordAudioProcessor::DigilordAudioProcessor()
     for (int l = 0; l < 9; ++l)
         for (int i = 0; i < kSteps; ++i)
             drumGrid[l][i].store (def[l][i % 16]);
+    for (int l = 0; l < 8; ++l)
+        for (int i = 0; i < kSteps; ++i)
+            drumRatchet[l][i].store (1);
 
     // on a FRESH instance, apply any saved "Default" presets for every instrument + drums. When a host
     // later restores a saved project, setStateInformation runs after this and overrides it (as it should).
@@ -344,6 +347,18 @@ void DigilordAudioProcessor::triggerCustom (int lane, float velocity)
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
 {
     const double sr = sampleRate;
+    // RATCHET: re-strike at even gaps across the step (equal velocity), independent of BOUNCE
+    if (d.ratchetLeft > 0)
+    {
+        d.ratchetTimer -= 1.0;
+        if (d.ratchetTimer <= 0.0)
+        {
+            d.t = 0.0; d.phase = d.phase2 = 0.0; d.sPos = 0.0; d.active = true;
+            d.amp = d.ratchetVel;                              // equal-velocity hits (no decay)
+            --d.ratchetLeft;
+            d.ratchetTimer += d.ratchetGap;
+        }
+    }
     // BOUNCE: re-strike on each gap of the Max bgaps() series (runs even past decay)
     if (d.bounceIdx < d.bounceCount)
     {
@@ -572,6 +587,8 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
     // the programmed pattern too: drum grid, custom-kit grid, SMP grid, roll sequences, chord poly
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
+    { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) r += juce::String (juce::jlimit (1, 8, drumRatchet[l][st].load()));
+      s.setProperty ("drumRatchet", r, nullptr); }
     { juce::String d; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) d += customGrid[l][st].load() ? '1' : '0';
       s.setProperty ("customGrid", d, nullptr); }
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
@@ -600,6 +617,9 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
     if (s.hasProperty ("drumGrid"))
     { const juce::String d = s.getProperty ("drumGrid").toString();
       if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
+    { const juce::String r = s.getProperty ("drumRatchet").toString();   // per-step ratchet (absent in old saves -> single)
+      for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st)
+          drumRatchet[l][st].store (r.length() >= 8 * kSteps ? juce::jlimit (1, 8, r[l * kSteps + st] - '0') : 1); }
     { const juce::String d = s.getProperty ("customGrid").toString();   // CUSTOM-KIT layer (absent in old saves -> cleared)
       for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) customGrid[l][st].store (d.length() >= 8 * kSteps && d[l * kSteps + st] == '1' ? 1 : 0); }
     if (s.hasProperty ("smpGrid"))
@@ -652,6 +672,8 @@ void DigilordAudioProcessor::foldLivePatternIntoState()
     s.setProperty ("uiSkin", uiSkin.load(), nullptr);                          // persist the UI skin
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
+    { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) r += juce::String (juce::jlimit (1, 8, drumRatchet[l][st].load()));
+      s.setProperty ("drumRatchet", r, nullptr); }
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
       s.setProperty ("smpGrid", d, nullptr); }
     for (int v = 0; v < 5; ++v)
@@ -1072,6 +1094,8 @@ void DigilordAudioProcessor::saveSongPattern (int slot)
     // drum grid
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
+    { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) r += juce::String (juce::jlimit (1, 8, drumRatchet[l][st].load()));
+      s.setProperty ("drumRatchet", r, nullptr); }
     // SMP grid (slice index per step, comma-separated; -1 = empty)
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
       s.setProperty ("smpGrid", d, nullptr); }
@@ -1108,6 +1132,9 @@ void DigilordAudioProcessor::recallSongPattern (int slot)
     if (s.hasProperty ("drumGrid"))
     { const juce::String d = s.getProperty ("drumGrid").toString();
       if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
+    { const juce::String r = s.getProperty ("drumRatchet").toString();   // per-step ratchet (absent in old saves -> single)
+      for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st)
+          drumRatchet[l][st].store (r.length() >= 8 * kSteps ? juce::jlimit (1, 8, r[l * kSteps + st] - '0') : 1); }
     if (s.hasProperty ("smpGrid"))
     { const juce::String d = s.getProperty ("smpGrid").toString();
       if (d.length() >= kSmpSlices * kSteps)
@@ -2142,6 +2169,19 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (! drumGrid[lane][ls].load()) continue;
         if (! laneEnabled) continue;
         triggerDrum (lane, vel);
+        // RATCHET: a step dragged right fires N even sub-hits across the step (triplet = 3)
+        {
+            const int rN = juce::jlimit (1, 8, drumRatchet[lane][ls].load());
+            auto& dv = drums[lane];
+            if (rN > 1 && curStepSamples > 1.0)
+            {
+                dv.ratchetGap   = curStepSamples / (double) rN;   // even sub-division of the step
+                dv.ratchetLeft  = rN - 1;                         // hit 1 already fired above
+                dv.ratchetTimer = dv.ratchetGap;
+                dv.ratchetVel   = vel;                            // equal-velocity sub-hits
+            }
+            else { dv.ratchetLeft = 0; }
+        }
         if (midiOut)
         {
             const int v127 = juce::jlimit (1, 127, (int) std::round (vel * 127.0f));
