@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.252  2026-12-23"
+#define DL_BUILD "v10.253  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -254,6 +254,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         wireClear (solosOffBtn, "solo", juce::Colour (0xff2f72b0));
         makeBacklit (mutesOffBtn, 0xffff9a3a);        // MUTES OFF glows amber
         makeBacklit (solosOffBtn, 0xff4aa3ff);        // SOLOS OFF glows blue
+        mutesOffBtn.getProperties().set ("strip", "m_off");   // pre-rendered M OFF / S OFF keys
+        solosOffBtn.getProperties().set ("strip", "s_off");
     }
     // clipping slot that holds both the tape and scratch content (so sliding never spills onto neighbours)
     tapeSlot.setInterceptsMouseClicks (false, true);
@@ -689,6 +691,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     }
     makeBacklit (genOnce);
     makeBacklit (genLoopInf);
+    genOnce.getProperties().set ("strip", "gen1");       // pre-rendered "1" (play once)
+    genLoopInf.getProperties().set ("strip", "geninf");  // pre-rendered infinity (loop)
     addAndMakeVisible (genOnce);
     addAndMakeVisible (genLoopInf);
 
@@ -2255,14 +2259,15 @@ void DigilordAudioProcessorEditor::resized()
               const int pitch = (col.getHeight() * 92 / 100 - bh) / (rows - 1);
               const int y0 = col.getY() + 4, x = col.getX(), w = col.getWidth();
               auto rowRect = [&] (int i) { return juce::Rectangle<int> (x, y0 + i * pitch, w, bh); };
-              auto setBtn  = [&] (const char* id, juce::Rectangle<int> r, const char* lbl)
-                  { const int bi = byId (id); if (bi < 0) return; auto& c = *ctls[bi]; c.button.setButtonText (lbl); c.button.setBounds (r); };
+              auto setBtn  = [&] (const char* id, juce::Rectangle<int> r, const char* lbl, const char* strip = nullptr)
+                  { const int bi = byId (id); if (bi < 0) return; auto& c = *ctls[bi]; c.button.setButtonText (lbl); c.button.setBounds (r);
+                    if (strip) c.button.getProperties().set ("strip", strip); };
               presetNameBtn[kDrumPreset].setBounds (rowRect (0));
-              setBtn ("drums_clear_grid", rowRect (1), "CLEAR GRID");
+              setBtn ("drums_clear_grid", rowRect (1), "CLEAR GRID", "clear");
               { auto ur = rowRect (2);
-                setBtn ("drums_clear_edits", ur.withWidth (ur.getWidth() / 2 - 1),      "UNDO");
-                setBtn ("drums_redo",        ur.withTrimmedLeft (ur.getWidth() / 2 + 1), "REDO"); }
-              setBtn ("drums_generate", rowRect (3), "GENERATE"); }
+                setBtn ("drums_clear_edits", ur.withWidth (ur.getWidth() / 2 - 1),      "UNDO", "undo");
+                setBtn ("drums_redo",        ur.withTrimmedLeft (ur.getWidth() / 2 + 1), "REDO", "redo"); }
+              setBtn ("drums_generate", rowRect (3), "GENERATE", "gen"); }
         }
         else
         {
@@ -2318,8 +2323,8 @@ void DigilordAudioProcessorEditor::resized()
             auto ms = topStrip.removeFromLeft (56);
             auto mcell = ms.removeFromLeft (28);
             // the drum-group M/S hide on the SMP page; the SMP channel M/S take their place
-            if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.setButtonText ("M"); ctls[i]->button.setBounds (mcell.reduced (3, 5)); ctls[i]->button.setVisible (! smp); }
-            if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.setButtonText ("S"); ctls[i]->button.setBounds (ms.reduced (3, 5));    ctls[i]->button.setVisible (! smp); }
+            if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "mute"); ctls[i]->button.setBounds (mcell.reduced (3, 5)); ctls[i]->button.setVisible (! smp); }
+            if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "solo"); ctls[i]->button.setBounds (ms.reduced (3, 5));    ctls[i]->button.setVisible (! smp); }
             smpMuteBtn.setBounds (mcell.reduced (3, 5)); smpMuteBtn.setVisible (smp);
             smpSoloBtn.setBounds (ms.reduced (3, 5));    smpSoloBtn.setVisible (smp);
         }
@@ -2441,9 +2446,10 @@ void DigilordAudioProcessorEditor::resized()
             for (int i = 0; i < ctls.size(); ++i)
                 if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
             return -1; };
-        auto putBtn = [this] (int idx, juce::Rectangle<int> r, const char* lov) {
+        auto putBtn = [this] (int idx, juce::Rectangle<int> r, const char* lov, const char* strip = nullptr) {
             if (idx < 0) return; auto& c = *ctls[idx];
-            if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r.reduced (2)); } };
+            if (c.isButton) { c.button.setButtonText (lov); c.button.setBounds (r.reduced (2));
+                if (strip) c.button.getProperties().set ("strip", strip); } };
         auto putSel = [this] (int idx, juce::Rectangle<int> r, const char* lov) {
             if (idx < 0) return; auto& c = *ctls[idx];
             c.showLabel = true; c.label.setBounds (r.removeFromTop (11)); c.label.setText (lov, juce::dontSendNotification);
@@ -2497,9 +2503,9 @@ void DigilordAudioProcessorEditor::resized()
         // CLEAR / COPY / PASTE
         { auto crow = leftCol.removeFromTop (26);
           const int cbw = crow.getWidth() / 3;
-          putBtn (rid ("roll_clear"), { crow.getX(),             crow.getY(), cbw, crow.getHeight() }, "CLEAR");
-          putBtn (rid ("roll_copy"),  { crow.getX() + cbw,       crow.getY(), cbw, crow.getHeight() }, "COPY");
-          putBtn (rid ("roll_paste"), { crow.getX() + 2 * cbw,   crow.getY(), cbw, crow.getHeight() }, "PASTE"); }
+          putBtn (rid ("roll_clear"), { crow.getX(),             crow.getY(), cbw, crow.getHeight() }, "CLEAR", "clear");
+          putBtn (rid ("roll_copy"),  { crow.getX() + cbw,       crow.getY(), cbw, crow.getHeight() }, "COPY",  "copy");
+          putBtn (rid ("roll_paste"), { crow.getX() + 2 * cbw,   crow.getY(), cbw, crow.getHeight() }, "PASTE", "paste"); }
         leftCol.removeFromTop (5);
 
         // ROLL PATTERN name button (TAL-style: click -> Save/Load/browse the piano-roll notes).
@@ -2759,9 +2765,9 @@ void DigilordAudioProcessorEditor::resized()
             auto ms = c2.removeFromTop (22);
             const int bw = juce::jmin (20, (ms.getWidth() - 3) / 2);
             auto msc = ms.withSizeKeepingCentre (bw * 2 + 3, ms.getHeight());
-            if (mute >= 0) { ctls[mute]->button.setButtonText ("M"); ctls[mute]->button.setBounds (msc.removeFromLeft (bw)); }
+            if (mute >= 0) { ctls[mute]->button.getProperties().set ("strip", "mute"); ctls[mute]->button.setBounds (msc.removeFromLeft (bw)); }
             msc.removeFromLeft (3);
-            if (solo >= 0) { ctls[solo]->button.setButtonText ("S"); ctls[solo]->button.setBounds (msc.removeFromLeft (bw)); }
+            if (solo >= 0) { ctls[solo]->button.getProperties().set ("strip", "solo"); ctls[solo]->button.setBounds (msc.removeFromLeft (bw)); }
             c2.removeFromTop (4);
             // REV / DLY / PAN / VOL knobs — four equal cells down the strip
             const int mixKnob = 32;
