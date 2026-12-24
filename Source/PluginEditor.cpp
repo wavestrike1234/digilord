@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.292  2026-12-23"
+#define DL_BUILD "v10.293  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3149,6 +3149,14 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     const int woodW = 34;
     const float W = (float) kDesignW, H = (float) kDesignH;
 
+    if (dl::skin == dl::Classic)
+    {
+        g.fillAll (dl::creamHi);                                    // clean flat grey window
+        juce::Rectangle<int> win (0, 0, (int) W, (int) H);
+        DigilordLookAndFeel::classicBevel (g, win, false, 2.0f);   // raised outer window edge
+        g.setColour (juce::Colours::black); g.drawRect (win, 2.0f);
+    }
+    else {
     // ---- brushed anodized-aluminium faceplate ----
     juce::Rectangle<float> fp (woodW - 2.0f, 0, W - 2 * (woodW - 2.0f), H);
     juce::ColourGradient grad (dl::creamHi, 0, 0, dl::creamLo, 0, H, false);
@@ -3186,6 +3194,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     };
     drawWood ({ 0, 0, (float) woodW, H }, true);
     drawWood ({ W - woodW, 0, (float) woodW, H }, false);
+    }  // end modern faceplate/wood
 
     // ---- header: DIGILORD MUSIC PROGRAMMER on one line ----
     juce::Rectangle<int> logo (woodW + 10, 6, 560, 54);

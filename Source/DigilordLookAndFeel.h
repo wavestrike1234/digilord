@@ -92,17 +92,17 @@ namespace dl
         auto C = [] (juce::uint32 v) { return juce::Colour (v); };
         if (s == Classic)
         {
-            // CLASSIC: early-90s greyscale (Sonic Foundry / Cubase / Notator on Mac)
-            cream = C(0xffd4d0c8); creamHi = C(0xffc8c4bc); creamLo = C(0xffbcb8b0);   // light grey window
-            woodDark = C(0xff808080); woodLite = C(0xff909090);                        // grey outer border
-            panel = C(0xffd4d0c8);                                                     // header label blocks
-            border = C(0xff000000);                                                   // black 1px outlines
+            // CLASSIC: early-90s neutral greyscale (Atari GEM / Sonic Foundry / Cubase)
+            cream = C(0xffbcbcbc); creamHi = C(0xffbcbcbc); creamLo = C(0xffbcbcbc);   // flat neutral grey
+            woodDark = C(0xff000000); woodLite = C(0xff000000);                        // window border frame
+            panel = C(0xffbcbcbc);                                                     // panels == same grey, bevel tells them apart
+            border = C(0xff000000);                                                   // black outlines
             ink = C(0xff000000); headerInk = C(0xff000000); inkDim = C(0xff000000);    // black text
             orange = C(0xff000000); orangeLit = C(0xff000000);                         // LEDs -> filled black
             red = C(0xff000000); green = C(0xff000000);
             oledBg = C(0xffffffff); phos = C(0xff000000);                              // white screens, black ink
-            blue = C(0xffd4d0c8); blueLit = C(0xffffffff);                             // flat grey buttons
-            keycap = C(0xffd4d0c8); gridBg = C(0xffffffff);                            // white grid
+            blue = C(0xffbcbcbc); blueLit = C(0xffffffff);                             // flat grey buttons
+            keycap = C(0xffbcbcbc); gridBg = C(0xffffffff);                            // white grid
         }
         else
         {
@@ -182,7 +182,7 @@ public:
             // "high" raised dial: grey face, light from upper-left (white upper-left arc,
             // black lower-right arc), black pointer line
             const float kr = R * 0.88f;
-            g.setColour (juce::Colour (0xffd4d0c8));
+            g.setColour (dl::cream);
             g.fillEllipse (cx - kr, cy - kr, kr * 2.0f, kr * 2.0f);
             const float pi = juce::MathConstants<float>::pi;
             auto arc = [&] (float a0, float a1, juce::Colour col)
@@ -506,16 +506,16 @@ public:
     }
 
     // early-90s 3D edge. raised = white top/left + black bottom/right; sunken = the reverse.
-    static void classicBevel (juce::Graphics& g, juce::Rectangle<int> r, bool sunken)
+    static void classicBevel (juce::Graphics& g, juce::Rectangle<int> r, bool sunken, float t = 2.0f)
     {
         const float x = (float) r.getX(), y = (float) r.getY(), w = (float) r.getWidth(), h = (float) r.getHeight();
         const juce::Colour lite (0xffffffff), dark (0xff000000);
         g.setColour (sunken ? dark : lite);
-        g.fillRect (x, y, w, 1.0f);                 // top
-        g.fillRect (x, y, 1.0f, h);                 // left
+        g.fillRect (x, y, w, t);                    // top
+        g.fillRect (x, y, t, h);                    // left
         g.setColour (sunken ? lite : dark);
-        g.fillRect (x, y + h - 1.0f, w, 1.0f);      // bottom
-        g.fillRect (x + w - 1.0f, y, 1.0f, h);      // right
+        g.fillRect (x, y + h - t, w, t);            // bottom
+        g.fillRect (x + w - t, y, t, h);            // right
     }
 
     void drawButtonBackground (juce::Graphics& g, juce::Button& b,
@@ -533,7 +533,7 @@ public:
             }
             else
             {
-                g.setColour (juce::Colour (0xffd4d0c8)); g.fillRect (r);
+                g.setColour (dl::cream); g.fillRect (r);
                 classicBevel (g, r, false);          // raised
             }
             return;
@@ -653,8 +653,8 @@ public:
                                 tri.addTriangle (af.getX(), af.getY(), af.getRight(), af.getY(), af.getCentreX(), af.getBottom());
                                 g.fillPath (tri); } }
             g.setColour (on ? juce::Colours::white : juce::Colours::black);
-            g.setFont (dl::classicFont (juce::jmin (13.0f, (float) b.getHeight() * 0.62f)));
-            g.drawFittedText (dl::classicCase (t), bounds, juce::Justification::centred, 1, 0.9f);
+            g.setFont (dl::classicFont (juce::jmin (17.0f, (float) b.getHeight() * 0.74f)));   // fills the button
+            g.drawFittedText (dl::classicCase (t), bounds, juce::Justification::centred, 1, 1.0f);
             return;
         }
         if (b.getProperties().contains ("strip")) return;   // label is baked into the filmstrip art
