@@ -129,6 +129,22 @@ public:
         PencilButton() : juce::Button ("pencil") {}
         void paintButton (juce::Graphics& g, bool over, bool down) override
         {
+            // pre-rendered keycap filmstrip (M-family body, yellow pencil glyph)
+            if (auto img = DigilordLookAndFeel::stripFor ("pencil"); img.isValid())
+            {
+                const int fw = img.getWidth(), fh = img.getHeight() / 6;
+                const bool lit = getToggleState() || down;
+                const int frame = (lit ? 2 : 1) + 3 * (down ? 1 : 0);
+                auto db = getLocalBounds().toFloat();
+                const float fa = (float) fw / (float) fh;
+                float tw = db.getWidth(), th = tw / fa;
+                if (th > db.getHeight()) { th = db.getHeight(); tw = th * fa; }
+                const float tx = db.getX() + (db.getWidth() - tw) * 0.5f;
+                const float ty = db.getY() + (db.getHeight() - th) * 0.5f;
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+                g.drawImage (img, tx, ty, tw, th, 0, frame * fh, fw, fh, false);
+                return;
+            }
             // black backlit (matches the LookAndFeel backlit style): white pencil, dim idle / bright on
             auto r = getLocalBounds().toFloat().reduced (1.5f);
             const float rad = juce::jmin (12.0f, r.getHeight() * 0.26f);
