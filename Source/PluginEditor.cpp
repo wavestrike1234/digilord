@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.262  2026-12-23"
+#define DL_BUILD "v10.263  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2805,7 +2805,7 @@ void DigilordAudioProcessorEditor::resized()
             if (solo >= 0) { ctls[solo]->button.getProperties().set ("strip", "solo"); ctls[solo]->button.setBounds (msc.removeFromLeft (bw)); }
             c2.removeFromTop (4);
             // REV / DLY / PAN / VOL knobs — four equal cells down the strip
-            const int mixKnob = 32;
+            const int mixKnob = 37;                 // 15% larger (was 32); room in the column
             const int knobCellH = c2.getHeight() / 4;
             for (int k : { rev, dly, pan, vol })
                 if (k >= 0)
@@ -3393,18 +3393,18 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     {
         auto inner = rMixer.reduced (8); inner.removeFromTop (16);
         auto nameStrip = inner.removeFromTop (17);  // channel names at the TOP (above M/S)
-        inner.removeFromBottom (25);              // mirror the reserved global-button bar
+        inner.removeFromBottom (31);              // mirror the reserved global-button bar (28 + 3)
         const int gx = inner.getX();              // gutter sits in the 30px removed by the layout
         auto cols = inner; cols.removeFromLeft (30);
         // Mirror the column layout's vertical math so each gutter label lines up with its row.
         const int y0 = inner.getY();              // == channel column top (col.reduced(2) -> +2)
-        const int knobTop = y0 + 2 + 22 + 4;      // after M/S row (22) + gap (4)
-        const int knobH   = (inner.getHeight() - 4 - 22 - 4) / 4;   // four equal knob cells
+        const int knobTop = y0 + 2 + 30 + 4;      // after M/S row (30) + gap (4)
+        const int knobH   = (inner.getHeight() - 4 - 30 - 4) / 4;   // four equal knob cells
         g.setColour (dl::inkDim);
         g.setFont (juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
         auto rowLbl = [&] (const char* t, int centreY)
         { g.drawText (t, gx, centreY - 7, 26, 14, juce::Justification::right); };
-        rowLbl ("M S", y0 + 2 + 11);                              // M/S button row
+        rowLbl ("M S", y0 + 2 + 15);                              // M/S button row (30px tall)
         rowLbl ("REV", knobTop + knobH / 2);                      // REV knob row
         rowLbl ("DLY", knobTop + knobH + knobH / 2);              // DLY knob row
         rowLbl ("PAN", knobTop + 2 * knobH + knobH / 2);          // PAN knob row
