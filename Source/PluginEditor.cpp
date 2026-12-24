@@ -3,7 +3,7 @@
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.270  2026-12-23"
+#define DL_BUILD "v10.272  2026-12-23"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -481,8 +481,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         tapeSyncAttach = std::make_unique<juce::ParameterAttachment> (*sp,
             [this] (float) { if (tapeTimeSlider) tapeTimeSlider->updateText(); }, nullptr);
-        // SYNC switch (LED) beside the delay TIME encoder: S = tempo-synced divisions, T = free ms
-        delaySyncSel = std::make_unique<LedSelector> (*sp, juce::StringArray { "T", "S" });
+        // SYNC switch (LED) beside the delay TIME encoder: S = tempo-synced divisions, HZ = free rate
+        delaySyncSel = std::make_unique<LedSelector> (*sp, juce::StringArray { "HZ", "S" });
         addAndMakeVisible (*delaySyncSel);
     }
 
@@ -644,8 +644,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (rollLenKnob);
     rollLenCap.setText ("LENGTH", juce::dontSendNotification);
     rollLenCap.setJustificationType (juce::Justification::centred);
-    rollLenCap.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)));
-    rollLenCap.setColour (juce::Label::textColourId, dl::ink);
+    rollLenCap.setFont (juce::Font (juce::FontOptions().withHeight (9.0f)).boldened());   // match the other roll captions
+    rollLenCap.setColour (juce::Label::textColourId, dl::inkDim);
     addAndMakeVisible (rollLenCap);
     bindRollLenKnob();
 
@@ -2561,11 +2561,12 @@ void DigilordAudioProcessorEditor::resized()
         { auto row = leftCol.removeFromTop (42);
           auto sh = row.removeFromLeft (80);
           auto pg = row;
-          rollCaps.push_back ({ { sh.getX(), sh.getY(), sh.getWidth(), 11 }, "SHIFT" });
+          const int aw = 25, ag = 4, ay = sh.getY() + 14;
+          const int ax = sh.getX() + 6;
+          shiftL.setBounds (ax,           ay, aw, 22);
+          shiftR.setBounds (ax + aw + ag, ay, aw, 22);
+          rollCaps.push_back ({ { ax, sh.getY(), aw * 2 + ag, 11 }, "SHIFT" });   // caption centred over the < > arrows
           rollCaps.push_back ({ { pg.getX(), pg.getY(), pg.getWidth(), 11 }, "PAGE"  });
-          const int aw = 25, ay = sh.getY() + 14;
-          shiftL.setBounds (sh.getX() + 6,          ay, aw, 22);
-          shiftR.setBounds (sh.getX() + 6 + aw + 4, ay, aw, 22);
           if (pageSel) pageSel->setBounds (pg.getX() + 2, ay, juce::jmin (pg.getWidth() - 4, 56), 24); }
         leftCol.removeFromTop (2);
 
@@ -2611,8 +2612,11 @@ void DigilordAudioProcessorEditor::resized()
             return juce::Rectangle<int> (0, 0, sq, sq).withCentre (r.getCentre()); };
         // left column: 1 / infinity, DENSITY
         { auto ir = gL.removeFromTop (40).reduced (8, 8); const int bw2 = (ir.getWidth() - 6) / 2;
-          genOnce.setBounds    (ir.getX(),             ir.getY(), bw2, ir.getHeight());
-          genLoopInf.setBounds (ir.getX() + bw2 + 6,   ir.getY(), bw2, ir.getHeight()); }
+          const int bh2 = ir.getHeight();
+          juce::Rectangle<int> r1 (ir.getX(),           ir.getY(), bw2, bh2);
+          juce::Rectangle<int> r2 (ir.getX() + bw2 + 6, ir.getY(), bw2, bh2);
+          genOnce.setBounds    (r1.withSizeKeepingCentre (bw2 * 11 / 10, bh2 * 11 / 10));   // 10% larger
+          genLoopInf.setBounds (r2.withSizeKeepingCentre (bw2 * 11 / 10, bh2 * 11 / 10)); }
         // right column row 1: NORMAL/ACID
         if (genModeSel) genModeSel->setBounds (gR.removeFromTop (40).reduced (6, 4));
         // row 2 spans the full width: DENS on/off selector | DENSITY knob | NOTES knob
@@ -2691,14 +2695,16 @@ void DigilordAudioProcessorEditor::resized()
         // ---- DELAY ----
         { auto sec = inner.removeFromTop (secH);
           auto left = sec.removeFromLeft (34);
-          mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 23, 26, 20), "M", "mute");
-          mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() + 1,  26, 20), "PP", "pp");
+          mBtn (fid ("fx_tape_mute"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 25, 26, 24), "M", "mute");   // match REVERB M
+          mBtn (fid ("fx_ping_pong"), juce::Rectangle<int> (left.getX() + 2, left.getCentreY() + 1,  26, 24), "PP", "pp");   // enlarged
           rDelayHd = sec.removeFromTop (14);
           auto body = sec.reduced (2, 2);
-          const int cw = (body.getWidth() - 46) / 4;                 // 4 encoders + a 46px S/T switch strip
-          encRow (body.removeFromLeft (cw), { {"fx_tape_time","TIME"} });
-          { auto ss = body.removeFromLeft (46);                      // T/S switch (button + LEDs) right of the TIME dial
-            if (delaySyncSel) delaySyncSel->setBounds (ss.withSizeKeepingCentre (44, 36)); }
+          const int sw = 56;                                         // HZ/S switch strip (wide enough for the labels)
+          const int cw = (body.getWidth() - sw) / 4;                 // 4 encoders share the rest
+          auto timeCell = body.removeFromLeft (cw);
+          encRow (timeCell, { {"fx_tape_time","TIME"} });
+          { auto ss = body.removeFromLeft (sw);                      // HZ/S switch, pulled close to the TIME knob
+            if (delaySyncSel) delaySyncSel->setBounds (ss.getX() - 6, ss.getCentreY() - 18, sw - 2, 36); }
           encRow (body, { {"fx_tape_feedback","F.BACK"}, {"fx_tape_age","AGE"}, {"fx_tape_level","LEVEL"} }); }
 
         // ---- GATE: ON activator + PATTERN / LENGTH / DEPTH / TARGET encoders ----
@@ -2707,9 +2713,9 @@ void DigilordAudioProcessorEditor::resized()
         { auto sec = inner;
           sec.removeFromTop (3);                       // move the GATE label/row down a little
           rGateHd = sec.removeFromTop (14);
-          auto left = sec.removeFromLeft (34);         // match REVERB/DELAY -> ON aligns with M column
+          auto left = sec.removeFromLeft (46);         // wider column for the enlarged ON button
           mBtn (fid ("fx_gate_mute"),
-                juce::Rectangle<int> (left.getX() + 2, left.getCentreY() - 12, 30, 24), "ON", "on_blue");
+                juce::Rectangle<int> (left.getCentreX() - 22, left.getCentreY() - 18, 44, 36), "ON", "on_blue");   // 50% larger
           encRow (sec.reduced (2, 2), { {"fx_gate_pattern","RATE"}, {"fx_gate_length","WIDTH"},
                                         {"fx_gate_depth","DEPTH"}, {"fx_gate_target","TARGET"} }); }
     }
