@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.309  2026-12-24"
+#define DL_BUILD "v10.310  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1555,19 +1555,8 @@ void DigilordAudioProcessorEditor::resized()
         if (auto* sm = findCtl ("song_mode"))
         { if (sm->isButton) { sm->button.setButtonText ("SONG MODE"); sm->button.setBounds (sx, sy, 112, 26); } }
         sx += 122;
-        rSongPatTop = { sx, sy, 70, 26 };         // PATTERN / named-state box (painted) + draggable value
-        if (auto* sp = findCtl ("song_pattern"))
-        { sp->showLabel = false;
-          sp->slider.setSliderStyle (juce::Slider::LinearBarVertical);
-          sp->slider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 60, 22);
-          sp->slider.setColour (juce::Slider::backgroundColourId, juce::Colours::transparentBlack);
-          sp->slider.setColour (juce::Slider::thumbColourId,      juce::Colours::transparentBlack);
-          sp->slider.setColour (juce::Slider::trackColourId,      juce::Colours::transparentBlack);
-          sp->slider.setColour (juce::Slider::textBoxTextColourId,       dl::ink);
-          sp->slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-          sp->slider.setColour (juce::Slider::textBoxOutlineColourId,    juce::Colours::transparentBlack);
-          sp->slider.setBounds (rSongPatTop); }
-        sx += 80;
+        rSongPatTop = {};                         // PATTERN 1-16 selector removed (unused function)
+        if (auto* sp = findCtl ("song_pattern")) { sp->showLabel = false; sp->slider.setVisible (false); }
         // whole-device STATE name button (TAL-style: Save/Load/Show Folder + browse .digistate)
         rSongStateCap = { sx, sy - 11, 150, 10 };
         presetNameBtn[kStatePreset].setBounds (sx, sy, 150, 26);
