@@ -329,7 +329,7 @@ namespace dlscratch
                 {
                     const double hp = prevHandPos + hpStep * (double) (s + 1);
                     smHandPos += (hp - smHandPos) * posCoef;
-                    const double target = grabSmpPos - smHandPos * kSamplesPerRad;   // hand TRAVEL -> sample travel
+                    const double target = grabSmpPos + smHandPos * kSamplesPerRad;   // hand TRAVEL -> sample travel (fwd hand = fwd)
                     const double dl = (target - smplrPos) * manCoef;
                     smplrPos += dl;
                     while (smplrPos >= wrap) smplrPos -= wrap;
