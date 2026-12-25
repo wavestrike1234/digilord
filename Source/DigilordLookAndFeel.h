@@ -632,18 +632,7 @@ public:
                 const float tx = db.getX() + (db.getWidth()  - tw) * 0.5f;
                 const float ty = db.getY() + (db.getHeight() - th) * 0.5f;
                 g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-                const bool litNow = (light == 2);
-                g.setOpacity (litNow ? 1.0f : 0.68f);                // dim the rubber pads at rest
                 g.drawImage (img, tx, ty, tw, th, 0, frame * fh, fw, fh, false);
-                g.setOpacity (1.0f);
-                if (litNow)                                          // ON: brighten the pad as much as it takes to pop
-                {
-                    juce::Graphics::ScopedSaveState ss (g);
-                    const float sx = tw / (float) fw, sy = th / (float) fh;
-                    g.reduceClipRegion (img, juce::AffineTransform::scale (sx, sy).translated (tx, ty - (float) (frame * fh) * sy));
-                    g.setColour (juce::Colours::white.withAlpha (0.30f));   // additive glow, clipped to the pad's own shape
-                    g.fillRect (db);
-                }
                 return;
             }
         }
