@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.333  2026-12-24"
+#define DL_BUILD "v10.334  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -357,7 +357,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // SMPLR: latching toggle (persisted via param) - the deck plays the SAMPLE instrument's buffer
     scratchSmplrBtn.setClickingTogglesState (true);
     makeBacklit (scratchSmplrBtn, 0xff41d0c0);
-    scratchSmplrBtn.getProperties().set ("strip", "smplr");
+    scratchSmplrBtn.getProperties().set ("strip2", "smpl");   // two-frame max-brightness art (classic shows the label)
     scratchSmplrBtn.setTooltip ("SMPLR: the vinyl plays the SAMPLE instrument's sample (one rotation = whole sample, loops at the end).");
     smplrAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "scratch_smplr", scratchSmplrBtn);
     tapeSlot.addChildComponent (scratchSmplrBtn);

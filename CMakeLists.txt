@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.333.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.334.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -124,7 +124,16 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn/triplet.png
   Source/btn/undo.png
   Source/btn/vinyl.png
-  Source/btn/auto.png)
+  Source/btn/auto.png
+  # Two-frame (off/on) max-brightness button pack
+  Source/btn2/clr_smp_off.png Source/btn2/clr_smp_on.png
+  Source/btn2/rev_off.png     Source/btn2/rev_on.png
+  Source/btn2/rand_off.png    Source/btn2/rand_on.png
+  Source/btn2/gate_off.png    Source/btn2/gate_on.png
+  Source/btn2/save_off.png    Source/btn2/save_on.png
+  Source/btn2/reset_off.png   Source/btn2/reset_on.png
+  Source/btn2/gen_off.png     Source/btn2/gen_on.png
+  Source/btn2/smpl_off.png    Source/btn2/smpl_on.png)
 set_target_properties(DigilordSamples PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 target_sources(DIGILORD PRIVATE

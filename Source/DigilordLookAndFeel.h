@@ -531,6 +531,15 @@ public:
         return juce::ImageCache::getFromMemory (data, sz);   // ImageCache de-dupes by data
     }
 
+    // Two-frame max-brightness button pack: separate off/on images (not stacked). Pick by state.
+    static juce::Image stripFor2 (const juce::String& name, bool on)
+    {
+        int sz = 0;
+        const char* data = BinaryData::getNamedResource ((name + (on ? "_on_png" : "_off_png")).toRawUTF8(), sz);
+        if (data == nullptr || sz == 0) return {};
+        return juce::ImageCache::getFromMemory (data, sz);
+    }
+
     // Map a filmstrip name to a short text label for the CLASSIC (text) skin.
     static juce::String classicStripLabel (const juce::String& s)
     {
@@ -540,6 +549,8 @@ public:
         if (s == "tl_stop"  || s == "t_stop")    return "STOP";
         if (s == "gen1")    return "1";
         if (s == "geninf")  return juce::String::fromUTF8 ("\xE2\x88\x9E");   // infinity symbol
+        if (s == "clr_smp") return "CLR SMP";
+        if (s == "smpl")    return "SMPL";
         if (s == "m_off")   return "M OFF";
         if (s == "s_off")   return "S OFF";
         if (s == "mute")    return "M";
@@ -613,6 +624,25 @@ public:
                 classicBevel (g, r, false);          // raised
             }
             return;
+        }
+        // ---- TWO-FRAME PACK (opt-in via "strip2"): off/on max-brightness rubber caps ----
+        if (b.getProperties().contains ("strip2"))
+        {
+            const auto bc = b.findColour (juce::TextButton::buttonColourId);
+            const bool isOn = b.getToggleState() || bc == dl::orange || bc == dl::orangeLit;
+            auto img = stripFor2 (b.getProperties()["strip2"].toString(), isOn);
+            if (img.isValid())
+            {
+                auto db = b.getLocalBounds().toFloat();
+                const float fa = (float) img.getWidth() / (float) img.getHeight();
+                float tw = db.getWidth(), th = tw / fa;
+                if (th > db.getHeight()) { th = db.getHeight(); tw = th * fa; }
+                const float tx = db.getX() + (db.getWidth()  - tw) * 0.5f;
+                const float ty = db.getY() + (db.getHeight() - th) * 0.5f;
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+                g.drawImage (img, tx, ty, tw, th, 0, 0, img.getWidth(), img.getHeight(), false);
+                return;
+            }
         }
         // ---- PRE-RENDERED ART (opt-in via the "strip" property): pick the frame from the filmstrip by
         //      light state (dim at rest, lit when active) and press. Label/symbol is baked into the art. ----
@@ -723,6 +753,8 @@ public:
             juce::String t;
             if (b.getProperties().contains ("strip"))                     // strip label wins over hidden text
                 t = classicStripLabel (b.getProperties()["strip"].toString());
+            else if (b.getProperties().contains ("strip2"))
+                t = classicStripLabel (b.getProperties()["strip2"].toString());
             else
                 t = b.getButtonText();
             if (b.getProperties().contains ("noteglyph")) t = "N";
@@ -747,7 +779,7 @@ public:
             g.drawFittedText (dl::classicCase (t), bounds, juce::Justification::centred, 1, 1.0f);
             return;
         }
-        if (b.getProperties().contains ("strip")) return;   // label is baked into the filmstrip art
+        if (b.getProperties().contains ("strip") || b.getProperties().contains ("strip2")) return;   // label is baked into the art
         if (b.getProperties().contains ("noteglyph"))
         {
             drawNoteGlyph (g, b, (int) b.getProperties()["noteglyph"], backlitOn (b, isDown));
