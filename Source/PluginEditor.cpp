@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.332  2026-12-24"
+#define DL_BUILD "v10.333  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2369,15 +2369,15 @@ void DigilordAudioProcessorEditor::resized()
                 ctls[bbi]->button.getProperties().set ("strip", "bounce");
             placeCtl (byId ("break_bounce_time"), slot (C[4], 1, 3), "TIME");
             { auto sr = slot (C[4], 2, 3);
-              const int gap = 5;
-              const int bh = juce::jmin (sr.getHeight() - 2, 24);              // real button height (not placeCtl's ~10px)
-              const int bw = juce::jmax (30, (int) (sr.getWidth() * 0.40f));
+              const int gap = 6;
+              const int bh = juce::jmin (sr.getHeight() + 8, 34);              // bigger buttons (were capped at 24)
+              const int bw = (sr.getWidth() - gap) / 2;                        // two equal buttons filling the row
               const int x0 = sr.getCentreX() - (bw * 2 + gap) / 2;             // centered under the TIME readout
-              const int by = sr.getY() - 14;                                   // moved up, closer under the TIME readout
+              const int by = sr.getY() - 16;
               auto placeSmpBtn = [this] (int idx, juce::Rectangle<int> b, const char* lbl, const char* strip = nullptr) {
                   if (idx < 0) return; auto& c = *ctls[idx]; c.button.setButtonText (lbl); c.button.setBounds (b);
                   if (strip) c.button.getProperties().set ("strip", strip); };
-              placeSmpBtn (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYN", "sync");
+              placeSmpBtn (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYNC", "sync");
               placeSmpBtn (byId ("break_bounce_rev"),  { x0 + bw + gap, by, bw, bh }, "REV", "rev"); }
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
