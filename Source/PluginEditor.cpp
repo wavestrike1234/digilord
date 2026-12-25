@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.324  2026-12-24"
+#define DL_BUILD "v10.325  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -371,6 +371,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         scratchCueBtn[i].getProperties().set ("cuecol", (int) kCueCol[i]);   // CLASSIC: colour the face
         scratchCueBtn[i].setTooltip ("Hot cue " + juce::String (i + 1) + ": play the sample from marker " + juce::String (i + 1) + ".");
         scratchCueBtn[i].onClick = [this, i] { proc.uiScratchCueReq.store (proc.apvts.getRawParameterValue (kCueParam[i])->load()); };
+        scratchCueBtn[i].addMouseListener (this, false);   // right-click -> backwards-scratch sweep (handled in mouseDown)
         tapeSlot.addChildComponent (scratchCueBtn[i]);
     }
     scratchToggle.setClickingTogglesState (true);
@@ -4344,6 +4345,14 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::rollHandleRect() const
 
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
+    // right-click a hot cue -> fast BACKWARDS scratch to that marker (instead of an instant jump)
+    for (int i = 0; i < 4; ++i)
+        if (e.eventComponent == &scratchCueBtn[i] && e.mods.isRightButtonDown())
+        {
+            static const char* cueP[4] = { "scratch_cue1", "scratch_cue2", "scratch_cue3", "scratch_cue4" };
+            proc.uiScratchCueSweep.store (proc.apvts.getRawParameterValue (cueP[i])->load());
+            return;
+        }
     // the UI is painted in design space and scaled to the window, so map the
     // click back into design coordinates before hit-testing the painted grid
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());

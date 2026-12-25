@@ -49,6 +49,8 @@ namespace dlscratch
         double smplrAngle = 0.0;        // platter angle (rad) while free-running at 33 1/3 rpm
         bool   wasGrabS = false; double grabSmpPos = 0.0;   // grab anchor for velocity scrubbing
         float  smplrCueReq = -1.0f;     // >=0: jump the cursor to this 0..1 position next block (hot cue)
+        float  smplrSweepReq = -1.0f;   // >=0: fast BACKWARDS scratch sweep to this 0..1 position (right-click cue)
+        double sweepTarget = -1.0, sweepRate = 0.0; int sweepLeft = 0;   // active backwards sweep
         void   setSmplrSample (const float* d, int nSamp, double rate) { smpData = d; smpLen = nSamp; smpRate = rate > 0 ? rate : sr; }
         float  smplrNormPos() const { return (smpLen > 1) ? (float) juce::jlimit (0.0, 1.0, smplrPos / (double) (smpLen - 1)) : -1.0f; }
 
@@ -284,20 +286,40 @@ namespace dlscratch
         // it blends the deck (A) against the dry/other audio (B).
         void processSmplr (float* L_, float* R_, int n, bool grab, float handPos, float handGate, bool play, bool bMix, float xfPos)
         {
-            if (smplrCueReq >= 0.0f) { smplrPos = juce::jlimit (0.0, (double) (smpLen - 1), (double) smplrCueReq * (smpLen - 1)); smplrCueReq = -1.0f; }
+            if (smplrCueReq >= 0.0f) { smplrPos = juce::jlimit (0.0, (double) (smpLen - 1), (double) smplrCueReq * (smpLen - 1)); smplrCueReq = -1.0f; sweepTarget = -1.0; }
             const double wrap = (double) smpLen;
             const double adv  = juce::jmax (1.0e-6, smpRate / sr);                               // natural-pitch forward rate
             const double kSamplesPerRad = smpRate * 1.8 / juce::MathConstants<double>::twoPi;    // 1 hand rev = 1.8 s of sample
             const double rpmInc = juce::MathConstants<double>::twoPi * (100.0 / 3.0 / 60.0) / sr; // 33 1/3 rpm platter spin / sample
             if (grab && ! wasGrabS) { grabSmpPos = smplrPos; prevHandPos = 0.0; smHandPos = 0.0; }
             wasGrabS = grab;
+            // right-click cue: start a ~0.25 s BACKWARDS scratch to the marker, but only when the playhead is to its right
+            if (smplrSweepReq >= 0.0f)
+            {
+                const double tgt = juce::jlimit (0.0, (double) (smpLen - 1), (double) smplrSweepReq * (smpLen - 1));
+                if (smplrPos > tgt + 1.0)
+                { sweepLeft = juce::jmax (1, (int) (0.25 * sr)); sweepTarget = tgt; sweepRate = (smplrPos - tgt) / (double) sweepLeft; }
+                else { smplrPos = tgt; sweepTarget = -1.0; }   // already left of the cue -> just jump
+                smplrSweepReq = -1.0f;
+            }
             const double hpStep  = (grab && n > 0) ? ((double) handPos - prevHandPos) / (double) n : 0.0;
             const double posCoef = 1.0 - std::exp (-1.0 / (0.022 * sr));   // position smoothing (same as buffer scrub)
             const double manCoef = 1.0 - std::exp (-1.0 / (0.014 * sr));   // read-head glide
             for (int s = 0; s < n; ++s)
             {
+                const bool sweeping = (sweepTarget >= 0.0);
                 float moveGate = 1.0f;
-                if (grab)
+                if (sweeping)
+                {
+                    // backwards scratch toward the cue (fast but not instant); plays the audio in reverse
+                    smplrPos -= sweepRate;
+                    --sweepLeft;
+                    if (smplrPos <= sweepTarget || sweepLeft <= 0) { smplrPos = sweepTarget; sweepTarget = -1.0; }
+                    curSpeed = (float) (-sweepRate);
+                    moveSm += (1.0f - moveSm) * 0.2f;   // audible scratch
+                    moveGate = moveSm;
+                }
+                else if (grab)
                 {
                     const double hp = prevHandPos + hpStep * (double) (s + 1);
                     smHandPos += (hp - smHandPos) * posCoef;
@@ -324,7 +346,7 @@ namespace dlscratch
                 const int   i1 = juce::jmin (smpLen - 1, i0 + 1);
                 const float fr = (float) (smplrPos - (double) i0);
                 const float smp = smpData[i0] * (1.0f - fr) + smpData[i1] * fr;
-                const float deck = ((play || grab) ? smp : 0.0f) * moveGate;   // deck is silent unless playing or scrubbing
+                const float deck = ((play || grab || sweeping) ? smp : 0.0f) * moveGate;   // silent unless playing, scrubbing or sweeping
                 xfSm += (handGate - xfSm) * 0.05f;
                 const float inL = L_[s], inR = R_[s];                        // dry / other audio
                 if (bMix)

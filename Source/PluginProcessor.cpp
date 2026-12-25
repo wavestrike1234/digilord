@@ -3230,6 +3230,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         scratch.smplr = getParam ("scratch_smplr") > 0.5f;
         if (scratch.smplr) scratch.setSmplrSample (sampler.data(), sampler.numSamples(), sampler.getFileRate());
         { const float cue = uiScratchCueReq.exchange (-1.0f); if (cue >= 0.0f) scratch.smplrCueReq = cue; }
+        { const float sw  = uiScratchCueSweep.exchange (-1.0f); if (sw >= 0.0f) scratch.smplrSweepReq = sw; }
         if (shown)
         {
         const bool grab    = uiScratchGrabbed.load()     && (seqRun || scratch.smplr);   // SMPLR scrubs anytime
