@@ -235,6 +235,15 @@ namespace dlp
         { "scratch_lfo_link", "Scratch LFO Link", "Scratch", "MISC", "LINK", Choice, 0.0f, 1.0f, 1.0f },   // 1 = DEPTH slows LFO to hold pitch; 0 = independent -> default on
         { "scratch_lfo_random", "Scratch LFO Random", "Scratch", "MISC", "RND", Button, 0.0f, 1.0f, 0.0f },
         { "scratch_smplr", "Scratch Sampler Mode", "Scratch", "MISC", "SMPLR", Button, 0.0f, 1.0f, 0.0f },   // deck plays the SAMPLE instrument's buffer
+        { "scratch_xfade", "Scratch Crossfader", "Scratch", "MISC", "XFADE", Knob, 0.0f, 1.0f, 0.0f },       // vinyl crossfader (host-mappable)
+        { "scratch_grab", "Scratch Grab", "Scratch", "MISC", "GRAB", Button, 0.0f, 1.0f, 0.0f },             // turntable click-down (hold to scratch)
+        { "scratch_jog", "Scratch Jog", "Scratch", "MISC", "JOG", Knob, 0.0f, 1.0f, 0.5f },                  // turntable motion (platter angle)
+        { "scratch_auto_scratch", "Scratch Auto Scratch", "Scratch", "MISC", "AUTO", Button, 0.0f, 1.0f, 0.0f },
+        { "scratch_bmix", "Scratch B Mix", "Scratch", "MISC", "B", Button, 0.0f, 1.0f, 0.0f },
+        { "scratch_cue1_hit", "Scratch Cue 1 Trigger", "Scratch", "CUE", "HIT 1", Button, 0.0f, 1.0f, 0.0f },
+        { "scratch_cue2_hit", "Scratch Cue 2 Trigger", "Scratch", "CUE", "HIT 2", Button, 0.0f, 1.0f, 0.0f },
+        { "scratch_cue3_hit", "Scratch Cue 3 Trigger", "Scratch", "CUE", "HIT 3", Button, 0.0f, 1.0f, 0.0f },
+        { "scratch_cue4_hit", "Scratch Cue 4 Trigger", "Scratch", "CUE", "HIT 4", Button, 0.0f, 1.0f, 0.0f },
         { "scratch_cue1", "Scratch Cue 1", "Scratch", "CUE", "CUE 1", Knob, 0.0f, 1.0f, 0.0f },
         { "scratch_cue2", "Scratch Cue 2", "Scratch", "CUE", "CUE 2", Knob, 0.0f, 1.0f, 0.25f },
         { "scratch_cue3", "Scratch Cue 3", "Scratch", "CUE", "CUE 3", Knob, 0.0f, 1.0f, 0.5f },

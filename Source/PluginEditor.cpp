@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.328  2026-12-24"
+#define DL_BUILD "v10.329  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -352,7 +352,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scratchAutoScratchBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
     scratchAutoScratchBtn.getProperties().set ("strip", "auto");   // AUTO keycap
     scratchAutoScratchBtn.setTooltip ("AUTO: the record rocks back and forth on the LFO.");
-    scratchAutoScratchBtn.onClick = [this] { proc.uiScratchAutoScratch.store (scratchAutoScratchBtn.getToggleState()); };
+    scratchAutoAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "scratch_auto_scratch", scratchAutoScratchBtn);
     tapeSlot.addChildComponent (scratchAutoScratchBtn);
     // SMPLR: latching toggle (persisted via param) - the deck plays the SAMPLE instrument's buffer
     scratchSmplrBtn.setClickingTogglesState (true);
@@ -382,7 +382,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         showScratch = scratchToggle.getToggleState();
         if (showScratch)   // deck popping back out -> reset the crossfader to the default (left / open)
-        { scratchXfader.setValue (0.0, juce::dontSendNotification); proc.uiScratchXfade.store (1.0f); }
+            scratchXfader.setValue (0.0, juce::sendNotificationSync);   // updates the param + atomics via onValueChange
     };
     addChildComponent (scratchToggle);
     scratchToggle.setVisible (proc.kDjEnabled);   // DJ deck shelved: hide the button (panel can't slide in)
@@ -399,11 +399,14 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         proc.uiScratchXfade.store (juce::jmax (0.0f, 1.0f - 2.0f * (float) scratchXfader.getValue()));
         proc.uiScratchXfadePos.store ((float) scratchXfader.getValue());   // raw A..B for B-mix blend
     };
+    // bind the crossfader to a real parameter so the host (Ableton Configure / MIDI map) can control it
+    scratchXfadeAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+        proc.apvts, "scratch_xfade", scratchXfader);
     tapeSlot.addChildComponent (scratchXfader);
     // B / MIX switch: lights when on, blends the record (A) against the rest of the mix (B). AUTO scratch only.
     scratchBBtn.setClickingTogglesState (true);
     scratchBBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-    scratchBBtn.onClick = [this] { proc.uiScratchBMix.store (scratchBBtn.getToggleState() ? 1.0f : 0.0f); };
+    scratchBAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "scratch_bmix", scratchBBtn);
     tapeSlot.addChildComponent (scratchBBtn);
 
     // AUTO record-LFO: rate encoder (clock divisions) + RECENTER encoder + RANDOM button
@@ -4890,15 +4893,10 @@ void DigilordAudioProcessorEditor::timerCallback()
         }
         proc.uiScratchShown.store (scratchSlide > 0.5f);   // influence cuts off as the deck slides away
         const bool autoGate = proc.uiScratchAutoGate.load();
-        const bool autoScr  = proc.uiScratchAutoScratch.load();
-        scratchDisplay.setEffectActive (autoGate || autoScr || proc.uiScratchGrabbed.load());
-        // keep the toggle buttons in sync with the stored state (e.g. after a preset recall)
-        if (scratchAutoGateBtn.getToggleState()    != autoGate) scratchAutoGateBtn.setToggleState (autoGate, juce::dontSendNotification);
-        if (scratchAutoScratchBtn.getToggleState() != autoScr)  scratchAutoScratchBtn.setToggleState (autoScr, juce::dontSendNotification);
-        // B/MIX switch is live only in AUTO scratch; leaving AUTO scratch turns it off
-        scratchBBtn.setEnabled (autoScr);
-        if (! autoScr && scratchBBtn.getToggleState())
-        { scratchBBtn.setToggleState (false, juce::dontSendNotification); proc.uiScratchBMix.store (0.0f); }
+        const bool autoScr  = proc.getParam ("scratch_auto_scratch") > 0.5f;
+        scratchDisplay.setEffectActive (autoGate || autoScr || proc.uiScratchGrabbed.load() || proc.getParam ("scratch_grab") > 0.5f);
+        // AUTO SCRATCH / B buttons stay in sync through their parameter attachments (host + preset safe).
+        // B now works in every mode, so it is always enabled.
         // with AUTO GATE on, the crossfader handle follows the gate database (value = 1 - openness)
         if (autoGate) scratchXfader.setValue (0.5f - 0.5f * proc.uiScratchXfadeNow.load(), juce::dontSendNotification);   // handle stays in the active A..centre half
         if (scratchSlide > 0.001f) tapeSlot.repaint();

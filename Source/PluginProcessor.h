@@ -123,6 +123,7 @@ public:
     std::atomic<bool>  uiScratchSmplr { false };  // SMPLR mode: deck plays the SAMPLE instrument's buffer
     std::atomic<float> uiScratchCueReq { -1.0f }; // >=0: hot-cue request (0..1 sample position), consumed by the engine
     std::atomic<float> uiScratchCueSweep { -1.0f }; // >=0: backwards-scratch sweep to this cue (right-click)
+    bool scratchCueHitPrev[4] { false, false, false, false };   // rising-edge detect for host-mappable cue triggers
     std::atomic<float> uiScratchSmplrPos { -1.0f }; // engine -> UI: current SMPLR play cursor (0..1), -1 when idle
     std::atomic<float> uiScratchAngle  { 0.0f };  // accumulated platter angle (rad) for the display
     // DJ SCRATCH deck is SHELVED for now: the button is hidden and the engine is skipped entirely (zero DSP,

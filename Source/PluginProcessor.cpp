@@ -3233,8 +3233,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         { const float sw  = uiScratchCueSweep.exchange (-1.0f); if (sw >= 0.0f) scratch.smplrSweepReq = sw; }
         if (shown)
         {
-        const bool grab    = uiScratchGrabbed.load()     && (seqRun || scratch.smplr);   // SMPLR scrubs anytime
-        const bool autoScr = uiScratchAutoScratch.load() && seqRun && ! scratch.smplr;   // no LFO in SMPLR mode
+        // turntable: a mouse grab OR the host-mappable GRAB button, with the hand angle from the mouse or the JOG param
+        const bool paramGrab = getParam ("scratch_grab") > 0.5f;
+        const bool grab    = (uiScratchGrabbed.load() || paramGrab) && (seqRun || scratch.smplr);
+        const bool autoScr = getParam ("scratch_auto_scratch") > 0.5f && seqRun && ! scratch.smplr;   // no LFO in SMPLR mode
+        const float scratchHand = uiScratchGrabbed.load() ? uiScratchPos.load()
+                                : (getParam ("scratch_jog") - 0.5f) * juce::MathConstants<float>::twoPi * 2.0f;   // JOG -> +/-2 revs
         const bool autoGt  = uiScratchAutoGate.load()    && seqRun;
         const double beatsPerSample = juce::jlimit (40.0, 220.0, tempo) / 60.0 / juce::jmax (1.0, sampleRate);
         // scratch clock: lock to the song beat when the transport plays, free-run otherwise, so the
@@ -3278,14 +3282,21 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // (pitch) is unchanged. With LINK off, DEPTH and the LFO are independent (depth changes pitch).
         if (getParam ("scratch_lfo_link") > 0.5f)
             scratch.autoRate *= 0.5f / scratch.autoScrub;
-        const bool  bMix  = uiScratchBMix.load() > 0.5f;   // B-mix: crossfader blends deck (A) vs dry main mix (B)
+        const bool  bMix  = getParam ("scratch_bmix") > 0.5f;   // B-mix: crossfader blends deck (A) vs dry main mix (B)
+        // host-mappable cue triggers: a rising edge on scratch_cueN_hit jumps SMPLR playback to marker N
+        { static const char* hitP[4] = { "scratch_cue1_hit", "scratch_cue2_hit", "scratch_cue3_hit", "scratch_cue4_hit" };
+          static const char* posP[4] = { "scratch_cue1", "scratch_cue2", "scratch_cue3", "scratch_cue4" };
+          for (int i = 0; i < 4; ++i)
+          { const bool hi = getParam (hitP[i]) > 0.5f;
+            if (hi && ! scratchCueHitPrev[i]) scratch.smplrCueReq = getParam (posP[i]);
+            scratchCueHitPrev[i] = hi; } }
         const float xfPos = uiScratchXfadePos.load();      // raw crossfader 0 = A .. 1 = B
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
-                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos, seqRun);
+                             grab, scratchHand, handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos, seqRun);
         else if (mainBus.getNumChannels() == 1)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
-                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos, seqRun);
+                             grab, scratchHand, handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos, seqRun);
         scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
         uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow the gate in AUTO
         uiScratchSmplrPos.store (scratch.smplr ? scratch.smplrNormPos() : -1.0f);   // cursor -> UI
@@ -3296,7 +3307,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         if (scratch.smplr && uiScratchShown.load())
             uiScratchAngle.store ((float) scratch.smplrAngle);                       // SMPLR: platter spins at 33 1/3 rpm while playing
-        else if (uiScratchAutoScratch.load() && uiScratchShown.load())
+        else if (getParam ("scratch_auto_scratch") > 0.5f && uiScratchShown.load())
             uiScratchAngle.store (scratch.autoPos * scratch.autoScrub * 0.1745f);   // rock LOCKED to the audio swing (full turn at max depth)
         // (grabbed -> the display uses handAngle directly; idle -> the stored angle just holds)
     }
