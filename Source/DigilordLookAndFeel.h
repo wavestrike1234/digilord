@@ -625,7 +625,7 @@ public:
                 // light level is independent of the press row: 0 off (no colour), 1 dim (hover), 2 lit (on)
                 const auto bc = b.findColour (juce::TextButton::buttonColourId);
                 const bool isOn = b.getToggleState() || bc == dl::orange || bc == dl::orangeLit;
-                const int light = isOn ? 2 : (b.isOver() ? 1 : 0);
+                const int light = isOn ? 2 : 0;   // two states only: 0 off (no colour), 2 lit (on)
                 const int frame = light + 3 * (isDown ? 1 : 0);
                 // fit the frame inside the button KEEPING its aspect ratio (never stretch)
                 auto db = b.getLocalBounds().toFloat();
