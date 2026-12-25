@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.335  2026-12-24"
+#define DL_BUILD "v10.336  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -337,8 +337,24 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // ---- DJ SCRATCH deck (slides in over the TAPE slot) ----
     tapeSlot.addChildComponent (scratchDisplay);
     scratchDisplay.anglePhaseSource = [this] { return proc.uiScratchAngle.load(); };
-    scratchDisplay.onScratch    = [this] (float pos) { proc.uiScratchGrabbed.store (true);  proc.uiScratchPos.store (pos); };
-    scratchDisplay.onScratchEnd = [this] { proc.uiScratchGrabbed.store (false); proc.uiScratchPos.store (0.0f); };
+    scratchDisplay.onScratch    = [this] (float pos)
+    {
+        proc.uiScratchGrabbed.store (true);  proc.uiScratchPos.store (pos);
+        // also drive the host-mappable params (with gestures) so Ableton Configure learns the turntable by moving it
+        if (auto* g = proc.apvts.getParameter ("scratch_grab"))
+        { if (! scratchGrabGesture) { g->beginChangeGesture(); scratchGrabGesture = true; } g->setValueNotifyingHost (1.0f); }
+        if (auto* j = proc.apvts.getParameter ("scratch_jog"))
+        { if (! scratchJogGesture) { j->beginChangeGesture(); scratchJogGesture = true; }
+          float frac = pos / juce::MathConstants<float>::twoPi; frac -= std::floor (frac); j->setValueNotifyingHost (frac); }
+    };
+    scratchDisplay.onScratchEnd = [this]
+    {
+        proc.uiScratchGrabbed.store (false); proc.uiScratchPos.store (0.0f);
+        if (auto* g = proc.apvts.getParameter ("scratch_grab"))
+        { g->setValueNotifyingHost (0.0f); if (scratchGrabGesture) { g->endChangeGesture(); scratchGrabGesture = false; } }
+        if (auto* j = proc.apvts.getParameter ("scratch_jog"))
+        { if (scratchJogGesture) { j->endChangeGesture(); scratchJogGesture = false; } }
+    };
     // AUTO = momentary: HOLD it to run the automatic scratch while the main mix is muted (only the
     // scratch buffer is heard); release to return to the live mix. MANUAL has no button - grab the
     // record with the mouse to scratch the buffer for as long as you hold (see scratchDisplay.onScratch).
