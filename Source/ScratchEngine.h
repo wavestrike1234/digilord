@@ -249,14 +249,15 @@ namespace dlscratch
                         moveSm += (juce::jlimit (0.0f, 1.0f, std::abs (spdSm) / 0.05f) - moveSm) * 0.08f;
                         amp *= moveSm;
                     }
-                    if (bMix && autoScratch)
+                    if (bMix)
                     {
-                        // B-MIX (AUTO scratch only): crossfader blends the RECORD (A) against the dry mix (B).
+                        // B-MIX: the crossfader blends the RECORD (A) against the dry main mix (B).
                         // A (xfPos 0) = all scratch, B (xfPos 1) = all dry mix, with a blend in between.
                         bPosSm += (xfPos - bPosSm) * 0.05f;
-                        const float aG = (1.0f - bPosSm) * kRecGain, bG = bPosSm;   // record 10% quieter
-                        L_[s] = readBehind (0, lag) * gateSm * aG + inL * bG;
-                        R_[s] = readBehind (1, lag) * gateSm * aG + inR * bG;
+                        const float aG = 1.0f - bPosSm, bG = bPosSm;
+                        const float mv = manualGrab ? moveSm : 1.0f;               // keep the manual move-gate on the A side
+                        L_[s] = readBehind (0, lag) * gateSm * kRecGain * mv * aG + inL * bG;
+                        R_[s] = readBehind (1, lag) * gateSm * kRecGain * mv * aG + inR * bG;
                     }
                     else
                     {
@@ -272,8 +273,13 @@ namespace dlscratch
                     else            { lag = 0.0;  bl = L_[s];               br = R_[s]; }
                     gateSm += (1.0f - gateSm) * 0.05f; spdSm += (1.0f - spdSm) * 0.1f; moveSm += (0.0f - moveSm) * 0.1f;
                     curSpeed = 1.0f; curGate = handGate; autoPos = 0.0f;
-                    L_[s] = bl * xfSm;
-                    R_[s] = br * xfSm;
+                    if (bMix)   // B lets the dry main mix through even when the fader cuts the deck
+                    {
+                        bPosSm += (xfPos - bPosSm) * 0.05f;
+                        L_[s] = bl * (1.0f - bPosSm) + inL * bPosSm;
+                        R_[s] = br * (1.0f - bPosSm) + inR * bPosSm;
+                    }
+                    else { L_[s] = bl * xfSm; R_[s] = br * xfSm; }
                 }
                 if (! freeze) writeIdx = (writeIdx + 1) % L;   // frozen snapshot while the hand is down
             }
