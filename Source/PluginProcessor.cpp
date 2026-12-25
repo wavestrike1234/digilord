@@ -3281,10 +3281,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const float xfPos = uiScratchXfadePos.load();      // raw crossfader 0 = A .. 1 = B
         if (mainBus.getNumChannels() >= 2)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
-                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos);
+                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos, seqRun);
         else if (mainBus.getNumChannels() == 1)
             scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
-                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos);
+                             grab, uiScratchPos.load(), handGate, autoScr, autoGt, active, beatPos0, beatsPerSample, bMix, xfPos, seqRun);
         scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
         uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow the gate in AUTO
         uiScratchSmplrPos.store (scratch.smplr ? scratch.smplrNormPos() : -1.0f);   // cursor -> UI
@@ -3293,7 +3293,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     // DJ SCRATCH platter angle for the display: the record only MOVES when scratched - it rocks back and
     // forth with the AUTO-SCRATCH LFO (left side up on the rise), follows the hand when grabbed, else holds.
     {
-        if (uiScratchAutoScratch.load() && uiScratchShown.load())
+        if (scratch.smplr && uiScratchShown.load())
+            uiScratchAngle.store ((float) scratch.smplrAngle);                       // SMPLR: platter spins at 33 1/3 rpm while playing
+        else if (uiScratchAutoScratch.load() && uiScratchShown.load())
             uiScratchAngle.store (scratch.autoPos * scratch.autoScrub * 0.1745f);   // rock LOCKED to the audio swing (full turn at max depth)
         // (grabbed -> the display uses handAngle directly; idle -> the stored angle just holds)
     }
