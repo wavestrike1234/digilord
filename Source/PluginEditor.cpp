@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.336  2026-12-24"
+#define DL_BUILD "v10.337  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1078,9 +1078,17 @@ DigilordAudioProcessorEditor::~DigilordAudioProcessorEditor()
 //==============================================================================
 void DigilordAudioProcessorEditor::buildControls()
 {
+    // host-mapping-only params: they mirror existing widgets or are read directly, so they must NOT
+    // get an auto-generated on-screen control (that produced duplicate buttons in the TAPE/vinyl panels)
+    static const std::set<juce::String> kNoUiParams = {
+        "tape_stop", "tape_reverse", "tape_stut_16", "tape_stut_8", "tape_stut_4", "tape_stut_2", "tape_stut_bar",
+        "scratch_grab", "scratch_jog", "scratch_auto_scratch", "scratch_bmix", "scratch_xfade",
+        "scratch_cue1_hit", "scratch_cue2_hit", "scratch_cue3_hit", "scratch_cue4_hit"
+    };
     for (int i = 0; i < dlp::NUM_PARAMS; ++i)
     {
         const auto& d = dlp::PARAMS[i];
+        if (kNoUiParams.count (juce::String (d.id))) continue;   // no generic control for host-only params
         auto* c = new Ctl();
         c->def = i;
         c->isButton = (d.kind == dlp::Button);
