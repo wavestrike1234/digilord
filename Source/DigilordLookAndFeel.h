@@ -779,7 +779,14 @@ public:
             g.drawFittedText (dl::classicCase (t), bounds, juce::Justification::centred, 1, 1.0f);
             return;
         }
-        if (b.getProperties().contains ("strip") || b.getProperties().contains ("strip2")) return;   // label is baked into the art
+        if (b.getProperties().contains ("strip")) return;   // label is baked into the filmstrip art
+        if (b.getProperties().contains ("strip2"))
+        {
+            const auto bc2 = b.findColour (juce::TextButton::buttonColourId);
+            const bool on2 = b.getToggleState() || bc2 == dl::orange || bc2 == dl::orangeLit;
+            if (stripFor2 (b.getProperties()["strip2"].toString(), on2).isValid()) return;   // art present -> baked label
+            // art missing (stale binary data): fall through and draw the text as a fallback
+        }
         if (b.getProperties().contains ("noteglyph"))
         {
             drawNoteGlyph (g, b, (int) b.getProperties()["noteglyph"], backlitOn (b, isDown));
