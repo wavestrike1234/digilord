@@ -622,7 +622,10 @@ public:
             if (img.isValid())
             {
                 const int fw = img.getWidth(), fh = img.getHeight() / 6;
-                const int light = backlitOn (b, isDown) ? 2 : 1;      // 0 off, 1 dim, 2 lit
+                // light level is independent of the press row: 0 off (no colour), 1 dim (hover), 2 lit (on)
+                const auto bc = b.findColour (juce::TextButton::buttonColourId);
+                const bool isOn = b.getToggleState() || bc == dl::orange || bc == dl::orangeLit;
+                const int light = isOn ? 2 : (b.isOver() ? 1 : 0);
                 const int frame = light + 3 * (isDown ? 1 : 0);
                 // fit the frame inside the button KEEPING its aspect ratio (never stretch)
                 auto db = b.getLocalBounds().toFloat();
