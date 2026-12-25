@@ -3183,10 +3183,17 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.hiss      = getParam ("tape_hiss");
     mp.analog    = getParam ("master_analog");
     mp.stretch   = getParam ("tape_stretch");
-    mp.tapeStop  = uiTapeStopped.load();
-    mp.tapeRev   = uiTapeRev.load();
+    mp.tapeStop  = uiTapeStopped.load() || getParam ("tape_stop") > 0.5f;        // merge mouse + host-mappable params
+    mp.tapeRev   = uiTapeRev.load()     || getParam ("tape_reverse") > 0.5f;
     mp.tapeStopTime = uiTapeStopTime.load();
-    mp.tapeStutter  = uiTapeStutter.load();
+    { int stut = uiTapeStutter.load();
+      if (stut == 0)
+      {   if      (getParam ("tape_stut_16")  > 0.5f) stut = 1;
+          else if (getParam ("tape_stut_8")   > 0.5f) stut = 2;
+          else if (getParam ("tape_stut_4")   > 0.5f) stut = 3;
+          else if (getParam ("tape_stut_2")   > 0.5f) stut = 4;
+          else if (getParam ("tape_stut_bar") > 0.5f) stut = 5; }
+      mp.tapeStutter = stut; }
     mp.tempo        = tempo;
     mp.tapeDragging = uiTapeDragging.load();
     mp.tapeDragSpeed = uiTapeDragSpeed.load();
