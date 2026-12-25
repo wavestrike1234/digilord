@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.323  2026-12-24"
+#define DL_BUILD "v10.324  2026-12-24"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3599,9 +3599,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             g.setColour (dl::green);  g.drawText ("S", sx + 2, wave.getBottom() - 13, 14, 11, juce::Justification::left);
             g.setColour (dl::orange); g.drawText ("E", ex - 14, wave.getBottom() - 13, 12, 11, juce::Justification::right);
 
-            // 4 hot-cue markers (coloured flags matching the vinyl cue buttons 1-4)
+            // 4 hot-cue markers (coloured flags matching the vinyl cue buttons 1-4) - only in SMPLR mode
             static const juce::uint32 cueCol[4] = { 0xffe53935, 0xffffb300, 0xff43a047, 0xff1e88e5 };
-            for (int ci = 0; ci < 4; ++ci)
+            const bool smplrOn = proc.getParam ("scratch_smplr") > 0.5f;
+            for (int ci = 0; smplrOn && ci < 4; ++ci)
             {
                 const juce::String cid = "scratch_cue" + juce::String (ci + 1);
                 const int mx = wave.getX() + (int) (juce::jlimit (0.0f, 1.0f, proc.getParam (cid.toRawUTF8())) * wave.getWidth());
@@ -4359,7 +4360,8 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                 return rRollGrid.getX() + (int) (proc.getParam (id) * rRollGrid.getWidth()); };
             struct H { const char* id; int x; };
             static const char* cueIds[4] = { "scratch_cue1", "scratch_cue2", "scratch_cue3", "scratch_cue4" };
-            const bool topFlags = (p.y - rRollGrid.getY()) < 16;   // the cue flags live along the top edge
+            const bool topFlags = (p.y - rRollGrid.getY()) < 16        // the cue flags live along the top edge
+                                && proc.getParam ("scratch_smplr") > 0.5f;   // only when SMPLR markers are shown
             std::vector<H> hs;
             if (topFlags)
                 for (int ci = 0; ci < 4; ++ci) hs.push_back ({ cueIds[ci], hx (cueIds[ci]) });
