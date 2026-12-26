@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.346  2026-12-25"
+#define DL_BUILD "v10.347  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -394,11 +394,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     }
     scratchToggle.setClickingTogglesState (true);
     scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-    scratchToggle.getProperties().set ("strip", "vinyl");   // VINYL keycap (slides the deck in)
+    makeBacklit (scratchToggle);                                   // keycap look; label shows the CURRENT deck
+    scratchToggle.setButtonText (showScratch ? "VINYL" : "TAPE");  // TAPE on the cassette, VINYL on the deck
     scratchToggle.setTooltip ("Slide between the TAPE delay and the VINYL deck");
     scratchToggle.onClick = [this]
     {
         showScratch = scratchToggle.getToggleState();
+        scratchToggle.setButtonText (showScratch ? "VINYL" : "TAPE");
         if (showScratch)   // deck popping back out -> reset the crossfader to the default (left / open)
             scratchXfader.setValue (0.0, juce::sendNotificationSync);   // updates the param + atomics via onValueChange
     };
@@ -4951,6 +4953,9 @@ void DigilordAudioProcessorEditor::timerCallback()
         {
             scratchSlide += (target - scratchSlide) * 0.28f;
             if (std::abs (scratchSlide - target) < 0.004f) scratchSlide = target;
+            // flip the keycap label at the slide midpoint, in step with the panel tab
+            const char* want = scratchSlide > 0.5f ? "VINYL" : "TAPE";
+            if (scratchToggle.getButtonText() != want) scratchToggle.setButtonText (want);
             resized();
         }
         proc.uiScratchShown.store (scratchSlide > 0.5f);   // influence cuts off as the deck slides away
