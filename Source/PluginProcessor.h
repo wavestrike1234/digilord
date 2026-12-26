@@ -178,6 +178,8 @@ public:
     void generatePattern();                     // GENERATE: build drum grid + note sequence
     void genBeatDrums();                          // GENERATE drums from the Max beat database (ACID-weighted)
     void generateNotes();                        // generate the viewed voice's melodic line
+    bool loadMidiToVoice (const juce::File& f, int voice);   // import a MIDI file into a voice's 64-step roll
+    bool writeVoiceMidi  (const juce::File& f, int voice);   // export a voice's roll as a type-0 MIDI file
     static int euclidOnsets (float density01);     // DENSITY encoder 0..1 -> 1..16 Euclidean onsets
     void fillEuclidLane (int lane, float density); // EUC: even pulses across one measure, both measures
     void fillDensityLane (int lane, float density); // NORMAL: metric-weighted density fill

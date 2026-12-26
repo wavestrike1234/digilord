@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.352  2026-12-26"
+#define DL_BUILD "v10.353  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -4130,6 +4130,10 @@ std::atomic<int>* DigilordAudioProcessorEditor::editRowData (int lane) const
 
 bool DigilordAudioProcessorEditor::isInterestedInFileDrag (const juce::StringArray& fs)
 {
+    // MIDI files -> import into the piano roll (any melodic voice, roll view)
+    if (! songView() && ! rRollGrid.isEmpty())
+        for (auto& f : fs)
+            if (f.endsWithIgnoreCase (".mid") || f.endsWithIgnoreCase (".midi")) return true;
     // accept audio drops on the SMP/break page, or anywhere while the SAMPLE instrument is selected
     const bool smpTarget = onSmpPage() || (activeVoice == kSampleVoice && ! songView());
     if (! smpTarget) return false;
@@ -4145,6 +4149,13 @@ void DigilordAudioProcessorEditor::filesDropped (const juce::StringArray& fs, in
     if (fs.isEmpty()) return;
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (x * inv), (int) (y * inv));
+    // MIDI file dropped on the piano roll -> import the first 4 measures into the viewed voice
+    if ((fs[0].endsWithIgnoreCase (".mid") || fs[0].endsWithIgnoreCase (".midi"))
+        && ! songView() && ! rRollGrid.isEmpty() && rRollGrid.contains (p))
+    {
+        if (proc.loadMidiToVoice (juce::File (fs[0]), activeVoice)) { resized(); repaintDesign (rRollGrid); }
+        return;
+    }
     // SAMPLE instrument: a drop ANYWHERE on the piano roll loads the player (no drop-zone strip)
     if (activeVoice == kSampleVoice && ! songView() && ! rRollGrid.isEmpty() && rRollGrid.contains (p))
     { proc.setRollSample (fs[0]); rollSampler.setPath (proc.getRollSample()); repaintDesign (rRollGrid); return; }
@@ -4658,6 +4669,8 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     {
         const int note = rollNoteAtY (p.y);
         if (note >= 0) { auditioningKey = true; proc.uiAuditionNote.store (note); }
+        rollKeyDragArmed = ! songView();        // click + drag out the keyboard strip -> export this voice as MIDI
+        rollKeyDragStart = p;
         return;
     }
     // piano roll: click a cell to place / clear a note, drag to paint
@@ -4745,6 +4758,17 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
     const float inv = (float) kDesignW / (float) juce::jmax (1, getWidth());
     const juce::Point<int> p ((int) (e.position.x * inv), (int) (e.position.y * inv));
 
+    // keyboard-strip drag-out: export the viewed voice's roll as a MIDI file into the host (Ableton etc.)
+    if (rollKeyDragArmed && p.getDistanceFrom (rollKeyDragStart) > 10)
+    {
+        rollKeyDragArmed = false; auditioningKey = false; proc.uiAuditionNote.store (-1);
+        static const char* vname[5] = { "Chords", "Bass", "Melody", "Mel2", "Sample" };
+        auto tmp = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                       .getChildFile (juce::String ("Digilord ") + vname[juce::jlimit (0, 4, activeVoice)] + ".mid");
+        if (proc.writeVoiceMidi (tmp, activeVoice))
+            juce::DragAndDropContainer::performExternalDragDropOfFiles ({ tmp.getFullPathName() }, false, this);
+        return;
+    }
     if (auditioningKey) { const int nn = rollNoteAtY (p.y); if (nn >= 0) proc.uiAuditionNote.store (nn); return; }  // glide across keys
 
     if (rollMarquee) { rollMarqB = p; repaintDesign (rRollGrid); return; }   // ARROW: rubber-band select box
@@ -4885,7 +4909,7 @@ void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
     }
     if (auditioningKey) { auditioningKey = false; proc.uiAuditionNote.store (-1); }   // release the auditioned key
     draggingLen = false; paintingGrid = false; smpBrushing = false; draggingRollLen = false; paintingRoll = false; rollDragOnset = -1;
-    draggingRollPitch = false; songDragCell = -1; sampleDragHandle = -1;
+    draggingRollPitch = false; rollKeyDragArmed = false; songDragCell = -1; sampleDragHandle = -1;
 }
 
 bool DigilordAudioProcessorEditor::keyPressed (const juce::KeyPress& k)

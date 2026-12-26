@@ -1284,6 +1284,85 @@ void DigilordAudioProcessor::genBeatDrums()
 }
 
 // Generate a melodic line for the currently-viewed voice (used by GENERATE and the roll "1").
+// Import a MIDI file into a voice's 64-step (4-measure) roll. Accepts type-0 or multitrack; for
+// multitrack it uses the FIRST track that has notes. Anything past step 64 is ignored.
+bool DigilordAudioProcessor::loadMidiToVoice (const juce::File& f, int voice)
+{
+    voice = juce::jlimit (0, 4, voice);
+    juce::FileInputStream in (f);
+    if (! in.openedOk()) return false;
+    juce::MidiFile mf;
+    if (! mf.readFrom (in)) return false;
+
+    const short tf  = mf.getTimeFormat();
+    const double ppq = tf > 0 ? (double) tf : 96.0;          // ticks per quarter note
+    const double stepTicks = ppq / 4.0;                       // one 16th-note step
+
+    // first viable track (has at least one note-on)
+    const juce::MidiMessageSequence* src = nullptr;
+    for (int t = 0; t < mf.getNumTracks(); ++t)
+    {
+        auto* seq = mf.getTrack (t);
+        for (int e = 0; e < seq->getNumEvents(); ++e)
+            if (seq->getEventPointer (e)->message.isNoteOn()) { src = seq; break; }
+        if (src != nullptr) break;
+    }
+    if (src == nullptr) return false;
+
+    juce::MidiMessageSequence s (*src);
+    s.updateMatchedPairs();
+
+    for (int st = 0; st < kRollSteps; ++st) { voiceSeq[voice][st].store (-1); voiceLen[voice][st].store (1); voiceAcc[voice][st].store (0); }
+
+    int lastEnd = 0;
+    for (int e = 0; e < s.getNumEvents(); ++e)
+    {
+        auto* ev = s.getEventPointer (e);
+        if (! ev->message.isNoteOn()) continue;
+        const double startTick = ev->message.getTimeStamp();
+        const int step = (int) std::llround (startTick / stepTicks);
+        if (step < 0 || step >= kRollSteps) continue;         // only the first 4 measures
+        double endTick = startTick + stepTicks;
+        if (ev->noteOffObject != nullptr) endTick = ev->noteOffObject->message.getTimeStamp();
+        int len = juce::jmax (1, (int) std::llround ((endTick - startTick) / stepTicks));
+        len = juce::jmin (len, kRollSteps - step);
+        voiceSeq[voice][step].store (ev->message.getNoteNumber());
+        voiceLen[voice][step].store (len);
+        voiceAcc[voice][step].store (ev->message.getVelocity() > 100 ? 1 : 0);   // loud notes -> accent
+        lastEnd = juce::jmax (lastEnd, step + len);
+    }
+    // set the pattern length to a whole number of measures covering the import (cap 64)
+    const int bars = juce::jlimit (1, 4, (lastEnd + 15) / 16);
+    static const char* stepsId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
+    if (auto* p = apvts.getParameter (stepsId[voice]))
+        p->setValueNotifyingHost (p->convertTo0to1 ((float) (bars * 16)));
+    return true;
+}
+
+// Export a voice's 64-step roll as a single-track (type-0) MIDI file at 96 PPQ.
+bool DigilordAudioProcessor::writeVoiceMidi (const juce::File& f, int voice)
+{
+    voice = juce::jlimit (0, 4, voice);
+    const int ppq = 96, stepTicks = ppq / 4;
+    juce::MidiMessageSequence seq;
+    for (int st = 0; st < kRollSteps; ++st)
+    {
+        const int n = voiceSeq[voice][st].load();
+        if (n < 0) continue;
+        const int len = juce::jmax (1, voiceLen[voice][st].load());
+        const int vel = voiceAcc[voice][st].load() > 0 ? 115 : 92;
+        seq.addEvent (juce::MidiMessage::noteOn  (1, juce::jlimit (0, 127, n), (juce::uint8) vel), (double) (st * stepTicks));
+        seq.addEvent (juce::MidiMessage::noteOff (1, juce::jlimit (0, 127, n)), (double) ((st + len) * stepTicks));
+    }
+    juce::MidiFile mf;
+    mf.setTicksPerQuarterNote (ppq);
+    mf.addTrack (seq);
+    f.deleteFile();
+    juce::FileOutputStream out (f);
+    if (! out.openedOk()) return false;
+    return mf.writeTo (out);
+}
+
 void DigilordAudioProcessor::generateNotes()
 {
     const float gd   = getParam ("generate_dens");
