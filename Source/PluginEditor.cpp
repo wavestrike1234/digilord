@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.341  2026-12-25"
+#define DL_BUILD "v10.342  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -687,8 +687,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     // SMP-page MUTE / SOLO: control the mixer's SMP (break) channel, so a change here
     // shows on the mixer and vice-versa. Shown only on the SMP page (see resized()).
-    smpMuteBtn.setClickingTogglesState (true); smpMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange); makeBacklit (smpMuteBtn, 0xffff9a3a); addChildComponent (smpMuteBtn);
-    smpSoloBtn.setClickingTogglesState (true); smpSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff)); makeBacklit (smpSoloBtn, 0xff4aa3ff); addChildComponent (smpSoloBtn);  // SOLO = blue
+    smpMuteBtn.setClickingTogglesState (true); smpMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange); makeBacklit (smpMuteBtn, 0xffff9a3a); smpMuteBtn.getProperties().set ("strip", "mute"); addChildComponent (smpMuteBtn);
+    smpSoloBtn.setClickingTogglesState (true); smpSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff)); makeBacklit (smpSoloBtn, 0xff4aa3ff); smpSoloBtn.getProperties().set ("strip", "solo"); addChildComponent (smpSoloBtn);  // SOLO = blue (sprite)
     smpMuteAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_mute", smpMuteBtn);
     smpSoloAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_solo", smpSoloBtn);
     if (auto* vp = proc.apvts.getParameter ("roll_sample_view"))   // flip GRID/EDIT -> repaint the roll
@@ -2413,6 +2413,17 @@ void DigilordAudioProcessorEditor::resized()
             placeCtl (byId ("break_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
             placeCtl (byId ("break_reset"),        slot (C[5], 3, 5), "RESET");
             placeCtl (byId ("break_generate"),     slot (C[5], 4, 5), "GENERATE");
+            // give the SMP break-page buttons the new Matched-Selector sprites
+            auto brkStrip = [this, &byId] (const char* id, const char* strip) {
+                const int bi = byId (id); if (bi >= 0 && ctls[bi]->isButton) ctls[bi]->button.getProperties().set ("strip", strip); };
+            brkStrip ("break_clear_sample", "clr_smp");
+            brkStrip ("break_random",       "rand");
+            brkStrip ("break_reverse",      "rev");
+            brkStrip ("break_gate",         "gate");
+            brkStrip ("break_preset_store", "save");
+            brkStrip ("break_clear_grid",   "clear");
+            brkStrip ("break_reset",        "reset");
+            brkStrip ("break_generate",     "gen");
         }
 
         // top strip: just small M/S (upper-left, like the mixer). The SAMPLE row is
