@@ -2648,17 +2648,27 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                                        "break","bass","chords","melody","melody_2","sample" };
     bool anySolo = false;
     for (auto* b : mixBase) if (getParam ((juce::String ("mixer_") + b + "_solo").toRawUTF8()) > 0.5f) anySolo = true;
-    struct Strip { float gL = 1.0f, gR = 1.0f; };
+    // gL/gR = DRY output gains (zeroed by any mute); sL/sR = FX-SEND source gains (zeroed only on a
+    // FULL mute - a DRY mute (purple) keeps them so reverb/delay are still heard)
+    struct Strip { float gL = 1.0f, gR = 1.0f, sL = 1.0f, sR = 1.0f; };
+    auto chanIdx = [&] (const char* base) -> int {
+        for (int i = 0; i < 14; ++i) if (juce::String (mixBase[i]) == base) return i; return -1; };
     auto strip = [&] (const char* base) -> Strip
     {
         const juce::String pre = juce::String ("mixer_") + base + "_";
         const bool mute = getParam ((pre + "mute").toRawUTF8()) > 0.5f;
         const bool solo = getParam ((pre + "solo").toRawUTF8()) > 0.5f;
+        const int  idx  = chanIdx (base);
+        const bool dryMute = idx >= 0 && chanDryMute[idx].load();   // purple: keep the sends
         float v = getParam ((pre + "volume").toRawUTF8());
         float pan = getParam ((pre + "pan").toRawUTF8());
-        if (mute || (anySolo && ! solo)) v = 0.0f;
         const float a = (pan * 0.5f + 0.5f) * juce::MathConstants<float>::halfPi;
-        return { v * std::cos (a) * 1.4142f, v * std::sin (a) * 1.4142f };
+        const float baseL = v * std::cos (a) * 1.4142f, baseR = v * std::sin (a) * 1.4142f;
+        const bool suppressed = anySolo && ! solo;
+        const bool dryOff  = suppressed || mute;                    // dry silenced on any mute
+        const bool sendOff = suppressed || (mute && ! dryMute);     // sends silenced only on a FULL mute
+        return { dryOff ? 0.0f : baseL,  dryOff ? 0.0f : baseR,
+                 sendOff ? 0.0f : baseL, sendOff ? 0.0f : baseR };
     };
     // drum lane -> mixer base ("" = no strip, plays at unity/centre)
     static const char* drumChan[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
@@ -2781,11 +2791,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             {
                 s = std::tanh (s * drive) / driveNorm;
                 const float ls = s * drumStrip[l].gL, rs = s * drumStrip[l].gR;
+                const float lsnd = s * drumStrip[l].sL, rsnd = s * drumStrip[l].sR;   // send source (survives a DRY mute)
                 dl += ls; dr += rs;
                 if (l == 0) { kickL[i] = ls; kickR[i] = rs; }           // KICK: keep a separate copy
                 if (stemL[l]) { stemL[l][i] = ls; stemR[l][i] = rs; }   // per-lane drum stem
-                revSendL[i] += ls * drumRev[l]; revSendR[i] += rs * drumRev[l];   // FX sends
-                delSendL[i] += ls * drumDel[l]; delSendR[i] += rs * drumDel[l];
+                revSendL[i] += lsnd * drumRev[l]; revSendR[i] += rsnd * drumRev[l];   // FX sends
+                delSendL[i] += lsnd * drumDel[l]; delSendR[i] += rsnd * drumDel[l];
             }
         }
         // SMP BOUNCE: fire each scheduled retrigger as its gap elapses (decaying level)
@@ -2834,8 +2845,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
         else bGateEnv = 1.0f;
         const float bsl = bs * sBrk.gL, bsr = bs * sBrk.gR;        // SMP channel: mute/solo/vol/pan
-        revSendL[i] += bsl * brkRev; revSendR[i] += bsr * brkRev;  // SMP/break -> reverb send
-        delSendL[i] += bsl * brkDel; delSendR[i] += bsr * brkDel;  // SMP/break -> delay send
+        const float bslS = bs * sBrk.sL, bsrS = bs * sBrk.sR;      // send source (survives a DRY mute)
+        revSendL[i] += bslS * brkRev; revSendR[i] += bsrS * brkRev;  // SMP/break -> reverb send
+        delSendL[i] += bslS * brkDel; delSendR[i] += bsrS * brkDel;  // SMP/break -> delay send
         dl += bsl; dr += bsr;
         drumL[i] = dl; drumR[i] = dr;
     }
@@ -3077,6 +3089,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         const float bl = bL[i] * bassLvl   * sB.gL,  br = bR[i] * bassLvl   * sB.gR;
         const float n2l= m2L[i]* mel2Lvl   * sM2.gL, n2r= m2R[i]* mel2Lvl   * sM2.gR;
         const float pl = spL[i]* sS.gL,              pr = spR[i]* sS.gR;
+        // send-source copies (use the SEND gains -> survive a DRY/purple mute so the wet is still heard)
+        const float clS = jL[i]*chordsLvl*sC.sL, crS = jR[i]*chordsLvl*sC.sR;
+        const float mlS = sL[i]*melodyLvl*sM.sL, mrS = sR[i]*melodyLvl*sM.sR;
+        const float blS = bL[i]*bassLvl*sB.sL,   brS = bR[i]*bassLvl*sB.sR;
+        const float n2lS= m2L[i]*mel2Lvl*sM2.sL, n2rS= m2R[i]*mel2Lvl*sM2.sR;
+        const float plS = spL[i]*sS.sL,          prS = spR[i]*sS.sR;
         if (stemL[9])  { stemL[9][i]  = cl;  stemR[9][i]  = cr;  }   // chords
         if (stemL[10]) { stemL[10][i] = ml;  stemR[10][i] = mr;  }   // melody
         if (stemL[8])  { stemL[8][i]  = bl;  stemR[8][i]  = br;  }   // bass
@@ -3085,10 +3103,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // voice FX sends (added to the drum sends already accumulated this sample). Duck them in step
         // with the dry (per-instrument g + the MIX gMix) so the reverb/delay TAILS pump too - otherwise
         // the un-ducked wet return fills the sidechain gap and a reverberant SAMPLE patch seems not to duck.
-        revSendL[i] += (cl*gC*cRev + ml*gM*mRev + bl*gB*bRev + n2l*gM2*m2Rev + pl*gS*sRev) * gMix;
-        revSendR[i] += (cr*gC*cRev + mr*gM*mRev + br*gB*bRev + n2r*gM2*m2Rev + pr*gS*sRev) * gMix;
-        delSendL[i] += (cl*gC*cDel + ml*gM*mDel + bl*gB*bDel + n2l*gM2*m2Del + pl*gS*sDel) * gMix;
-        delSendR[i] += (cr*gC*cDel + mr*gM*mDel + br*gB*bDel + n2r*gM2*m2Del + pr*gS*sDel) * gMix;
+        revSendL[i] += (clS*gC*cRev + mlS*gM*mRev + blS*gB*bRev + n2lS*gM2*m2Rev + plS*gS*sRev) * gMix;
+        revSendR[i] += (crS*gC*cRev + mrS*gM*mRev + brS*gB*bRev + n2rS*gM2*m2Rev + prS*gS*sRev) * gMix;
+        delSendL[i] += (clS*gC*cDel + mlS*gM*mDel + blS*gB*bDel + n2lS*gM2*m2Del + plS*gS*sDel) * gMix;
+        delSendR[i] += (crS*gC*cDel + mrS*gM*mDel + brS*gB*bDel + n2rS*gM2*m2Del + prS*gS*sDel) * gMix;
 
         // FX gate gain for this sample (bar-phase pattern, same math as the Max device)
         float gSy = 1.0f, gBs = 1.0f, gDr = 1.0f, gMaster = 1.0f;

@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.348  2026-12-25"
+#define DL_BUILD "v10.349  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -23,6 +23,9 @@ namespace {
     // Roland TR-1000 order: lanes remapped to the matching voice params.
     const char* kDrumSection [8] = { "Kick","Snare","MidTom","Rim","Clap","C.Hat","O.Hat","Cowbell" };
     const char* kDrumLabel   [8] = { "BD",  "SD",   "MT",    "RS", "HC",  "CH",   "OH",   "CB" };
+    // mixer channel bases (same order as the processor's chanDryMute[] / mixBase)
+    const char* kEdMixBase [14] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell",
+                                    "break","bass","chords","melody","melody_2","sample" };
     // TR-1000-style backlit hue per drum lane (CH and OH share the same yellow, per request).
     const juce::uint32 kDrumHue [9] = { 0xffff5a4a, 0xffff9a3a, 0xff3ad6c0, 0xffb86cff,
                                         0xff4aa3ff, 0xffffd23a, 0xffffd23a, 0xff5ad16a, 0xffeef1f5 };
@@ -69,6 +72,21 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     dl::applySkin (skin0); lnf.refreshColours();
     setLookAndFeel (&lnf);
     buildControls();
+
+    // DRUMS-group M: left-click toggles drums_mute (full), right-click = dry (handled in mouseDown).
+    // When drums_mute changes, cascade it to all 8 drum mixer channels (so every drum M lights red/purple).
+    if (int di = ctlIndex ("drums_mute"); di >= 0)
+    {
+        ctls[di]->button.addMouseListener (this, false);
+        if (auto* dp = proc.apvts.getParameter ("drums_mute"))
+            drumsMuteCascade = std::make_unique<juce::ParameterAttachment> (*dp, [this] (float v)
+            {
+                const bool on = v > 0.5f;
+                for (int ch = 0; ch < 8; ++ch) setChanMute (ch, on, on && drumsDryIntent);
+                if (! on) drumsDryIntent = false;
+                refreshMuteColours();
+            });
+    }
 
     // top-bar skin selector: cycles MODERN <-> CLASSIC, persists, relayouts
     skinBtn.setButtonText (dl::skin == dl::Classic ? "CLASSIC" : "MODERN");
@@ -186,6 +204,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
     if (auto* e = std::getenv ("DL_DRUM"))  activeDrum  = juce::jlimit (0, 8, atoi (e));  // render harness helper
     if (std::getenv ("DL_VINYL")) { showScratch = true; scratchSlide = 1.0f; }            // render harness: force vinyl deck
+    if (std::getenv ("DL_DRYMUTE")) { for (int ch = 0; ch < 8; ++ch) { proc.chanDryMute[ch].store (true);   // render harness: drums dry-muted (purple)
+        if (auto* p = proc.apvts.getParameter (juce::String ("mixer_") + kEdMixBase[ch] + "_mute")) p->setValueNotifyingHost (1.0f); } }
     if (std::getenv ("DL_CUSTOMKIT")) { customKit = true; proc.uiCustomKit.store (true); }   // render harness: custom kit active
     if (std::getenv ("DL_CUSTOMEDIT")) { customKit = true; customKitEdit = true; proc.uiCustomKit.store (true); }
     proc.uiActiveVoice.store (activeVoice);
@@ -701,8 +721,10 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     for (auto* b : { &rollMuteBtn, &rollSoloBtn }) { b->setClickingTogglesState (true); makeBacklit (*b); }
     rollMuteBtn.getProperties().set ("strip", "mute"); rollMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
     rollSoloBtn.getProperties().set ("strip", "solo"); rollSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff));
-    rollMuteBtn.onClick = [this] { if (auto* p = proc.apvts.getParameter (rollVoiceMute())) p->setValueNotifyingHost (rollMuteBtn.getToggleState() ? 1.0f : 0.0f); };
+    // left-click = FULL mute the viewed voice's mixer channel; right-click (mouseDown) = DRY (purple)
+    rollMuteBtn.onClick = [this] { setChanMute (voiceMixIdx(), rollMuteBtn.getToggleState(), false); refreshMuteColours(); };
     rollSoloBtn.onClick = [this] { if (auto* p = proc.apvts.getParameter (rollVoiceSolo())) p->setValueNotifyingHost (rollSoloBtn.getToggleState() ? 1.0f : 0.0f); };
+    rollMuteBtn.addMouseListener (this, false);
     addChildComponent (rollMuteBtn); addChildComponent (rollSoloBtn);
     smpMuteAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_mute", smpMuteBtn);
     smpSoloAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_solo", smpSoloBtn);
@@ -2641,8 +2663,9 @@ void DigilordAudioProcessorEditor::resized()
           rollMuteBtn.setBounds (body.getX(),            msy,                 msz, msz);
           rollSoloBtn.setBounds (body.getX(),            msy + msz + msgap,   msz, msz);
           rollMuteBtn.setVisible (true); rollSoloBtn.setVisible (true);
-          if (auto* pm = proc.apvts.getRawParameterValue (rollVoiceMute())) rollMuteBtn.setToggleState (pm->load() > 0.5f, juce::dontSendNotification);
+          if (auto* pm = proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[voiceMixIdx()] + "_mute")) rollMuteBtn.setToggleState (pm->load() > 0.5f, juce::dontSendNotification);
           if (auto* ps = proc.apvts.getRawParameterValue (rollVoiceSolo())) rollSoloBtn.setToggleState (ps->load() > 0.5f, juce::dontSendNotification);
+          rollMuteBtn.getProperties().set ("strip", proc.chanDryMute[voiceMixIdx()].load() ? "mute_purple" : "mute");
           // INST SEL encoder + pencil in the remaining width, pushed to the right
           const int knobW = 88, pencW = 28, gp = 8;
           const int leftLimit = body.getX() + msz + 10;
@@ -2950,6 +2973,7 @@ void DigilordAudioProcessorEditor::resized()
         revOffBtn  .setBounds (gb.removeFromLeft (gbw)); gb.removeFromLeft (ggap);
         delOffBtn  .setBounds (gb.removeFromLeft (gbw));
     }
+    refreshMuteColours();   // keep every M button red (full) / purple (dry) in sync with the layout
     // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character
     // knobs and a transport stack at right, VARISPEED/TAPE STOP caption up top.
     rTape = { 896, top + 856, 500, 290 };
@@ -4417,8 +4441,60 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::rollHandleRect() const
     return { bx - 7, rn.getY() - 1, 14, 12 };
 }
 
+int DigilordAudioProcessorEditor::ctlIndex (const juce::String& id) const
+{
+    for (int i = 0; i < ctls.size(); ++i)
+        if (juce::String (dlp::PARAMS[ctls[i]->def].id) == id) return i;
+    return -1;
+}
+
+void DigilordAudioProcessorEditor::setChanMute (int ch, bool on, bool dry)
+{
+    if (ch < 0 || ch >= 14) return;
+    proc.chanDryMute[ch].store (on && dry);           // purple only while muted
+    if (auto* p = proc.apvts.getParameter (juce::String ("mixer_") + kEdMixBase[ch] + "_mute"))
+        p->setValueNotifyingHost (on ? 1.0f : 0.0f);  // drives the mixer M button toggle via its attachment
+}
+
+void DigilordAudioProcessorEditor::refreshMuteColours()
+{
+    auto setStrip = [this] (juce::Button* b, int ch)
+    {
+        if (b == nullptr) return;
+        const bool dry = proc.chanDryMute[ch].load();
+        const juce::String want = dry ? "mute_purple" : "mute";
+        if (b->getProperties()["strip"].toString() != want) { b->getProperties().set ("strip", want); b->repaint(); }
+    };
+    for (int ch = 0; ch < 14; ++ch)
+    {
+        const int ci = ctlIndex ((juce::String ("mixer_") + kEdMixBase[ch] + "_mute").toRawUTF8());
+        if (ci >= 0) setStrip (&ctls[ci]->button, ch);
+    }
+    // drums-group M (reflects the drum channels) + piano-roll M (reflects the viewed voice's channel)
+    if (int di = ctlIndex ("drums_mute"); di >= 0) setStrip (&ctls[di]->button, 0);
+    setStrip (&rollMuteBtn, voiceMixIdx());
+}
+
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
+    // RIGHT-CLICK an M button -> DRY (purple) mute: dry silenced, FX sends still heard
+    if (e.mods.isRightButtonDown())
+    {
+        if (e.eventComponent == &rollMuteBtn)
+        {
+            rollMuteBtn.setToggleState (true, juce::dontSendNotification);
+            setChanMute (voiceMixIdx(), true, true); refreshMuteColours(); return;
+        }
+        if (int di = ctlIndex ("drums_mute"); di >= 0 && e.eventComponent == &ctls[di]->button)
+        {
+            drumsDryIntent = true;
+            for (int ch = 0; ch < 8; ++ch) setChanMute (ch, true, true);
+            if (auto* p = proc.apvts.getParameter ("drums_mute")) p->setValueNotifyingHost (1.0f);
+            refreshMuteColours(); return;
+        }
+    }
+    else if (int di = ctlIndex ("drums_mute"); di >= 0 && e.eventComponent == &ctls[di]->button)
+        drumsDryIntent = false;   // a LEFT click on the drums M is a FULL mute
     // right-click a hot cue -> fast BACKWARDS scratch to that marker (instead of an instant jump)
     for (int i = 0; i < 4; ++i)
         if (e.eventComponent == &scratchCueBtn[i] && e.mods.isRightButtonDown())

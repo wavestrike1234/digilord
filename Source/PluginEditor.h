@@ -217,6 +217,13 @@ public:
     juce::String rollVoiceSolo() const
     { static const char* ids[5] = { "chords_solo","bass_solo","melody_solo","melody_2_solo","sample_solo" };
       return ids[juce::jlimit (0, 4, activeVoice)]; }
+    // viewed voice -> its mixer channel index (chords 10, bass 8, melody 11, mel2 12, sample 13)
+    int  voiceMixIdx() const { static const int m[5] = { 10, 8, 11, 12, 13 }; return m[juce::jlimit (0, 4, activeVoice)]; }
+    int  ctlIndex (const juce::String& id) const;       // ctl index for a param id, -1 if none
+    void setChanMute (int ch, bool on, bool dry);      // mute a mixer channel: dry=true keeps the FX sends (purple)
+    void refreshMuteColours();                         // red (full) vs purple (dry) on every M button
+    bool drumsDryIntent { false };                     // next drums-group mute should be a DRY (purple) mute
+    std::unique_ptr<juce::ParameterAttachment> drumsMuteCascade;
     juce::Rectangle<int> smpPadsArea() const;        // the 16 audition pads strip
     juce::Rectangle<int> smpMainArea() const;        // waveform area (EDIT mode)
     juce::Rectangle<int> smpGridArea() const;        // full-height step grid (GRID mode, no pads)

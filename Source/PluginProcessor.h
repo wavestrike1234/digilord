@@ -72,6 +72,11 @@ public:
     std::atomic<bool> uiVoiceKill[5] { };      // set by generateNotes() -> audio thread stops hanging notes on that voice
     std::atomic<int>  uiActiveDrum  { 0 };     // selected drum lane (for per-track EUC)
     std::atomic<bool> uiCustomKit   { false }; // CUSTOM KIT engaged (dropped samples LAYER over the built-in kit)
+    // DRY-MUTE (purple): per mixer channel, true = this mute kills only the DRY signal and keeps the
+    // FX sends (reverb/delay still heard). false (default) = a normal full mute kills dry AND sends.
+    // Channel order matches mixBase: 0 kick 1 snare 2 midtom 3 rim 4 clap 5 chat 6 ohat 7 cowbell
+    //                                8 break 9 bass 10 chords 11 melody 12 melody_2 13 sample
+    std::atomic<bool> chanDryMute[14] { };
     bool hasCustomSample (int lane) const { return customSample[juce::jlimit (0, 7, lane)].getNumSamples() > 2; }
     std::atomic<int>  uiSmpSelSlice { 0 };     // slice currently selected (from the audition pads)
     std::atomic<int>  uiSmpAudition { -1 };    // one-shot: audition this slice now, then reset to -1
