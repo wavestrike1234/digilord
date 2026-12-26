@@ -357,6 +357,7 @@ private:
         float fmNoise = 0.0f;                         // dry noise blend (snare/clap body)
         // ---- 808-style HAT bank: six inharmonic square oscillators -> twin bandpass + high-pass ----
         bool  fmHat = false;                          // this voice uses the square-bank hat engine
+        bool  fmClap = false;                         // this voice uses the burst-noise clap engine
         double hatPh[6] { };                          // the six oscillator phases
         float svfL1 = 0.0f, svfB1 = 0.0f, svfL2 = 0.0f, svfB2 = 0.0f, hpz = 0.0f;  // 2x SVF bandpass + 1-pole HP state
         float hatSpread = 1.0f, hatQ = 1.0f;          // METAL: oscillator clash + filter resonance

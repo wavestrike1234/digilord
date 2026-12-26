@@ -29,7 +29,7 @@ static const float decRate[8] = { 5.0f, 39.8f, 5.78f, 42.1f, 25.3f, 55.0f, 31.0f
 struct Voice {
     int lane; double t=0, phase=0, phase2=0, phaseM=0; float amp=1, lp=0, fmFbState=0;
     float fmBase,fmRatio,fmIndex,fmIdxRate,fmPEnvDepth,fmPEnvRate,fmFb,fmDrive,fmNoise; bool active=false;
-    bool fmHat=false; double hatPh[6]={}; float svfL1=0,svfB1=0,svfL2=0,svfB2=0,hpz=0,hatSpread=1,hatQ=1;
+    bool fmHat=false,fmClap=false; double hatPh[6]={}; float svfL1=0,svfB1=0,svfL2=0,svfB2=0,hpz=0,hatSpread=1,hatQ=1;
 };
 static void trig(Voice&v,int lane,float fm,float metal,float drive){
     const FmCfg&c=cfg[lane];
@@ -42,6 +42,7 @@ static void trig(Voice&v,int lane,float fm,float metal,float drive){
     v.hatSpread=1.0f+met*0.6f; v.hatQ=1.0f+met*3.0f+fmA*1.0f;
     v.fmHat=(lane==5||lane==6);
     if(v.fmHat){ v.fmRatio=1.0f; for(int k=0;k<6;k++) v.hatPh[k]=(rngE()/4294967295.0); }
+    v.fmClap=(lane==4);
 }
 static float render(Voice&v){
     if(!v.active) return 0;
@@ -52,6 +53,7 @@ static float render(Voice&v){
         for(int k=0;k<6;k++){ double spread=(k>=4)?(double)v.hatSpread:1.0;
             sum+=(v.hatPh[k]-std::floor(v.hatPh[k]))<0.5?1.0f:-1.0f; v.hatPh[k]+=hf[k]*(double)v.fmRatio*spread/SR; }
         sum*=1.0f/6.0f;
+        sum+=noise()*0.33f;
         sum=std::tanh(sum*3.0f)*0.8f+(sum*sum-0.3f)*0.6f;
         float q=std::max(0.7f,std::min(1.8f,1.7f-(v.hatQ-1.0f)*0.25f));
         auto svf=[&](float in,float fc,float&lo,float&bp){ float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fc/SR));
@@ -64,6 +66,21 @@ static float render(Voice&v){
         if(v.t<0.0016){ float n=noise(); m+=n*0.9f*(float)(1.0-v.t/0.0016); }
         if(v.fmDrive>0) m=std::tanh(m*(1.0f+v.fmDrive*4.0f));
         float o=m*2.0f; v.t+=1.0/SR; if(std::max(e1,e2)<0.0008f) v.active=false;
+        return std::max(-1.0f,std::min(1.0f,o*v.amp));
+    }
+    if(v.fmClap){
+        float n=noise();
+        float fcC=950.0f+v.fmIndex*120.0f+(v.hatQ-1.0f)*300.0f;
+        float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fcC/SR));
+        float qC=std::max(0.25f,std::min(0.9f,0.85f-(v.hatQ-1.0f)*0.12f));
+        float bpf=n-v.svfL1-qC*v.svfB1; v.svfB1+=f*bpf; v.svfL1+=f*v.svfB1;
+        float bp=v.svfB1; v.hpz+=0.03f*(bp-v.hpz); bp-=v.hpz;
+        float env; float tms=(float)v.t;
+        if(tms<0.028f){ float ph=std::fmod(tms,0.0094f); env=std::exp(-ph*320.0f); }
+        else env=std::exp(-(tms-0.028f)*std::max(6.0f,decRate[v.lane]))*0.9f;
+        float sig=bp*env;
+        if(v.fmDrive>0) sig=std::tanh(sig*(1.0f+v.fmDrive*4.0f));
+        float o=sig*2.2f; v.t+=1.0/SR; if(tms>0.028f&&env<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
     if(v.lane==1){ // SNARE: FM body + HP noise
