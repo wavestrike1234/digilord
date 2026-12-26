@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.337.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.338.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -125,15 +125,69 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn/undo.png
   Source/btn/vinyl.png
   Source/btn/auto.png
-  # Two-frame (off/on) max-brightness button pack
+  # Two-frame (off/on) Matched-Selector-62 button pack
+  Source/btn2/arp_on_off.png Source/btn2/arp_on_on.png
+  Source/btn2/auto_off.png Source/btn2/auto_on.png
+  Source/btn2/bd_off.png Source/btn2/bd_on.png
+  Source/btn2/bounce_off.png Source/btn2/bounce_on.png
+  Source/btn2/cb_off.png Source/btn2/cb_on.png
+  Source/btn2/ch_off.png Source/btn2/ch_on.png
+  Source/btn2/clear_off.png Source/btn2/clear_on.png
   Source/btn2/clr_smp_off.png Source/btn2/clr_smp_on.png
-  Source/btn2/rev_off.png     Source/btn2/rev_on.png
-  Source/btn2/rand_off.png    Source/btn2/rand_on.png
-  Source/btn2/gate_off.png    Source/btn2/gate_on.png
-  Source/btn2/save_off.png    Source/btn2/save_on.png
-  Source/btn2/reset_off.png   Source/btn2/reset_on.png
-  Source/btn2/gen_off.png     Source/btn2/gen_on.png
-  Source/btn2/smpl_off.png    Source/btn2/smpl_on.png)
+  Source/btn2/copy_off.png Source/btn2/copy_on.png
+  Source/btn2/custom_off.png Source/btn2/custom_on.png
+  Source/btn2/gate_off.png Source/btn2/gate_on.png
+  Source/btn2/gen_off.png Source/btn2/gen_on.png
+  Source/btn2/gen1_off.png Source/btn2/gen1_on.png
+  Source/btn2/geninf_off.png Source/btn2/geninf_on.png
+  Source/btn2/half_off.png Source/btn2/half_on.png
+  Source/btn2/hc_off.png Source/btn2/hc_on.png
+  Source/btn2/key_lock_off.png Source/btn2/key_lock_on.png
+  Source/btn2/kit_7_off.png Source/btn2/kit_7_on.png
+  Source/btn2/kit_8_off.png Source/btn2/kit_8_on.png
+  Source/btn2/kit_9_off.png Source/btn2/kit_9_on.png
+  Source/btn2/kit_ds_off.png Source/btn2/kit_ds_on.png
+  Source/btn2/m_off_off.png Source/btn2/m_off_on.png
+  Source/btn2/m_off_red_off.png Source/btn2/m_off_red_on.png
+  Source/btn2/mt_off.png Source/btn2/mt_on.png
+  Source/btn2/mute_off.png Source/btn2/mute_on.png
+  Source/btn2/mute_red_off.png Source/btn2/mute_red_on.png
+  Source/btn2/nav_left_off.png Source/btn2/nav_left_on.png
+  Source/btn2/nav_right_off.png Source/btn2/nav_right_on.png
+  Source/btn2/oh_off.png Source/btn2/oh_on.png
+  Source/btn2/on_blue_off.png Source/btn2/on_blue_on.png
+  Source/btn2/paste_off.png Source/btn2/paste_on.png
+  Source/btn2/pencil_off.png Source/btn2/pencil_on.png
+  Source/btn2/pp_off.png Source/btn2/pp_on.png
+  Source/btn2/rand_off.png Source/btn2/rand_on.png
+  Source/btn2/redo_off.png Source/btn2/redo_on.png
+  Source/btn2/reset_off.png Source/btn2/reset_on.png
+  Source/btn2/rev_off.png Source/btn2/rev_on.png
+  Source/btn2/rs_off.png Source/btn2/rs_on.png
+  Source/btn2/s_off_off.png Source/btn2/s_off_on.png
+  Source/btn2/save_off.png Source/btn2/save_on.png
+  Source/btn2/sd_off.png Source/btn2/sd_on.png
+  Source/btn2/smp_off.png Source/btn2/smp_on.png
+  Source/btn2/smpl_off.png Source/btn2/smpl_on.png
+  Source/btn2/solo_off.png Source/btn2/solo_on.png
+  Source/btn2/straight_off.png Source/btn2/straight_on.png
+  Source/btn2/sync_off.png Source/btn2/sync_on.png
+  Source/btn2/t_play_off.png Source/btn2/t_play_on.png
+  Source/btn2/t_record_off.png Source/btn2/t_record_on.png
+  Source/btn2/t_reverse_off.png Source/btn2/t_reverse_on.png
+  Source/btn2/t_stop_off.png Source/btn2/t_stop_on.png
+  Source/btn2/tape_1_16_off.png Source/btn2/tape_1_16_on.png
+  Source/btn2/tape_1_2_off.png Source/btn2/tape_1_2_on.png
+  Source/btn2/tape_1_4_off.png Source/btn2/tape_1_4_on.png
+  Source/btn2/tape_1_8_off.png Source/btn2/tape_1_8_on.png
+  Source/btn2/tape_1bar_off.png Source/btn2/tape_1bar_on.png
+  Source/btn2/tl_play_off.png Source/btn2/tl_play_on.png
+  Source/btn2/tl_record_off.png Source/btn2/tl_record_on.png
+  Source/btn2/tl_reverse_off.png Source/btn2/tl_reverse_on.png
+  Source/btn2/tl_stop_off.png Source/btn2/tl_stop_on.png
+  Source/btn2/triplet_off.png Source/btn2/triplet_on.png
+  Source/btn2/undo_off.png Source/btn2/undo_on.png
+  Source/btn2/vinyl_off.png Source/btn2/vinyl_on.png)
 set_target_properties(DigilordSamples PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 target_sources(DIGILORD PRIVATE

@@ -947,6 +947,28 @@ int main()
     }
     std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
     ed->setBounds (0, 0, ed->getWidth(), ed->getHeight());
+    if (std::getenv ("DL_DUMPSTRIPS"))   // list every button's strip / strip2 property
+    {
+        std::set<juce::String> s1, s2;
+        std::function<void(juce::Component*)> walk = [&] (juce::Component* c) {
+            auto& p = c->getProperties();
+            if (p.contains ("strip"))  s1.insert (p["strip"].toString());
+            if (p.contains ("strip2")) s2.insert (p["strip2"].toString());
+            for (int i = 0; i < c->getNumChildComponents(); ++i) walk (c->getChildComponent (i)); };
+        walk (ed.get());
+        printf ("STRIP:");  for (auto& s : s1) printf (" %s", s.toRawUTF8()); printf ("\n");
+        printf ("STRIP2:"); for (auto& s : s2) printf (" %s", s.toRawUTF8()); printf ("\n");
+        return 0;
+    }
+    if (std::getenv ("DL_ALLON"))   // toggle every strip/strip2 button ON to inspect lit colours
+    {
+        std::function<void(juce::Component*)> walk = [&] (juce::Component* c) {
+            auto& p = c->getProperties();
+            if (p.contains ("strip") || p.contains ("strip2"))
+                if (auto* tb = dynamic_cast<juce::Button*> (c)) tb->setToggleState (true, juce::dontSendNotification);
+            for (int i = 0; i < c->getNumChildComponents(); ++i) walk (c->getChildComponent (i)); };
+        walk (ed.get());
+    }
     if (const char* fv = std::getenv ("DL_M2FLIP"))   // start on one engine, then CLICK the SH/TB selector to flip
     {
         const bool toTB = atof (fv) > 0.5;

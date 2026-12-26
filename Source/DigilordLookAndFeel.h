@@ -648,7 +648,23 @@ public:
         //      light state (dim at rest, lit when active) and press. Label/symbol is baked into the art. ----
         if (b.getProperties().contains ("strip"))
         {
-            auto img = stripFor (b.getProperties()["strip"].toString());
+            const juce::String sn = b.getProperties()["strip"].toString();
+            const auto bc2 = b.findColour (juce::TextButton::buttonColourId);
+            const bool on2 = b.getToggleState() || bc2 == dl::orange || bc2 == dl::orangeLit;
+            // NEW Matched-Selector-62 pack (off = white, on = baked colour). Falls back to the old filmstrip.
+            if (auto img2 = stripFor2 (sn, on2); img2.isValid())
+            {
+                auto db = b.getLocalBounds().toFloat();
+                const float fa = (float) img2.getWidth() / (float) img2.getHeight();
+                float tw = db.getWidth(), th = tw / fa;
+                if (th > db.getHeight()) { th = db.getHeight(); tw = th * fa; }
+                const float tx = db.getX() + (db.getWidth()  - tw) * 0.5f;
+                const float ty = db.getY() + (db.getHeight() - th) * 0.5f;
+                g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+                g.drawImage (img2, tx, ty, tw, th, 0, 0, img2.getWidth(), img2.getHeight(), false);
+                return;
+            }
+            auto img = stripFor (sn);
             if (img.isValid())
             {
                 const int fw = img.getWidth(), fh = img.getHeight() / 6;
