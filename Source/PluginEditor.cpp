@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.359  2026-12-26"
+#define DL_BUILD "v10.360  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -86,6 +86,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 if (! on) drumsDryIntent = false;
                 refreshMuteColours();
             });
+    }
+
+    if (std::getenv ("DL_POLY"))   // render harness: shortened lanes + running playheads
+    {
+        auto setLen = [this] (const char* id, float v) { if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (p->convertTo0to1 (v)); };
+        setLen ("kick_length", 8.0f); setLen ("snare_length", 12.0f); setLen ("chat_length", 6.0f);
+        proc.running.store (true); proc.seqAbsUi.store (20); proc.currentStep.store (20); proc.uiDrumPatLen.store (32);
     }
 
     // top-bar skin selector: cycles MODERN <-> CLASSIC, persists, relayouts
@@ -3929,33 +3936,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         }
         // (master playhead column is drawn LAST, on top of the cells, so it reads as a complete
         //  full-height bar across every row - see below.)
-        // ---- active-lane POLYMETER: shrink indicator + independent playhead ----
-        if (activeDrum >= 0 && activeDrum < 8)
-        {
-            static const char* lenIds[8] = { "kick_length","snare_length","midtom_length","rim_length",
-                                             "clap_length","chat_length","ohat_length","cowbell_length" };
-            int activeLen = kSteps;
-            if (auto* lp = proc.apvts.getRawParameterValue (lenIds[activeDrum]))
-                activeLen = juce::jlimit (1, kSteps, (int) std::round (lp->load()));
-            const float ly = rGrid.getY() + (float) activeDrum * ch;
-            // steps past this lane's length are greyed out (track gets visibly shorter)
-            if (activeLen < kSteps)
-            {
-                g.setColour (juce::Colours::black.withAlpha (0.55f));
-                g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) activeLen * cw, ly,
-                                                    (float) (kSteps - activeLen) * cw, ch));
-                g.setColour (dl::orange.withAlpha (0.85f));            // loop boundary marker
-                g.drawVerticalLine ((int) (rGrid.getX() + (float) activeLen * cw), ly, ly + ch);
-            }
-            // this lane's own playhead (green), cycling at its own length
-            if (run)
-            {
-                const long sa = proc.seqAbsUi.load();
-                const int lanePos = (int) (((sa % activeLen) + activeLen) % activeLen);
-                g.setColour (dl::green.withAlpha (0.55f));
-                g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) lanePos * cw, ly, cw, ch));
-            }
-        }
+        // (POLYMETER per-lane darkening + per-lane playheads are drawn AFTER the cells, below.)
         // trigger cells (lit = orange phosphor with glow). Only the 8 drum rows have
         // cells; the SMP selector has no sequencer row (it opens its own slice grid).
         for (int lane = 0; lane < kDrumRows; ++lane)
@@ -4046,13 +4027,34 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         }
         g.setColour (dl::phos.withAlpha (0.55f));
         g.drawRect (rGrid, 1);
-        // master playhead column: a translucent bar ON TOP of the cells so it is a COMPLETE
-        // full-height column across every row (behind the cells it was hidden in rows whose
-        // opaque cells covered it, so it looked like it stopped partway down the grid).
-        if (run)
+        // PER-LANE PLAYHEAD + POLYMETER: each lane plays at its OWN loop length. A lane shortened by
+        // polymeter loops within its length and goes DARK beyond it (no marker); full-length lanes
+        // share the main playhead that sweeps to the end. Matches the DSP: effLen = min(patLen, len).
         {
-            g.setColour (dl::orange.withAlpha (0.20f));
-            g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) cur * cw, (float) rGrid.getY(), cw, (float) rGrid.getHeight()));
+            static const char* lenIds[8] = { "kick_length","snare_length","midtom_length","rim_length",
+                                             "clap_length","chat_length","ohat_length","cowbell_length" };
+            const int  patLenP = juce::jlimit (1, kSteps, proc.uiDrumPatLen.load());
+            const long sa = proc.seqAbsUi.load();
+            for (int lane = 0; lane < kDrumLanes; ++lane)
+            {
+                int laneLen = kSteps;
+                if (lane < 8) if (auto* lp = proc.apvts.getRawParameterValue (lenIds[lane]))
+                    laneLen = juce::jlimit (1, kSteps, (int) std::round (lp->load()));
+                const float ly = rGrid.getY() + (float) lane * ch;
+                if (laneLen < kSteps)                                   // dark beyond the lane's polymeter length
+                {
+                    g.setColour (juce::Colours::black.withAlpha (0.6f));
+                    g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) laneLen * cw, ly,
+                                                        (float) (kSteps - laneLen) * cw, ch));
+                }
+                if (run)                                               // this lane's playhead at its own position
+                {
+                    const int effLen = juce::jmax (1, juce::jmin (patLenP, laneLen));
+                    const int pos = (int) (((sa % effLen) + effLen) % effLen);
+                    g.setColour (dl::orange.withAlpha (0.22f));
+                    g.fillRect (juce::Rectangle<float> (rGrid.getX() + (float) pos * cw, ly, cw, ch));
+                }
+            }
         }
 
         // steps beyond the global pattern length are dimmed; a handle sets the length
@@ -4070,26 +4072,6 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         for (int k = -1; k <= 1; ++k)
             g.drawVerticalLine (hr.getCentreX() + k * 3, (float) hr.getY() + 2, (float) hr.getBottom() - 2);
 
-        // ---- per-drum POLYMETER: cassette-purple FILLED cell at each lane's loop
-        //      length (the loop's last step), styled like a trigger light. A full-
-        //      length (32) lane shows nothing - no stray marker at the right edge. ----
-        {
-            static const char* lenIds2[8] = { "kick_length","snare_length","midtom_length","rim_length",
-                                              "clap_length","chat_length","ohat_length","cowbell_length" };
-            const juce::Colour polyP (0xffb266ff);          // cassette purple
-            for (int lane = 0; lane < 8; ++lane)
-            {
-                int laneLen = kSteps;
-                if (auto* lp = proc.apvts.getRawParameterValue (lenIds2[lane]))
-                    laneLen = juce::jlimit (1, kSteps, (int) std::round (lp->load()));
-                if (laneLen >= kSteps) continue;             // full length -> no polymeter marker
-                auto cell = cellRect (lane, laneLen - 1).toFloat();   // the loop's last step
-                g.setColour (polyP.withAlpha (0.30f));
-                g.fillRoundedRectangle (cell.expanded (0.0f, 1.5f), 2.0f);   // glow
-                g.setColour (polyP);
-                g.fillRoundedRectangle (cell, 1.0f);                        // solid square, like a trigger light
-            }
-        }
     }
 }
 
