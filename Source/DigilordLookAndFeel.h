@@ -568,8 +568,10 @@ public:
         if (s == "smpl")    return "SMPL";
         if (s == "m_off")   return "M OFF";
         if (s == "s_off")   return "S OFF";
-        if (s == "mute")    return "M";
+        if (s == "mute" || s == "mute_purple") return "M";
         if (s == "solo")    return "S";
+        if (s == "rev_off") return "REV OFF";
+        if (s == "del_off") return "DEL OFF";
         if (s == "arp_on" || s == "on_blue") return "ON";
         if (s == "pp")      return "PP";
         if (s == "key_lock")return "KEY LOCK";
@@ -625,6 +627,14 @@ public:
                 g.setColour (juce::Colour ((juce::uint32) (int) b.getProperties()["cuecol"]));
                 g.fillRect (r);
                 classicBevel (g, r, isDown);
+                return;
+            }
+            // MUTE keeps a colour in CLASSIC too: red = full mute, purple = dry (FX-only) mute
+            if (const juce::String st = b.getProperties()["strip"].toString();
+                on && (st == "mute" || st == "mute_purple"))
+            {
+                g.setColour (juce::Colour (st == "mute_purple" ? 0xff9a4df0 : 0xffc01808));   // purple (dry) / red (full)
+                g.fillRect (r); classicBevel (g, r, true);
                 return;
             }
             // raised bevelled button (light from upper-left); solid black when selected/pressed

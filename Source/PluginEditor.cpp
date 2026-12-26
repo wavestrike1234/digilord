@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.349  2026-12-25"
+#define DL_BUILD "v10.350  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3037,16 +3037,9 @@ void DigilordAudioProcessorEditor::resized()
         { auto col = sRight;
           col.removeFromLeft (12);                           // nudge the controls right, give the column some air
           col.removeFromTop (16);
-          // AUTO button, with the SMPLR toggle to its right
+          // AUTO button (SMPLR toggle + hot cues removed - that feature is reserved for later)
           { auto topRow = col.removeFromTop (28);
-            scratchAutoScratchBtn.setBounds (topRow.removeFromLeft (112).reduced (4, 1));
-            scratchSmplrBtn.setBounds (topRow.removeFromLeft (70).reduced (2, 1)); }
-          // 4 numbered hot-cue buttons (coloured) in a row
-          { col.removeFromTop (6);
-            auto cueRow = col.removeFromTop (24);
-            const int cbw = cueRow.getWidth() / 4;
-            for (int i = 0; i < 4; ++i)
-                scratchCueBtn[i].setBounds (juce::Rectangle<int> (cueRow.getX() + i * cbw, cueRow.getY(), cbw, cueRow.getHeight()).reduced (3, 1)); }
+            scratchAutoScratchBtn.setBounds (topRow.removeFromLeft (112).reduced (4, 1)); }
           // LFO ROW: rate encoder, LINK switch, DEPTH (RECENTER + SHAPE moved/removed)
           col.removeFromTop (18);
           auto knobRow = col.removeFromTop (58);
@@ -3074,8 +3067,8 @@ void DigilordAudioProcessorEditor::resized()
         scratchDisplay.setVisible (scrVis);
         scratchAutoGateBtn.setVisible (false);              // AUTO GATE removed
         scratchAutoScratchBtn.setVisible (scrVis);
-        scratchSmplrBtn.setVisible (scrVis);
-        for (auto& cb : scratchCueBtn) cb.setVisible (scrVis);
+        scratchSmplrBtn.setVisible (false);                    // SMPLR + hot cues removed (reserved for later)
+        for (auto& cb : scratchCueBtn) cb.setVisible (false);
         scratchXfader.setVisible (scrVis);
         scratchBBtn.setVisible (scrVis);
         scratchLfoDiv.setVisible (scrVis);
