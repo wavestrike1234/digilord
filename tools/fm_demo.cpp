@@ -30,6 +30,7 @@ struct Voice {
     int lane; double t=0, phase=0, phase2=0, phaseM=0; float amp=1, lp=0, fmFbState=0;
     float fmBase,fmRatio,fmIndex,fmIdxRate,fmPEnvDepth,fmPEnvRate,fmFb,fmDrive,fmNoise; bool active=false;
     bool fmHat=false,fmClap=false; double hatPh[6]={}; float svfL1=0,svfB1=0,svfL2=0,svfB2=0,hpz=0,hatSpread=1,hatQ=1;
+    float clapT[12]={}; int clapCount=0;
 };
 static void trig(Voice&v,int lane,float fm,float metal,float drive){
     const FmCfg&c=cfg[lane];
@@ -43,6 +44,9 @@ static void trig(Voice&v,int lane,float fm,float metal,float drive){
     v.fmHat=(lane==5||lane==6);
     if(v.fmHat){ v.fmRatio=1.0f; for(int k=0;k<6;k++) v.hatPh[k]=(rngE()/4294967295.0); }
     v.fmClap=(lane==4);
+    if(v.fmClap){ int n=std::max(1,std::min(12,1+(int)std::lround(fmA*11.0f))); float sp=0.005f+met*0.085f;
+        v.clapCount=n; float tt=0; for(int i=0;i<n;i++){ v.clapT[i]=tt;
+        float jit=(i==0)?0.0f:((rngE()/4294967295.0f)-0.5f)*sp*(n>3?0.6f:0.25f); tt+=sp+std::max(0.0f,jit); } }
 }
 static float render(Voice&v){
     if(!v.active) return 0;
@@ -70,17 +74,19 @@ static float render(Voice&v){
     }
     if(v.fmClap){
         float n=noise();
-        float fcC=950.0f+v.fmIndex*120.0f+(v.hatQ-1.0f)*300.0f;
+        float fcC=950.0f+(v.hatQ-1.0f)*300.0f;
         float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fcC/SR));
-        float qC=std::max(0.25f,std::min(0.9f,0.85f-(v.hatQ-1.0f)*0.12f));
+        float qC=std::max(0.20f,std::min(0.9f,0.85f-(v.hatQ-1.0f)*0.10f));
         float bpf=n-v.svfL1-qC*v.svfB1; v.svfB1+=f*bpf; v.svfL1+=f*v.svfB1;
         float bp=v.svfB1; v.hpz+=0.03f*(bp-v.hpz); bp-=v.hpz;
-        float env; float tms=(float)v.t;
-        if(tms<0.028f){ float ph=std::fmod(tms,0.0094f); env=std::exp(-ph*320.0f); }
-        else env=std::exp(-(tms-0.028f)*std::max(6.0f,decRate[v.lane]))*0.9f;
+        float t=(float)v.t; float env=0.0f;
+        for(int i=0;i<v.clapCount;i++){ float dt=t-v.clapT[i]; if(dt>=0.0f) env=std::max(env,std::exp(-dt*300.0f)); }
+        float lastT=v.clapCount>0?v.clapT[v.clapCount-1]:0.0f;
+        float tailRate=std::max(5.0f,std::min(45.0f,decRate[v.lane]*0.7f));
+        if(t>lastT) env=std::max(env,std::exp(-(t-lastT)*tailRate)*0.85f);
         float sig=bp*env;
         if(v.fmDrive>0) sig=std::tanh(sig*(1.0f+v.fmDrive*4.0f));
-        float o=sig*2.2f; v.t+=1.0/SR; if(tms>0.028f&&env<0.0008f) v.active=false;
+        float o=sig*2.1f; v.t+=1.0/SR; if(t>lastT+0.004f&&env<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
     if(v.lane==1){ // SNARE: FM body + HP noise
@@ -128,9 +134,11 @@ int main(){
     for(int l=0;l<8;l++){
         std::vector<float> buf; Voice v;
         struct S{float fm,met,drv;}; S sets[4]={{0,0,0},{6,0,0},{3,8,0},{4,6,7}};
+        if(l==4){ S c[4]={{0,0,0},{10,0,0},{5,9,0},{8,5,6}}; for(int s=0;s<4;s++) sets[s]=c[s]; } // clap: 1 / crowd / slow / wild
+        double dur=(l==4)?1.4:0.55;
         for(int s=0;s<4;s++){
             trig(v,l,sets[s].fm,sets[s].met,sets[s].drv);
-            for(int i=0;i<(int)(0.55*SR);i++) buf.push_back(render(v)*0.8f);
+            for(int i=0;i<(int)(dur*SR);i++) buf.push_back(render(v)*0.8f);
         }
         writeWav(std::string("/tmp/fm_")+nm[l]+".wav",buf);
     }

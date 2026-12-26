@@ -339,7 +339,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             {  185.0f, 0.25f, 40.0f, 0.15f, 45.0f,  1.78f,   4.7f,      0.20f, 0.68f },  // 1 snare - FM body (185 + ~330Hz) + HP noise snap
             {  120.0f, 0.8f,  24.0f, 0.20f, 40.0f,  1.0f,    2.7f,      0.00f, 0.00f },  // 2 tom   - swept sine -> metallic
             { 1700.0f, 0.0f,  30.0f, 1.60f, 120.0f, 1.0f,    5.1f,      0.20f, 0.15f },  // 3 rim   - sharp inharmonic tick
-            { 1100.0f, 0.0f,  30.0f, 1.00f, 40.0f,  1.0f,    3.7f,      0.40f, 0.70f },  // 4 clap  - noisy burst + FM tone
+            { 1100.0f, 0.0f,  30.0f, 0.00f, 40.0f,  1.0f,    3.7f,      0.40f, 0.70f },  // 4 clap  - noise bursts (+ FM bite via FM knob)
             { 8000.0f, 0.0f,  30.0f, 2.40f, 80.0f,  1.4f,    7.0f,      0.60f, 0.35f },  // 5 c.hat - bright inharmonic metal
             { 7000.0f, 0.0f,  30.0f, 2.40f, 45.0f,  1.4f,    7.0f,      0.60f, 0.35f },  // 6 o.hat - same, longer
             {  540.0f, 0.0f,  30.0f, 0.80f, 35.0f,  1.5f,    2.4f,      0.00f, 0.00f },  // 7 cowbell- twin-partial bell
@@ -370,9 +370,24 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             d.fmRatio = tuneP (lane) * detune;              // reused as the hat tune multiplier
             for (int k = 0; k < 6; ++k) d.hatPh[k] = rng.nextFloat();
         }
-        // CLAP: three fast noise bursts (the hand flam) + a diffuse noise tail, all through a resonant bandpass.
+        // CLAP: a burst flam + diffuse room tail through a resonant bandpass. Fully elastic: FM sets the number
+        // of claps (1 -> a 12-hand crowd), METAL sets their spacing (tight flam -> slow clap), with humanizing
+        // jitter that grows as the crowd does, so it ranges from one person to an experimental scatter.
         d.fmClap = (lane == 4);
-        if (d.fmClap) { d.svfL1 = d.svfB1 = d.hpz = 0.0f; }
+        if (d.fmClap)
+        {
+            d.svfL1 = d.svfB1 = d.hpz = 0.0f;
+            const int n = juce::jlimit (1, 12, 1 + (int) std::round (fmA * 11.0f));   // FM: 1 -> 12 claps
+            const float spacing = 0.005f + met * 0.085f;                             // METAL: 5 ms -> 90 ms apart
+            d.clapCount = n;
+            float tt = 0.0f;
+            for (int i = 0; i < n; ++i)
+            {
+                d.clapT[i] = tt;
+                const float jit = (i == 0) ? 0.0f : (rng.nextFloat() - 0.5f) * spacing * (n > 3 ? 0.6f : 0.25f);
+                tt += spacing + juce::jmax (0.0f, jit);
+            }
+        }
     }
     else { d.fmHat = false; d.fmClap = false; }
 }
@@ -498,34 +513,29 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     }
     if (d.fmClap)
     {
-        // TR-808 CLAP: a short "flam" of three fast noise bursts (the fingers hitting at slightly different
-        // times) followed by a diffuse exponential tail (the room), all through a resonant bandpass (~1 kHz)
-        // with a high-pass to keep it crisp. METAL/FM brighten + sharpen the band; DRIVE saturates.
+        // TR-808-style CLAP: white noise through a resonant bandpass (~1 kHz) + high-pass, amplitude-shaped by
+        // a sharp spike at EACH stored burst time (count + spacing set by FM/METAL at trigger), then a diffuse
+        // room tail after the last burst (length follows DECAY). DRIVE saturates.
         float n = noise();
-        const float fcC  = 950.0f + d.fmIndex * 120.0f + (d.hatQ - 1.0f) * 300.0f;   // FM/METAL lift the band
+        const float fcC  = 950.0f + (d.hatQ - 1.0f) * 300.0f;                          // METAL lifts the band
         const float f    = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fcC / (float) sr));
-        const float qC   = juce::jlimit (0.25f, 0.9f, 0.85f - (d.hatQ - 1.0f) * 0.12f);
-        const float bpf  = n - d.svfL1 - qC * d.svfB1;                                 // bandpass via SVF
+        const float qC   = juce::jlimit (0.20f, 0.9f, 0.85f - (d.hatQ - 1.0f) * 0.10f);
+        const float bpf  = n - d.svfL1 - qC * d.svfB1;
         d.svfB1 += f * bpf; d.svfL1 += f * d.svfB1;
         float bp = d.svfB1;
-        d.hpz += 0.03f * (bp - d.hpz); bp -= d.hpz;                                    // high-pass out the mud
-        // amplitude: three sharp bursts ~9 ms apart, then a diffuse tail whose length follows DECAY
-        float env;
-        const float tms = (float) d.t;
-        if (tms < 0.028f)
-        {
-            const float ph = std::fmod (tms, 0.0094f);
-            env = std::exp (-ph * 320.0f);                                             // sharp spike each burst
-        }
-        else
-        {
-            env = std::exp (-(tms - 0.028f) * juce::jmax (6.0f, d.decRate)) * 0.9f;    // room tail
-        }
+        d.hpz += 0.03f * (bp - d.hpz); bp -= d.hpz;
+        const float t = (float) d.t;
+        float env = 0.0f;
+        for (int i = 0; i < d.clapCount; ++i)
+        { const float dt = t - d.clapT[i]; if (dt >= 0.0f) env = juce::jmax (env, std::exp (-dt * 300.0f)); }
+        const float lastT = d.clapCount > 0 ? d.clapT[d.clapCount - 1] : 0.0f;
+        const float tailRate = juce::jlimit (5.0f, 45.0f, d.decRate * 0.7f);
+        if (t > lastT) env = juce::jmax (env, std::exp (-(t - lastT) * tailRate) * 0.85f);
         float sig = bp * env;
         if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
-        out = sig * 2.2f;
+        out = sig * 2.1f;
         d.t += 1.0 / sr;
-        if (tms > 0.028f && env < 0.0008f) d.active = false;
+        if (t > lastT + 0.004f && env < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
     }
     if (d.fmOn && d.lane == 1)
