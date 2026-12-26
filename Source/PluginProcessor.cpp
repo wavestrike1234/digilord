@@ -1909,6 +1909,14 @@ void DigilordAudioProcessor::triggerStep (int s)
 {
     step = s;
     currentStep.store (s);
+    // MIDI OUT: mirror the sequencer's notes so Ableton can record each voice on its own channel
+    //   ch 1 = DRUMS   ch 2 = CHORDS   ch 3 = BASS   ch 4 = MELODY   ch 5 = MEL 2   ch 6 = SAMPLE
+    auto emitMidi = [this] (int chan, int note, bool on, int vel = 100)
+    {
+        note = juce::jlimit (0, 127, note);
+        if (on) drumMidiBuf.addEvent (juce::MidiMessage::noteOn  (chan, note, (juce::uint8) juce::jlimit (1, 127, vel)), curTrigOffset);
+        else    drumMidiBuf.addEvent (juce::MidiMessage::noteOff (chan, note), curTrigOffset);
+    };
     if ((s % 16) == 0 && getParam ("break_loop_mode") < 0.5f && breakSlicer.hasSample())
         breakSlicer.syncLoopToStart();   // LOOP mode: re-lock the 1-measure loop at EACH measure boundary
 
@@ -1985,7 +1993,7 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (chordJustTriggered) arpIndex = 0;
             if (boundary || chordJustTriggered)
             {
-                for (int h : arpSounding) juno.noteOff (h);       // release the previous arp note(s)
+                for (int h : arpSounding) { juno.noteOff (h); emitMidi (2, h, false); }   // release the previous arp note(s)
                 arpSounding.clear();
 
                 std::vector<int> seq = src; std::sort (seq.begin(), seq.end());
@@ -1994,14 +2002,14 @@ void DigilordAudioProcessor::triggerStep (int s)
                 else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // UP/DN
 
                 if (pat == 4)                                                    // CHORD: strike all notes together
-                    for (int h : seq) { const int n = lockToScale (h) + tOff + keyTrans; juno.noteOn (n); arpSounding.push_back (n); }
+                    for (int h : seq) { const int n = lockToScale (h) + tOff + keyTrans; juno.noteOn (n); emitMidi (2, n, true); arpSounding.push_back (n); }
                 else
                 {
                     const int sz = (int) seq.size();
                     const int pick = (pat == 3) ? rng.nextInt (sz)               // RANDOM
                                                 : (arpIndex % sz);               // UP / DOWN / UP-DN
                     const int n = lockToScale (seq[pick]) + tOff + keyTrans;
-                    juno.noteOn (n); arpSounding.push_back (n); arpLastNote = n; ++arpIndex;
+                    juno.noteOn (n); emitMidi (2, n, true); arpSounding.push_back (n); arpLastNote = n; ++arpIndex;
                 }
             }
         }
@@ -2009,14 +2017,14 @@ void DigilordAudioProcessor::triggerStep (int s)
     else
     {
         // ARP off: play the chord as a sustained block (release any lingering arp notes first)
-        if (! arpSounding.empty()) { for (int h : arpSounding) juno.noteOff (h); arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
+        if (! arpSounding.empty()) { for (int h : arpSounding) { juno.noteOff (h); emitMidi (2, h, false); } arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
         if (chordJustTriggered)
         {
-            for (int h : seqChord0) juno.noteOff (h); seqChord0.clear();
-            for (int ctn : seqChordNotes) { const int n = ctn + tOff + keyTrans; juno.noteOn (n); seqChord0.push_back (n); }
+            for (int h : seqChord0) { juno.noteOff (h); emitMidi (2, h, false); } seqChord0.clear();
+            for (int ctn : seqChordNotes) { const int n = ctn + tOff + keyTrans; juno.noteOn (n); emitMidi (2, n, true); seqChord0.push_back (n); }
         }
         else if (seqChordNotes.empty() && ! seqChord0.empty())
-        { for (int h : seqChord0) juno.noteOff (h); seqChord0.clear(); }
+        { for (int h : seqChord0) { juno.noteOff (h); emitMidi (2, h, false); } seqChord0.clear(); }
     }
     // --- BASS / MELODY / MELODY2 / SAMPLE (voices 1..4): each plays its own line,
     //     holding a note for its length before release (long notes drawn in the roll) ---
@@ -2040,12 +2048,14 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (noSlide && nn != seqNoteV[v]) slide = false;
             if (! slide && seqNoteV[v] >= 0) offFn (seqNoteV[v]);
             const bool accent = voiceAcc[v][st].load() > 0;   // per-step accent (second click on the grid)
+            if (seqNoteV[v] >= 0) emitMidi (v + 2, seqNoteV[v], false);   // MIDI: close the previous note (clean monophonic record)
             onFn (nn, slide, accent); seqNoteV[v] = nn;
+            emitMidi (v + 2, nn, true, accent ? 115 : 92);
             seqHoldV[v] = juce::jmax (1, voiceLen[v][st].load());
         }
         else if (seqNoteV[v] >= 0 && --seqHoldV[v] <= 0)
         {
-            offFn (seqNoteV[v]); seqNoteV[v] = -1;
+            offFn (seqNoteV[v]); emitMidi (v + 2, seqNoteV[v], false); seqNoteV[v] = -1;
         }
     };
     // BASS: periodic OCT JUMP (+1/+2 oct every N triggers) + SUSTAIN steps (hold until next note)
@@ -2185,8 +2195,8 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (midiOut)
         {
             const int v127 = juce::jlimit (1, 127, (int) std::round (vel * 127.0f));
-            drumMidiBuf.addEvent (juce::MidiMessage::noteOn  (10, gmNote[lane], (juce::uint8) v127), curTrigOffset);
-            drumMidiBuf.addEvent (juce::MidiMessage::noteOff (10, gmNote[lane]), curTrigOffset + 24);
+            drumMidiBuf.addEvent (juce::MidiMessage::noteOn  (1, gmNote[lane], (juce::uint8) v127), curTrigOffset);   // ch 1 = DRUMS
+            drumMidiBuf.addEvent (juce::MidiMessage::noteOff (1, gmNote[lane]), curTrigOffset + 24);
         }
         if (lane == 0)                               // the KICK STEP TRIGGER fires the sidechain (not the
         {                                            // kick audio); muting the kick on the mixer defeats it
