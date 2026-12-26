@@ -204,7 +204,22 @@ public:
             g.fillPath (tri);
             return;
         }
-        juce::LookAndFeel_V4::drawComboBox (g, width, height, isButtonDown, buttonX, buttonY, buttonW, buttonH, box);
+        // MODERN: one unified dropdown style for every ComboBox - the SIDECHAIN look
+        // (translucent black field, thin phosphor outline, phosphor chevron).
+        juce::ignoreUnused (buttonX, buttonY, buttonW, buttonH, isButtonDown);
+        auto bounds = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (0.5f);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.fillRoundedRectangle (bounds, 3.0f);
+        g.setColour (dl::phos.withAlpha (0.5f));
+        g.drawRoundedRectangle (bounds, 3.0f, 1.0f);
+        const float cx = (float) width - 12.0f, cy = (float) height * 0.5f;
+        juce::Path tri;
+        tri.startNewSubPath (cx - 4.0f, cy - 2.5f);
+        tri.lineTo (cx,        cy + 2.5f);
+        tri.lineTo (cx + 4.0f, cy - 2.5f);
+        g.setColour (dl::phos);
+        g.strokePath (tri, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        box.setColour (juce::ComboBox::textColourId, dl::ink);   // keep the label readable on the dark field
     }
 
     void positionComboBoxText (juce::ComboBox& box, juce::Label& label) override
