@@ -629,12 +629,14 @@ public:
                 classicBevel (g, r, isDown);
                 return;
             }
-            // MUTE keeps a colour in CLASSIC too: red = full mute, purple = dry (FX-only) mute
-            if (const juce::String st = b.getProperties()["strip"].toString();
-                on && (st == "mute" || st == "mute_purple"))
+            // MUTE in CLASSIC uses NO colour: FULL mute = solid black (handled by the normal "on" branch
+            // below); DRY (FX-only) mute = a NORMAL face marked only by a bold black OUTLINE.
+            if (on && b.getProperties()["strip"].toString() == "mute_purple")
             {
-                g.setColour (juce::Colour (st == "mute_purple" ? 0xff9a4df0 : 0xffc01808));   // purple (dry) / red (full)
-                g.fillRect (r); classicBevel (g, r, true);
+                g.setColour (dl::cream); g.fillRect (r);          // normal (un-muted) face...
+                classicBevel (g, r, false);                       // ...raised, not sunken
+                g.setColour (juce::Colours::black);
+                g.drawRect (r.reduced (1), 2);                    // ...marked by a bold outline = DRY mute
                 return;
             }
             // raised bevelled button (light from upper-left); solid black when selected/pressed
@@ -835,7 +837,10 @@ public:
                 g.drawFittedText (dl::classicCase (t), bounds.reduced (5, 0), juce::Justification::centred, 1, 1.0f);
                 return;
             }
-            g.setColour (b.getProperties().contains ("cuecol") ? juce::Colours::white : (on ? juce::Colours::white : juce::Colours::black));
+            // DRY mute wears a normal (light) face, so its "M" must stay black even though the button is "on"
+            const bool dryMuteFace = on && b.getProperties()["strip"].toString() == "mute_purple";
+            g.setColour (b.getProperties().contains ("cuecol") ? juce::Colours::white
+                         : (dryMuteFace ? juce::Colours::black : (on ? juce::Colours::white : juce::Colours::black)));
             g.setFont (dl::classicFont (juce::jmin (17.0f, (float) b.getHeight() * 0.74f)));   // fills the button
             g.drawFittedText (dl::classicCase (t), bounds, juce::Justification::centred, 1, 1.0f);
             return;
