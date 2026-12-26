@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.354  2026-12-26"
+#define DL_BUILD "v10.355  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3316,26 +3316,27 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     drawWood ({ W - woodW, 0, (float) woodW, H }, false);
     }  // end modern faceplate/wood
 
-    // ---- header: DIGILORD MUSIC PROGRAMMER on one line ----
-    juce::Rectangle<int> logo (woodW + 10, 6, 560, 54);
+    // ---- header: DIGILORD GROOVEBOX on one line (big logo) ----
+    juce::Rectangle<int> logo (woodW + 10, 4, 580, 58);
     g.setColour (dl::creamHi);               // black, blends with the rest of the top portion
     g.fillRoundedRectangle (logo.toFloat(), 4.0f);
     const int bx = logo.getX() + 14;
     const bool hdrClassic = (dl::skin == dl::Classic);
-    const int hx = bx + (hdrClassic ? 48 : 0);                           // CLASSIC: shift the logo to the right
-    juce::Font big = hdrClassic ? dl::classicFont (29.0f)                 // CLASSIC: 20% larger
-                                : dl::divineFont (34.0f);                 // MODERN: Divine logo face
+    const int hx = bx + (hdrClassic ? 40 : 0);                           // CLASSIC: shift the logo to the right
+    juce::Font big = hdrClassic ? dl::classicFont (38.0f)                 // CLASSIC: bigger logo
+                                : dl::divineFont (46.0f);                 // MODERN: bigger Divine logo face
     g.setColour (hdrClassic ? juce::Colours::black : juce::Colour (0xffe53935));  // CLASSIC Digilord black / MODERN red
     g.setFont (big);
     const juce::String title1 = hdrClassic ? dl::classicCase ("DIGILORD") : juce::String ("digilord");
-    g.drawText (title1, hx, logo.getY() + 6, 280, 42, juce::Justification::left);
+    g.drawText (title1, hx, logo.getY() + 4, 340, 52, juce::Justification::left);
     const int w1 = big.getStringWidth (title1);
-    const int gap = hdrClassic ? 6 : 14;                                 // CLASSIC: tight single-space gap
-    juce::Font sub = hdrClassic ? dl::classicFont (29.0f)                 // same size as Digilord
-                                : juce::Font (juce::FontOptions().withHeight (13.0f)).boldened();
-    g.setColour (juce::Colours::white);                                  // Music Programmer white
+    const int gap = hdrClassic ? 8 : 16;                                 // CLASSIC: tight single-space gap
+    juce::Font sub = hdrClassic ? dl::classicFont (31.0f)                 // GROOVEBOX a touch smaller than the logo
+                                : juce::Font (juce::FontOptions().withHeight (15.0f)).boldened();
+    g.setColour (juce::Colours::white);                                  // GROOVEBOX white
     g.setFont (sub);
-    g.drawText (dl::classicCase ("MUSIC PROGRAMMER"), hx + w1 + gap, logo.getY() + 6, 320, 42, juce::Justification::left);
+    g.drawText (dl::classicCase ("GROOVEBOX"), hx + w1 + gap, logo.getY() + 4, 320, 52,
+                hdrClassic ? juce::Justification::left : juce::Justification::centredLeft);
     // build stamp — confirm the loaded build
     g.setColour (dl::orange);
     g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
