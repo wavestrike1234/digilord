@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.338  2026-12-25"
+#define DL_BUILD "v10.339  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -977,6 +977,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     kitEditBtn->setColour (juce::TextButton::buttonOnColourId, dl::orange);   // lit LED when editing
     kitEditBtn->onClick = [this] { customKitEdit = kitEditBtn->getToggleState(); updateKitButtons(); resized(); repaint(); };
     makeBacklit (*kitEditBtn);
+    kitEditBtn->getProperties().set ("strip", "pencil");   // new Matched-Selector pencil (EDIT) art
     addChildComponent (kitEditBtn.get());
 
     // TAPE varispeed/tape-stop buttons (visual parity with the Max; wired later)
@@ -2393,16 +2394,16 @@ void DigilordAudioProcessorEditor::resized()
                 ctls[bbi]->button.getProperties().set ("strip", "bounce");
             placeCtl (byId ("break_bounce_time"), slot (C[4], 1, 3), "TIME");
             { auto sr = slot (C[4], 2, 3);
-              const int gap = 6;
-              const int bh = juce::jmin (sr.getHeight() + 8, 34);              // bigger buttons (were capped at 24)
-              const int bw = (sr.getWidth() - gap) / 2;                        // two equal buttons filling the row
-              const int x0 = sr.getCentreX() - (bw * 2 + gap) / 2;             // centered under the TIME readout
-              const int by = sr.getY() - 16;
+              const int gap = 5;
+              const int bw = juce::jmin (sr.getWidth(), 64);                   // full-width (no longer squeezed to half)
+              const int bh = 24;                                              // SYNC stacked above REV as a column
+              const int x0 = sr.getCentreX() - bw / 2;
+              const int by = sr.getY() - 14;
               auto placeSmpBtn = [this] (int idx, juce::Rectangle<int> b, const char* lbl, const char* strip = nullptr) {
                   if (idx < 0) return; auto& c = *ctls[idx]; c.button.setButtonText (lbl); c.button.setBounds (b);
                   if (strip) c.button.getProperties().set ("strip", strip); };
-              placeSmpBtn (byId ("break_bounce_sync"), { x0,            by, bw, bh }, "SYNC", "sync");
-              placeSmpBtn (byId ("break_bounce_rev"),  { x0 + bw + gap, by, bw, bh }, "REV", "rev"); }
+              placeSmpBtn (byId ("break_bounce_sync"), { x0, by,              bw, bh }, "SYNC", "sync");
+              placeSmpBtn (byId ("break_bounce_rev"),  { x0, by + bh + gap,   bw, bh }, "REV",  "rev"); }
             // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
             { auto pr = slot (C[5], 0, 5).reduced (3, 0);
               breakPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
@@ -2429,16 +2430,16 @@ void DigilordAudioProcessorEditor::resized()
         // grid + selector buttons (left remainder)
         auto selCol = inner.removeFromRight (58);
         // KIT DS / 9 / 8 / 7 buttons directly above the grid display
-        auto kitRow = inner.removeFromTop (24);
+        auto kitRow = inner.removeFromTop (30);
         // fixed width, just wider than the longest label ("CUSTOM" / "KIT DS"), all equal,
         // grouped at the left - not stretched across the whole row.
-        const int kbw = 66, kgap = 6;
+        const int kbw = 80, kgap = 6;
         for (int i = 0; i < kitBtns.size(); ++i)
             kitBtns[i]->setBounds (kitRow.getX() + i * (kbw + kgap), kitRow.getY() + 1, kbw, kitRow.getHeight() - 2);
         if (kitEditBtn)   // EDIT sits right after the CUSTOM button, shown only when the custom kit is active
         {
             const int ex = kitRow.getX() + kitBtns.size() * (kbw + kgap);
-            kitEditBtn->setBounds (ex, kitRow.getY() + 1, 50, kitRow.getHeight() - 2);
+            kitEditBtn->setBounds (ex, kitRow.getY() + 1, kitRow.getHeight() - 2, kitRow.getHeight() - 2);   // square pencil
             kitEditBtn->setVisible (customKit);
             kitEditBtn->setToggleState (customKitEdit, juce::dontSendNotification);
         }
@@ -2843,7 +2844,7 @@ void DigilordAudioProcessorEditor::resized()
         gPanels.push_back ({ rTime, "TIME" });
         auto bd = rTime.reduced (8); bd.removeFromTop (16);
         bd.removeFromTop (14);                              // caption row (drawn in paint)
-        const int sq = 36, gap = 28;
+        const int sq = 43, gap = 24;   // +20% larger note-value buttons
         const int total = 3 * sq + 2 * gap;
         const int y = bd.getCentreY() - sq / 2;
         int x = bd.getCentreX() - total / 2;
@@ -3550,10 +3551,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         const int knobH   = (inner.getHeight() - 4 - 30 - 4) / 4;   // four equal knob cells
         const bool mxClassic = (dl::skin == dl::Classic);
         g.setColour (dl::inkDim);
-        g.setFont (mxClassic ? dl::classicFont (16.0f) : juce::Font (juce::FontOptions().withHeight (8.5f)).boldened());
+        g.setFont (mxClassic ? dl::classicFont (16.0f) : juce::Font (juce::FontOptions().withHeight (10.2f)).boldened());   // +20%
         auto rowLbl = [&] (const char* t, int centreY)
-        { g.drawFittedText (t, gx - 6, centreY - 10, 32, 20, juce::Justification::right, 1, 0.8f); };
-        if (! mxClassic) rowLbl ("M S", y0 + 2 + 15);            // M/S button row (30px tall) — dropped in CLASSIC
+        { g.drawFittedText (t, gx - 8, centreY - 10, 34, 20, juce::Justification::right, 1, 0.8f); };
+        // "M S" row label dropped - the M and S switches are already labelled
         rowLbl ("REV", knobTop + knobH / 2);                      // REV knob row
         rowLbl ("DLY", knobTop + knobH + knobH / 2);              // DLY knob row
         rowLbl ("PAN", knobTop + 2 * knobH + knobH / 2);          // PAN knob row

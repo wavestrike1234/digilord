@@ -629,7 +629,7 @@ public:
         if (b.getProperties().contains ("strip2"))
         {
             const auto bc = b.findColour (juce::TextButton::buttonColourId);
-            const bool isOn = b.getToggleState() || bc == dl::orange || bc == dl::orangeLit;
+            const bool isOn = b.getToggleState() || bc == dl::orange || bc == dl::orangeLit || isDown;
             auto img = stripFor2 (b.getProperties()["strip2"].toString(), isOn);
             if (img.isValid())
             {
@@ -650,7 +650,7 @@ public:
         {
             const juce::String sn = b.getProperties()["strip"].toString();
             const auto bc2 = b.findColour (juce::TextButton::buttonColourId);
-            const bool on2 = b.getToggleState() || bc2 == dl::orange || bc2 == dl::orangeLit;
+            const bool on2 = b.getToggleState() || bc2 == dl::orange || bc2 == dl::orangeLit || isDown;   // light while pressed
             // NEW Matched-Selector-62 pack (off = white, on = baked colour). Falls back to the old filmstrip.
             if (auto img2 = stripFor2 (sn, on2); img2.isValid())
             {
