@@ -357,7 +357,20 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         d.fmDrive     = drv;
         d.fmNoise     = c.noiseMix;
         d.phaseM      = 0.0; d.fmFbState = 0.0f;
+
+        // HATS (c.hat / o.hat): use the authentic TR-808 metal bank - six inharmonic square oscillators
+        // through twin bandpass + high-pass - instead of the 2-op core. FM/METAL open it up and sharpen it.
+        d.fmHat = (lane == 5 || lane == 6);
+        if (d.fmHat)
+        {
+            d.fmRatio = tuneP (lane) * detune;              // reused as the hat tune multiplier
+            d.hatSpread = 1.0f + met * 0.6f;                // METAL: push the top oscillators apart -> more clash
+            d.hatQ      = 1.0f + met * 3.0f + fmA * 1.0f;   // METAL/FM: sharpen the bandpass resonance
+            for (int k = 0; k < 6; ++k) d.hatPh[k] = rng.nextFloat();
+            d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.hpz = 0.0f;
+        }
     }
+    else d.fmHat = false;
 }
 
 // CUSTOM-KIT layer: fire the lane's dropped sample on its own voice (parallel to the built-in kit).
@@ -432,6 +445,38 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
 
     // ---- FM KIT path: 2-operator FM with self-feedback, a fast index "ping" envelope, a carrier pitch
     //      envelope, optional noise body, and a wavefold DRIVE stage. Replaces the analog voice when engaged. ----
+    if (d.fmHat)
+    {
+        // Six inharmonic square oscillators (the TR-808 metal bank) summed, then two resonant bandpass
+        // stages (~3440 Hz and ~7100 Hz) and a high-pass that strips the low fundamentals, leaving the
+        // gritty metallic tick/sizzle. METAL spreads the top oscillators + sharpens Q; DRIVE saturates.
+        static const double hf[6] = { 205.3, 304.4, 369.6, 522.7, 540.0, 800.0 };
+        float sum = 0.0f;
+        for (int k = 0; k < 6; ++k)
+        {
+            const double spread = (k >= 4) ? (double) d.hatSpread : 1.0;      // top two push apart with METAL
+            sum += (d.hatPh[k] - std::floor (d.hatPh[k])) < 0.5 ? 1.0f : -1.0f;
+            d.hatPh[k] += hf[k] * (double) d.fmRatio * spread / sr;
+        }
+        sum *= (1.0f / 6.0f);
+        const float q = juce::jlimit (0.15f, 1.6f, 1.0f / juce::jmax (0.5f, d.hatQ));
+        auto svf = [&] (float in, float fc, float& lo, float& bp)
+        {
+            const float f = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
+            const float hpf = in - lo - q * bp;
+            bp += f * hpf; lo += f * bp;
+            return bp;
+        };
+        float b1 = svf (sum, 3440.0f, d.svfL1, d.svfB1);
+        float b2 = svf (sum, 7100.0f, d.svfL2, d.svfB2);
+        float m = b1 * 0.7f + b2;
+        d.hpz += 0.02f * (m - d.hpz); m -= d.hpz;                              // 1-pole high-pass
+        if (d.fmDrive > 0.0f) m = std::tanh (m * (1.0f + d.fmDrive * 4.0f));
+        out = m * env * 2.2f;                                                  // makeup gain (bandpass loses level)
+        d.t += 1.0 / sr;
+        if (env < 0.0008f) d.active = false;
+        return juce::jlimit (-1.0f, 1.0f, out * d.amp);
+    }
     if (d.fmOn)
     {
         const double pEnv = 1.0 + (double) d.fmPEnvDepth * std::exp (-d.t * (double) d.fmPEnvRate);

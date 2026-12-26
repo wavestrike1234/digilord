@@ -29,6 +29,7 @@ static const float decRate[8] = { 5.0f, 39.8f, 5.78f, 42.1f, 25.3f, 55.0f, 31.0f
 struct Voice {
     int lane; double t=0, phase=0, phaseM=0; float amp=1, lp=0, fmFbState=0;
     float fmBase,fmRatio,fmIndex,fmIdxRate,fmPEnvDepth,fmPEnvRate,fmFb,fmDrive,fmNoise; bool active=false;
+    bool fmHat=false; double hatPh[6]={}; float svfL1=0,svfB1=0,svfL2=0,svfB2=0,hpz=0,hatSpread=1,hatQ=1;
 };
 static void trig(Voice&v,int lane,float fm,float metal,float drive){
     const FmCfg&c=cfg[lane];
@@ -38,10 +39,28 @@ static void trig(Voice&v,int lane,float fm,float metal,float drive){
     v.fmIndex=c.natIdx+fmA*3.5f; v.fmIdxRate=c.idxRate;
     v.fmPEnvDepth=c.pDepth; v.fmPEnvRate=c.pRate;
     v.fmFb=std::min(0.95f,c.natFb+met*0.30f+drv*0.25f); v.fmDrive=drv; v.fmNoise=c.noiseMix;
+    v.fmHat=(lane==5||lane==6);
+    if(v.fmHat){ v.fmRatio=1.0f; v.hatSpread=1.0f+met*0.6f; v.hatQ=1.0f+met*3.0f+fmA*1.0f;
+        for(int k=0;k<6;k++) v.hatPh[k]=(rngE()/4294967295.0); }
 }
 static float render(Voice&v){
     if(!v.active) return 0;
     float env=(float)std::exp(-v.t*decRate[v.lane]);
+    if(v.fmHat){
+        static const double hf[6]={205.3,304.4,369.6,522.7,540.0,800.0};
+        float sum=0;
+        for(int k=0;k<6;k++){ double spread=(k>=4)?(double)v.hatSpread:1.0;
+            sum+=(v.hatPh[k]-std::floor(v.hatPh[k]))<0.5?1.0f:-1.0f; v.hatPh[k]+=hf[k]*(double)v.fmRatio*spread/SR; }
+        sum*=1.0f/6.0f;
+        float q=std::max(0.15f,std::min(1.6f,1.0f/std::max(0.5f,v.hatQ)));
+        auto svf=[&](float in,float fc,float&lo,float&bp){ float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fc/SR));
+            float hp=in-lo-q*bp; bp+=f*hp; lo+=f*bp; return bp; };
+        float b1=svf(sum,3440.0f,v.svfL1,v.svfB1), b2=svf(sum,7100.0f,v.svfL2,v.svfB2);
+        float m=b1*0.7f+b2; v.hpz+=0.02f*(m-v.hpz); m-=v.hpz;
+        if(v.fmDrive>0) m=std::tanh(m*(1.0f+v.fmDrive*4.0f));
+        float o=m*env*2.2f; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
+        return std::max(-1.0f,std::min(1.0f,o*v.amp));
+    }
     double pEnv=1.0+(double)v.fmPEnvDepth*std::exp(-v.t*(double)v.fmPEnvRate);
     double fCar=(double)v.fmBase*pEnv, fMod=fCar*(double)v.fmRatio;
     float mod=(float)std::sin(TWO_PI*v.phaseM+(double)(v.fmFb*v.fmFbState)); v.fmFbState=mod;

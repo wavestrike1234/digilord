@@ -354,7 +354,12 @@ private:
         float fmPEnvDepth = 0.0f, fmPEnvRate = 30.0f; // carrier pitch-envelope (punch/sweep)
         float fmIdxRate = 60.0f;                      // FM-index envelope decay (the metallic "ping")
         float fmDrive = 0.0f;                         // wavefold/saturation amount (aggression)
-        float fmNoise = 0.0f;                         // dry noise blend (snare/clap/hats body)
+        float fmNoise = 0.0f;                         // dry noise blend (snare/clap body)
+        // ---- 808-style HAT bank: six inharmonic square oscillators -> twin bandpass + high-pass ----
+        bool  fmHat = false;                          // this voice uses the square-bank hat engine
+        double hatPh[6] { };                          // the six oscillator phases
+        float svfL1 = 0.0f, svfB1 = 0.0f, svfL2 = 0.0f, svfB2 = 0.0f, hpz = 0.0f;  // 2x SVF bandpass + 1-pole HP state
+        float hatSpread = 1.0f, hatQ = 1.0f;          // METAL: oscillator clash + filter resonance
     };
     DrumVoice drums[8];
     DrumVoice drumsCustom[8];   // CUSTOM-KIT layer: dropped samples play IN ADDITION to the built-in kit
