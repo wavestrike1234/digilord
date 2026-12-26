@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.345  2026-12-25"
+#define DL_BUILD "v10.346  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3767,10 +3767,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
             const bool selected = rollSel.count (off + s) > 0;
             if (dl::skin == dl::Classic)
             {
-                // CLASSIC: normal note = solid black; accent = outline only (selected stays solid)
-                g.setColour (juce::Colours::black);
-                if (accented && ! selected) g.drawRect (cell, 1.6f);
-                else                        g.fillRect (cell);
+                // CLASSIC: normal note = solid black; accent = hollow RED outline (selected stays solid black)
+                if (accented && ! selected) { g.setColour (juce::Colour (0xffe53935)); g.drawRect (cell, 1.6f); }
+                else                        { g.setColour (juce::Colours::black);       g.fillRect (cell); }
             }
             else if (accented && ! selected)
             {
