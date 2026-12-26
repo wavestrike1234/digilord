@@ -79,6 +79,18 @@ namespace dlscratch
             snapshotMode = true;
         }
 
+        // FREEZE the buffer we have been continuously recording and play it as a fixed snapshot: the deck
+        // stops taking in new audio, so scratching reads the audio exactly as it stood the instant the deck
+        // slid out to the vinyl. Called once on the flip to VINYL. (No buffer copy - we just stop recording.)
+        void freezeSelf()
+        {
+            snapshotMode = true;
+            lag = 0.0; grabLag = 0.0; prevHandPos = 0.0; smHandPos = 0.0;
+            wasGrab = false; wasAuto = false;
+        }
+        // Resume live recording - the deck has slid back to the TAPE, so keep the buffer fresh for next time.
+        void thaw() { snapshotMode = false; }
+
         // 4-point cubic (Catmull-Rom/Hermite) interpolation - smooth pitch-shifted reads (no 8-bit grit)
         inline float readBehind (int ch, double lg) const
         {

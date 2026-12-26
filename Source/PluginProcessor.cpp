@@ -3366,6 +3366,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // audio passes straight through). While shown, the deck ACCUMULATES its own continuous record buffer
         // (just like the tape) and only FREEZES that buffer when the record is grabbed/auto-scratched.
         const bool shown = uiScratchShown.load();
+        // FLIP edges: freeze the buffer as-is the instant we slide out to VINYL; resume recording on the way back.
+        if (shown && ! scratchWasShown) scratch.freezeSelf();
+        if (! shown && scratchWasShown) scratch.thaw();
         scratchWasShown = shown;
         // SMPLR mode: point the deck at the SAMPLE instrument's buffer; relay any pending hot-cue jump
         scratch.smplr = getParam ("scratch_smplr") > 0.5f;
@@ -3441,7 +3444,20 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         scratchBeat += beatsPerSample * mainBus.getNumSamples();   // advance the free clock
         uiScratchXfadeNow.store (scratch.curGate);                 // let the UI crossfader follow the gate in AUTO
         uiScratchSmplrPos.store (scratch.smplr ? scratch.smplrNormPos() : -1.0f);   // cursor -> UI
-        }   // if (shown) - parked deck does no work
+        }   // if (shown)
+        else if (! scratch.smplr)
+        {
+            // Deck parked on the TAPE: keep feeding the record buffer with the live mix (active = false ->
+            // audio passes through UNTOUCHED, zero scratch effect) so the NEXT flip to vinyl freezes the
+            // audio that is playing at that instant. Cheap: just a circular write per sample.
+            const double bps = juce::jlimit (40.0, 220.0, tempo) / 60.0 / juce::jmax (1.0, sampleRate);
+            if (mainBus.getNumChannels() >= 2)
+                scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (1), mainBus.getNumSamples(),
+                                 false, 0.0f, 1.0f, false, false, false, 0.0, bps, false, 0.0f, seqRun);
+            else if (mainBus.getNumChannels() == 1)
+                scratch.process (mainBus.getWritePointer (0), mainBus.getWritePointer (0), mainBus.getNumSamples(),
+                                 false, 0.0f, 1.0f, false, false, false, 0.0, bps, false, 0.0f, seqRun);
+        }
     }
     // DJ SCRATCH platter angle for the display: the record only MOVES when scratched - it rocks back and
     // forth with the AUTO-SCRATCH LFO (left side up on the rise), follows the hand when grabbed, else holds.
