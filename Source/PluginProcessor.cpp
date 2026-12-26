@@ -2533,6 +2533,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     jp.pwm    = getParam ("chords_pwm");
     jp.pwmMode= (int) std::round (getParam ("chords_pwm_mode"));        // 0 LFO, 1 MAN, 2 ENV
     jp.noise  = getParam ("chords_noise");
+    jp.autoPan= getParam ("chords_autopan") / 10.0f;   // AUTOPAN 0..10 -> 0..1 per-voice stereo spread
     jp.hpf    = getParam ("chords_hpf");
     jp.hpfRes = getParam ("chords_hpf_res");                            // smooth HPF resonance
     jp.drive  = getParam ("master_drive");

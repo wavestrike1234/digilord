@@ -44,6 +44,7 @@ namespace dljuno
         float hpfRes = 0.2f;      // HPF resonance (0..1)
         bool  envPol = false;     // VCF env polarity: true = inverted (closes filter)
         int   vcaMode = 0;        // VCA MODE: 0 = ENV (ADSR shapes amp), 1 = GATE (organ on/off)
+        float autoPan = 0.0f;     // AUTOPAN: 0 = mono/centre, 1 = each voice at its random stereo spot
     };
 
     //==========================================================================
@@ -64,6 +65,7 @@ namespace dljuno
         double glFreq = 0.0;              // PORTAMENTO: gliding oscillator frequency
         bool   held = false;              // key held (for GATE/organ VCA mode)
         float  gateSm = 0.0f;             // smoothed gate for VCA = GATE
+        float  panPos = 0.0f;             // AUTOPAN: this voice's random stereo position (-1..+1), set at trigger
 
         // exponential ADSR (analog-style): eStage 0 idle, 1 attack, 2 decay/sustain, 4 release;
         // a/d/rCoef are per-block smoothing coefficients from the time constants in Params
@@ -88,6 +90,7 @@ namespace dljuno
             freq = 440.0 * std::pow (2.0, (n - 69) / 12.0);
             glFreq = (glideSeed > 0.0) ? glideSeed : freq;   // PORTAMENTO: glide from the last-played pitch
             anNoteCents = pendingAnalogAmt * (rng.nextFloat() * 2.0f - 1.0f) * 110.0f;  // ANALOG per-note detune
+            panPos = rng.nextFloat() * 2.0f - 1.0f;   // AUTOPAN: random stereo spot for this voice
             held = true;
             eStage = 1;                       // -> exponential attack
         }
@@ -281,17 +284,25 @@ namespace dljuno
                 cutSm += (juce::jlimit (30.0f, 16000.0f, p.cutoff) - cutSm) * cutCoef;
                 const float cutBase = cutSm * std::pow (2.0f, p.vcfLfo * lv * 2.0f);       // +/-2 octaves
 
-                float s = 0.0f;
-                for (auto& v : voices) if (v.active) s += v.render (p, lv, cutBase);
-                s *= 0.3f;
+                // AUTOPAN: balance-pan each voice to its random spot (pan 0 -> full both channels = mono)
+                float sL = 0.0f, sR = 0.0f;
+                for (auto& v : voices) if (v.active)
+                {
+                    const float vs = v.render (p, lv, cutBase);
+                    const float pan = v.panPos * p.autoPan;                 // -1..+1
+                    sL += vs * (1.0f - juce::jmax (0.0f, pan));             // centre -> 1.0 both; hard L -> R muted
+                    sR += vs * (1.0f + juce::jmin (0.0f, pan));
+                }
+                sL *= 0.3f; sR *= 0.3f;
 
-                // ---- smooth resonant output HPF ----
+                // ---- smooth resonant output HPF (per channel; the filter keeps separate state per ch) ----
                 hpfSm += (20.0f * std::pow (2.0f, juce::jlimit (0.0f, 3.0f, p.hpf) / 3.0f * 6.0f) - hpfSm) * hpCoef;  // 20..1280 Hz
                 hpf.setCutoffFrequency (juce::jlimit (20.0f, 1280.0f, hpfSm));
-                float y = hpf.processSample (0, s);
+                const float yL = hpf.processSample (0, sL);
+                const float yR = hpf.processSample (1, sR);
 
-                L[i] = y;
-                if (R != L) R[i] = y;
+                L[i] = yL;
+                if (R != L) R[i] = yR;
             }
 
             juce::dsp::AudioBlock<float> block (stereo);

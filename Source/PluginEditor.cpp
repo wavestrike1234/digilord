@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.344  2026-12-25"
+#define DL_BUILD "v10.345  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1208,10 +1208,11 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v * 10.0)); };
         c.slider.updateText();
     }
-    // SIDECHAIN HOLD + RELEASE + DEPTH read as whole numbers 0..10
+    // SIDECHAIN HOLD + RELEASE + DEPTH (and CHORDS AUTOPAN) read as whole numbers 0..10
     if (juce::String (dlp::PARAMS[c.def].id) == "sidechain_hold"
         || juce::String (dlp::PARAMS[c.def].id) == "sidechain_release"
-        || juce::String (dlp::PARAMS[c.def].id) == "sidechain_depth")
+        || juce::String (dlp::PARAMS[c.def].id) == "sidechain_depth"
+        || juce::String (dlp::PARAMS[c.def].id) == "chords_autopan")
     {
         c.slider.setRange (0.0, 10.0, 1.0);
         c.slider.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)); };
@@ -1712,7 +1713,10 @@ void DigilordAudioProcessorEditor::resized()
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); chordsPresetBox.setBounds (pr); presetNameBtn[0].setBounds (pr); }
           bd.removeFromTop (4);
-          knob ("chords_voices_ui", bd.removeFromTop (juce::jmin (bd.getHeight(), 60)), "VOICES"); }
+          { const int kh = juce::jmin (bd.getHeight() / 2, 56);
+            knob ("chords_voices_ui", bd.removeFromTop (kh), "VOICES");
+            bd.removeFromTop (2);
+            knob ("chords_autopan",   bd.removeFromTop (kh), "AUTOPAN"); } }
         // PORTAMENTO: amount (turning it up turns it on) + glide time
         { auto bd = panel ("PORTA", 88);
           knob ("chords_portamento", bd.removeFromTop (bd.getHeight() / 2), "PORTA");
@@ -2305,7 +2309,7 @@ void DigilordAudioProcessorEditor::resized()
         for (int i = 0; i < 6; ++i) C[i] = colArea.removeFromLeft (i < 5 ? cw : colArea.getWidth());
 
         const bool brk = (activeDrum == 8);     // SAMPLE row selected -> BREAK slicer page
-        breakPatternBox.setVisible (brk);
+        breakPatternBox.setVisible (false);   // PATTERN dropdown removed from the SMP page
         drumsPatternBox.setVisible (false);              // numbered PATTERN dropdown removed - named save replaces it
         presetNameBtn[kDrumPreset].setVisible (! brk);   // drum pattern name shows on the drum page only
         rBreakName = {};
@@ -2413,13 +2417,11 @@ void DigilordAudioProcessorEditor::resized()
                   if (strip) c.button.getProperties().set ("strip", strip); };
               placeSmpBtn (byId ("break_bounce_sync"), { x0, by,              bw, bh }, "SYNC", "sync");
               placeSmpBtn (byId ("break_bounce_rev"),  { x0, by + bh + gap,   bw, bh }, "REV",  "rev"); }
-            // col 6: PATTERN dropdown / STORE / CLEAR GRID / RESET / GENERATE
-            { auto pr = slot (C[5], 0, 5).reduced (3, 0);
-              breakPatternBox.setBounds (pr.withSizeKeepingCentre (pr.getWidth(), juce::jmin (pr.getHeight(), 24))); }
-            placeCtl (byId ("break_preset_store"), slot (C[5], 1, 5), "SAVE");
-            placeCtl (byId ("break_clear_grid"),   slot (C[5], 2, 5), "CLEAR GRID");
-            placeCtl (byId ("break_reset"),        slot (C[5], 3, 5), "RESET");
-            placeCtl (byId ("break_generate"),     slot (C[5], 4, 5), "GENERATE");
+            // col 6: STORE / CLEAR GRID / RESET / GENERATE (PATTERN dropdown removed)
+            placeCtl (byId ("break_preset_store"), slot (C[5], 0, 4), "SAVE");
+            placeCtl (byId ("break_clear_grid"),   slot (C[5], 1, 4), "CLEAR GRID");
+            placeCtl (byId ("break_reset"),        slot (C[5], 2, 4), "RESET");
+            placeCtl (byId ("break_generate"),     slot (C[5], 3, 4), "GENERATE");
             // give the SMP break-page buttons the new Matched-Selector sprites
             auto brkStrip = [this, &byId] (const char* id, const char* strip) {
                 const int bi = byId (id); if (bi >= 0 && ctls[bi]->isButton) ctls[bi]->button.getProperties().set ("strip", strip); };

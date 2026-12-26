@@ -118,6 +118,7 @@ namespace dlp
         { "chords_volume", "Chords Volume", "Chords", "AMP", "VOLUME", Slider, -70.0f, 6.0f, 0.0f },
         { "chords_pano", "Chords Pano", "Chords", "AMP", "PANO", Knob, 0.0f, 10.0f, 0.0f },
         { "chords_voices_ui", "Chords Voices UI", "Chords", "HEADER", "VOICES UI", Number, 1.0f, 6.0f, 6.0f },
+        { "chords_autopan", "Chords Autopan", "Chords", "HEADER", "AUTOPAN", Knob, 0.0f, 10.0f, 0.0f },
         { "chords_octave", "Chords Octave", "Chords", "AMP", "OCTAVE", Knob, 0.0f, 4.0f, 3.0f },
         { "melody_mute", "Melody Mute", "Melody", "HEADER", "MUTE", Button, 0.0f, 1.0f, 0.0f },
         { "melody_solo", "Melody Solo", "Melody", "HEADER", "SOLO", Button, 0.0f, 1.0f, 0.0f },
