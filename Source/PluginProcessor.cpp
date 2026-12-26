@@ -336,7 +336,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         static const FmCfg cfg[8] = {
             //  base   pDepth pRate  natIdx idxRate natRatio metalRatio natFb noiseMix
             {   55.0f, 2.2f,  48.0f, 0.15f, 70.0f,  1.0f,    3.3f,      0.00f, 0.00f },  // 0 kick  - deep pitch sweep, clean->clangy
-            {  185.0f, 0.25f, 40.0f, 1.20f, 45.0f,  1.6f,    4.7f,      0.30f, 0.50f },  // 1 snare - tonal body + noise snap
+            {  185.0f, 0.25f, 40.0f, 0.15f, 45.0f,  1.78f,   4.7f,      0.20f, 0.68f },  // 1 snare - FM body (185 + ~330Hz) + HP noise snap
             {  120.0f, 0.8f,  24.0f, 0.20f, 40.0f,  1.0f,    2.7f,      0.00f, 0.00f },  // 2 tom   - swept sine -> metallic
             { 1700.0f, 0.0f,  30.0f, 1.60f, 120.0f, 1.0f,    5.1f,      0.20f, 0.15f },  // 3 rim   - sharp inharmonic tick
             { 1100.0f, 0.0f,  30.0f, 1.00f, 40.0f,  1.0f,    3.7f,      0.40f, 0.70f },  // 4 clap  - noisy burst + FM tone
@@ -357,6 +357,9 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         d.fmDrive     = drv;
         d.fmNoise     = c.noiseMix;
         d.phaseM      = 0.0; d.fmFbState = 0.0f;
+        d.hatSpread   = 1.0f + met * 0.6f;                  // METAL: oscillator clash (hats)
+        d.hatQ        = 1.0f + met * 3.0f + fmA * 1.0f;     // METAL/FM: filter resonance (hats + snare noise)
+        d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.hpz = 0.0f;
 
         // HATS (c.hat / o.hat): use the authentic TR-808 metal bank - six inharmonic square oscillators
         // through twin bandpass + high-pass - instead of the 2-op core. FM/METAL open it up and sharpen it.
@@ -364,10 +367,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         if (d.fmHat)
         {
             d.fmRatio = tuneP (lane) * detune;              // reused as the hat tune multiplier
-            d.hatSpread = 1.0f + met * 0.6f;                // METAL: push the top oscillators apart -> more clash
-            d.hatQ      = 1.0f + met * 3.0f + fmA * 1.0f;   // METAL/FM: sharpen the bandpass resonance
             for (int k = 0; k < 6; ++k) d.hatPh[k] = rng.nextFloat();
-            d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.hpz = 0.0f;
         }
     }
     else d.fmHat = false;
@@ -473,6 +473,36 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
         d.hpz += 0.02f * (m - d.hpz); m -= d.hpz;                              // 1-pole high-pass
         if (d.fmDrive > 0.0f) m = std::tanh (m * (1.0f + d.fmDrive * 4.0f));
         out = m * env * 2.2f;                                                  // makeup gain (bandpass loses level)
+        d.t += 1.0 / sr;
+        if (env < 0.0008f) d.active = false;
+        return juce::jlimit (-1.0f, 1.0f, out * d.amp);
+    }
+    if (d.fmOn && d.lane == 1)
+    {
+        // TR-808 SNARE: TWO pitched oscillators (FM-capable) ring out for the drum BODY - a low ~185 Hz
+        // fundamental + a hollow ~330 Hz overtone - summed with WHITE NOISE through a resonant HIGH-PASS
+        // (~2.9 kHz) for the snare-wire sizzle. SNAPPY = noise mix (fmNoise); FM/METAL bend the body + sharpen
+        // the noise; DRIVE saturates. At rest the body is clean pinged sines (no glass, no wood).
+        // body pitch env: a slow thump-drop + a very fast high "crack" transient (the snare attack snap)
+        const double pEnv = 1.0 + 0.12 * std::exp (-d.t * 42.0) + 1.8 * std::exp (-d.t * 340.0);
+        const double f1 = (double) d.fmBase * pEnv;
+        const double f2 = f1 * (double) d.fmRatio;
+        float mod = (float) std::sin (TWO_PI * d.phaseM + (double) (d.fmFb * d.fmFbState)); d.fmFbState = mod;
+        const float idxEnv = d.fmIndex * (0.3f + 0.7f * (float) std::exp (-d.t * (double) d.fmIdxRate));
+        float o1 = (float) std::sin (TWO_PI * d.phase  + (double) (idxEnv * mod));
+        float o2 = (float) std::sin (TWO_PI * d.phase2 + (double) (idxEnv * mod * 0.7f));
+        float body = (o1 + o2 * 0.7f) * 0.5f;
+        d.phase += f1 / sr; d.phase2 += f2 / sr; d.phaseM += f2 / sr;
+        // snare wires: white noise -> resonant high-pass ~2.9 kHz (SVF high-pass output)
+        const float q = juce::jlimit (0.3f, 1.4f, 1.0f / juce::jmax (0.7f, d.hatQ));
+        const float n = noise();
+        const float fc = 2900.0f;
+        const float f  = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
+        const float hp = n - d.svfL1 - q * d.svfB1;                           // high-pass output
+        d.svfB1 += f * hp; d.svfL1 += f * d.svfB1;
+        float sig = body * (1.0f - d.fmNoise) + hp * d.fmNoise * 1.3f;        // SNAPPY blend (+ makeup)
+        if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
+        out = sig * env;
         d.t += 1.0 / sr;
         if (env < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
