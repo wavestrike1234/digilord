@@ -3334,7 +3334,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (scratch.smplr && uiScratchShown.load())
             uiScratchAngle.store ((float) scratch.smplrAngle);                       // SMPLR: platter spins at 33 1/3 rpm while playing
         else if (getParam ("scratch_auto_scratch") > 0.5f && uiScratchShown.load())
-            uiScratchAngle.store (scratch.autoPos * scratch.autoScrub * 0.1745f);   // rock LOCKED to the audio swing (full turn at max depth)
+            // RECENTER rotates the CENTRE of the auto-scratch around the record (0..10 -> one full turn),
+            // so the marker points at whatever spot in the buffer the oscillation is now centred on; the
+            // LFO swing rocks around that centre.
+            uiScratchAngle.store (getParam ("scratch_recenter") * juce::MathConstants<float>::twoPi
+                                  + scratch.autoPos * scratch.autoScrub * 0.1745f);
         // (grabbed -> the display uses handAngle directly; idle -> the stored angle just holds)
     }
     for (int ch = 0; ch < mainBus.getNumChannels(); ++ch)
