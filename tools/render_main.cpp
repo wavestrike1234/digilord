@@ -17,12 +17,6 @@ int main()
     juce::ScopedJuceInitialiser_GUI gui;
     DigilordAudioProcessor proc;
     proc.prepareToPlay (44100.0, 512);
-    if (std::getenv ("DL_SMPGRID"))
-    {
-        if (auto* p = proc.apvts.getParameter ("break_divisions")) p->setValueNotifyingHost (p->convertTo0to1 (16.0f));
-        proc.uiSmpSelSlice.store (12);                        // selected slice 13 (off the first page)
-        proc.smpCell[2][4].store (1); proc.smpCell[12][8].store (1); proc.smpCell[15][12].store (1);
-    }
     if (std::getenv ("DL_SONG"))
     {
         proc.uiSongView.store (true);

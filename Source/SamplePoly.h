@@ -34,12 +34,13 @@ namespace dlsample
     public:
         void prepare (double sr, int) { sampleRate = sr; for (auto& v : voices) v = {}; lfoPhase = 0.0; }
 
-        // normalized playback position (0..1 over the whole sample) of an active voice, -1 when silent
+        // normalized playback position (0..1) of a HELD voice, -1 when none held. A released voice is
+        // NOT reported, so the waveform cursor vanishes the instant the key is let go (no release-tail chase).
         float playPos() const
         {
             const double N = (double) juce::jmax (1, sample.getNumSamples() - 1);
             for (int i = 0; i < kMax; ++i)
-                if (voices[i].active) return (float) juce::jlimit (0.0, 1.0, voices[i].pos / N);
+                if (voices[i].active && voices[i].env != Release) return (float) juce::jlimit (0.0, 1.0, voices[i].pos / N);
             return -1.0f;
         }
 
@@ -121,11 +122,13 @@ namespace dlsample
             if (! p.poly)
             {
                 auto& v = voices[0];
-                const bool was = v.active;
+                const bool was     = v.active;
+                const bool wasHeld = was && v.env != Release;   // true legato only from a still-HELD note
                 v.active = true; v.note = midi; v.env = Attack; v.envVal = was ? v.envVal : 0.0f;
                 v.targetRate = tgt;
-                if (! (p.porta && was)) v.rate = tgt;   // held + porta -> keep current rate and glide
-                if (! was) { v.pos = startPos (p); v.inLoop = false; }
+                if (! (p.porta && wasHeld)) v.rate = tgt;   // held + porta -> keep current rate and glide
+                // a fresh press (or retriggering a releasing voice) restarts the cursor at the sample start
+                if (! (p.porta && wasHeld)) { v.pos = startPos (p); v.inLoop = false; }
                 return;
             }
             // poly: find a free (or quietest) voice
