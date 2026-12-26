@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.361  2026-12-26"
+#define DL_BUILD "v10.362  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -428,10 +428,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     }
     scratchToggle.setClickingTogglesState (true);
     scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-    makeBacklit (scratchToggle);                                   // keycap look; label names the deck it switches TO
-    scratchToggle.getProperties().set ("tvlabel", true);           // white lettering, red when the deck is engaged
-    scratchToggle.getProperties().set ("hue", (int) dl::red.getARGB());   // engaged keycap glows red to match the lettering
-    scratchToggle.setButtonText (showScratch ? "TAPE" : "VINYL");  // in TAPE -> button says VINYL; in VINYL -> says TAPE
+    makeBacklit (scratchToggle);                                   // keycap look (classic + fallback); label names the deck it switches TO
+    scratchToggle.getProperties().set ("strip2", "vinyl_tape_switch");   // MODERN art: OFF=white VINYL, ON=red TAPE
+    scratchToggle.setButtonText (showScratch ? "TAPE" : "VINYL");  // in TAPE -> button says VINYL; in VINYL -> says TAPE (classic text)
     scratchToggle.setTooltip ("Slide between the TAPE delay and the VINYL deck");
     scratchToggle.onClick = [this]
     {

@@ -1740,6 +1740,27 @@ void DigilordAudioProcessor::generateNotes()
             for (int k = 0; k < qAcc && k < n; ++k) voiceAcc[gv][on[(size_t) wk[(size_t) k].second]].store (1);
         }
     }
+
+    // ---- 2-OCTAVE SPAN CAP: no generated melodic line may span more than 24 semitones, under ANY
+    //      combination of settings (ACID, DENSITY, NOTES, octave-bounce, fills). Any note that lands
+    //      outside the window is transposed by whole octaves back inside it - the octave shift keeps
+    //      the note's pitch class, so it stays in key/scale and the tune reads the same, just tighter.
+    //      Window is anchored at the lowest generated note; chords (gv 0) are exempt (triads, not a line).
+    if (gv != 0)
+    {
+        int lo = 128;
+        for (int s = 0; s < vlen; ++s) { const int n = voiceSeq[gv][s].load(); if (n >= 0) lo = juce::jmin (lo, n); }
+        if (lo <= 127)
+        {
+            const int hi = lo + 24;                               // ceiling = 2 octaves above the floor
+            for (int s = 0; s < vlen; ++s)
+            {
+                int n = voiceSeq[gv][s].load(); if (n < 0) continue;
+                while (n > hi) n -= 12;                            // fold high outliers down an octave at a time
+                voiceSeq[gv][s].store (juce::jlimit (0, 127, n));
+            }
+        }
+    }
 }
 
 // Max lk(): snap a note to the nearest tone of the master key + scale, when LOCK is on.

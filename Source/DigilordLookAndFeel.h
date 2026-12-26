@@ -813,7 +813,9 @@ public:
             if (b.getProperties().contains ("strip"))                     // strip label wins over hidden text
                 t = classicStripLabel (b.getProperties()["strip"].toString());
             else if (b.getProperties().contains ("strip2"))
-                t = classicStripLabel (b.getProperties()["strip2"].toString());
+                t = b.getProperties()["strip2"].toString() == "vinyl_tape_switch"
+                      ? b.getButtonText()                                   // TAPE<->VINYL: live label, not a baked one
+                      : classicStripLabel (b.getProperties()["strip2"].toString());
             else
                 t = b.getButtonText();
             if (b.getProperties().contains ("noteglyph")) t = "N";
@@ -865,15 +867,6 @@ public:
                 g.setFont (juce::Font (juce::FontOptions().withHeight (juce::jmin (15.0f, (float) b.getHeight() * 0.6f))).boldened());
                 g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (7, 0).withTrimmedRight (14),
                                   juce::Justification::centredLeft, 1, 0.85f);
-                return;
-            }
-            // TAPE<->VINYL transition keycap: white lettering, red when that deck is engaged (toggle on)
-            if (b.getProperties().contains ("tvlabel"))
-            {
-                const bool sel = backlitOn (b, isDown);
-                g.setColour (sel ? dl::red : juce::Colours::white);
-                g.setFont (juce::Font (juce::FontOptions().withHeight (juce::jmin (17.0f, (float) b.getHeight() * 0.62f))).boldened());
-                g.drawFittedText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, 1, 0.72f);
                 return;
             }
             const bool on = backlitOn (b, isDown);
