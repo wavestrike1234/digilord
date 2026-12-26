@@ -710,6 +710,24 @@ public:
                 return;
             }
         }
+        // MODERN dropdown/name buttons (preset + pattern "Init" selectors) match the ComboBox style
+        // exactly: translucent black field, thin phosphor outline, phosphor chevron.
+        if (b.getProperties().contains ("dropdown"))
+        {
+            auto bb = b.getLocalBounds().toFloat().reduced (0.5f);
+            g.setColour (juce::Colours::black.withAlpha (0.45f));
+            g.fillRoundedRectangle (bb, 3.0f);
+            g.setColour (dl::phos.withAlpha (0.5f));
+            g.drawRoundedRectangle (bb, 3.0f, 1.0f);
+            const float cx = bb.getRight() - 12.0f, cy = bb.getCentreY();
+            juce::Path tri;
+            tri.startNewSubPath (cx - 4.0f, cy - 2.5f);
+            tri.lineTo (cx,        cy + 2.5f);
+            tri.lineTo (cx + 4.0f, cy - 2.5f);
+            g.setColour (dl::phos);
+            g.strokePath (tri, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            return;
+        }
         // ---- BLACK BACKLIT style (opt-in via the "backlit" property): matte black face, the glyph
         //      colour (hue) backlit - dim when idle, bright + glow + lit edge when selected. ----
         if (b.getProperties().contains ("backlit"))
@@ -840,6 +858,24 @@ public:
         }
         if (b.getProperties().contains ("backlit"))
         {
+            // dropdown/name selectors: combobox-style plain ink label (chevron is drawn in the background)
+            if (b.getProperties().contains ("dropdown"))
+            {
+                g.setColour (dl::ink);
+                g.setFont (juce::Font (juce::FontOptions().withHeight (juce::jmin (15.0f, (float) b.getHeight() * 0.6f))).boldened());
+                g.drawFittedText (b.getButtonText(), b.getLocalBounds().reduced (7, 0).withTrimmedRight (14),
+                                  juce::Justification::centredLeft, 1, 0.85f);
+                return;
+            }
+            // TAPE<->VINYL transition keycap: white lettering, red when that deck is engaged (toggle on)
+            if (b.getProperties().contains ("tvlabel"))
+            {
+                const bool sel = backlitOn (b, isDown);
+                g.setColour (sel ? dl::red : juce::Colours::white);
+                g.setFont (juce::Font (juce::FontOptions().withHeight (juce::jmin (17.0f, (float) b.getHeight() * 0.62f))).boldened());
+                g.drawFittedText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, 1, 0.72f);
+                return;
+            }
             const bool on = backlitOn (b, isDown);
             const juce::Colour hue = backlitHue (b);
             auto bounds = b.getLocalBounds();

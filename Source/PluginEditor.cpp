@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.360  2026-12-26"
+#define DL_BUILD "v10.361  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -428,16 +428,19 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     }
     scratchToggle.setClickingTogglesState (true);
     scratchToggle.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffb266ff));
-    makeBacklit (scratchToggle);                                   // keycap look; label shows the CURRENT deck
-    scratchToggle.setButtonText (showScratch ? "VINYL" : "TAPE");  // TAPE on the cassette, VINYL on the deck
+    makeBacklit (scratchToggle);                                   // keycap look; label names the deck it switches TO
+    scratchToggle.getProperties().set ("tvlabel", true);           // white lettering, red when the deck is engaged
+    scratchToggle.getProperties().set ("hue", (int) dl::red.getARGB());   // engaged keycap glows red to match the lettering
+    scratchToggle.setButtonText (showScratch ? "TAPE" : "VINYL");  // in TAPE -> button says VINYL; in VINYL -> says TAPE
     scratchToggle.setTooltip ("Slide between the TAPE delay and the VINYL deck");
     scratchToggle.onClick = [this]
     {
         showScratch = scratchToggle.getToggleState();
-        scratchToggle.setButtonText (showScratch ? "VINYL" : "TAPE");
+        scratchToggle.setButtonText (showScratch ? "TAPE" : "VINYL");
         if (showScratch)   // deck popping back out -> reset the crossfader to the default (left / open)
             scratchXfader.setValue (0.0, juce::sendNotificationSync);   // updates the param + atomics via onValueChange
     };
+    scratchToggle.setToggleState (showScratch, juce::dontSendNotification);   // keep the keycap lit state in step with the deck
     addChildComponent (scratchToggle);
     scratchToggle.setVisible (proc.kDjEnabled);   // DJ deck shelved: hide the button (panel can't slide in)
     // horizontal crossfader: cuts the audio while hand-scratching; follows the technique when one runs
@@ -5070,8 +5073,8 @@ void DigilordAudioProcessorEditor::timerCallback()
         {
             scratchSlide += (target - scratchSlide) * 0.28f;
             if (std::abs (scratchSlide - target) < 0.004f) scratchSlide = target;
-            // flip the keycap label at the slide midpoint, in step with the panel tab
-            const char* want = scratchSlide > 0.5f ? "VINYL" : "TAPE";
+            // flip the keycap label at the slide midpoint: it names the deck it switches TO (opposite of the tab)
+            const char* want = scratchSlide > 0.5f ? "TAPE" : "VINYL";
             if (scratchToggle.getButtonText() != want) scratchToggle.setButtonText (want);
             resized();
         }
