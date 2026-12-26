@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.340  2026-12-25"
+#define DL_BUILD "v10.341  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -186,6 +186,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
     if (auto* e = std::getenv ("DL_DRUM"))  activeDrum  = juce::jlimit (0, 8, atoi (e));  // render harness helper
     if (std::getenv ("DL_VINYL")) { showScratch = true; scratchSlide = 1.0f; }            // render harness: force vinyl deck
+    if (std::getenv ("DL_CUSTOMKIT")) { customKit = true; proc.uiCustomKit.store (true); }   // render harness: custom kit active
+    if (std::getenv ("DL_CUSTOMEDIT")) { customKit = true; customKitEdit = true; proc.uiCustomKit.store (true); }
     proc.uiActiveVoice.store (activeVoice);
 
     // crossfader (now a knob — all-knob 909 layout); reads 1-4 (the four scene memories)

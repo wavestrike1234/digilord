@@ -207,7 +207,9 @@ public:
     void moveSelectedNotes (int dStep, int dPitch);   // arrow-key nudge
     void deleteSelectedNotes();
     // ---- SMP / BREAK slicer page ----
-    bool onSmpPage() const { return activeDrum == 8 && ! customKit && ! sampleMode; }
+    // SMP (break slicer) page shows whenever the SMP lane is selected - including while a CUSTOM kit
+    // is loaded. Only the custom-kit drop-in EDIT screen (and the sample manager) take precedence.
+    bool onSmpPage() const { return activeDrum == 8 && ! sampleMode && ! (customKit && customKitEdit); }
     juce::Rectangle<int> smpPadsArea() const;        // the 16 audition pads strip
     juce::Rectangle<int> smpMainArea() const;        // waveform area (EDIT mode)
     juce::Rectangle<int> smpGridArea() const;        // full-height step grid (GRID mode, no pads)
