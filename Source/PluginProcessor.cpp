@@ -460,7 +460,12 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
             d.hatPh[k] += hf[k] * (double) d.fmRatio * spread / sr;
         }
         sum *= (1.0f / 6.0f);
-        const float q = juce::jlimit (0.15f, 1.6f, 1.0f / juce::jmax (0.5f, d.hatQ));
+        // intermodulate the six squares through a nonlinearity -> hundreds of dense sum/difference partials
+        // (the metallic SIZZLE), so the result reads as struck metal rather than a handful of clean tones.
+        sum = std::tanh (sum * 3.0f) * 0.8f + (sum * sum - 0.3f) * 0.6f;      // odd + even partials, denser
+        // BROAD bandpass (heavily damped so it SHAPES the spectrum instead of ringing at a pitch). METAL only
+        // nudges it a little more resonant; it never becomes a tuned ring.
+        const float q = juce::jlimit (0.7f, 1.8f, 1.7f - (d.hatQ - 1.0f) * 0.25f);
         auto svf = [&] (float in, float fc, float& lo, float& bp)
         {
             const float f = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
@@ -468,17 +473,21 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
             bp += f * hpf; lo += f * bp;
             return bp;
         };
-        // Two parallel chains, each per the schematic: BANDPASS -> VCA(own envelope) -> HIGH-PASS. The bright
-        // 7.1 kHz "tick" band decays a touch faster, the 3.44 kHz "sizzle" band rings a touch longer.
         const float e1 = (float) std::exp (-d.t * (double) d.decRate * 1.15);   // 7100 band (VCA1 env)
         const float e2 = (float) std::exp (-d.t * (double) d.decRate * 0.90);   // 3440 band (VCA2 env)
         float b1 = svf (sum, 7100.0f, d.svfL1, d.svfB1);
         float b2 = svf (sum, 3440.0f, d.svfL2, d.svfB2);
-        d.hpz += 0.04f * (b1 - d.hpz); b1 -= d.hpz;                             // high-pass #1
-        d.lp  += 0.02f * (b2 - d.lp);  b2 -= d.lp;                              // high-pass #2
+        d.hpz += 0.05f * (b1 - d.hpz); b1 -= d.hpz;                             // high-pass #1
+        d.lp  += 0.03f * (b2 - d.lp);  b2 -= d.lp;                              // high-pass #2
         float m = b1 * e1 + b2 * e2 * 0.8f;                                     // tone stage sum
+        // STICK CRACK: a very short bright noise/transient burst up front so the hit sounds struck, not pitched
+        if (d.t < 0.0016)
+        {
+            float n = noise(); d.svfB2 += 0.0f;                                 // (reuse: just a quick bright burst)
+            m += n * 0.9f * (float) (1.0 - d.t / 0.0016);
+        }
         if (d.fmDrive > 0.0f) m = std::tanh (m * (1.0f + d.fmDrive * 4.0f));
-        out = m * 2.4f;                                                         // makeup gain (bandpass loses level)
+        out = m * 2.0f;                                                         // makeup gain
         d.t += 1.0 / sr;
         if (std::max (e1, e2) < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
