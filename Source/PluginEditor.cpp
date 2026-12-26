@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.356  2026-12-26"
+#define DL_BUILD "v10.357  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -202,7 +202,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     scTargetAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "sidechain_target", scTargetBox);
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
-    if (auto* e = std::getenv ("DL_DRUM"))  activeDrum  = juce::jlimit (0, 8, atoi (e));  // render harness helper
+    if (auto* e = std::getenv ("DL_DRUM"))  { activeDrum = juce::jlimit (0, 8, atoi (e)); proc.uiActiveDrum.store (activeDrum); }  // render harness helper
+    if (auto* e = std::getenv ("DL_SMPSCROLL")) smpRowScroll = atoi (e);
     if (std::getenv ("DL_VINYL")) { showScratch = true; scratchSlide = 1.0f; }            // render harness: force vinyl deck
     if (std::getenv ("DL_DRYMUTE")) { for (int ch = 0; ch < 8; ++ch) { proc.chanDryMute[ch].store (true);   // render harness: drums dry-muted (purple)
         if (auto* p = proc.apvts.getParameter (juce::String ("mixer_") + kEdMixBase[ch] + "_mute")) p->setValueNotifyingHost (1.0f); } }
@@ -4255,9 +4256,10 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
         return;
     }
 
-    // ---- GRID: slice step-grid. ALWAYS 8 rows of fixed height, whatever DIV is (DIV only re-slices the
-    //      sample / the audition pads). The grid fills the full area. Shown even with no sample. ----
+    // ---- GRID: slice step-grid, 8 rows visible. When DIV > 8 the extra slice rows are reached by
+    //      SCROLLING (mouse wheel / two-finger). smpRowScroll is the first visible slice row. ----
     const int   gridRows = 8;
+    smpRowScroll = juce::jlimit (0, juce::jmax (0, div - gridRows), smpRowScroll);   // keep valid as DIV changes
     const float cw = (float) main.getWidth() / (float) kSteps;
     const float rh = (float) main.getHeight() / (float) gridRows;
     const float gh = (float) main.getHeight();               // grid always fills the full area
@@ -4272,15 +4274,27 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
     { g.setColour (smpGridLine.withAlpha (0.7f));
       g.drawHorizontalLine (main.getY() + (int) ((float) r * rh), (float) main.getX(), (float) main.getRight()); }
     g.setFont (juce::Font (juce::FontOptions().withHeight (8.0f)).boldened());
+    const int selSliceRow = proc.uiSmpSelSlice.load();
     for (int r = 0; r < gridRows; ++r)
     {
+        const int sliceRow = smpRowScroll + r;              // actual slice this visible row maps to
+        if (sliceRow >= div) break;
         const float ry = main.getY() + r * rh;
-        g.setColour (dl::ink.withAlpha (0.5f));
-        g.drawText (juce::String (r + 1), main.getX() - 16, (int) ry, 14, (int) rh, juce::Justification::centredRight, false);
+        g.setColour (sliceRow == selSliceRow ? dl::orange.withAlpha (0.9f) : dl::ink.withAlpha (0.5f));
+        g.drawText (juce::String (sliceRow + 1), main.getX() - 16, (int) ry, 14, (int) rh, juce::Justification::centredRight, false);
         for (int s = 0; s < kSteps; ++s)
-            if (proc.smpCell[r][s].load())
+            if (proc.smpCell[sliceRow][s].load())
             { auto cell = juce::Rectangle<float> (main.getX() + s * cw, ry, cw, rh).reduced (1.5f);
               g.setColour (dl::orangeLit); g.fillRoundedRectangle (cell, 2.0f); }
+    }
+    // scroll indicator inside the right edge when there are more slice rows than fit
+    if (div > gridRows)
+    {
+        const float tx = (float) main.getRight() - 4.0f;
+        g.setColour (juce::Colours::black.withAlpha (0.45f)); g.fillRect (juce::Rectangle<float> (tx, (float) main.getY(), 3.0f, gh));
+        const float th = juce::jmax (8.0f, gh * (float) gridRows / (float) div);
+        const float ty = main.getY() + (gh - th) * (float) smpRowScroll / (float) juce::jmax (1, div - gridRows);
+        g.setColour (dl::orange.withAlpha (0.9f)); g.fillRoundedRectangle (juce::Rectangle<float> (tx, ty, 3.0f, th), 1.5f);
     }
     if (! has)
     { g.setColour (dl::phos.withAlpha (0.35f)); g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)));
@@ -4585,7 +4599,10 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                     return;
                 }
                 const int sl = juce::jlimit (0, div - 1, (int) ((float) (p.x - main.getX()) / juce::jmax (1, main.getWidth()) * div));
-                proc.uiSmpSelSlice.store (sl); proc.uiSmpAudition.store (sl); repaintDesign (rDrums);
+                proc.uiSmpSelSlice.store (sl); proc.uiSmpAudition.store (sl);
+                if (sl < smpRowScroll) smpRowScroll = sl;                          // auto-scroll the grid so the
+                else if (sl >= smpRowScroll + 8) smpRowScroll = sl - 8 + 1;        // selected slice's row is visible
+                repaintDesign (rDrums);
             }
             return;
         }
@@ -4985,6 +5002,15 @@ void DigilordAudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, co
         const int d  = (w.deltaY >= 0.0f ? 1 : -1) * juce::jmax (1, juce::roundToInt (std::abs (w.deltaY) * 3.0f));
         rollViewBase[av] = juce::jlimit (0, 128 - kRollLanes, rollViewBase[av] + d);   // wheel up -> higher notes
         repaintDesign (rRollGrid);
+        return;
+    }
+    // SMP sequence grid: scroll through the slice rows when DIV > 8 (two-finger / wheel)
+    if (onSmpPage() && proc.apvts.getRawParameterValue ("break_grid_mode")->load() < 0.5f && smpMainArea().contains (p))
+    {
+        const int div = juce::jlimit (1, DigilordAudioProcessor::kSmpSlices, (int) std::round (proc.apvts.getRawParameterValue ("break_divisions")->load()));
+        const int d   = (w.deltaY >= 0.0f ? 1 : -1) * juce::jmax (1, juce::roundToInt (std::abs (w.deltaY) * 3.0f));
+        smpRowScroll = juce::jlimit (0, juce::jmax (0, div - 8), smpRowScroll + d);     // wheel up -> higher slice numbers
+        repaintDesign (rDrums);
     }
 }
 

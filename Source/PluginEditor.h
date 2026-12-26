@@ -487,6 +487,7 @@ private:
     bool draggingRollPitch = false;                        // dragging the keyboard strip to scroll pitch
     bool rollKeyDragArmed = false;                         // keyboard-strip press: drag out exports the voice as MIDI
     juce::Point<int> rollKeyDragStart;
+    int  smpRowScroll = 0;                                 // SMP grid: first visible slice row (scroll with the wheel when DIV > 8)
     bool auditioningKey = false;                           // holding a piano key to audition the active voice
     int  rollNoteAtY (int y) const;                        // note under a Y position in the keyboard strip/notes
     int  rollPitchBase0 = 40; float rollPitchDragY0 = 0.0f;
