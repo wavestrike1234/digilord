@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.364  2026-12-26"
+#define DL_BUILD "v10.365  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -78,6 +78,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (int di = ctlIndex ("drums_mute"); di >= 0)
     {
         ctls[di]->button.addMouseListener (this, false);
+        ctls[di]->button.setClickingTogglesState (false);   // driven by mouseDown so a DRY (right-click) mute latches
         if (auto* dp = proc.apvts.getParameter ("drums_mute"))
             drumsMuteCascade = std::make_unique<juce::ParameterAttachment> (*dp, [this] (float v)
             {
@@ -729,10 +730,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     smpSoloBtn.setClickingTogglesState (true); smpSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff)); makeBacklit (smpSoloBtn, 0xff4aa3ff); smpSoloBtn.getProperties().set ("strip", "solo"); addChildComponent (smpSoloBtn);  // SOLO = blue (sprite)
     // PIANO-ROLL M/S: toggle the viewed voice's instrument mute/solo (re-targets on INST SEL change)
     for (auto* b : { &rollMuteBtn, &rollSoloBtn }) { b->setClickingTogglesState (true); makeBacklit (*b); }
+    rollMuteBtn.setClickingTogglesState (false);   // M is driven entirely by mouseDown so a DRY (right-click) mute latches
     rollMuteBtn.getProperties().set ("strip", "mute"); rollMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
     rollSoloBtn.getProperties().set ("strip", "solo"); rollSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff));
-    // left-click = FULL mute the viewed voice's mixer channel; right-click (mouseDown) = DRY (purple)
-    rollMuteBtn.onClick = [this] { setChanMute (voiceMixIdx(), rollMuteBtn.getToggleState(), false); refreshMuteColours(); };
+    // left-click = FULL (red) mute, right-click = DRY (purple) mute; each toggles and stays latched until clicked again.
+    // Both handled in mouseDown (below) - the button no longer self-toggles.
     rollSoloBtn.onClick = [this] { if (auto* p = proc.apvts.getParameter (rollVoiceSolo())) p->setValueNotifyingHost (rollSoloBtn.getToggleState() ? 1.0f : 0.0f); };
     rollMuteBtn.addMouseListener (this, false);
     addChildComponent (rollMuteBtn); addChildComponent (rollSoloBtn);
@@ -4488,24 +4490,31 @@ void DigilordAudioProcessorEditor::refreshMuteColours()
 
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
-    // RIGHT-CLICK an M button -> DRY (purple) mute: dry silenced, FX sends still heard
-    if (e.mods.isRightButtonDown())
+    // M buttons: LEFT = FULL (red) mute, RIGHT = DRY (purple) mute. Each click TOGGLES its own kind and the
+    // button stays latched (down) until clicked again - the button itself no longer self-toggles, so there is
+    // nothing to undo the state on mouse-up. Clicking the other kind switches straight to it.
+    const bool rc = e.mods.isRightButtonDown();
+    if (e.eventComponent == &rollMuteBtn)
     {
-        if (e.eventComponent == &rollMuteBtn)
-        {
-            rollMuteBtn.setToggleState (true, juce::dontSendNotification);
-            setChanMute (voiceMixIdx(), true, true); refreshMuteColours(); return;
-        }
-        if (int di = ctlIndex ("drums_mute"); di >= 0 && e.eventComponent == &ctls[di]->button)
-        {
-            drumsDryIntent = true;
-            for (int ch = 0; ch < 8; ++ch) setChanMute (ch, true, true);
-            if (auto* p = proc.apvts.getParameter ("drums_mute")) p->setValueNotifyingHost (1.0f);
-            refreshMuteColours(); return;
-        }
+        const int ch = voiceMixIdx();
+        const bool muted = proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[ch] + "_mute")->load() > 0.5f;
+        const bool dry   = proc.chanDryMute[ch].load();
+        const bool sameKind = muted && (dry == rc);               // clicking the kind that is already on -> release
+        const bool on = ! sameKind;
+        rollDryIntent = on && rc;
+        rollMuteBtn.setToggleState (on, juce::dontSendNotification);
+        setChanMute (ch, on, on && rc); refreshMuteColours(); return;
     }
-    else if (int di = ctlIndex ("drums_mute"); di >= 0 && e.eventComponent == &ctls[di]->button)
-        drumsDryIntent = false;   // a LEFT click on the drums M is a FULL mute
+    if (int di = ctlIndex ("drums_mute"); di >= 0 && e.eventComponent == &ctls[di]->button)
+    {
+        const bool muted = proc.apvts.getRawParameterValue ("drums_mute")->load() > 0.5f;
+        const bool dry   = proc.chanDryMute[0].load();            // ch0 reflects the drum group
+        const bool sameKind = muted && (dry == rc);
+        const bool on = ! sameKind;
+        drumsDryIntent = on && rc;                                // the cascade reads this when the param changes
+        if (auto* p = proc.apvts.getParameter ("drums_mute")) p->setValueNotifyingHost (on ? 1.0f : 0.0f);
+        refreshMuteColours(); return;
+    }
     // right-click a hot cue -> fast BACKWARDS scratch to that marker (instead of an instant jump)
     for (int i = 0; i < 4; ++i)
         if (e.eventComponent == &scratchCueBtn[i] && e.mods.isRightButtonDown())

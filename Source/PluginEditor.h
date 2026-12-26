@@ -223,6 +223,7 @@ public:
     void setChanMute (int ch, bool on, bool dry);      // mute a mixer channel: dry=true keeps the FX sends (purple)
     void refreshMuteColours();                         // red (full) vs purple (dry) on every M button
     bool drumsDryIntent { false };                     // next drums-group mute should be a DRY (purple) mute
+    bool rollDryIntent  { false };                     // next piano-roll (synth voice) mute should be a DRY (purple) mute
     std::unique_ptr<juce::ParameterAttachment> drumsMuteCascade;
     juce::Rectangle<int> smpPadsArea() const;        // the 16 audition pads strip
     juce::Rectangle<int> smpMainArea() const;        // waveform area (EDIT mode)
