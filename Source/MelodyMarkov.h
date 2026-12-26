@@ -36,6 +36,7 @@ namespace dlmelodymarkov
         std::vector<Phrase>           phrases;
         std::vector<std::vector<int>> fileStarters, filePhrases;  // phrase indices, per source file
         std::vector<Bar>              bars;                        // whole-DB rhythm/placement/duration vocabulary
+        std::vector<std::vector<std::pair<int,int>>> fileRhythm;  // per file: exact (absolute step, dur) onsets, in order
         int nfiles = 0, lo = -12, hi = 12;
         bool ok = false;
     };
@@ -52,7 +53,7 @@ namespace dlmelodymarkov
                 for (const auto& e : seq) { auto it = bystep.find (e.step); if (it == bystep.end() || e.pitch > it->second[0]) bystep[e.step] = { e.pitch, e.dur }; }
                 if (bystep.empty()) continue;
                 const int f = m.nfiles++;
-                m.fileStarters.push_back ({}); m.filePhrases.push_back ({});
+                m.fileStarters.push_back ({}); m.filePhrases.push_back ({}); m.fileRhythm.push_back ({});
 
                 double mean = 0.0; for (const auto& kv : bystep) mean += kv.second[0] - 48; mean /= (double) bystep.size();
                 const int octShift = -(int) std::lround (mean / 12.0) * 12;     // octave-fold to a central register
@@ -84,6 +85,9 @@ namespace dlmelodymarkov
                 std::map<int,Bar> barmap;
                 for (const auto& n : notes) barmap[n[0] / kBar].ons.push_back ({ n[0] % kBar, n[2] });
                 for (auto& kv : barmap) if (! kv.second.ons.empty()) m.bars.push_back (std::move (kv.second));
+
+                // --- whole-file rhythm: this melody's exact onsets (absolute step + duration), in order ---
+                for (const auto& n : notes) m.fileRhythm[(size_t) f].push_back ({ n[0], n[2] });
             }
             if (! m.phrases.empty() && ! m.bars.empty()) { m.lo = lo; m.hi = hi; m.ok = true; }
             return m;
@@ -163,6 +167,45 @@ namespace dlmelodymarkov
                 while (off >  kClamp) off -= 12;                 // high notes down an octave
                 out.push_back ({ s, off, o.second, 0 });
             }
+        }
+        std::sort (out.begin(), out.end(), [] (const Note& a, const Note& b) { return a.step < b.step; });
+        return out;
+    }
+
+    // Generate a NEW melodic line whose RHYTHM is the EXACT onset pattern + durations of ONE randomly
+    // chosen corpus melody (same file for the whole line, picked fresh each call), laid out from step 0.
+    // PITCHES still come from the 3-file phrase mosaic, so the tune is new but the groove traces back to
+    // a single submitted melody. `srcFile` returns which corpus file (index) the rhythm came from, -1 none.
+    inline std::vector<Note> generateOneRhythm (juce::Random& rng, int vlen, int& srcFile)
+    {
+        const Model& m = model();
+        std::vector<Note> out; srcFile = -1;
+        if (! m.ok || vlen <= 0) return out;
+
+        // pick one source file that has onsets
+        std::vector<int> cand;
+        for (int f = 0; f < (int) m.fileRhythm.size(); ++f) if (! m.fileRhythm[(size_t) f].empty()) cand.push_back (f);
+        if (cand.empty()) return out;
+        const int rf = cand[(size_t) rng.nextInt ((int) cand.size())];
+        srcFile = rf;
+
+        // PITCH mosaic: the usual kPitchFiles random files (independent of the rhythm source)
+        std::vector<int> files (m.nfiles); for (int i = 0; i < m.nfiles; ++i) files[(size_t) i] = i;
+        for (int i = (int) files.size() - 1; i > 0; --i) std::swap (files[(size_t) i], files[(size_t) rng.nextInt (i + 1)]);
+        const int nf = juce::jmin (kPitchFiles, m.nfiles);
+        std::vector<int> allowed, starters;
+        for (int k = 0; k < nf; ++k) { const int f = files[(size_t) k]; for (int pi : m.filePhrases[(size_t) f]) allowed.push_back (pi); for (int sp : m.fileStarters[(size_t) f]) starters.push_back (sp); }
+
+        const auto& rh = m.fileRhythm[(size_t) rf];
+        const std::vector<int> ps = pitchStream (m, rng, (int) rh.size() + 8, allowed, starters);
+        int pi = 0;
+        for (const auto& ev : rh)                        // ev = (absolute step, duration) - the file's exact rhythm
+        {
+            const int s = ev.first; if (s < 0 || s >= vlen) continue;
+            int off = ps[(size_t) (pi++ % (int) ps.size())];
+            while (off < -kClamp) off += 12;
+            while (off >  kClamp) off -= 12;
+            out.push_back ({ s, off, ev.second, 0 });
         }
         std::sort (out.begin(), out.end(), [] (const Note& a, const Note& b) { return a.step < b.step; });
         return out;

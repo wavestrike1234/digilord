@@ -71,6 +71,7 @@ public:
     std::atomic<int>  uiSkin { 0 };            // UI skin: 0 MODERN, 1 CLASSIC (persisted in state)
     std::atomic<bool> uiVoiceKill[5] { };      // set by generateNotes() -> audio thread stops hanging notes on that voice
     std::atomic<int>  uiActiveDrum  { 0 };     // selected drum lane (for per-track EUC)
+    std::atomic<int>  uiLastMelodySrc { -1 };  // NORMAL generate: corpus melody index whose rhythm was used (-1 = none)
     std::atomic<bool> uiCustomKit   { false }; // CUSTOM KIT engaged (dropped samples LAYER over the built-in kit)
     // DRY-MUTE (purple): per mixer channel, true = this mute kills only the DRY signal and keeps the
     // FX sends (reverb/delay still heard). false (default) = a normal full mute kills dry AND sends.

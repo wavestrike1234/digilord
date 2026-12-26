@@ -1664,7 +1664,12 @@ void DigilordAudioProcessor::generateNotes()
     else if (gv == 2 || gv == 3)
     {
         const int base = gbase[gv] + key;
-        const auto line = dlmelodymarkov::generate (rng, vlen);
+        // NORMAL: the rhythm is the EXACT onset pattern of ONE randomly picked corpus melody (fresh each
+        // generation); pitches are the usual mosaic. DENSITY OFF keeps the whole rhythm (traceable to that
+        // one melody); DENSITY ON then pares notes away (sourced from one melody, but no longer recognisable).
+        int src = -1;
+        const auto line = dlmelodymarkov::generateOneRhythm (rng, vlen, src);
+        uiLastMelodySrc.store (src);
         for (const auto& nn : line)
         {
             if (nn.step < 0 || nn.step >= vlen) continue;
