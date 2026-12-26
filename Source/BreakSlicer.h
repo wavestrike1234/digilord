@@ -2,6 +2,7 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include "SmpStretch.h"
 #include <cmath>
 #include <cstring>
 
@@ -89,7 +90,7 @@ struct BreakPitchShift
 class BreakSlicer
 {
 public:
-    void prepare (double sr) { sampleRate = sr; allOff(); }
+    void prepare (double sr) { sampleRate = sr; smpStretch.prepare (sr); allOff(); }
 
     bool loadFile (const juce::File& f)
     {
@@ -197,11 +198,16 @@ public:
         return out;
     }
 
-    void allOff() { for (auto& v : voices) v = Voice{}; pshift.reset(); }
+    void allOff() { for (auto& v : voices) v = Voice{}; pshift.reset(); smpStretch.reset(); }
 
     // time-preserving pitch shift of the (already measure-locked) break output, so the pitch
     // changes while the playback still runs through once per measure, in step with the cursor
-    float pitchShift (float x, float ratio, int algo = 0) { return pshift.process (x, juce::jlimit (0.25f, 4.0f, ratio), algo); }
+    // AK (algo 0) = the grainy 2-grain Akai shifter; MDRN (algo 1) = Signalsmith Stretch (clean spectral)
+    float pitchShift (float x, float ratio, int algo = 0)
+    {
+        const float r = juce::jlimit (0.25f, 4.0f, ratio);
+        return algo >= 1 ? smpStretch.process (x, r) : pshift.process (x, r, 0);
+    }
 
     // normalized playback position (0..1) of the loop or the newest one-shot, or -1 if silent,
     // so the UI can sweep a cursor across the waveform
@@ -227,6 +233,7 @@ private:
     static constexpr int kVoices = 12;
     Voice voices[kVoices];
     juce::AudioBuffer<float> buffer;
-    BreakPitchShift pshift;
+    BreakPitchShift pshift;        // AK algo (grainy)
+    SmpStretch      smpStretch;    // MDRN algo (Signalsmith spectral)
     double sampleRate = 44100.0, fileRate = 48000.0;
 };
