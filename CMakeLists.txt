@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.347.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.348.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -125,7 +125,7 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn/undo.png
   Source/btn/vinyl.png
   Source/btn/auto.png
-  # Two-frame (off/on) Matched-Selector-62 button pack
+  # Two-frame (off/on) Matched-Selector button pack (+ Four-Additions: mute_purple, rev_off, del_off, pp)
   Source/btn2/arp_on_off.png Source/btn2/arp_on_on.png
   Source/btn2/auto_off.png Source/btn2/auto_on.png
   Source/btn2/bd_off.png Source/btn2/bd_on.png
@@ -136,6 +136,7 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn2/clr_smp_off.png Source/btn2/clr_smp_on.png
   Source/btn2/copy_off.png Source/btn2/copy_on.png
   Source/btn2/custom_off.png Source/btn2/custom_on.png
+  Source/btn2/del_off_off.png Source/btn2/del_off_on.png
   Source/btn2/gate_off.png Source/btn2/gate_on.png
   Source/btn2/gen_off.png Source/btn2/gen_on.png
   Source/btn2/gen1_off.png Source/btn2/gen1_on.png
@@ -151,6 +152,7 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn2/m_off_red_off.png Source/btn2/m_off_red_on.png
   Source/btn2/mt_off.png Source/btn2/mt_on.png
   Source/btn2/mute_off.png Source/btn2/mute_on.png
+  Source/btn2/mute_purple_off.png Source/btn2/mute_purple_on.png
   Source/btn2/mute_red_off.png Source/btn2/mute_red_on.png
   Source/btn2/nav_left_off.png Source/btn2/nav_left_on.png
   Source/btn2/nav_right_off.png Source/btn2/nav_right_on.png
@@ -163,6 +165,7 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn2/redo_off.png Source/btn2/redo_on.png
   Source/btn2/reset_off.png Source/btn2/reset_on.png
   Source/btn2/rev_off.png Source/btn2/rev_on.png
+  Source/btn2/rev_off_off.png Source/btn2/rev_off_on.png
   Source/btn2/rs_off.png Source/btn2/rs_on.png
   Source/btn2/s_off_off.png Source/btn2/s_off_on.png
   Source/btn2/save_off.png Source/btn2/save_on.png

@@ -289,6 +289,8 @@ private:
     juce::TextButton runButton { "RUN" };
     juce::TextButton mutesOffBtn { "MUTES OFF" };   // momentary: clears every mixer MUTE (flashes red)
     juce::TextButton solosOffBtn { "SOLOS OFF" };   // momentary: clears every mixer SOLO (flashes blue)
+    juce::TextButton revOffBtn { "REV OFF" };       // momentary: zeroes every mixer REVERB send
+    juce::TextButton delOffBtn { "DLY OFF" };       // momentary: zeroes every mixer DELAY send
     // clipping container for the TAPE / SCRATCH slot: its children are clipped to its bounds, so the
     // sliding tape & scratch content never spills onto the MIXER (left) or SIDECHAIN/BREAKDOWN (right).
     struct PaintProxy : juce::Component { std::function<void(juce::Graphics&)> onPaint;

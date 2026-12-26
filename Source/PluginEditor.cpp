@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.347  2026-12-25"
+#define DL_BUILD "v10.348  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -281,10 +281,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         };
         wireClear (mutesOffBtn, "mute", dl::red);
         wireClear (solosOffBtn, "solo", juce::Colour (0xff2f72b0));
+        wireClear (revOffBtn,   "reverb", juce::Colour (0xff3fbf6a));   // flashes green
+        wireClear (delOffBtn,   "delay",  dl::red);                     // flashes red
         makeBacklit (mutesOffBtn, 0xffff9a3a);        // MUTES OFF glows amber
         makeBacklit (solosOffBtn, 0xff4aa3ff);        // SOLOS OFF glows blue
+        makeBacklit (revOffBtn, 0xff4ad07f);
+        makeBacklit (delOffBtn, 0xffff6a5a);
         mutesOffBtn.getProperties().set ("strip", "m_off");   // pre-rendered M OFF / S OFF keys
         solosOffBtn.getProperties().set ("strip", "s_off");
+        revOffBtn.getProperties().set ("strip", "rev_off");   // new Four-Additions sprites
+        delOffBtn.getProperties().set ("strip", "del_off");
     }
     // clipping slot that holds both the tape and scratch content (so sliding never spills onto neighbours)
     tapeSlot.setInterceptsMouseClicks (false, true);
@@ -2936,12 +2942,13 @@ void DigilordAudioProcessorEditor::resized()
                     ctls[k]->slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre (kr.getCentre()));
                 }
         }
-        // global MUTES OFF / SOLOS OFF, centred at the bottom, M/S button height
-        const int gbw = 96, gh = juce::jmin (26, bottomBar.getHeight());
-        auto gb = bottomBar.withSizeKeepingCentre (gbw * 2 + 10, gh);
-        mutesOffBtn.setBounds (gb.removeFromLeft (gbw));
-        gb.removeFromLeft (10);
-        solosOffBtn.setBounds (gb.removeFromLeft (gbw));
+        // global clears across the bottom: MUTES OFF / SOLOS OFF / REV OFF / DLY OFF
+        const int gbw = 96, gh = juce::jmin (26, bottomBar.getHeight()), ggap = 10;
+        auto gb = bottomBar.withSizeKeepingCentre (gbw * 4 + ggap * 3, gh);
+        mutesOffBtn.setBounds (gb.removeFromLeft (gbw)); gb.removeFromLeft (ggap);
+        solosOffBtn.setBounds (gb.removeFromLeft (gbw)); gb.removeFromLeft (ggap);
+        revOffBtn  .setBounds (gb.removeFromLeft (gbw)); gb.removeFromLeft (ggap);
+        delOffBtn  .setBounds (gb.removeFromLeft (gbw));
     }
     // TAPE laid out like the Max: reel OLED + rate buttons at left, tape-character
     // knobs and a transport stack at right, VARISPEED/TAPE STOP caption up top.
