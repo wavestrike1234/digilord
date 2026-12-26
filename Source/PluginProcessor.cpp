@@ -361,8 +361,9 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         d.hatQ        = 1.0f + met * 3.0f + fmA * 1.0f;     // METAL/FM: filter resonance (hats + snare noise)
         d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.hpz = 0.0f;
 
-        // HATS (c.hat / o.hat): use the authentic TR-808 metal bank - six inharmonic square oscillators
-        // through twin bandpass + high-pass - instead of the 2-op core. FM/METAL open it up and sharpen it.
+        // HATS (c.hat / o.hat): authentic TR-808 cymbal bank - six inharmonic square oscillators (800, 540,
+        // 523, 370, 304, 205 Hz) through the twin bandpass (7100 Hz + 3440 Hz) and high-pass. FM/METAL open
+        // and sharpen it. (An FM-synthesis hat is available as an alternative - see the chat.)
         d.fmHat = (lane == 5 || lane == 6);
         if (d.fmHat)
         {
@@ -467,14 +468,19 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
             bp += f * hpf; lo += f * bp;
             return bp;
         };
-        float b1 = svf (sum, 3440.0f, d.svfL1, d.svfB1);
-        float b2 = svf (sum, 7100.0f, d.svfL2, d.svfB2);
-        float m = b1 * 0.7f + b2;
-        d.hpz += 0.02f * (m - d.hpz); m -= d.hpz;                              // 1-pole high-pass
+        // Two parallel chains, each per the schematic: BANDPASS -> VCA(own envelope) -> HIGH-PASS. The bright
+        // 7.1 kHz "tick" band decays a touch faster, the 3.44 kHz "sizzle" band rings a touch longer.
+        const float e1 = (float) std::exp (-d.t * (double) d.decRate * 1.15);   // 7100 band (VCA1 env)
+        const float e2 = (float) std::exp (-d.t * (double) d.decRate * 0.90);   // 3440 band (VCA2 env)
+        float b1 = svf (sum, 7100.0f, d.svfL1, d.svfB1);
+        float b2 = svf (sum, 3440.0f, d.svfL2, d.svfB2);
+        d.hpz += 0.04f * (b1 - d.hpz); b1 -= d.hpz;                             // high-pass #1
+        d.lp  += 0.02f * (b2 - d.lp);  b2 -= d.lp;                              // high-pass #2
+        float m = b1 * e1 + b2 * e2 * 0.8f;                                     // tone stage sum
         if (d.fmDrive > 0.0f) m = std::tanh (m * (1.0f + d.fmDrive * 4.0f));
-        out = m * env * 2.2f;                                                  // makeup gain (bandpass loses level)
+        out = m * 2.4f;                                                         // makeup gain (bandpass loses level)
         d.t += 1.0 / sr;
-        if (env < 0.0008f) d.active = false;
+        if (std::max (e1, e2) < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
     }
     if (d.fmOn && d.lane == 1)

@@ -55,10 +55,13 @@ static float render(Voice&v){
         float q=std::max(0.15f,std::min(1.6f,1.0f/std::max(0.5f,v.hatQ)));
         auto svf=[&](float in,float fc,float&lo,float&bp){ float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fc/SR));
             float hp=in-lo-q*bp; bp+=f*hp; lo+=f*bp; return bp; };
-        float b1=svf(sum,3440.0f,v.svfL1,v.svfB1), b2=svf(sum,7100.0f,v.svfL2,v.svfB2);
-        float m=b1*0.7f+b2; v.hpz+=0.02f*(m-v.hpz); m-=v.hpz;
+        float e1=(float)std::exp(-v.t*(double)decRate[v.lane]*1.15);
+        float e2=(float)std::exp(-v.t*(double)decRate[v.lane]*0.90);
+        float b1=svf(sum,7100.0f,v.svfL1,v.svfB1), b2=svf(sum,3440.0f,v.svfL2,v.svfB2);
+        v.hpz+=0.04f*(b1-v.hpz); b1-=v.hpz; v.lp+=0.02f*(b2-v.lp); b2-=v.lp;
+        float m=b1*e1+b2*e2*0.8f;
         if(v.fmDrive>0) m=std::tanh(m*(1.0f+v.fmDrive*4.0f));
-        float o=m*env*2.2f; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
+        float o=m*2.4f; v.t+=1.0/SR; if(std::max(e1,e2)<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
     if(v.lane==1){ // SNARE: FM body + HP noise
