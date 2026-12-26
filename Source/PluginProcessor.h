@@ -365,6 +365,7 @@ private:
     };
     DrumVoice drums[8];
     DrumVoice drumsCustom[8];   // CUSTOM-KIT layer: dropped samples play IN ADDITION to the built-in kit
+    float drumLfoPhase[8] { };  // per-voice FM-mod LFO phase (0..1), advanced each block; sampled per trigger
     std::deque<std::array<int, 9 * kSteps>> drumUndo;   // up to 10 grid snapshots (UNDO)
     std::deque<std::array<int, 9 * kSteps>> drumRedo;   // snapshots popped by UNDO (REDO)
     std::deque<std::array<int, 8 * kSteps>> customUndo; // CUSTOM-KIT purple layer, stepped in lockstep

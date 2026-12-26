@@ -345,9 +345,23 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             {  540.0f, 0.0f,  30.0f, 0.80f, 35.0f,  1.5f,    2.4f,      0.00f, 0.00f },  // 7 cowbell- twin-partial bell
         };
         const auto& c = cfg[juce::jlimit (0, 7, lane)];
-        const float fmA = getParam ((juce::String (pfx[lane]) + "_fm").toRawUTF8())    / 10.0f;
-        const float met = getParam ((juce::String (pfx[lane]) + "_metal").toRawUTF8()) / 10.0f;
-        const float drv = getParam ((juce::String (pfx[lane]) + "_drive").toRawUTF8()) / 10.0f;
+        // each FM knob can be moved PER TRIGGER by its own LFO: Sine (sampled from the free-running per-voice
+        // phase) or Sample&Hold (a fresh random each hit). modP returns the knob's value after modulation.
+        auto modP = [&] (const char* p) -> float
+        {
+            const juce::String base = juce::String (pfx[lane]) + "_" + p;
+            const float v     = getParam (base.toRawUTF8());
+            const float depth = getParam ((base + "_mod").toRawUTF8());
+            if (depth <= 0.001f) return v;
+            const int shape = (int) std::round (getParam ((base + "_lfo").toRawUTF8()));   // 0 Sine, 1 S&H
+            const float m = (shape == 0)
+                          ? std::sin (drumLfoPhase[juce::jlimit (0, 7, lane)] * juce::MathConstants<float>::twoPi)
+                          : (rng.nextFloat() * 2.0f - 1.0f);
+            return juce::jlimit (0.0f, 10.0f, v + depth * m);
+        };
+        const float fmA = modP ("fm")    / 10.0f;
+        const float met = modP ("metal") / 10.0f;
+        const float drv = modP ("drive") / 10.0f;
         d.fmBase      = c.base * tuneP (lane) * detune;
         d.fmRatio     = c.natRatio + met * (c.metalRatio - c.natRatio);
         d.fmIndex     = c.natIdx + fmA * 3.5f;                       // FM knob deepens the modulation
@@ -2574,6 +2588,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     buffer.clear();
     drumMidiBuf.clear();                               // collects this block's drum MIDI
     updateKeyDetection();                              // refresh detected key/scale from the entered notes
+
+    // advance each voice's FM-mod LFO phase (free-running; sampled at trigger time by triggerDrum)
+    {
+        static const char* lfpfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
+        const double dt = (double) numSamples / juce::jmax (1.0, sampleRate);
+        for (int v = 0; v < 8; ++v)
+        {
+            const float rate = getParam ((juce::String (lfpfx[v]) + "_mod_rate").toRawUTF8());
+            drumLfoPhase[v] += (float) (rate * dt);
+            drumLfoPhase[v] -= std::floor (drumLfoPhase[v]);
+        }
+    }
 
     // --- load the SAMPLE voice's sample if the UI changed it ---
     {

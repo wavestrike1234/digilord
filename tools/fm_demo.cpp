@@ -160,5 +160,14 @@ int main(){
       for(float&s:mix) s=std::tanh(s*0.9f);
       writeWav("/tmp/fm_groove.wav",mix);
     }
+    // MODULATION demo: cowbell with METAL moved PER HIT - first by Sample&Hold (random each hit), then by a Sine sweep
+    { std::vector<float> buf;
+      for(int h=0;h<8;h++){ Voice v; float metal=(rngE()/4294967295.0f)*10.0f; trig(v,7,3.0f,metal,0.0f); v.amp=0.9f;
+        for(int i=0;i<(int)(0.33*SR);i++) buf.push_back(render(v)*0.85f); }
+      for(int i=0;i<(int)(0.25*SR);i++) buf.push_back(0.0f);
+      for(int h=0;h<8;h++){ Voice v; float metal=5.0f+4.5f*std::sin(h*0.8f); trig(v,7,3.0f,metal,0.0f); v.amp=0.9f;
+        for(int i=0;i<(int)(0.33*SR);i++) buf.push_back(render(v)*0.85f); }
+      writeWav("/tmp/fm_mod.wav",buf);
+    }
     printf("done\n"); return 0;
 }
