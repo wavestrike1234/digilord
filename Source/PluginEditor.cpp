@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.343  2026-12-25"
+#define DL_BUILD "v10.344  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -689,6 +689,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // shows on the mixer and vice-versa. Shown only on the SMP page (see resized()).
     smpMuteBtn.setClickingTogglesState (true); smpMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange); makeBacklit (smpMuteBtn, 0xffff9a3a); smpMuteBtn.getProperties().set ("strip", "mute"); addChildComponent (smpMuteBtn);
     smpSoloBtn.setClickingTogglesState (true); smpSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff)); makeBacklit (smpSoloBtn, 0xff4aa3ff); smpSoloBtn.getProperties().set ("strip", "solo"); addChildComponent (smpSoloBtn);  // SOLO = blue (sprite)
+    // PIANO-ROLL M/S: toggle the viewed voice's instrument mute/solo (re-targets on INST SEL change)
+    for (auto* b : { &rollMuteBtn, &rollSoloBtn }) { b->setClickingTogglesState (true); makeBacklit (*b); }
+    rollMuteBtn.getProperties().set ("strip", "mute"); rollMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+    rollSoloBtn.getProperties().set ("strip", "solo"); rollSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff));
+    rollMuteBtn.onClick = [this] { if (auto* p = proc.apvts.getParameter (rollVoiceMute())) p->setValueNotifyingHost (rollMuteBtn.getToggleState() ? 1.0f : 0.0f); };
+    rollSoloBtn.onClick = [this] { if (auto* p = proc.apvts.getParameter (rollVoiceSolo())) p->setValueNotifyingHost (rollSoloBtn.getToggleState() ? 1.0f : 0.0f); };
+    addChildComponent (rollMuteBtn); addChildComponent (rollSoloBtn);
     smpMuteAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_mute", smpMuteBtn);
     smpSoloAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_solo", smpSoloBtn);
     if (auto* vp = proc.apvts.getParameter ("roll_sample_view"))   // flip GRID/EDIT -> repaint the roll
@@ -2607,14 +2614,30 @@ void DigilordAudioProcessorEditor::resized()
         auto leftCol = inner.removeFromLeft (168);
         inner.removeFromLeft (8);
 
-        // VOICE encoder (under the PIANO ROLL title): one rotary selecting CHORDS / BASS / MELODY /
-        // MEL 2 / SAMPLE. Replaces the old row of voice buttons above the grid.
+        // SAVE/LOAD pattern control moved to the TOP of the column (no "ROLL PATTERN" caption)
+        { auto srow = leftCol.removeFromTop (24);
+          const int bw = juce::jmin (srow.getWidth(), 150);
+          presetNameBtn[kRollPreset].setBounds (srow.getX(), srow.getY() + 1, bw, 22); }
+        leftCol.removeFromTop (6);
+
+        // VOICE encoder row: M/S (mute/solo the viewed voice) on the LEFT, INST SEL encoder scooted
+        // RIGHT, PENCIL/arrow tool at the far right.
         { auto row = leftCol.removeFromTop (62);
           auto body = row.withTrimmedTop (12);                        // 50 tall
-          // bigger INST SEL encoder on the left, PENCIL/arrow tool button to its right
-          const int knobW = 104, pencW = 30, gp = 8;                  // pencil 15% larger (was 26)
-          const int grpX = body.getX() + juce::jmax (0, (body.getWidth() - (knobW + gp + pencW)) / 2);
-          voiceKnobCap.setBounds (grpX, row.getY(), knobW, 11);       // INST SEL caption centred over the knob (MELODY dial)
+          // M/S stacked at the left edge
+          const int msz = 26, msgap = 4;
+          const int msTotH = msz * 2 + msgap;
+          const int msy = body.getCentreY() - msTotH / 2;
+          rollMuteBtn.setBounds (body.getX(),            msy,                 msz, msz);
+          rollSoloBtn.setBounds (body.getX(),            msy + msz + msgap,   msz, msz);
+          rollMuteBtn.setVisible (true); rollSoloBtn.setVisible (true);
+          if (auto* pm = proc.apvts.getRawParameterValue (rollVoiceMute())) rollMuteBtn.setToggleState (pm->load() > 0.5f, juce::dontSendNotification);
+          if (auto* ps = proc.apvts.getRawParameterValue (rollVoiceSolo())) rollSoloBtn.setToggleState (ps->load() > 0.5f, juce::dontSendNotification);
+          // INST SEL encoder + pencil in the remaining width, pushed to the right
+          const int knobW = 88, pencW = 28, gp = 8;
+          const int leftLimit = body.getX() + msz + 10;
+          const int grpX = juce::jmax (leftLimit, body.getRight() - (knobW + gp + pencW));
+          voiceKnobCap.setBounds (grpX, row.getY(), knobW, 11);       // INST SEL caption centred over the knob
           voiceKnob.setBounds (grpX, body.getY(), knobW, body.getHeight());
           pencilBtn.setBounds (grpX + knobW + gp, body.getCentreY() - pencW / 2, pencW, pencW);
           voiceKnob.setValue ((double) activeVoice, juce::dontSendNotification);
@@ -2627,14 +2650,6 @@ void DigilordAudioProcessorEditor::resized()
           putBtn (rid ("roll_clear"), { crow.getX(),             crow.getY(), cbw, crow.getHeight() }, "CLEAR", "clear");
           putBtn (rid ("roll_copy"),  { crow.getX() + cbw,       crow.getY(), cbw, crow.getHeight() }, "COPY",  "copy");
           putBtn (rid ("roll_paste"), { crow.getX() + 2 * cbw,   crow.getY(), cbw, crow.getHeight() }, "PASTE", "paste"); }
-        leftCol.removeFromTop (5);
-
-        // ROLL PATTERN name button (TAL-style: click -> Save/Load/browse the piano-roll notes).
-        // Song-mode controls (SONG MODE / SAVE / pattern select) now live in the top bar.
-        { auto row = leftCol.removeFromTop (34);
-          const int bw = juce::jmin (row.getWidth(), 118);   // narrower - the full-column button was too wide
-          rollCaps.push_back ({ { row.getX(), row.getY(), bw, 11 }, "ROLL PATTERN" });
-          presetNameBtn[kRollPreset].setBounds (row.getX(), row.getY() + 12, bw, 22); }
         leftCol.removeFromTop (5);
 
         // SHIFT (arrows) + PAGE (1/2) — captions aligned on one row, controls below
@@ -2710,8 +2725,8 @@ void DigilordAudioProcessorEditor::resized()
           encBox (rid ("generate_notes"), row,      "NOTES"); }
         // CHORD MODE knob (same knob size as DENSITY/NOTES) centred across both columns, with a
         // FREE/AUTO/DB readout drawn in paint() below it (narrow, centred box)
-        { auto acRow = gL.removeFromTop (56); gR.removeFromTop (56);
-          juce::Rectangle<int> full (gL.getX(), acRow.getY(), gR.getRight() - gL.getX(), 56);
+        { auto acRow = gL.removeFromTop (74); gR.removeFromTop (74);   // taller -> bigger readout, pushes PLAY/REC down
+          juce::Rectangle<int> full (gL.getX(), acRow.getY(), gR.getRight() - gL.getX(), 74);
           const int cmi = rid ("chords_auto_chord");
           if (cmi >= 0)
           {
@@ -2723,8 +2738,8 @@ void DigilordAudioProcessorEditor::resized()
               c.slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
               const int sz = 34;
               c.slider.setBounds (juce::Rectangle<int> (0, 0, sz, sz).withCentre ({ full.getCentreX(), full.getY() + 10 + sz / 2 }));
-              const int rw = 50;                       // compact readout under the knob (FREE/AUTO/DB)
-              rChordMode = { full.getCentreX() - rw / 2, full.getBottom() - 12, rw, 11 };
+              const int rw = 56, rh = 24;              // larger square readout (FREE/AUTO/DB), like the knob value boxes
+              rChordMode = { full.getCentreX() - rw / 2, full.getY() + 10 + sz + 6, rw, rh };
           } }
         // PLAY (left) / REC (right) below the CHORD MODE control - larger rectangular backlit keys with
         // the transport symbol on each; no separate LED, the key itself lights up (green PLAY / red REC).

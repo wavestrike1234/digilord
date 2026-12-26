@@ -210,6 +210,13 @@ public:
     // SMP (break slicer) page shows whenever the SMP lane is selected - including while a CUSTOM kit
     // is loaded. Only the custom-kit drop-in EDIT screen (and the sample manager) take precedence.
     bool onSmpPage() const { return activeDrum == 8 && ! sampleMode && ! (customKit && customKitEdit); }
+    // piano-roll M/S target the currently-viewed voice's instrument mute/solo
+    juce::String rollVoiceMute() const
+    { static const char* ids[5] = { "chords_mute","bass_mute","melody_mute","melody_2_mute","sample_mute" };
+      return ids[juce::jlimit (0, 4, activeVoice)]; }
+    juce::String rollVoiceSolo() const
+    { static const char* ids[5] = { "chords_solo","bass_solo","melody_solo","melody_2_solo","sample_solo" };
+      return ids[juce::jlimit (0, 4, activeVoice)]; }
     juce::Rectangle<int> smpPadsArea() const;        // the 16 audition pads strip
     juce::Rectangle<int> smpMainArea() const;        // waveform area (EDIT mode)
     juce::Rectangle<int> smpGridArea() const;        // full-height step grid (GRID mode, no pads)
@@ -381,6 +388,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> drumsSoloLink;    // drum group solo -> mixer drum solos
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
     juce::TextButton smpMuteBtn { "M" }, smpSoloBtn { "S" };   // SMP-page M/S (mirror the mixer SMP channel)
+    juce::TextButton rollMuteBtn { "M" }, rollSoloBtn { "S" }; // PIANO-ROLL M/S (mute/solo the viewed voice)
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> smpMuteAttach, smpSoloAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> smplrAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchXfadeAttach;
