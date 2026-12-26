@@ -17,6 +17,11 @@ int main()
     juce::ScopedJuceInitialiser_GUI gui;
     DigilordAudioProcessor proc;
     proc.prepareToPlay (44100.0, 512);
+    if (std::getenv ("DL_SONG"))
+    {
+        proc.uiSongView.store (true);
+        for (int i = 0; i < 6; ++i) { proc.songPat[i].store (i + 1); proc.songBars[i].store ((i % 4) + 1); proc.songTimes[i].store (i == 2 ? 16 : (i + 2)); }
+    }
 
     if (std::getenv ("DL_ENVTEST"))   // SH-101 envelope: hold then release, print output peak over time
     {

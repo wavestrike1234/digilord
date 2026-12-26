@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.353  2026-12-26"
+#define DL_BUILD "v10.354  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -4366,18 +4366,26 @@ void DigilordAudioProcessorEditor::drawSongGrid (juce::Graphics& g)
         g.setFont (juce::Font (30.0f, juce::Font::bold));
         g.drawText (filled ? juce::String (pat) : juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94")),
                     cell.withTrimmedBottom (cell.getHeight() * 2 / 5), juce::Justification::centred);
-        // BARS / TIMES stacked along the bottom (number right-aligned), like the Max
+        // BARS / TIMES stacked along the bottom - font maximised so "TIMES + double digit" fits one line
         if (filled)
         {
-            auto bot = cell.removeFromBottom (30).reduced (6, 2);
+            auto bot = cell.removeFromBottom (juce::jmin (48, cell.getHeight() / 2)).reduced (4, 1);
             auto r1 = bot.removeFromTop (bot.getHeight() / 2);
-            g.setFont (juce::Font (10.0f));
-            g.setColour (ink.withAlpha (0.65f));
-            g.drawText ("BARS",  r1, juce::Justification::left);
-            g.drawText ("TIMES", bot, juce::Justification::left);
-            g.setColour (ink);
-            g.drawText (juce::String (bars),  r1,  juce::Justification::right);
-            g.drawText (juce::String (times), bot, juce::Justification::right);
+            auto r2 = bot;
+            float fh = (float) juce::jmin (r1.getHeight(), 20);
+            juce::Font f (fh, juce::Font::bold);
+            while (fh > 8.0f && f.getStringWidthFloat ("TIMES 88") > (float) r1.getWidth())
+            { fh -= 0.5f; f = juce::Font (fh, juce::Font::bold); }
+            auto drawRow = [&] (juce::Rectangle<int> row, const char* label, int val)
+            {
+                g.setFont (juce::Font (fh, juce::Font::bold));
+                g.setColour (ink.withAlpha (0.72f));
+                g.drawText (label, row, juce::Justification::centredLeft, false);
+                g.setColour (ink);
+                g.drawText (juce::String (val), row, juce::Justification::centredRight, false);
+            };
+            drawRow (r1, "BARS",  bars);
+            drawRow (r2, "TIMES", times);
         }
     }
     // play-to-end + loop buttons (right strip)
