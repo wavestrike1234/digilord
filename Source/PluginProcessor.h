@@ -344,6 +344,17 @@ private:
         double bounceGaps[16] { 0 }; int bounceCount = 0, bounceIdx = 0;   // BOUNCE: Max bgaps() series
         double bounceTimer = 0.0; bool bounceRev = false;
         int    ratchetLeft = 0; double ratchetTimer = 0.0, ratchetGap = 0.0; float ratchetVel = 0.0f;  // RATCHET: N even sub-hits within a step
+        // ---- FM KIT: per-voice 2-operator FM core (set at trigger from the voice's optimized config + 3 knobs) ----
+        bool  fmOn = false;
+        double phaseM = 0.0;                          // modulator phase (carrier uses d.phase)
+        float fmBase = 100.0f;                        // carrier base freq (Hz)
+        float fmRatio = 1.0f;                         // modulator:carrier ratio (harmonic -> inharmonic via METAL)
+        float fmIndex = 1.0f;                         // FM depth (from the FM knob)
+        float fmFb = 0.0f, fmFbState = 0.0f;          // operator self-feedback (-> noise) + its 1-sample memory
+        float fmPEnvDepth = 0.0f, fmPEnvRate = 30.0f; // carrier pitch-envelope (punch/sweep)
+        float fmIdxRate = 60.0f;                      // FM-index envelope decay (the metallic "ping")
+        float fmDrive = 0.0f;                         // wavefold/saturation amount (aggression)
+        float fmNoise = 0.0f;                         // dry noise blend (snare/clap/hats body)
     };
     DrumVoice drums[8];
     DrumVoice drumsCustom[8];   // CUSTOM-KIT layer: dropped samples play IN ADDITION to the built-in kit

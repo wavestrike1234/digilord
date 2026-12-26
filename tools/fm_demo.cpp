@@ -1,0 +1,99 @@
+// Standalone faithful replica of the DIGILORD FM-KIT drum voice, to render audio demos.
+// Mirrors renderDrum()'s FM branch + triggerDrum()'s per-voice config exactly.
+#include <cmath>
+#include <cstdio>
+#include <cstdint>
+#include <vector>
+#include <string>
+#include <random>
+
+static const double SR = 48000.0;
+static const double TWO_PI = 2.0 * M_PI;
+static std::mt19937 rngE(1234);
+static float noise(){ return (float)(rngE()/4294967295.0)*2.0f-1.0f; }
+
+struct FmCfg { float base,pDepth,pRate,natIdx,idxRate,natRatio,metalRatio,natFb,noiseMix; };
+static const FmCfg cfg[8] = {
+    {   55.0f, 2.2f,  48.0f, 0.15f, 70.0f,  1.0f, 3.3f, 0.00f, 0.00f }, // kick
+    {  185.0f, 0.25f, 40.0f, 1.20f, 45.0f,  1.6f, 4.7f, 0.30f, 0.50f }, // snare
+    {  120.0f, 0.8f,  24.0f, 0.20f, 40.0f,  1.0f, 2.7f, 0.00f, 0.00f }, // tom
+    { 1700.0f, 0.0f,  30.0f, 1.60f, 120.0f, 1.0f, 5.1f, 0.20f, 0.15f }, // rim
+    { 1100.0f, 0.0f,  30.0f, 1.00f, 40.0f,  1.0f, 3.7f, 0.40f, 0.70f }, // clap
+    { 8000.0f, 0.0f,  30.0f, 2.40f, 80.0f,  1.4f, 7.0f, 0.60f, 0.35f }, // c.hat
+    { 7000.0f, 0.0f,  30.0f, 2.40f, 45.0f,  1.4f, 7.0f, 0.60f, 0.35f }, // o.hat
+    {  540.0f, 0.0f,  30.0f, 0.80f, 35.0f,  1.5f, 2.4f, 0.00f, 0.00f }, // cowbell
+};
+// decRate per voice at default decay knobs (from the analog switch formulas)
+static const float decRate[8] = { 5.0f, 39.8f, 5.78f, 42.1f, 25.3f, 55.0f, 31.0f, 46.5f };
+
+struct Voice {
+    int lane; double t=0, phase=0, phaseM=0; float amp=1, lp=0, fmFbState=0;
+    float fmBase,fmRatio,fmIndex,fmIdxRate,fmPEnvDepth,fmPEnvRate,fmFb,fmDrive,fmNoise; bool active=false;
+};
+static void trig(Voice&v,int lane,float fm,float metal,float drive){
+    const FmCfg&c=cfg[lane];
+    float fmA=fm/10, met=metal/10, drv=drive/10;
+    v=Voice(); v.lane=lane; v.active=true;
+    v.fmBase=c.base; v.fmRatio=c.natRatio+met*(c.metalRatio-c.natRatio);
+    v.fmIndex=c.natIdx+fmA*3.5f; v.fmIdxRate=c.idxRate;
+    v.fmPEnvDepth=c.pDepth; v.fmPEnvRate=c.pRate;
+    v.fmFb=std::min(0.95f,c.natFb+met*0.30f+drv*0.25f); v.fmDrive=drv; v.fmNoise=c.noiseMix;
+}
+static float render(Voice&v){
+    if(!v.active) return 0;
+    float env=(float)std::exp(-v.t*decRate[v.lane]);
+    double pEnv=1.0+(double)v.fmPEnvDepth*std::exp(-v.t*(double)v.fmPEnvRate);
+    double fCar=(double)v.fmBase*pEnv, fMod=fCar*(double)v.fmRatio;
+    float mod=(float)std::sin(TWO_PI*v.phaseM+(double)(v.fmFb*v.fmFbState)); v.fmFbState=mod;
+    float idxEnv=v.fmIndex*(0.3f+0.7f*(float)std::exp(-v.t*(double)v.fmIdxRate));
+    float car=(float)std::sin(TWO_PI*v.phase+(double)(idxEnv*mod));
+    v.phase+=fCar/SR; v.phaseM+=fMod/SR;
+    if(v.fmDrive>0){ car=(float)std::sin((double)car*(1.0+(double)v.fmDrive*4.0)); car=std::tanh(car*(1.0f+v.fmDrive*1.5f)); }
+    float sig=car;
+    if(v.fmNoise>0){ float n=noise(); v.lp+=0.5f*(n-v.lp); float hp=n-v.lp; sig=car*(1.0f-v.fmNoise)+hp*v.fmNoise; }
+    if(v.lane==0&&v.t<0.002) sig+=noise()*0.4f*(float)(1.0-v.t/0.002);
+    float out=sig*env; v.t+=1.0/SR; if(env<0.0008f) v.active=false; return out*v.amp;
+}
+
+static void writeWav(const std::string&fn,const std::vector<float>&x){
+    FILE*f=fopen(fn.c_str(),"wb"); int n=(int)x.size(); int br=(int)SR*2;
+    auto w32=[&](uint32_t v){fwrite(&v,4,1,f);}; auto w16=[&](uint16_t v){fwrite(&v,2,1,f);};
+    fwrite("RIFF",1,4,f); w32(36+n*2); fwrite("WAVE",1,4,f); fwrite("fmt ",1,4,f);
+    w32(16); w16(1); w16(1); w32((uint32_t)SR); w32(br); w16(2); w16(16);
+    fwrite("data",1,4,f); w32(n*2);
+    for(float s:x){ int v=(int)std::lround(std::max(-1.f,std::min(1.f,s))*32767); w16((uint16_t)v); }
+    fclose(f);
+}
+
+int main(){
+    const char* nm[8]={"kick","snare","tom","rim","clap","chat","ohat","cowbell"};
+    // Per voice: 4 hits = clean, FM, metallic, distorted
+    for(int l=0;l<8;l++){
+        std::vector<float> buf; Voice v;
+        struct S{float fm,met,drv;}; S sets[4]={{0,0,0},{6,0,0},{3,8,0},{4,6,7}};
+        for(int s=0;s<4;s++){
+            trig(v,l,sets[s].fm,sets[s].met,sets[s].drv);
+            for(int i=0;i<(int)(0.55*SR);i++) buf.push_back(render(v)*0.8f);
+        }
+        writeWav(std::string("/tmp/fm_")+nm[l]+".wav",buf);
+    }
+    // Full-kit groove: a 2-bar pattern mixing clean + a metallic/distorted variant
+    { std::vector<float> mix((int)(4.0*SR),0.0f); Voice vs[16]; int nv=0;
+      auto hit=[&](int lane,double tsec,float fm,float met,float drv,float vel){
+          Voice v; trig(v,lane,fm,met,drv); v.amp=vel; int off=(int)(tsec*SR);
+          for(int i=0;i<(int)(0.6*SR)&&off+i<(int)mix.size();i++) mix[off+i]+=render(v); (void)nv;(void)vs; };
+      double step=0.125; // 16th at 120bpm
+      for(int bar=0;bar<2;bar++){ double b=bar*2.0;
+        float met = bar==1? 7.f:0.f, drv = bar==1? 5.f:0.f, fm = bar==1? 5.f:0.f;
+        for(int s=0;s<16;s++){ double t=b+s*step;
+          if(s%4==0) hit(0,t,fm,met,drv,0.9f);               // kick 1/4
+          if(s==4||s==12) hit(1,t,fm,met,drv,0.8f);          // snare backbeat
+          hit(5,t,fm,met,drv,s%2? 0.35f:0.5f);               // hats 8ths
+          if(s==14) hit(6,t,fm,met,drv,0.5f);                // open hat
+          if(bar==1&&s==10) hit(7,t,fm,met,drv,0.6f);        // cowbell accent
+        } }
+      for(float&s:mix) s=std::tanh(s*0.9f);
+      writeWav("/tmp/fm_groove.wav",mix);
+    }
+    printf("done\n"); return 0;
+}

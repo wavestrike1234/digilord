@@ -325,6 +325,39 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
                 d.decRate = 18.0f / synthDec (pr ("cowbell_decay"), 0.15f, 1.0f); break;
         default: break;
     }
+
+    // ---- FM KIT: build the per-voice FM core. Each voice has an optimized config so that with the three
+    //      knobs (FM / METAL / DRIVE) at 0 it still sounds like itself; turning them up adds FM body, pushes
+    //      the modulator ratio inharmonic (metallic/clangy), and wavefolds the output (aggressive/distorted).
+    d.fmOn = getParam ("drum_fm") > 0.5f && ! d.useSample;
+    if (d.fmOn)
+    {
+        struct FmCfg { float base, pDepth, pRate, natIdx, idxRate, natRatio, metalRatio, natFb, noiseMix; };
+        static const FmCfg cfg[8] = {
+            //  base   pDepth pRate  natIdx idxRate natRatio metalRatio natFb noiseMix
+            {   55.0f, 2.2f,  48.0f, 0.15f, 70.0f,  1.0f,    3.3f,      0.00f, 0.00f },  // 0 kick  - deep pitch sweep, clean->clangy
+            {  185.0f, 0.25f, 40.0f, 1.20f, 45.0f,  1.6f,    4.7f,      0.30f, 0.50f },  // 1 snare - tonal body + noise snap
+            {  120.0f, 0.8f,  24.0f, 0.20f, 40.0f,  1.0f,    2.7f,      0.00f, 0.00f },  // 2 tom   - swept sine -> metallic
+            { 1700.0f, 0.0f,  30.0f, 1.60f, 120.0f, 1.0f,    5.1f,      0.20f, 0.15f },  // 3 rim   - sharp inharmonic tick
+            { 1100.0f, 0.0f,  30.0f, 1.00f, 40.0f,  1.0f,    3.7f,      0.40f, 0.70f },  // 4 clap  - noisy burst + FM tone
+            { 8000.0f, 0.0f,  30.0f, 2.40f, 80.0f,  1.4f,    7.0f,      0.60f, 0.35f },  // 5 c.hat - bright inharmonic metal
+            { 7000.0f, 0.0f,  30.0f, 2.40f, 45.0f,  1.4f,    7.0f,      0.60f, 0.35f },  // 6 o.hat - same, longer
+            {  540.0f, 0.0f,  30.0f, 0.80f, 35.0f,  1.5f,    2.4f,      0.00f, 0.00f },  // 7 cowbell- twin-partial bell
+        };
+        const auto& c = cfg[juce::jlimit (0, 7, lane)];
+        const float fmA = getParam ((juce::String (pfx[lane]) + "_fm").toRawUTF8())    / 10.0f;
+        const float met = getParam ((juce::String (pfx[lane]) + "_metal").toRawUTF8()) / 10.0f;
+        const float drv = getParam ((juce::String (pfx[lane]) + "_drive").toRawUTF8()) / 10.0f;
+        d.fmBase      = c.base * tuneP (lane) * detune;
+        d.fmRatio     = c.natRatio + met * (c.metalRatio - c.natRatio);
+        d.fmIndex     = c.natIdx + fmA * 3.5f;                       // FM knob deepens the modulation
+        d.fmIdxRate   = c.idxRate;
+        d.fmPEnvDepth = c.pDepth; d.fmPEnvRate = c.pRate;
+        d.fmFb        = juce::jlimit (0.0f, 0.95f, c.natFb + met * 0.30f + drv * 0.25f);  // METAL/DRIVE add grit
+        d.fmDrive     = drv;
+        d.fmNoise     = c.noiseMix;
+        d.phaseM      = 0.0; d.fmFbState = 0.0f;
+    }
 }
 
 // CUSTOM-KIT layer: fire the lane's dropped sample on its own voice (parallel to the built-in kit).
@@ -396,6 +429,37 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     auto noise = [&] { return rng.nextFloat() * 2.0f - 1.0f; };
     float out = 0.0f;
     const float env = (float) std::exp (-d.t * d.decRate);
+
+    // ---- FM KIT path: 2-operator FM with self-feedback, a fast index "ping" envelope, a carrier pitch
+    //      envelope, optional noise body, and a wavefold DRIVE stage. Replaces the analog voice when engaged. ----
+    if (d.fmOn)
+    {
+        const double pEnv = 1.0 + (double) d.fmPEnvDepth * std::exp (-d.t * (double) d.fmPEnvRate);
+        const double fCar = (double) d.fmBase * pEnv;
+        const double fMod = fCar * (double) d.fmRatio;
+        float mod = (float) std::sin (TWO_PI * d.phaseM + (double) (d.fmFb * d.fmFbState));  // self-feedback -> grit/noise
+        d.fmFbState = mod;
+        const float idxEnv = d.fmIndex * (0.3f + 0.7f * (float) std::exp (-d.t * (double) d.fmIdxRate));
+        float car = (float) std::sin (TWO_PI * d.phase + (double) (idxEnv * mod));
+        d.phase  += fCar / sr;
+        d.phaseM += fMod / sr;
+        if (d.fmDrive > 0.0f)                                         // DRIVE: wavefold then saturate
+        {
+            car = (float) std::sin ((double) car * (1.0 + (double) d.fmDrive * 4.0));
+            car = std::tanh (car * (1.0f + d.fmDrive * 1.5f));
+        }
+        float sig = car;
+        if (d.fmNoise > 0.0f)                                         // noise body (snare/clap/hats), high-passed
+        {
+            float n = noise(); d.lp += 0.5f * (n - d.lp); float hp = n - d.lp;
+            sig = car * (1.0f - d.fmNoise) + hp * d.fmNoise;
+        }
+        if (d.lane == 0 && d.t < 0.002) sig += noise() * 0.4f * (float) (1.0 - d.t / 0.002);  // kick click
+        out = sig * env;
+        d.t += 1.0 / sr;
+        if (env < 0.0008f) d.active = false;
+        return out * d.amp;
+    }
 
     switch (d.lane)
     {
