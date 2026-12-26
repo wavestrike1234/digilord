@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.342  2026-12-25"
+#define DL_BUILD "v10.343  2026-12-25"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3755,10 +3755,15 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 if (accented && ! selected) g.drawRect (cell, 1.6f);
                 else                        g.fillRect (cell);
             }
+            else if (accented && ! selected)
+            {
+                // ACCENT = hollow RED outline spanning the whole note (not a blue fill)
+                g.setColour (juce::Colour (0xffe53935));
+                g.drawRoundedRectangle (cell, 2.0f, 1.8f);
+            }
             else
             {
-                juce::Colour glow = accented ? juce::Colour (0xff2f6be0) : dl::orange;
-                juce::Colour body = accented ? juce::Colour (0xff5a93ff) : dl::orangeLit;
+                juce::Colour glow = dl::orange, body = dl::orangeLit;
                 if (selected) { glow = juce::Colour (0xff8a3df0); body = juce::Colour (0xffb06bff); }
                 g.setColour (glow.withAlpha (0.30f)); g.fillRoundedRectangle (cell.expanded (1.5f), 2.0f);
                 g.setColour (body); g.fillRoundedRectangle (cell, 2.0f);
@@ -4158,8 +4163,11 @@ void DigilordAudioProcessorEditor::drawSmpPage (juce::Graphics& g)
     for (int i = 0; i < div; ++i)
     {
         auto pr = smpPadRect (i).reduced (2).toFloat();
-        g.setColour (i == selSlice ? dl::orange : juce::Colour (0xff2b5fb0));
+        const bool sel = (i == selSlice);
+        g.setColour (dl::phos.withAlpha (sel ? 0.14f : 0.05f));            // black-ish, matches the custom-edit slots
         g.fillRoundedRectangle (pr, 3.0f);
+        g.setColour (sel ? dl::orange : dl::phos.withAlpha (0.55f));       // frame: selected = orange, else grey
+        g.drawRoundedRectangle (pr, 3.0f, sel ? 1.6f : 1.0f);
         g.setColour (juce::Colours::white);
         g.drawText (juce::String (i + 1), pr, juce::Justification::centred, false);
     }

@@ -960,6 +960,14 @@ int main()
         printf ("STRIP2:"); for (auto& s : s2) printf (" %s", s.toRawUTF8()); printf ("\n");
         return 0;
     }
+    if (std::getenv ("DL_BASSACC"))   // seed a long ACCENTED bass note + a normal one
+    {
+        for (int s = 0; s < 64; ++s) { proc.voiceSeq[1][s].store (-1); proc.voiceLen[1][s].store (1); proc.voiceAcc[1][s].store (0); }
+        proc.voiceSeq[1][2].store (36); proc.voiceLen[1][2].store (6); proc.voiceAcc[1][2].store (1);   // long accented
+        proc.voiceSeq[1][10].store (31); proc.voiceLen[1][10].store (2);                                 // normal
+        proc.voiceSeq[1][14].store (41); proc.voiceLen[1][14].store (4); proc.voiceAcc[1][14].store (1); // another accented
+        ed->resized();
+    }
     if (std::getenv ("DL_ALLON"))   // toggle every strip/strip2 button ON to inspect lit colours
     {
         std::function<void(juce::Component*)> walk = [&] (juce::Component* c) {
