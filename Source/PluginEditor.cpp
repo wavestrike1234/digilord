@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.396  2026-12-27"
+#define DL_BUILD "v10.397  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1551,6 +1551,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         static const char* fmSec[8] = { "Kick","Snare","Mid Tom","Rim","Clap","C.Hat","O.Hat","Cowbell" };
         const juce::String grp = dlp::PARAMS[c->def].group;       // FM params carry group "FM"/"FMMOD", section = voice name
         const bool fmView = (activeDrum < 8 && drumFmView);        // FM control panel is up for this voice
+        const bool customMode = (customKit && ! fmView && activeDrum < 8);   // CUSTOM sample controls replace the base ones
         bool vis = true;
         if (s == "Tape" && scratchSlide >= 0.999f) vis = false;   // hidden when the SCRATCH deck is in
         else if (grp == "FM" || grp == "FMMOD")                    // per-voice FM knobs + their LFO controls
@@ -1560,8 +1561,15 @@ void DigilordAudioProcessorEditor::updateVisibility()
             if (cid.endsWith ("_lfo") || cid.endsWith ("_mod_sync")) vis = false;
             else vis = (fmView && s == fmSec[juce::jlimit (0, 7, activeDrum)]);
         }
+        else if (grp == "CUSTOM")                                   // CUSTOM-layer per-voice VOL/TUNE/DECAY/DRIVE
+            vis = (customMode && s == ad);
         else if (isVoice (s)) vis = (s == av);
-        else if (isDrum (s)) vis = (! fmView && activeDrum < 8 && s == ad);   // MAIN per-drum controls hide behind the FM panel
+        else if (isDrum (s))
+        {
+            vis = (! fmView && activeDrum < 8 && s == ad);
+            // in CUSTOM mode the base TUNE/DECAY are replaced by the custom versions
+            if (customMode && (cid.endsWith ("_tune") || cid.endsWith ("_decay"))) vis = false;
+        }
         else if (s == "Drums") vis = (! fmView && activeDrum < 8);            // group drum controls hide on SMP + FM panel
         else if (s == "Drum")  vis = (! fmView && activeDrum < 8);            // DRUM DRIVE/ACCENT hide on SMP + FM panel
         // Break (SMP slicer) controls ONLY exist on the SMP page. They must hide on every drum
@@ -1570,6 +1578,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         // The per-drum bounce is a separate per-lane param group (Kick/Snare/...), not "Break".
         if (s == "Break")
             vis = (activeDrum == 8);
+        if (cid == "drum_drive" && customMode) vis = false;      // CUSTOM mode: custom DRIVE replaces the global drum DRIVE
         if (s == "Scratch") vis = false;                         // -> dedicated scratch-deck controls (LFO/RND/RECENTER)
         if (cid == "break_preset") vis = false;                  // -> BREAK PATTERN dropdown
         if (cid == "sidechain_target") vis = false;              // -> TARGET dropdown
@@ -2462,10 +2471,22 @@ void DigilordAudioProcessorEditor::resized()
         }
         if (! brk && ! drumFmView)
         {
+            const bool customMode = (customKit && activeDrum < 8);   // CUSTOM sample controls replace TUNE/DECAY/DRIVE + add VOL
+            static const char* cpfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
+            const juce::String cvp = cpfx[juce::jlimit (0, 7, activeDrum)];
+            auto custId = [&] (const char* suf) { return byId ((cvp + suf).toRawUTF8()); };
             // ---- normal per-drum controls ----
-            // col 1: TUNE / DECAY / POLYMETER (active drum)
-            placeCtl (drumP ("TUNE"),   slot (C[0], 0, 3));
-            placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
+            // col 1: TUNE / DECAY / POLYMETER (active drum) - TUNE/DECAY swap to the CUSTOM sample in custom mode
+            if (customMode)
+            {
+                placeCtl (custId ("_cust_tune"),  slot (C[0], 0, 3), "TUNE");
+                placeCtl (custId ("_cust_decay"), slot (C[0], 1, 3), "DECAY");
+            }
+            else
+            {
+                placeCtl (drumP ("TUNE"),   slot (C[0], 0, 3));
+                placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
+            }
             placeCtl (drumP ("LENGTH"), slot (C[0], 2, 3), "POLYMETER");
             // col 2: DENSITY (top) + NORMAL-EUC switch paired right beneath it; ACCENT sits in the
             // bottom row, in line with POLYMETER (see below)
@@ -2480,8 +2501,14 @@ void DigilordAudioProcessorEditor::resized()
                   euclidSel->setBounds (juce::Rectangle<int> (ew, eh)
                       .withCentre ({ dcell.getCentreX(), dcell.getBottom() + 2 }));
               } }
-            // col 3: DRIVE (top row, aligned with TUNE/DENSITY)
-            placeCtl (byId ("drum_drive"),  slot (C[2], 0, 3));
+            // col 3: DRIVE (top row). In CUSTOM mode -> the custom sample's DRIVE, with VOL right below it.
+            if (customMode)
+            {
+                placeCtl (custId ("_cust_drive"), slot (C[2], 0, 3), "DRIVE");
+                placeCtl (custId ("_cust_vol"),   slot (C[2], 1, 3), "VOL");    // VOL: custom sample level (no mixer)
+            }
+            else
+                placeCtl (byId ("drum_drive"),  slot (C[2], 0, 3));
             // col 4: BOUNCE / SYNC / REV (per active drum lane) squeezed into the top, TIME below
             { auto c4 = C[3];
               auto btns = c4.removeFromTop ((c4.getHeight() * 9) / 20);   // top 45% = 3 normal-height buttons

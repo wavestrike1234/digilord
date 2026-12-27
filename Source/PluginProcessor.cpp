@@ -447,13 +447,19 @@ void DigilordAudioProcessor::triggerCustom (int lane, float velocity)
     auto& cs = customSample[lane];
     if (cs.getNumSamples() <= 2) { cd.active = false; return; }   // empty lane -> nothing to layer
     static const char* pfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
-    const float D = getParam ((juce::String (pfx[lane]) + "_decay").toRawUTF8());
+    const juce::String vp (pfx[lane]);
+    // CUSTOM layer has its OWN per-voice controls (independent of the base kit's drums)
+    const float D   = getParam ((vp + "_cust_decay").toRawUTF8());
+    const float vol = getParam ((vp + "_cust_vol").toRawUTF8()) / 10.0f;                 // VOL: sample level (no mixer)
+    const float tuneD = getParam ((vp + "_cust_tune").toRawUTF8());
+    const float tune = std::pow (2.0f, (juce::jlimit (0.0f, 10.0f, tuneD) - 5.0f) * 0.2f); // TUNE: +-1 octave playback pitch
     const float tauMs = 15.0f * std::pow (2000.0f, juce::jlimit (0.0f, 10.0f, D) / 10.0f);
     cd = {}; cd.lane = lane; cd.active = true;
-    cd.amp = juce::jlimit (0.0f, 1.0f, velocity);
-    cd.useSample = true; cd.sBuf = &cs; cd.sPos = 0.0;
-    cd.sRate = (float) (customRate[lane] / sampleRate);
+    cd.amp = juce::jlimit (0.0f, 1.0f, velocity) * juce::jlimit (0.0f, 1.0f, vol);
+    cd.useSample = true; cd.isCustom = true; cd.sBuf = &cs; cd.sPos = 0.0;
+    cd.sRate = (float) (customRate[lane] / sampleRate) * juce::jlimit (0.25f, 4.0f, tune);
     cd.decRate = 1000.0f / tauMs;
+    cd.fmDrive = getParam ((vp + "_cust_drive").toRawUTF8()) / 10.0f;                     // DRIVE: saturation
 }
 
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
@@ -500,6 +506,7 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
         // DECAY envelope attached to the sample: turning DECAY down chokes it to silence
         const float env = (float) std::exp (-d.t * d.decRate);
         d.t += 1.0 / sr;
+        if (d.isCustom && d.fmDrive > 0.0f) s = std::tanh (s * (1.0f + d.fmDrive * 6.0f));   // CUSTOM DRIVE: sample saturation
         return s * d.amp * env;
     }
 
