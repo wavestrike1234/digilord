@@ -384,6 +384,20 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             d.fmRatio = tuneP (lane) * detune;              // reused as the hat tune multiplier
             for (int k = 0; k < 6; ++k) d.hatPh[k] = rng.nextFloat();
         }
+        // RIM SHOT: a wood stick striking a metal rim = a sharp noise CRACK + a short, gritty inharmonic metal
+        // knock (two fast-damped resonances), not a clean ring. METAL lengthens/detunes the ring, FM adds bite.
+        d.fmRim = (lane == 3);
+        if (d.fmRim)
+        {
+            const float td = tuneP (3) * detune;
+            d.fmBase      = 420.0f * td;                     // Osc A body (~420 Hz, classic 808 rim)
+            d.fmRatio     = 4.0f * (1.0f + met * 0.6f);      // Osc B = 4x A (~1.7 kHz woody overtone; METAL detunes)
+            d.fmIndex     = fmA * 2.0f;                      // FM cross-mod on the overtone (bite)
+            d.fmPEnvDepth = 1.8f + fmA * 1.6f;               // pitch-env depth (~+18 st, FM pushes it further)
+            d.hatQ        = 1.0f + met * 2.0f;               // METAL: ring-length scale (longer decays)
+            d.fmDrive     = drv;
+            d.phase = d.phase2 = d.phaseM = 0.0; d.fmFbState = 0.0f; d.hpz = 0.0f;
+        }
         // COWBELL: the authentic 808 pair - two square oscillators at 800 Hz and 540 Hz through a bandpass.
         // METAL detunes the pair wider (more clang), FM cross-modulates them (metallic), DRIVE saturates.
         d.fmCow = (lane == 7);
@@ -417,7 +431,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             }
         }
     }
-    else { d.fmHat = false; d.fmClap = false; d.fmCow = false; }
+    else { d.fmHat = false; d.fmClap = false; d.fmCow = false; d.fmRim = false; }
 }
 
 // CUSTOM-KIT layer: fire the lane's dropped sample on its own voice (parallel to the built-in kit).
@@ -564,6 +578,29 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
         out = sig * 2.1f;
         d.t += 1.0 / sr;
         if (t > lastT + 0.004f && env < 0.0008f) d.active = false;
+        return juce::jlimit (-1.0f, 1.0f, out * d.amp);
+    }
+    if (d.fmRim)
+    {
+        // RIM SHOT: bright noise CRACK (stick contact) + a woody low knock + a gritty inharmonic metal ring,
+        // all very short so it reads as wood-on-metal, not a sustained glassy tone. FM bites, DRIVE roughens.
+        const float t = (float) d.t;
+        const float ring = d.hatQ;                                                     // METAL: 1..3 -> longer ring
+        const float pe = 1.0f + d.fmPEnvDepth * std::exp (-t * 170.0f);                 // fast pitch-env blip on A+B
+        const double fA = (double) d.fmBase * pe;
+        const double fB = fA * (double) d.fmRatio;
+        float oscA = (float) std::sin (TWO_PI * d.phase)  * std::exp (-t * 70.0f / ring);     // body ~40 ms
+        float mod  = (float) std::sin (TWO_PI * d.phaseM);
+        float oscB = (float) std::sin (TWO_PI * d.phase2 + (double) (d.fmIndex * mod))
+                     * std::exp (-t * 120.0f / ring);                                   // woody overtone ~20 ms
+        float oscC = noise() * std::exp (-t * 170.0f);                                  // stick click ~12 ms
+        d.phase += fA / sr; d.phase2 += fB / sr; d.phaseM += fB / sr;
+        float sig = oscA * 0.7f + oscB * 0.32f + oscC * 0.35f;
+        d.hpz += 0.033f * (sig - d.hpz); sig -= d.hpz;                                  // ~250 Hz high-pass (keep it tight)
+        if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 5.0f));         // woody drive/grit
+        out = sig * env * 1.3f;
+        d.t += 1.0 / sr;
+        if (env < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
     }
     if (d.fmCow)
