@@ -128,10 +128,11 @@ static float render(Voice&v){
     if(v.lane==1){ // SNARE: FM body + HP noise
         double pEnv=1.0+0.12*std::exp(-v.t*42.0)+1.8*std::exp(-v.t*340.0);
         double f1=(double)v.fmBase*pEnv, f2=f1*(double)v.fmRatio;
-        float mod=(float)std::sin(TWO_PI*v.phaseM+(double)(v.fmFb*v.fmFbState)); v.fmFbState=mod;
+        float mod=(float)std::sin(TWO_PI*v.phaseM+(double)(v.fmFb*v.fmFbState)); v.fmFbState=0.5f*mod+0.5f*v.fmFbState;
+        float nf=std::max(0.0f,std::min(1.3f,20.0f*std::pow(std::max(0.0f,0.5f-(float)(f2/SR)),4.0f)));
         float idxEnv=v.fmIndex*(0.3f+0.7f*(float)std::exp(-v.t*(double)v.fmIdxRate));
-        float o1=(float)std::sin(TWO_PI*v.phase+(double)(idxEnv*mod));
-        float o2=(float)std::sin(TWO_PI*v.phase2+(double)(idxEnv*mod*0.7f));
+        float o1=(float)std::sin(TWO_PI*v.phase+(double)(idxEnv*mod*nf));
+        float o2=(float)std::sin(TWO_PI*v.phase2+(double)(idxEnv*mod*nf*0.7f));
         float body=(o1+o2*0.7f)*0.5f; v.phase+=f1/SR; v.phase2+=f2/SR; v.phaseM+=f2/SR;
         float q=std::max(0.3f,std::min(1.4f,1.0f/std::max(0.7f,v.hatQ)));
         float n=noise(); float fc=2900.0f; float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fc/SR));
@@ -143,9 +144,10 @@ static float render(Voice&v){
     }
     double pEnv=1.0+(double)v.fmPEnvDepth*std::exp(-v.t*(double)v.fmPEnvRate);
     double fCar=(double)v.fmBase*pEnv, fMod=fCar*(double)v.fmRatio;
-    float mod=(float)std::sin(TWO_PI*v.phaseM+(double)(v.fmFb*v.fmFbState)); v.fmFbState=mod;
+    float mod=(float)std::sin(TWO_PI*v.phaseM+(double)(v.fmFb*v.fmFbState)); v.fmFbState=0.5f*mod+0.5f*v.fmFbState;
+    float nf=std::max(0.0f,std::min(1.3f,20.0f*std::pow(std::max(0.0f,0.5f-(float)(fMod/SR)),4.0f)));
     float idxEnv=v.fmIndex*(0.3f+0.7f*(float)std::exp(-v.t*(double)v.fmIdxRate));
-    float car=(float)std::sin(TWO_PI*v.phase+(double)(idxEnv*mod));
+    float car=(float)std::sin(TWO_PI*v.phase+(double)(idxEnv*mod*nf));
     v.phase+=fCar/SR; v.phaseM+=fMod/SR;
     if(v.fmDrive>0){ car=(float)std::sin((double)car*(1.0+(double)v.fmDrive*4.0)); car=std::tanh(car*(1.0f+v.fmDrive*1.5f)); }
     float sig=car;

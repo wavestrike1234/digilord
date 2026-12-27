@@ -646,10 +646,12 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
         const double pEnv = 1.0 + 0.12 * std::exp (-d.t * 42.0) + 1.8 * std::exp (-d.t * 340.0);
         const double f1 = (double) d.fmBase * pEnv;
         const double f2 = f1 * (double) d.fmRatio;
-        float mod = (float) std::sin (TWO_PI * d.phaseM + (double) (d.fmFb * d.fmFbState)); d.fmFbState = mod;
+        float mod = (float) std::sin (TWO_PI * d.phaseM + (double) (d.fmFb * d.fmFbState));
+        d.fmFbState = 0.5f * mod + 0.5f * d.fmFbState;               // smoothed feedback (Opal)
+        const float nf = juce::jlimit (0.0f, 1.3f, 20.0f * std::pow (juce::jmax (0.0f, 0.5f - (float) (f2 / sr)), 4.0f));
         const float idxEnv = d.fmIndex * (0.3f + 0.7f * (float) std::exp (-d.t * (double) d.fmIdxRate));
-        float o1 = (float) std::sin (TWO_PI * d.phase  + (double) (idxEnv * mod));
-        float o2 = (float) std::sin (TWO_PI * d.phase2 + (double) (idxEnv * mod * 0.7f));
+        float o1 = (float) std::sin (TWO_PI * d.phase  + (double) (idxEnv * mod * nf));
+        float o2 = (float) std::sin (TWO_PI * d.phase2 + (double) (idxEnv * mod * nf * 0.7f));
         float body = (o1 + o2 * 0.7f) * 0.5f;
         d.phase += f1 / sr; d.phase2 += f2 / sr; d.phaseM += f2 / sr;
         // snare wires: white noise -> resonant high-pass ~2.9 kHz (SVF high-pass output)
@@ -672,9 +674,12 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
         const double fCar = (double) d.fmBase * pEnv;
         const double fMod = fCar * (double) d.fmRatio;
         float mod = (float) std::sin (TWO_PI * d.phaseM + (double) (d.fmFb * d.fmFbState));  // self-feedback -> grit/noise
-        d.fmFbState = mod;
+        d.fmFbState = 0.5f * mod + 0.5f * d.fmFbState;                // smoothed feedback (Opal): keeps high FB usable, not screaming
+        // anti-alias (Opal n_factor): ease the modulation depth off as the carrier climbs, so cranked FM/METAL
+        // stays smooth at high pitch instead of spraying digital aliasing.
+        const float nf = juce::jlimit (0.0f, 1.3f, 20.0f * std::pow (juce::jmax (0.0f, 0.5f - (float) (fMod / sr)), 4.0f));
         const float idxEnv = d.fmIndex * (0.3f + 0.7f * (float) std::exp (-d.t * (double) d.fmIdxRate));
-        float car = (float) std::sin (TWO_PI * d.phase + (double) (idxEnv * mod));
+        float car = (float) std::sin (TWO_PI * d.phase + (double) (idxEnv * mod * nf));
         d.phase  += fCar / sr;
         d.phaseM += fMod / sr;
         if (d.fmDrive > 0.0f)                                         // DRIVE: wavefold then saturate
