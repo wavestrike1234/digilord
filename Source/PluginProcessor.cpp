@@ -337,7 +337,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             //  base   pDepth pRate  natIdx idxRate natRatio metalRatio natFb noiseMix
             {   55.0f, 2.2f,  48.0f, 0.15f, 70.0f,  1.0f,    3.3f,      0.00f, 0.00f },  // 0 kick  - deep pitch sweep, clean->clangy
             {  185.0f, 0.25f, 40.0f, 0.15f, 45.0f,  1.78f,   4.7f,      0.20f, 0.68f },  // 1 snare - FM body (185 + ~330Hz) + HP noise snap
-            {  120.0f, 0.8f,  24.0f, 0.20f, 40.0f,  1.0f,    2.7f,      0.00f, 0.00f },  // 2 tom   - swept sine -> metallic
+            {  120.0f, 1.1f,  26.0f, 0.20f, 40.0f,  1.0f,    2.7f,      0.00f, 0.00f },  // 2 tom   - deep swept sine -> metallic
             { 1700.0f, 0.0f,  30.0f, 1.60f, 120.0f, 1.0f,    5.1f,      0.20f, 0.15f },  // 3 rim   - sharp inharmonic tick
             { 1100.0f, 0.0f,  30.0f, 0.00f, 40.0f,  1.0f,    3.7f,      0.40f, 0.70f },  // 4 clap  - noise bursts (+ FM bite via FM knob)
             { 8000.0f, 0.0f,  30.0f, 2.40f, 80.0f,  1.4f,    7.0f,      0.60f, 0.35f },  // 5 c.hat - bright inharmonic metal
@@ -384,6 +384,20 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             d.fmRatio = tuneP (lane) * detune;              // reused as the hat tune multiplier
             for (int k = 0; k < 6; ++k) d.hatPh[k] = rng.nextFloat();
         }
+        // COWBELL: the authentic 808 pair - two square oscillators at 800 Hz and 540 Hz through a bandpass.
+        // METAL detunes the pair wider (more clang), FM cross-modulates them (metallic), DRIVE saturates.
+        d.fmCow = (lane == 7);
+        if (d.fmCow)
+        {
+            const float td = tuneP (7) * detune;
+            d.fmBase  = 800.0f * td;                         // oscillator 1
+            d.fmRatio = 540.0f * td / (800.0f * td);         // oscillator 2 as a ratio of osc 1 (0.675)
+            d.fmBase  *= (1.0f + met * 0.6f);                // METAL widens osc 1 up -> more clash
+            d.fmIndex = fmA * 2.0f;                          // FM cross-mod depth
+            d.hatQ    = 1.0f + met * 2.0f + fmA;             // bandpass resonance
+            d.fmDrive = drv;
+            d.phase = d.phase2 = 0.0; d.svfL1 = d.svfB1 = d.hpz = 0.0f;
+        }
         // CLAP: a burst flam + diffuse room tail through a resonant bandpass. Fully elastic: FM sets the number
         // of claps (1 -> a 12-hand crowd), METAL sets their spacing (tight flam -> slow clap), with humanizing
         // jitter that grows as the crowd does, so it ranges from one person to an experimental scatter.
@@ -403,7 +417,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             }
         }
     }
-    else { d.fmHat = false; d.fmClap = false; }
+    else { d.fmHat = false; d.fmClap = false; d.fmCow = false; }
 }
 
 // CUSTOM-KIT layer: fire the lane's dropped sample on its own voice (parallel to the built-in kit).
@@ -552,6 +566,33 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
         if (t > lastT + 0.004f && env < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
     }
+    if (d.fmCow)
+    {
+        // TR-808 COWBELL: two square oscillators (800 Hz + 540 Hz) summed through a bandpass. Their inharmonic
+        // ratio gives the metallic clang. FM lets osc-1 phase-modulate osc-2; METAL widens + sharpens; DRIVE bites.
+        const double f1 = (double) d.fmBase;
+        const double f2 = f1 * (double) d.fmRatio;
+        const float sq1 = (d.phase  - std::floor (d.phase))  < 0.5 ? 1.0f : -1.0f;
+        float pm = d.phase2 + (double) (d.fmIndex * sq1 * 0.15f);                 // FM cross-mod (knob)
+        const float sq2 = (pm - std::floor (pm)) < 0.5 ? 1.0f : -1.0f;
+        float mix = (sq1 + sq2) * 0.5f;
+        d.phase += f1 / sr; d.phase2 += f2 / sr;
+        // bandpass ~2640 Hz (the cowbell's voice) + light high-pass
+        const float q   = juce::jlimit (0.2f, 1.2f, 1.2f / juce::jmax (0.6f, d.hatQ));
+        const float fc  = 2640.0f;
+        const float f   = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
+        const float hp  = mix - d.svfL1 - q * d.svfB1; d.svfB1 += f * hp; d.svfL1 += f * d.svfB1;
+        float bp = d.svfB1;
+        d.hpz += 0.015f * (bp - d.hpz); bp -= d.hpz;
+        // sharp attack, exp body decay
+        float sig = bp * env;
+        if (d.t < 0.0012) sig += (sq1 * 0.5f) * (float) (1.0 - d.t / 0.0012) * env;  // attack click
+        if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
+        out = sig * 2.2f;
+        d.t += 1.0 / sr;
+        if (env < 0.0008f) d.active = false;
+        return juce::jlimit (-1.0f, 1.0f, out * d.amp);
+    }
     if (d.fmOn && d.lane == 1)
     {
         // TR-808 SNARE: TWO pitched oscillators (FM-capable) ring out for the drum BODY - a low ~185 Hz
@@ -604,7 +645,9 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
             float n = noise(); d.lp += 0.5f * (n - d.lp); float hp = n - d.lp;
             sig = car * (1.0f - d.fmNoise) + hp * d.fmNoise;
         }
-        if (d.lane == 0 && d.t < 0.002) sig += noise() * 0.4f * (float) (1.0 - d.t / 0.002);  // kick click
+        // mallet/beater attack click for the membrane drums (kick + tom) so they read as struck
+        if ((d.lane == 0 || d.lane == 2) && d.t < 0.0025)
+            sig += noise() * (d.lane == 0 ? 0.4f : 0.3f) * (float) (1.0 - d.t / 0.0025);
         out = sig * env;
         d.t += 1.0 / sr;
         if (env < 0.0008f) d.active = false;
