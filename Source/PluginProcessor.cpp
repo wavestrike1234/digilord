@@ -390,13 +390,13 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         if (d.fmRim)
         {
             const float td = tuneP (3) * detune;
-            d.fmBase      = 455.0f * td;                     // bridged-T osc A (455 Hz)
-            d.fmRatio     = (1667.0f / 455.0f) * (1.0f + met * 0.5f);   // osc B 1667 Hz, inharmonic (METAL widens)
+            d.fmBase      = 905.0f * td;                     // mode 1 ~905 Hz (matched to the TR-707 rim)
+            d.fmRatio     = 1.71f * (1.0f + met * 0.35f);    // mode 2 ~1550 Hz (METAL widens inharmonic)
             d.fmIndex     = fmA * 1.5f;                      // FM cross-mod (bite)
             d.hatQ        = 1.0f + met * 2.0f;               // METAL: ring-length scale
             d.fmDrive     = drv;
             d.phase = d.phase2 = d.phaseM = 0.0; d.fmFbState = 0.0f;
-            d.hpz = d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.svfL3 = d.svfB3 = 0.0f;   // modal resonator state
+            d.hpz = d.lp = d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.svfL3 = d.svfB3 = 0.0f;   // modal + excitation-LP state
         }
         // COWBELL: the authentic 808 pair - two square oscillators at 800 Hz and 540 Hz through a bandpass.
         // METAL detunes the pair wider (more clang), FM cross-modulates them (metallic), DRIVE saturates.
@@ -590,20 +590,21 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
         // the resonators (longer metallic ring), FM detunes the upper mode, DRIVE saturates.
         const float t = (float) d.t;
         const float ring = d.hatQ;                                                     // METAL: 1..3 -> longer ring
-        const float exc = noise() * std::exp (-t * 380.0f);                            // softer stick knock (~3 ms, more wood)
-        const float qr  = juce::jlimit (0.05f, 0.4f, 0.17f / ring);                     // less damping -> longer wood ring
+        float exc = noise() * std::exp (-t * 500.0f);                                  // stick knock
+        d.lp += 0.34f * (exc - d.lp); exc = d.lp;                                       // roll the stick noise off (~2.8 kHz) - not harsh
+        const float qr  = juce::jlimit (0.06f, 0.45f, 0.22f / ring);                    // damping (METAL lowers -> longer)
         auto reson = [&] (float in, float fc, float& lo, float& bp)
         {
             const float f = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
             const float hpf = in - lo - qr * bp; bp += f * hpf; lo += f * bp; return bp;
         };
-        const float r1 = reson (exc, (float) d.fmBase, d.svfL1, d.svfB1);              // 455 Hz body (woody)
-        const float r2 = reson (exc, (float) (d.fmBase * 1.94f), d.svfL2, d.svfB2);    // ~883 Hz hollow-wood mode
-        const float r3 = reson (exc, (float) (d.fmBase * d.fmRatio), d.svfL3, d.svfB3); // 1667 Hz, upper
-        float sig = exc * 0.32f + r1 * 1.0f + r2 * 0.7f + r3 * 0.55f;                   // resonators forward = wood color
+        const float r1 = reson (exc, (float) d.fmBase, d.svfL1, d.svfB1);              // ~905 Hz mode
+        const float r2 = reson (exc, (float) (d.fmBase * d.fmRatio), d.svfL2, d.svfB2); // ~1550 Hz mode (dominant)
+        const float r3 = reson (exc, (float) (d.fmBase * 2.5f), d.svfL3, d.svfB3);      // ~2250 Hz mode
+        float sig = exc * 0.22f + r1 * 0.85f + r2 * 1.0f + r3 * 0.4f;                   // 1550 mode forward, like the 707
         sig = std::tanh (sig * (2.6f + d.fmDrive * 6.0f));                              // saturating VCA -> woody bite
-        d.hpz += 0.033f * (sig - d.hpz); sig -= d.hpz;                                  // high-pass, keep it crisp
-        out = sig * env * 1.2f;
+        d.hpz += 0.035f * (sig - d.hpz); sig -= d.hpz;                                  // ~270 Hz high-pass
+        out = sig * env * 1.3f;
         d.t += 1.0 / sr;
         if (env < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);

@@ -44,8 +44,7 @@ static void trig(Voice&v,int lane,float fm,float metal,float drive){
     v.fmHat=(lane==5||lane==6);
     if(v.fmHat){ v.fmRatio=1.0f; for(int k=0;k<6;k++) v.hatPh[k]=(rngE()/4294967295.0); }
     v.fmRim=(lane==3);
-    if(v.fmRim){ v.fmBase=420.0f; v.fmRatio=4.0f*(1.0f+met*0.6f); v.fmIndex=fmA*2.0f;
-        v.fmPEnvDepth=0.35f+fmA*1.4f; v.hatQ=1.0f+met*2.0f; }
+    if(v.fmRim){ v.fmBase=905.0f; v.fmRatio=1.71f*(1.0f+met*0.35f); v.fmIndex=fmA*1.5f; v.hatQ=1.0f+met*2.0f; }
     v.fmCow=(lane==7);
     if(v.fmCow){ v.fmBase=800.0f; v.fmRatio=540.0f/800.0f; v.fmBase*=(1.0f+met*0.6f);
         v.fmIndex=fmA*2.0f; v.hatQ=1.0f+met*2.0f+fmA; }
@@ -81,15 +80,16 @@ static float render(Voice&v){
     if(v.fmRim){
         float t=(float)v.t; float ring=v.hatQ;
         double fA=(double)v.fmBase, fB=fA*(double)v.fmRatio;
-        float exc=noise()*std::exp(-t*380.0f);
-        float qr=std::max(0.05f,std::min(0.4f,0.17f/ring));
+        float exc=noise()*std::exp(-t*500.0f);
+        v.lp+=0.34f*(exc-v.lp); exc=v.lp;
+        float qr=std::max(0.06f,std::min(0.45f,0.22f/ring));
         auto reson=[&](float in,float fc,float&lo,float&bp){ float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fc/SR));
             float hp=in-lo-qr*bp; bp+=f*hp; lo+=f*bp; return bp; };
-        float r1=reson(exc,(float)fA,v.svfL1,v.svfB1), r2=reson(exc,(float)(fA*1.94),v.svfL2,v.svfB2), r3=reson(exc,(float)fB,v.svfL3,v.svfB3);
-        float sig=exc*0.32f+r1*1.0f+r2*0.7f+r3*0.55f;
+        float r1=reson(exc,(float)fA,v.svfL1,v.svfB1), r2=reson(exc,(float)fB,v.svfL2,v.svfB2), r3=reson(exc,(float)(fA*2.5),v.svfL3,v.svfB3);
+        float sig=exc*0.22f+r1*0.85f+r2*1.0f+r3*0.4f;
         sig=std::tanh(sig*(2.6f+v.fmDrive*6.0f));
-        v.hpz+=0.033f*(sig-v.hpz); sig-=v.hpz;
-        float o=sig*env*1.2f; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
+        v.hpz+=0.035f*(sig-v.hpz); sig-=v.hpz;
+        float o=sig*env*1.3f; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
     if(v.fmCow){
