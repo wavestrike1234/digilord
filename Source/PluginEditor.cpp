@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.386  2026-12-26"
+#define DL_BUILD "v10.387  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1578,7 +1578,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
     }
-    if (euclidSel) euclidSel->setVisible (activeDrum < 8);   // NORMAL/EUC belongs to the drum pages, not SMP
+    if (euclidSel) euclidSel->setVisible (activeDrum < 8 && ! drumFmView);   // NORMAL/EUC: drum pages only, hidden in FM view
     const bool m2tbEng = proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f;   // Melody 2 TB engine
     for (auto& kv : synthSel)
         if (kv.second)
