@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.372  2026-12-27"
+#define DL_BUILD "v10.373  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -4287,7 +4287,7 @@ juce::Rectangle<int> DigilordAudioProcessorEditor::gridHandleRect() const
     const float cw = (float) rGrid.getWidth() / (float) kSteps;
     const int patLen = juce::jlimit (1, kSteps, proc.uiDrumPatLen.load());
     const int bx = rGrid.getX() + (int) ((float) patLen * cw);
-    return { bx - 7, rGrid.getY() - 1, 14, 12 };      // grab tab at the length boundary (upper area)
+    return { bx - 2, rGrid.getY() - 1, 12, 11 };      // grab tab sits at/right of the length boundary, clear of the last cell
 }
 
 juce::Rectangle<int> DigilordAudioProcessorEditor::rollNotesRect() const
@@ -4609,9 +4609,9 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     // grid step-length handle — grabbable along the whole boundary column height, so
     // pulling it to shorten the grid never gets mistaken for painting a row of triggers
     auto gridHandleHit = [this] {
-        auto h = gridHandleRect();
-        return h.isEmpty() ? h : juce::Rectangle<int> (h.getX() - 2, rGrid.getY() - 2,
-                                                        h.getWidth() + 4, rGrid.getHeight() + 4); };
+        auto h = gridHandleRect();                         // h.getX() == boundary - 2
+        return h.isEmpty() ? h : juce::Rectangle<int> (h.getX(), rGrid.getY() - 2,
+                                                        h.getWidth() - 2, rGrid.getHeight() + 4); };
     if (! (customKit && customKitEdit) && ! sampleMode && gridHandleHit().contains (p))
     {
         draggingLen = true;
