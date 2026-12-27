@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.369  2026-12-27"
+#define DL_BUILD "v10.370  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3953,19 +3953,17 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 const bool classic = (dl::skin == dl::Classic);
                 if (red)
                 {
-                    // RATCHET: a step split into N even sub-hits draws as N divided pieces. A value >= 100 is a
-                    // FADING roll - the pieces step down in brightness to show the volume trailing off.
+                    // RATCHET: a step split into N even sub-hits draws as N divided pieces. A FADING roll
+                    // (value >= 100) draws as a single hit here and is overlaid across 4 cells below.
                     const int rraw = (lane < 8) ? proc.drumRatchet[lane][s].load() : 1;
-                    const bool rFade = rraw >= 100;
-                    const int rN = juce::jlimit (1, 8, rFade ? rraw - 100 : rraw);
+                    const int rN = (rraw >= 100) ? 1 : juce::jlimit (1, 8, rraw);
                     if (classic)
                     {
                         g.setColour (juce::Colours::black);          // solid black hit (or N divided pieces)
                         auto cr = cell.toFloat().reduced (1.0f);
                         if (rN <= 1) g.fillRect (cr);
                         else { const float gap = 1.6f; const float pw = (cr.getWidth() - gap * (rN - 1)) / (float) rN;
-                               for (int k = 0; k < rN; ++k) { if (rFade) g.setColour (juce::Colours::black.withAlpha (std::pow (0.68f, (float) k)));
-                                   g.fillRect (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight()); } }
+                               for (int k = 0; k < rN; ++k) g.fillRect (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight()); }
                     }
                     else
                     {
@@ -3977,8 +3975,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                         auto cr = cell.toFloat();
                         if (rN <= 1) g.fillRoundedRectangle (cr, 1.0f);
                         else { const float gap = 1.6f; const float pw = (cr.getWidth() - gap * (rN - 1)) / (float) rN;
-                               for (int k = 0; k < rN; ++k) { if (rFade) g.setColour (dl::orangeLit.withAlpha (juce::jmax (0.25f, std::pow (0.68f, (float) k))));
-                                   g.fillRoundedRectangle (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight(), 1.0f); } }
+                               for (int k = 0; k < rN; ++k) g.fillRoundedRectangle (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight(), 1.0f); }
                     }
                 }
                 else
@@ -4001,6 +3998,27 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 }
             }
         }
+        // FADING ROLL overlay: a step encoded >= 100 plays 8 thirty-second notes across the next 4 steps
+        // (one beat). Draw the 8 pieces spanning those 4 cells, stepping down in brightness to show the fade.
+        for (int lane = 0; lane < kDrumRows && lane < 8; ++lane)
+            for (int s = 0; s < kSteps; ++s)
+                if (proc.drumRatchet[lane][s].load() >= 100 && rowData (lane)[s].load())
+                {
+                    const bool classic = (dl::skin == dl::Classic);
+                    auto a = cellRect (lane, s);
+                    auto b = cellRect (lane, juce::jmin (s + 3, kSteps - 1));
+                    const float x0 = (float) a.getX(), y0 = (float) a.getY(), hgt = (float) a.getHeight();
+                    const float wsp = (float) b.getRight() - x0;
+                    const int N = 8; const float gap = 1.4f;
+                    const float pw = (wsp - gap * (float) (N - 1)) / (float) N;
+                    for (int k = 0; k < N; ++k)
+                    {
+                        const float al = juce::jmax (0.22f, std::pow (0.72f, (float) k));
+                        g.setColour ((classic ? juce::Colours::black : dl::orangeLit).withAlpha (al));
+                        if (classic) g.fillRect (x0 + (float) k * (pw + gap), y0 + 1.0f, pw, hgt - 2.0f);
+                        else         g.fillRoundedRectangle (x0 + (float) k * (pw + gap), y0, pw, hgt, 1.0f);
+                    }
+                }
         // bar separators every 4 steps
         for (int b = 0; b <= kSteps; b += 4)
         {
@@ -4615,7 +4633,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             {
                 proc.pushDrumUndo();
                 const int cur = proc.drumRatchet[lane][step].load();
-                const int next = (cur == 3) ? 106 : (cur >= 100 ? 1 : 3);   // single->triplet->fade-roll->single
+                const int next = (cur == 3) ? 108 : (cur >= 100 ? 1 : 3);   // single->triplet->8-note fade roll->single
                 d[step].store (1);                                          // ensure the step is on
                 proc.drumRatchet[lane][step].store (next);
                 repaintDesign (rDrums);

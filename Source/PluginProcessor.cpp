@@ -2299,21 +2299,32 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (! laneEnabled) continue;
         triggerDrum (lane, vel);
         // RATCHET: a step right-clicked fires N even sub-hits across the step (triplet = 3). A value >= 100
-        // encodes a FADING roll: (value - 100) sub-hits whose velocity decays each strike (second right-click).
+        // encodes a FADING ROLL: 8 thirty-second notes (half-step spacing) across 4 steps / one beat, decaying.
         {
             const int raw  = drumRatchet[lane][ls].load();
             const bool fade = raw >= 100;
-            const int rN   = juce::jlimit (1, 8, fade ? raw - 100 : raw);
             auto& dv = drums[lane];
-            if (rN > 1 && curStepSamples > 1.0)
+            if (fade && curStepSamples > 1.0)
             {
-                dv.ratchetGap   = curStepSamples / (double) rN;   // even sub-division of the step
-                dv.ratchetLeft  = rN - 1;                         // hit 1 already fired above
+                dv.ratchetGap   = curStepSamples * 0.5;           // 32nd-note spacing (half a 16th step)
+                dv.ratchetLeft  = 7;                              // 8 hits total (main + 7) -> spans 4 steps
                 dv.ratchetTimer = dv.ratchetGap;
                 dv.ratchetVel   = vel;
-                dv.ratchetFade  = fade ? 0.68f : 1.0f;            // fading roll vs equal-velocity sub-hits
+                dv.ratchetFade  = 0.72f;                          // decays to ~10% by the 8th hit
             }
-            else { dv.ratchetLeft = 0; }
+            else
+            {
+                const int rN = juce::jlimit (1, 8, raw);
+                if (rN > 1 && curStepSamples > 1.0)
+                {
+                    dv.ratchetGap   = curStepSamples / (double) rN;   // even sub-division of the step
+                    dv.ratchetLeft  = rN - 1;                         // hit 1 already fired above
+                    dv.ratchetTimer = dv.ratchetGap;
+                    dv.ratchetVel   = vel;
+                    dv.ratchetFade  = 1.0f;                           // equal-velocity sub-hits
+                }
+                else { dv.ratchetLeft = 0; }
+            }
         }
         if (midiOut)
         {
