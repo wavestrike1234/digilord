@@ -106,10 +106,10 @@ public:
         g.setColour (ph.withAlpha (0.6f));
         {
             juce::Path cov;
-            cov.startNewSubPath (px (0.13f), py (0.70f));
-            cov.lineTo (px (0.87f), py (0.70f));
-            cov.lineTo (px (0.95f), py (0.95f));
-            cov.lineTo (px (0.05f), py (0.95f));
+            cov.startNewSubPath (px (0.200f), py (0.70f));   // top-left  (side moved to red line)
+            cov.lineTo (px (0.791f), py (0.70f));            // top-right (side moved to red line)
+            cov.lineTo (px (0.829f), py (0.95f));            // bottom-right
+            cov.lineTo (px (0.172f), py (0.95f));            // bottom-left
             cov.closeSubPath();
             g.strokePath (cov, juce::PathStrokeType (1.2f));
         }
