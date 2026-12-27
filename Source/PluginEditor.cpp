@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.395  2026-12-27"
+#define DL_BUILD "v10.396  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1071,8 +1071,10 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         {
             auto* b = new juce::TextButton (kn[i]);
             auto exitFm = [this] { if (auto* p = proc.apvts.getParameter ("drum_fm")) p->setValueNotifyingHost (0.0f); drumFmView = false; fmKitBtn.setToggleState (false, juce::dontSendNotification); fmEditBtn.setToggleState (false, juce::dontSendNotification); };
-            if (i < 4) b->onClick = [this, kp, i, exitFm] { exitFm(); customKit = false; customKitEdit = false; proc.uiCustomKit.store (false); kp->setValueNotifyingHost ((float) i / 3.0f); updateKitButtons(); updateVisibility(); resized(); repaint(); };
-            else       b->onClick = [this, exitFm]       { exitFm(); customKit = true;  customKitEdit = false; proc.uiCustomKit.store (true);  updateKitButtons(); updateVisibility(); resized(); repaint(); };   // show the grid with the purple custom layer; EDIT opens the drop-in screen
+            // base kit (DS/9/8/7): selects the underlying kit (turns off FM); leaves the CUSTOM layer untouched
+            if (i < 4) b->onClick = [this, kp, i, exitFm] { exitFm(); kp->setValueNotifyingHost ((float) i / 3.0f); updateKitButtons(); updateVisibility(); resized(); repaint(); };
+            // CUSTOM is an ADDITIVE layer: it toggles on its own, in addition to whatever base kit (or FM) is playing
+            else       b->onClick = [this]               { customKit = ! customKit; if (! customKit) customKitEdit = false; proc.uiCustomKit.store (customKit); updateKitButtons(); updateVisibility(); resized(); repaint(); };
             makeBacklit (*b);
             b->getProperties().set ("strip", ks[i]);
             addAndMakeVisible (b);
@@ -1677,7 +1679,7 @@ void DigilordAudioProcessorEditor::updateKitButtons()
     const bool fmOn = proc.getParam ("drum_fm") > 0.5f;
     for (int i = 0; i < kitBtns.size(); ++i)
     {
-        const bool on = ! fmOn && (customKit ? (i == 4) : (i == kv));   // a sampled/synth kit lights only when FM is off
+        const bool on = (i == 4) ? customKit : (! fmOn && i == kv);   // CUSTOM lights additively; a base kit lights only when FM is off
         kitBtns[i]->setColour (juce::TextButton::buttonColourId, on ? dl::orange : dl::blue);
     }
     fmKitBtn.setToggleState (fmOn, juce::dontSendNotification);          // KIT FM lit when the FM engine is engaged
@@ -2664,17 +2666,18 @@ void DigilordAudioProcessorEditor::resized()
         auto kitRow = inner.removeFromTop (30);
         // fixed width, just wider than the longest label ("CUSTOM" / "KIT DS"), all equal,
         // grouped at the left - not stretched across the whole row.
-        const int kbw = 80, kgap = 6;
-        for (int i = 0; i < kitBtns.size(); ++i)
-            kitBtns[i]->setBounds (kitRow.getX() + i * (kbw + kgap), kitRow.getY() + 1, kbw, kitRow.getHeight() - 2);
+        const int kbw = 80, kgap = 6, kh = kitRow.getHeight() - 2;
+        // order: KIT DS, KIT FM (beside DS), KIT 9, KIT 8, KIT 7, CUSTOM, [EDIT]
+        int xoff = 0;
+        auto put = [&] (juce::Component* c, int w) { c->setBounds (kitRow.getX() + xoff, kitRow.getY() + 1, w, kh); xoff += w + kgap; };
+        if (! kitBtns.isEmpty()) put (kitBtns[0], kbw);          // KIT DS
+        put (&fmKitBtn, kbw);                                    // KIT FM
+        for (int i = 1; i < kitBtns.size(); ++i) put (kitBtns[i], kbw);   // KIT 9 / 8 / 7 / CUSTOM
         if (kitEditBtn)   // EDIT sits right after the CUSTOM button, shown only when the custom kit is active
         {
-            const int ex = kitRow.getX() + kitBtns.size() * (kbw + kgap);
-            kitEditBtn->setBounds (ex, kitRow.getY() + 1, kitRow.getHeight() - 2, kitRow.getHeight() - 2);   // square pencil
+            kitEditBtn->setBounds (kitRow.getX() + xoff, kitRow.getY() + 1, kh, kh);   // square pencil
             kitEditBtn->setVisible (customKit);
             kitEditBtn->setToggleState (customKitEdit, juce::dontSendNotification);
-            // KIT FM selector sits at the end of the kit row (after the CUSTOM/EDIT pair)
-            fmKitBtn.setBounds (ex + kitRow.getHeight() + kgap, kitRow.getY() + 1, kbw, kitRow.getHeight() - 2);
         }
         rGrid = inner.reduced (2);
         // match the grid's float row boundaries exactly (integer laneH drifted down the lanes)
