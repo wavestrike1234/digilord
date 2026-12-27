@@ -378,14 +378,15 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         d.hatQ        = 1.0f + met * 3.0f + fmA * 1.0f;     // METAL/FM: filter resonance (hats + snare noise)
         d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.hpz = 0.0f;
 
-        // HATS (c.hat / o.hat): authentic TR-808 cymbal bank - six inharmonic square oscillators (800, 540,
-        // 523, 370, 304, 205 Hz) through the twin bandpass (7100 Hz + 3440 Hz) and high-pass. FM/METAL open
-        // and sharpen it. (An FM-synthesis hat is available as an alternative - see the chat.)
+        // HATS (c.hat / o.hat): alias-free metallic hat - noise-excited inharmonic bandpass resonators +
+        // high-passed noise sizzle. FM detunes the partials, METAL raises resonance/brightness, DRIVE grits.
         d.fmHat = (lane == 5 || lane == 6);
         if (d.fmHat)
         {
             d.fmRatio = tuneP (lane) * detune;              // reused as the hat tune multiplier
-            for (int k = 0; k < 6; ++k) d.hatPh[k] = rng.nextFloat();
+            d.fmIndex = fmA * 3.5f;                         // FM: inharmonic detune amount
+            d.hatQ    = 1.0f + met * 3.0f;                  // METAL: resonance/brightness
+            d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.svfL3 = d.svfB3 = d.lp = d.hpz = 0.0f;   // reset all hat filter state
         }
         // RIM SHOT: a wood stick striking a metal rim = a sharp noise CRACK + a short, gritty inharmonic metal
         // knock (two fast-damped resonances), not a clean ring. METAL lengthens/detunes the ring, FM adds bite.
@@ -511,49 +512,36 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     //      envelope, optional noise body, and a wavefold DRIVE stage. Replaces the analog voice when engaged. ----
     if (d.fmHat)
     {
-        // Six inharmonic square oscillators (the TR-808 metal bank) summed, then two resonant bandpass
-        // stages (~3440 Hz and ~7100 Hz) and a high-pass that strips the low fundamentals, leaving the
-        // gritty metallic tick/sizzle. METAL spreads the top oscillators + sharpens Q; DRIVE saturates.
-        static const double hf[6] = { 205.3, 304.4, 369.6, 522.7, 540.0, 800.0 };
-        float sum = 0.0f;
-        for (int k = 0; k < 6; ++k)
+        // ALIAS-FREE metallic hat. The old six-hard-square + nonlinearity bank folded a huge amount of
+        // ultrasonic energy back down to Nyquist (a harsh "short-circuit" screech). Instead: white NOISE
+        // (already full-band, so nothing to alias) excites a few INHARMONIC bandpass RESONATORS for the
+        // metal "ting", mixed with high-passed noise for the bright "sss" sizzle. METAL raises resonance +
+        // brightness, FM detunes the partials inharmonically, DRIVE saturates. Stable at every sample rate.
+        const float n    = noise();
+        const float tune = juce::jlimit (0.5f, 2.0f, (float) d.fmRatio);         // tune multiplier (set at trigger)
+        const float det  = 1.0f + d.fmIndex * 0.04f;                             // FM: push the partials inharmonic
+        const float qd   = juce::jlimit (0.16f, 0.60f, 0.55f - (d.hatQ - 1.0f) * 0.09f);  // METAL -> more resonant ring
+        auto reson = [&] (float in, float fc, float& lo, float& b) -> float
         {
-            const double spread = (k >= 4) ? (double) d.hatSpread : 1.0;      // top two push apart with METAL
-            sum += (d.hatPh[k] - std::floor (d.hatPh[k])) < 0.5 ? 1.0f : -1.0f;
-            d.hatPh[k] += hf[k] * (double) d.fmRatio * spread / sr;
-        }
-        sum *= (1.0f / 6.0f);
-        sum += noise() * 0.33f;                                               // noise generator -> fills the gaps, extra air/sizzle
-        // intermodulate the six squares through a nonlinearity -> hundreds of dense sum/difference partials
-        // (the metallic SIZZLE), so the result reads as struck metal rather than a handful of clean tones.
-        sum = std::tanh (sum * 3.0f) * 0.8f + (sum * sum - 0.3f) * 0.6f;      // odd + even partials, denser
-        // BROAD bandpass (heavily damped so it SHAPES the spectrum instead of ringing at a pitch). METAL only
-        // nudges it a little more resonant; it never becomes a tuned ring.
-        const float q = juce::jlimit (0.7f, 1.8f, 1.7f - (d.hatQ - 1.0f) * 0.25f);
-        auto svf = [&] (float in, float fc, float& lo, float& bp)
-        {
-            const float f = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
-            const float hpf = in - lo - q * bp;
-            bp += f * hpf; lo += f * bp;
-            return bp;
+            fc = juce::jlimit (300.0f, (float) sr * 0.14f, fc);                  // < sr/6 -> Chamberlin-stable, no blow-up
+            const float f = 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr);
+            const float hp = in - lo - qd * b; b += f * hp; lo += f * b; return b;
         };
-        const float e1 = (float) std::exp (-d.t * (double) d.decRate * 1.15);   // 7100 band (VCA1 env)
-        const float e2 = (float) std::exp (-d.t * (double) d.decRate * 0.90);   // 3440 band (VCA2 env)
-        float b1 = svf (sum, 7100.0f, d.svfL1, d.svfB1);
-        float b2 = svf (sum, 3440.0f, d.svfL2, d.svfB2);
-        d.hpz += 0.05f * (b1 - d.hpz); b1 -= d.hpz;                             // high-pass #1
-        d.lp  += 0.03f * (b2 - d.lp);  b2 -= d.lp;                              // high-pass #2
-        float m = b1 * e1 + b2 * e2 * 0.8f;                                     // tone stage sum
-        // STICK CRACK: a very short bright noise/transient burst up front so the hit sounds struck, not pitched
-        if (d.t < 0.0016)
-        {
-            float n = noise(); d.svfB2 += 0.0f;                                 // (reuse: just a quick bright burst)
-            m += n * 0.9f * (float) (1.0 - d.t / 0.0016);
-        }
-        if (d.fmDrive > 0.0f) m = std::tanh (m * (1.0f + d.fmDrive * 4.0f));
-        out = m * 2.0f;                                                         // makeup gain
+        const float m1 = reson (n, 3700.0f * tune,       d.svfL1, d.svfB1);      // inharmonic metal partials
+        const float m2 = reson (n, 5200.0f * tune * det, d.svfL2, d.svfB2);
+        const float m3 = reson (n, 6600.0f * tune * det, d.svfL3, d.svfB3);
+        float metal = m1 * 0.8f + m2 * 1.0f + m3 * 0.75f;
+        // bright sizzle: two one-pole HIGH-PASSES of the noise (unconditionally stable, no aliasing)
+        d.lp  += 0.55f * (n   - d.lp);  float air = n   - d.lp;                  // ~5 kHz HP
+        d.hpz += 0.55f * (air - d.hpz); air -= d.hpz;                           // steeper
+        float sig = metal * 0.95f + air * 0.6f;
+        if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
+        const float e1 = (float) std::exp (-d.t * (double) d.decRate * 1.10);   // closed=fast / open=slow (via decRate)
+        out = sig * e1;
+        if (d.t < 0.0013) out += n * 0.5f * (float) (1.0 - d.t / 0.0013);       // short stick attack
+        out *= 1.5f;                                                            // makeup
         d.t += 1.0 / sr;
-        if (std::max (e1, e2) < 0.0008f) d.active = false;
+        if (e1 < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
     }
     if (d.fmClap)
