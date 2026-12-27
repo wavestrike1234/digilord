@@ -251,7 +251,7 @@ bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
 {
     auto& d = drums[juce::jlimit (0, 7, lane)];
-    d.lane = lane; d.t = 0.0; d.phase = 0.0; d.phase2 = 0.0; d.active = true;
+    d.lane = lane; d.t = 0.0; d.phase = 0.0; d.phase2 = 0.0; d.active = true; d.silent = false;
     d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
     d.amp = juce::jlimit (0.0f, 1.0f, velocity);     // velocity 0..1 -> amplitude
     d.useSample = false; d.sPos = 0.0; d.sRate = 1.0f; d.sBuf = nullptr;
@@ -309,7 +309,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             d.decRate = sampleDecRate (decP (lane));       // DECAY envelope on the custom sample
         }
         else
-            d.active = false;                              // empty custom lane -> silence
+            { d.active = false; d.silent = true; }         // empty custom lane -> silence (no synth fallback, no ratchet/bounce re-hits)
         return;
     }
 
@@ -362,6 +362,7 @@ void DigilordAudioProcessor::triggerCustom (int lane, float velocity)
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
 {
     const double sr = sampleRate;
+    if (d.silent) { d.ratchetLeft = 0; d.bounceCount = d.bounceIdx = 0; d.active = false; return 0.0f; }   // empty CUSTOM lane: truly silent
     // RATCHET: re-strike at even gaps across the step (equal velocity), independent of BOUNCE
     if (d.ratchetLeft > 0)
     {
