@@ -58,21 +58,25 @@ static float render(Voice&v){
     if(!v.active) return 0;
     float env=(float)std::exp(-v.t*decRate[v.lane]);
     if(v.fmHat){
-        // alias-free metallic hat: noise-excited inharmonic resonators + high-passed noise sizzle
+        // alias-free metallic hat: METAL strikes high-Q inharmonic resonators into a sustaining ring
+        const float met=std::max(0.0f,std::min(1.0f,(v.hatQ-1.0f)/3.0f));
         const float n=noise();
         const float tune=std::max(0.5f,std::min(2.0f,(float)v.fmRatio));
-        const float det =1.0f+v.fmIndex*0.04f;
-        const float qd  =std::max(0.16f,std::min(0.60f,0.55f-(v.hatQ-1.0f)*0.09f));
+        const float strike=n*(float)std::exp(-(float)v.t*300.0f);
+        const float exc=strike*(0.5f+met*1.1f)+n*(0.55f-met*0.42f);
+        const float qd=std::max(0.03f,std::min(0.55f,0.55f-met*0.52f));
+        const float sprd=1.0f+met*0.45f+v.fmIndex*0.06f;
         auto reson=[&](float in,float fc,float&lo,float&b){ fc=std::max(300.0f,std::min((float)SR*0.14f,fc));
             float f=2.0f*(float)std::sin(M_PI*fc/SR); float hp=in-lo-qd*b; b+=f*hp; lo+=f*b; return b; };
-        float m1=reson(n,3700.0f*tune,v.svfL1,v.svfB1);
-        float m2=reson(n,5200.0f*tune*det,v.svfL2,v.svfB2);
-        float m3=reson(n,6600.0f*tune*det,v.svfL3,v.svfB3);
-        float metal=m1*0.8f+m2*1.0f+m3*0.75f;
+        float m1=reson(exc,3700.0f*tune,v.svfL1,v.svfB1);
+        float m2=reson(exc,5200.0f*tune*sprd,v.svfL2,v.svfB2);
+        float m3=reson(exc,6600.0f*tune*sprd*1.07f,v.svfL3,v.svfB3);
+        float metal=m1*0.8f+m2*1.0f+m3*0.8f;
         v.lp+=0.55f*(n-v.lp); float air=n-v.lp; v.hpz+=0.55f*(air-v.hpz); air-=v.hpz;
-        float sig=metal*0.95f+air*0.6f;
+        float sig=metal*(0.9f+met*0.7f)+air*(0.6f-met*0.45f);
         if(v.fmDrive>0) sig=std::tanh(sig*(1.0f+v.fmDrive*4.0f));
-        float e1=(float)std::exp(-v.t*(double)decRate[v.lane]*1.10);
+        const float decMul=1.10f-met*0.72f;
+        float e1=(float)std::exp(-v.t*(double)decRate[v.lane]*(double)decMul);
         float o=sig*e1;
         if(v.t<0.0013) o+=n*0.5f*(float)(1.0-v.t/0.0013);
         o*=1.5f; v.t+=1.0/SR; if(e1<0.0008f) v.active=false;
