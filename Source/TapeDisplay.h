@@ -99,8 +99,8 @@ public:
         const float R   = juce::jmin (0.195f * W, 0.336f * Hh);          // reel radius
         const float cxL = px (0.277f), cxR = px (0.723f), cy = py (0.42f);
         const float rg  = 0.036f * W;                                    // guide roller radius
-        const juce::Point<float> gL { px (0.085f), py (0.86f) };
-        const juce::Point<float> gR { px (0.915f), py (0.86f) };
+        const juce::Point<float> gL { px (0.180f), py (0.86f) };    // guides pulled inboard so the tape runs nearly
+        const juce::Point<float> gR { px (0.820f), py (0.86f) };    // vertical to the corners, matching the real cassette
 
         // bottom molded cover (trapezoid)
         g.setColour (ph.withAlpha (0.6f));
