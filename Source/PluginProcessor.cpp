@@ -295,8 +295,23 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     auto tuneRatio = [] (float D) { return std::pow (2.0f, (juce::jlimit (0.0f, 10.0f, D) - 5.0f) * 0.2f); };
     auto tuneP = [&] (int ln) { return tuneRatio (getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_tune").toRawUTF8())); };
 
-    // (the CUSTOM-KIT layer fires separately from its own grid via triggerCustom(); this voice
-    //  always plays the built-in kit so the red triggers keep sounding underneath it.)
+    // CUSTOM kit: this lane plays its dropped sample instead of the built-in kit. Same sequence as every
+    // other kit (the shared grid) - only the sound source changes. TUNE/DECAY shape the sample; an empty
+    // lane simply makes no sound. All other controls remain the sequence controls.
+    if (uiCustomKit.load())
+    {
+        auto& cs = customSample[lane];
+        if (cs.getNumSamples() > 2)
+        {
+            d.useSample = true;
+            d.sBuf = &cs;
+            d.sRate = (float) (customRate[lane] / sampleRate) * juce::jlimit (0.25f, 4.0f, tuneP (lane) * detune);
+            d.decRate = sampleDecRate (decP (lane));       // DECAY envelope on the custom sample
+        }
+        else
+            d.active = false;                              // empty custom lane -> silence
+        return;
+    }
 
     // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample
     const int kit = juce::jlimit (0, 3, (int) std::round (getParam ("drum_kit")));
@@ -2277,10 +2292,8 @@ void DigilordAudioProcessor::triggerStep (int s)
         // ACCENT: flat BASEVEL at 0 -> 127/100/75/50 across the beat at full accent
         const float v   = baseVel + accent * (scheme[ls % 4] - baseVel);
         const float vel = juce::jlimit (0.0f, 1.0f, v / 127.0f);
-        // CUSTOM-KIT layer (purple): independent triggers that play the dropped sample ON TOP of the
-        // built-in grid - both sounds play. Fires from its own grid, regardless of the red triggers.
-        if (laneEnabled && uiCustomKit.load() && customGrid[lane][ls].load())
-            triggerCustom (lane, vel);
+        // CUSTOM kit now plays from the SHARED grid via triggerDrum (sound source swapped there) - no
+        // separate purple layer, so the same sequence drives every kit.
         if (! drumGrid[lane][ls].load()) continue;
         if (! laneEnabled) continue;
         triggerDrum (lane, vel);

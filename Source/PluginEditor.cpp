@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.367  2026-12-27  (v10.366 + cassette)"
+#define DL_BUILD "v10.368  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3946,12 +3946,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         for (int lane = 0; lane < kDrumRows; ++lane)
         {
             auto* data = rowData (lane);
-            const bool custMode = proc.uiCustomKit.load() && lane < 8;
             for (int s = 0; s < kSteps; ++s)
             {
                 auto cell = cellRect (lane, s);
                 const bool red    = data[s].load() != 0;
-                const bool purple = custMode && proc.customGrid[lane][s].load() != 0;
                 const bool classic = (dl::skin == dl::Classic);
                 if (red)
                 {
@@ -3994,31 +3992,6 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                         g.fillRoundedRectangle (cell.toFloat(), 1.5f);   // visible empty slot
                         g.setColour (dl::border.withAlpha (0.55f));
                         g.drawRoundedRectangle (cell.toFloat(), 1.5f, 0.7f);
-                    }
-                }
-                // CUSTOM-KIT layer trigger (cassette purple): plays the dropped sample. Over a red hit
-                // it is a purple core (both sounds play); on its own it fills the slot in purple.
-                if (purple && classic)
-                {
-                    // CUSTOM layer in CLASSIC: an open box (outline only) so it reads apart from solid hits
-                    g.setColour (juce::Colours::black);
-                    g.drawRect (cell.toFloat().reduced (1.5f), 1.2f);
-                    if (! red) { g.setColour (juce::Colours::white); g.fillRect (cell.toFloat().reduced (3.0f)); g.setColour (juce::Colours::black); g.drawRect (cell.toFloat().reduced (1.5f), 1.2f); }
-                }
-                else if (purple)
-                {
-                    const juce::Colour pc0 (0xffb266ff);
-                    if (red)
-                    {
-                        auto pc = cell.toFloat().reduced (cell.getWidth() * 0.27f, cell.getHeight() * 0.27f);
-                        g.setColour (pc0.withAlpha (0.45f)); g.fillRoundedRectangle (pc.expanded (1.2f), 1.5f);
-                        g.setColour (pc0);                   g.fillRoundedRectangle (pc, 1.0f);
-                    }
-                    else
-                    {
-                        auto glow = cell.toFloat().expanded (0.0f, 1.5f);
-                        g.setColour (pc0.withAlpha (0.30f)); g.fillRoundedRectangle (glow, 2.0f);
-                        g.setColour (pc0);                   g.fillRoundedRectangle (cell.toFloat(), 1.0f);
                     }
                 }
             }
@@ -4107,12 +4080,9 @@ std::atomic<int>* DigilordAudioProcessorEditor::rowData (int lane) const
     return proc.drumGrid[juce::jlimit (0, kDrumLanes - 1, lane)];
 }
 
-// Which grid a click edits: the CUSTOM-KIT (purple) layer when the custom kit is engaged and the
-// grid is showing, otherwise the built-in (red) drum grid.
+// Every kit (CUSTOM included) edits the SAME shared drum grid - only the sound source changes with the kit.
 std::atomic<int>* DigilordAudioProcessorEditor::editRowData (int lane) const
 {
-    if (proc.uiCustomKit.load() && ! customKitEdit && lane >= 0 && lane < 8)
-        return proc.customGrid[lane];
     return rowData (lane);
 }
 
@@ -4634,7 +4604,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         if (step >= 0 && step < kSteps && lane >= 0 && lane < kDrumRows)
         {
             auto* d = editRowData (lane);
-            const bool ratchetable = (lane < 8) && ! (proc.uiCustomKit.load() && ! customKitEdit);
+            const bool ratchetable = (lane < 8);   // CUSTOM shares the grid, so ratchet works for it too
             // RIGHT-CLICK: divide this step into a triplet (3 sub-hits); right-click again -> single
             if (e.mods.isRightButtonDown() && ratchetable)
             {
