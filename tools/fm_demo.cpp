@@ -31,6 +31,7 @@ struct Voice {
     float fmBase,fmRatio,fmIndex,fmIdxRate,fmPEnvDepth,fmPEnvRate,fmFb,fmDrive,fmNoise; bool active=false;
     bool fmHat=false,fmClap=false; double hatPh[6]={}; float svfL1=0,svfB1=0,svfL2=0,svfB2=0,hpz=0,hatSpread=1,hatQ=1;
     float clapT[12]={}; int clapCount=0; bool fmCow=false,fmRim=false; float svfL3=0,svfB3=0;
+    float hatS1[8]={},hatS2[8]={};
 };
 static void trig(Voice&v,int lane,float fm,float metal,float drive){
     const FmCfg&c=cfg[lane];
@@ -43,7 +44,7 @@ static void trig(Voice&v,int lane,float fm,float metal,float drive){
     v.hatSpread=1.0f+met*0.6f; v.hatQ=1.0f+met*3.0f+fmA*1.0f;
     v.fmHat=(lane==5||lane==6);
     if(v.fmHat){ v.fmRatio=1.0f; v.fmIndex=fmA*3.5f; v.hatQ=1.0f+met*3.0f;
-        v.svfL1=v.svfB1=v.svfL2=v.svfB2=v.svfL3=v.svfB3=v.lp=v.hpz=0; }
+        v.svfL1=v.svfB1=v.svfL2=v.svfB2=v.svfL3=v.svfB3=v.lp=v.hpz=0; for(int k=0;k<8;k++){v.hatS1[k]=0;v.hatS2[k]=0;} }
     v.fmRim=(lane==3);
     if(v.fmRim){ v.fmBase=905.0f; v.fmRatio=1.71f*(1.0f+met*0.35f); v.fmIndex=fmA*1.5f; v.hatQ=1.0f+met*2.0f; }
     v.fmCow=(lane==7);
@@ -58,28 +59,29 @@ static float render(Voice&v){
     if(!v.active) return 0;
     float env=(float)std::exp(-v.t*decRate[v.lane]);
     if(v.fmHat){
-        // alias-free metallic hat: METAL strikes high-Q inharmonic resonators into a sustaining ring
+        // TR-606-modeled hat: 8 TPT bandpass resonators on the 606 partial cluster + sizzle + two-stage decay
+        static const float pf[8]={6300,6800,7300,8000,8700,9400,11000,13200};
+        static const float pg[8]={1.0f,0.95f,0.9f,0.95f,0.75f,0.6f,0.6f,0.6f};
         const float met=std::max(0.0f,std::min(1.0f,(v.hatQ-1.0f)/3.0f));
         const float n=noise();
         const float tune=std::max(0.5f,std::min(2.0f,(float)v.fmRatio));
-        const float strike=n*(float)std::exp(-(float)v.t*300.0f);
-        const float exc=strike*(0.5f+met*1.1f)+n*(0.55f-met*0.42f);
-        const float qd=std::max(0.03f,std::min(0.55f,0.55f-met*0.52f));
-        const float sprd=1.0f+met*0.45f+v.fmIndex*0.06f;
-        auto reson=[&](float in,float fc,float&lo,float&b){ fc=std::max(300.0f,std::min((float)SR*0.14f,fc));
-            float f=2.0f*(float)std::sin(M_PI*fc/SR); float hp=in-lo-qd*b; b+=f*hp; lo+=f*b; return b; };
-        float m1=reson(exc,3700.0f*tune,v.svfL1,v.svfB1);
-        float m2=reson(exc,5200.0f*tune*sprd,v.svfL2,v.svfB2);
-        float m3=reson(exc,6600.0f*tune*sprd*1.07f,v.svfL3,v.svfB3);
-        float metal=m1*0.8f+m2*1.0f+m3*0.8f;
-        v.lp+=0.55f*(n-v.lp); float air=n-v.lp; v.hpz+=0.55f*(air-v.hpz); air-=v.hpz;
-        float sig=metal*(0.9f+met*0.7f)+air*(0.6f-met*0.45f);
+        const float sprd=1.0f+v.fmIndex*0.03f;
+        const float Qr=22.0f+met*28.0f;
+        auto tptBP=[&](float in,float fc,float Q,float&s1,float&s2){ fc=std::max(200.0f,std::min((float)SR*0.49f,fc));
+            float g=(float)std::tan(M_PI*fc/SR),k=1.0f/Q; float hp=(in-(k+g)*s1-s2)/(1.0f+k*g+g*g);
+            float bp=g*hp+s1; s1=g*hp+bp; float lp=g*bp+s2; s2=g*bp+lp; return bp; };
+        float metal=0; for(int k=0;k<8;k++) metal+=tptBP(n,pf[k]*tune*(k>=3?sprd:1.0f),Qr,v.hatS1[k],v.hatS2[k])*pg[k];
+        metal*=0.5f;
+        float hiss=tptBP(n,12500.0f,1.3f,v.svfL1,v.svfB1);
+        v.lp+=0.5f*(n-v.lp); float air=n-v.lp;
+        float sig=metal*(0.85f+met*0.4f)+hiss*0.4f+air*0.22f;
         if(v.fmDrive>0) sig=std::tanh(sig*(1.0f+v.fmDrive*4.0f));
-        const float decMul=1.10f-met*0.72f;
-        float e1=(float)std::exp(-v.t*(double)decRate[v.lane]*(double)decMul);
-        float o=sig*e1;
-        if(v.t<0.0013) o+=n*0.5f*(float)(1.0-v.t/0.0013);
-        o*=1.5f; v.t+=1.0/SR; if(e1<0.0008f) v.active=false;
+        const float rFast=std::max((float)decRate[v.lane]*1.4f,20.0f);
+        const float rSlow=(float)decRate[v.lane]*(0.5f-met*0.28f);
+        float env=0.5f*(float)std::exp(-(float)v.t*rFast)+0.6f*(float)std::exp(-(float)v.t*rSlow);
+        float o=std::tanh(sig*env*0.5f);
+        if(v.t<0.0010) o+=n*0.35f*(float)(1.0-v.t/0.0010);
+        v.t+=1.0/SR; if(env<0.0006f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
     if(v.fmRim){
@@ -94,7 +96,7 @@ static float render(Voice&v){
         float sig=exc*0.22f+r1*0.85f+r2*1.0f+r3*0.4f;
         sig=std::tanh(sig*(2.6f+v.fmDrive*6.0f));
         v.hpz+=0.035f*(sig-v.hpz); sig-=v.hpz;
-        float o=sig*env*1.3f; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
+        float o=std::tanh(sig*env*0.5f); v.t+=1.0/SR; if(env<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
     if(v.fmCow){

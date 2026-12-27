@@ -386,21 +386,31 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             d.fmRatio = tuneP (lane) * detune;              // reused as the hat tune multiplier
             d.fmIndex = fmA * 3.5f;                         // FM: inharmonic detune amount
             d.hatQ    = 1.0f + met * 3.0f;                  // METAL: resonance/brightness
-            d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.svfL3 = d.svfB3 = d.lp = d.hpz = 0.0f;   // reset all hat filter state
+            d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.svfL3 = d.svfB3 = d.lp = d.hpz = 0.0f;   // reset hib/air state
+            for (int k = 0; k < 8; ++k) { d.hatS1[k] = 0.0f; d.hatS2[k] = 0.0f; }               // reset the TPT resonator bank
         }
-        // RIM SHOT: a wood stick striking a metal rim = a sharp noise CRACK + a short, gritty inharmonic metal
-        // knock (two fast-damped resonances), not a clean ring. METAL lengthens/detunes the ring, FM adds bite.
+        // TR-808 RIMSHOT (user's circuit model): two bridged-T damped-sine resonators (455 Hz + 1667 Hz)
+        // excited by a single-sample impulse, summed, run through a 10ms swing-VCA with asymmetric BJT
+        // saturation, then a 380 Hz 1-pole high-pass. DRIVE = VCA saturation, METAL = ring length, FM
+        // detunes the high resonator, TUNE = overall pitch, DECAY = VCA (10ms) decay. Coeffs precomputed here.
         d.fmRim = (lane == 3);
         if (d.fmRim)
         {
-            const float td = tuneP (3) * detune;
-            d.fmBase      = 905.0f * td;                     // mode 1 ~905 Hz (matched to the TR-707 rim)
-            d.fmRatio     = 1.71f * (1.0f + met * 0.35f);    // mode 2 ~1550 Hz (METAL widens inharmonic)
-            d.fmIndex     = fmA * 1.5f;                      // FM cross-mod (bite)
-            d.hatQ        = 1.0f + met * 2.0f;               // METAL: ring-length scale
-            d.fmDrive     = drv;
-            d.phase = d.phase2 = d.phaseM = 0.0; d.fmFbState = 0.0f;
-            d.hpz = d.lp = d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.svfL3 = d.svfB3 = 0.0f;   // modal + excitation-LP state
+            const float td    = tuneP (3) * detune;
+            const float fLow  = 455.0f  * td;
+            const float fHigh = 1667.0f * td * (1.0f + fmA * 0.5f);              // FM detunes the high resonator
+            const float ringMul = 1.0f + met * 1.0f;                            // METAL: 1x..2x ring length
+            const float rL = std::exp (-1.0f / (0.028f * ringMul * (float) sampleRate));
+            const float rH = std::exp (-1.0f / (0.018f * ringMul * (float) sampleRate));
+            d.fmBase    = -2.0f * rL * std::cos (juce::MathConstants<double>::twoPi * fLow  / sampleRate);   // a1_low
+            d.fmRatio   = rL * rL;                                              // a2_low
+            d.fmIndex   = -2.0f * rH * std::cos (juce::MathConstants<double>::twoPi * fHigh / sampleRate);   // a1_high
+            d.fmIdxRate = rH * rH;                                              // a2_high
+            const float vcaDecay = 0.006f + decP (3) * 0.0018f;                 // DECAY -> 6..24 ms swing VCA
+            d.fmPEnvRate = std::exp (-1.0f / (vcaDecay * (float) sampleRate));   // env decay coeff
+            d.fmDrive    = 1.5f + drv * 8.0f;                                    // Q62 VCA saturation 1.5..9.5
+            d.fmFbState  = 1.0f;                                                // single-sample trigger impulse
+            d.lp = d.hpz = d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.svfL3 = 0.0f;
         }
         // COWBELL: the authentic 808 pair - two square oscillators at 800 Hz and 540 Hz through a bandpass.
         // METAL detunes the pair wider (more clang), FM cross-modulates them (metallic), DRIVE saturates.
@@ -512,46 +522,46 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     //      envelope, optional noise body, and a wavefold DRIVE stage. Replaces the analog voice when engaged. ----
     if (d.fmHat)
     {
-        // ALIAS-FREE metallic hat (noise-excited inharmonic resonators + high-passed noise sizzle, stable at
-        // every sample rate - no hard squares, so nothing folds to Nyquist).
-        //   METAL is the big timbre control: at 0 the resonators are softly, continuously driven by noise (a
-        //   dry filtered-noise tick); as it rises the voice switches to a sharp STRIKE that rings high-Q
-        //   INHARMONIC partials - a long, clangy, metallic ring - and the plain noise hiss pulls back. METAL
-        //   also stretches the tail, so cranking it SUSTAINS (great on the closed hat). FM detunes the
-        //   partials wider (more inharmonic/bell-like), DRIVE saturates.
+        // TR-606-MODELED hat (spectrum-matched to the user's 606 sample). The 606 open hat is a dense
+        // INHARMONIC partial cluster at 6.3-9.4 kHz with brightness to ~13 kHz and a long two-stage decay.
+        // 8 TPT (trapezoidal) state-variable bandpass resonators sit on that cluster - stable all the way to
+        // Nyquist (Chamberlin blows up that high). They are driven by CONTINUOUS NOISE at LOW Q, so they form
+        // a SMOOTH metallic wash (not sharp ringing tones that distort). METAL sharpens + sustains, FM detunes
+        // the partials, DRIVE saturates, DECAY sets the tail (closed=short / open=long).
+        static const float pf[8] = { 6300, 6800, 7300, 8000, 8700, 9400, 11000, 13200 };  // 606 partial cluster
+        static const float pg[8] = { 1.0f, 0.95f, 0.9f, 0.95f, 0.75f, 0.6f, 0.6f, 0.6f };
         const float met  = juce::jlimit (0.0f, 1.0f, (d.hatQ - 1.0f) / 3.0f);    // 0..1 METAL amount
         const float n    = noise();
         const float tune = juce::jlimit (0.5f, 2.0f, (float) d.fmRatio);         // tune multiplier (set at trigger)
-        // excitation: a sharp strike burst (rings the resonators) blended with residual continuous noise.
-        // METAL leans on the strike (tonal ring) and pulls the hiss back.
-        const float strike = n * std::exp (-(float) d.t * 300.0f);
-        const float exc    = strike * (0.5f + met * 1.1f) + n * (0.55f - met * 0.42f);
-        // METAL drives the resonators toward a high-Q RING (0.55 damped -> 0.03 singing)
-        const float qd   = juce::jlimit (0.03f, 0.55f, 0.55f - met * 0.52f);
-        const float sprd = 1.0f + met * 0.45f + d.fmIndex * 0.06f;               // METAL+FM widen the inharmonic spread
-        auto reson = [&] (float in, float fc, float& lo, float& b) -> float
+        const float sprd = 1.0f + d.fmIndex * 0.03f;                             // FM: widen the inharmonic spread
+        const float Qr   = 22.0f + met * 28.0f;                                 // METAL: 22 -> 50 (clear metallic partials, still blended)
+        auto tptBP = [&] (float in, float fc, float Q, float& s1, float& s2) -> float   // stable-to-Nyquist bandpass
         {
-            fc = juce::jlimit (300.0f, (float) sr * 0.14f, fc);                  // < sr/6 -> Chamberlin-stable, no blow-up
-            const float f = 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr);
-            const float hp = in - lo - qd * b; b += f * hp; lo += f * b; return b;
+            fc = juce::jlimit (200.0f, (float) sr * 0.49f, fc);
+            const float g = std::tan (juce::MathConstants<float>::pi * fc / (float) sr);
+            const float k = 1.0f / Q;
+            const float hp = (in - (k + g) * s1 - s2) / (1.0f + k * g + g * g);
+            const float bp = g * hp + s1; s1 = g * hp + bp;
+            const float lp = g * bp + s2; s2 = g * bp + lp;
+            return bp;
         };
-        const float m1 = reson (exc, 3700.0f * tune,              d.svfL1, d.svfB1);   // inharmonic metal partials
-        const float m2 = reson (exc, 5200.0f * tune * sprd,       d.svfL2, d.svfB2);
-        const float m3 = reson (exc, 6600.0f * tune * sprd * 1.07f, d.svfL3, d.svfB3);
-        float metal = m1 * 0.8f + m2 * 1.0f + m3 * 0.8f;
-        // bright sizzle: two one-pole HIGH-PASSES of the noise (unconditionally stable); fades out as METAL climbs
-        d.lp  += 0.55f * (n   - d.lp);  float air = n   - d.lp;
-        d.hpz += 0.55f * (air - d.hpz); air -= d.hpz;
-        float sig = metal * (0.9f + met * 0.7f) + air * (0.6f - met * 0.45f);
+        float metal = 0.0f;                                                      // continuous-noise excitation -> smooth
+        for (int k = 0; k < 8; ++k)
+            metal += tptBP (n, pf[k] * tune * (k >= 3 ? sprd : 1.0f), Qr, d.hatS1[k], d.hatS2[k]) * pg[k];
+        metal *= 0.5f;
+        const float hiss = tptBP (n, 12500.0f, 1.3f, d.svfL1, d.svfB1);          // bright sizzle band
+        d.lp += 0.5f * (n - d.lp); const float air = n - d.lp;                   // broadband air
+        float sig = metal * (0.85f + met * 0.4f) + hiss * 0.4f + air * 0.22f;
         if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
-        // METAL also SUSTAINS: it slows the decay so the ring rings on (most useful on the closed hat)
-        const float decMul = 1.10f - met * 0.72f;
-        const float e1 = (float) std::exp (-d.t * (double) d.decRate * (double) decMul);
-        out = sig * e1;
-        if (d.t < 0.0013) out += n * 0.5f * (float) (1.0 - d.t / 0.0013);       // short stick attack
-        out *= 1.5f;                                                            // makeup
+        // two-stage decay (606 character): a fast front + a long tail. DECAY (decRate) scales the tail; METAL
+        // stretches it a touch more. closed hat = fast decRate -> short; open hat = slow decRate -> long.
+        const float rFast = juce::jmax ((float) d.decRate * 1.4f, 20.0f);
+        const float rSlow = (float) d.decRate * (0.5f - met * 0.28f);
+        const float env   = 0.5f * std::exp (-(float) d.t * rFast) + 0.6f * std::exp (-(float) d.t * rSlow);
+        out = std::tanh (sig * env * 0.5f);                                      // gentle soft-limit: healthy body, peaks rounded (no hard-clip distortion)
+        if (d.t < 0.0010) out += n * 0.35f * (float) (1.0 - d.t / 0.0010);       // soft attack
         d.t += 1.0 / sr;
-        if (e1 < 0.0008f) d.active = false;
+        if (env < 0.0006f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
     }
     if (d.fmClap)
@@ -583,31 +593,27 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     }
     if (d.fmRim)
     {
-        // RIM SHOT: bright noise CRACK (stick contact) + a woody low knock + a gritty inharmonic metal ring,
-        // all very short so it reads as wood-on-metal, not a sustained glassy tone. FM bites, DRIVE roughens.
-        // PHYSICAL-MODELING rim: a sharp NOISE IMPULSE (the wooden stick striking) EXCITES two inharmonic modal
-        // RESONATORS (the metal hoop) at ~455 + ~1667 Hz. Noise-excited resonance reads as STRUCK, not a pure
-        // (glassy) sine. Raw stick noise is blended in up front, then a saturating VCA + high-pass. METAL opens
-        // the resonators (longer metallic ring), FM detunes the upper mode, DRIVE saturates.
-        const float t = (float) d.t;
-        const float ring = d.hatQ;                                                     // METAL: 1..3 -> longer ring
-        float exc = noise() * std::exp (-t * 500.0f);                                  // stick knock
-        d.lp += 0.34f * (exc - d.lp); exc = d.lp;                                       // roll the stick noise off (~2.8 kHz) - not harsh
-        const float qr  = juce::jlimit (0.06f, 0.45f, 0.22f / ring);                    // damping (METAL lowers -> longer)
-        auto reson = [&] (float in, float fc, float& lo, float& bp)
-        {
-            const float f = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
-            const float hpf = in - lo - qr * bp; bp += f * hpf; lo += f * bp; return bp;
-        };
-        const float r1 = reson (exc, (float) d.fmBase, d.svfL1, d.svfB1);              // ~905 Hz mode
-        const float r2 = reson (exc, (float) (d.fmBase * d.fmRatio), d.svfL2, d.svfB2); // ~1550 Hz mode (dominant)
-        const float r3 = reson (exc, (float) (d.fmBase * 2.5f), d.svfL3, d.svfB3);      // ~2250 Hz mode
-        float sig = exc * 0.22f + r1 * 0.85f + r2 * 1.0f + r3 * 0.4f;                   // 1550 mode forward, like the 707
-        sig = std::tanh (sig * (2.6f + d.fmDrive * 6.0f));                              // saturating VCA -> woody bite
-        d.hpz += 0.035f * (sig - d.hpz); sig -= d.hpz;                                  // ~270 Hz high-pass
-        out = sig * env * 1.3f;
+        // TR-808 RIMSHOT - digital twin of the circuit (per the user's gen~ model). A single-sample impulse
+        // excites two bridged-T damped-sine resonators (455 Hz + 1667 Hz); they are summed, run through a
+        // 10ms swing-VCA with asymmetric BJT clipping, then a 380 Hz 1-pole high-pass. Coeffs were precomputed
+        // at trigger: fmBase=a1_low, fmRatio=a2_low, fmIndex=a1_high, fmIdxRate=a2_high, fmPEnvRate=env decay.
+        const float trig = d.fmFbState; d.fmFbState = 0.0f;                             // single-sample trigger impulse
+        // bridged-T resonators: y = trig - a1*z1 - a2*z2  (2-pole damped sine)
+        const float yL = trig - (float) d.fmBase  * d.svfL1 - (float) d.fmRatio   * d.svfB1;
+        d.svfB1 = d.svfL1; d.svfL1 = yL;
+        const float yH = trig - (float) d.fmIndex * d.svfL2 - (float) d.fmIdxRate * d.svfB2;
+        d.svfB2 = d.svfL2; d.svfL2 = yH;
+        // Q62 swing VCA: 10ms RC envelope (1.0 on the trigger sample, then exponential decay)
+        if (trig > 0.5f) d.lp = 1.0f; else d.lp *= (float) d.fmPEnvRate;
+        const float rsMix = yL * 0.65f + yH * 0.85f;
+        const float vca   = std::tanh (rsMix * d.lp * (float) d.fmDrive + 0.15f) - std::tanh (0.15f);   // asymmetric clip
+        // Q63 380 Hz 1-pole high-pass:  y = alpha*(y1 + x - x1)   (y1=svfL3, x1=hpz)
+        const float rc = 1.0f / (TWO_PI * 380.0f), dtt = 1.0f / (float) sr, alpha = rc / (rc + dtt);
+        const float hpf = alpha * (d.svfL3 + vca - d.hpz);
+        d.hpz = vca; d.svfL3 = hpf;
+        out = hpf * 0.5f;
         d.t += 1.0 / sr;
-        if (env < 0.0008f) d.active = false;
+        if (d.lp < 0.0004f && d.t > 0.012) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
     }
     if (d.fmCow)
