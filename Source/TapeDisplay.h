@@ -98,34 +98,42 @@ public:
         // ----- geometry (ported from the approved v6 drawing) -----
         const float R   = juce::jmin (0.195f * W, 0.336f * Hh);          // reel radius
         const float cxL = px (0.277f), cxR = px (0.723f), cy = py (0.42f);
-        const float rg  = 0.033f * W;                                    // guide roller radius
-        const juce::Point<float> gL { px (0.055f), py (0.87f) };    // guide ROLLERS pushed OUT to the corners
-        const juce::Point<float> gR { px (0.945f), py (0.87f) };
-        // the TAPE runs vertically WELL INSIDE the rollers (matching the reference) - it does NOT thread out
-        // to the roller. These are the tape's own bottom turn points.
-        const juce::Point<float> tgL { px (0.185f), py (0.88f) };
-        const juce::Point<float> tgR { px (0.815f), py (0.88f) };
+        const float rg  = 0.036f * W;                                    // guide roller radius
+        const juce::Point<float> gL { px (0.085f), py (0.86f) };
+        const juce::Point<float> gR { px (0.915f), py (0.86f) };
 
-        // bottom molded panel: just the top ridge between the vertical runs
-        // (the old wide, splayed trapezoid sides are removed - the vertical tape lines are the sides now)
+        // bottom molded cover (trapezoid)
         g.setColour (ph.withAlpha (0.6f));
-        g.drawLine (px (0.185f), py (0.73f), px (0.815f), py (0.73f), 1.2f);
-
-        // ----- tape: two NEARLY-VERTICAL runs, each well INSIDE its guide roller (matching the
-        //       reference marks), joined by an upward-bowed run across the head. The tops tuck
-        //       up behind the reels. The tape never touches the rollers. Drawn BEFORE the reels. -----
-        const float ttg = 0.013f * W;                                   // small corner radius at the bottom turns
         {
-            const float Lx = tgL.x, Rx = tgR.x;                         // vertical-run x (inboard of the rollers)
-            const float topY = py (0.63f);                              // tucks up behind the reels
-            const float byY  = tgL.y + ttg;                             // bottom of the runs
+            juce::Path cov;
+            cov.startNewSubPath (px (0.13f), py (0.70f));
+            cov.lineTo (px (0.87f), py (0.70f));
+            cov.lineTo (px (0.95f), py (0.95f));
+            cov.lineTo (px (0.05f), py (0.95f));
+            cov.closeSubPath();
+            g.strokePath (cov, juce::PathStrokeType (1.2f));
+        }
+
+        // ----- tape: slopes off the OUTER side of each reel down to the OUTER side of
+        //       each guide (external tangent), hugs the guide, runs across with an
+        //       upward bow over the head. Drawn BEFORE the reels so it tucks behind. -----
+        const float tg = rg + 0.005f * W;                               // tape rides just outside the guide
+        juce::Point<float> prL, pgL, prR, pgR;
+        extTan ({ cxL, cy }, R, gL, tg,  1.0f, prL, pgL);               // reel-left  -> guide-left
+        extTan ({ cxR, cy }, R, gR, tg, -1.0f, prR, pgR);              // reel-right -> guide-right
+        const juce::Point<float> bL { gL.x, gL.y + tg }, bR { gR.x, gR.y + tg };   // guide bottoms
+        float aPgL = std::atan2 (pgL.y - gL.y, pgL.x - gL.x);          // where the slope meets the left guide
+        float aPgR = std::atan2 (pgR.y - gR.y, pgR.x - gR.x);
+        while (aPgL < halfPi) aPgL += twoPi;                           // left arc runs down to the bottom
+        while (aPgR > halfPi) aPgR -= twoPi;                           // right arc runs up from the bottom
+        {
             juce::Path tape;
-            tape.startNewSubPath (Lx, topY);
-            tape.lineTo (Lx, byY - ttg);                                // left vertical run
-            tape.quadraticTo (Lx, byY, Lx + ttg, byY);                 // round the bottom-left corner
-            tape.quadraticTo (px (0.5f), byY - 0.055f * Hh, Rx - ttg, byY);   // across: slight UPWARD bow over head
-            tape.quadraticTo (Rx, byY, Rx, byY - ttg);                 // round the bottom-right corner
-            tape.lineTo (Rx, topY);                                     // right vertical run
+            tape.startNewSubPath (prL);
+            tape.lineTo (pgL);
+            arcTo (tape, gL, tg, aPgL, halfPi);                        // hug left guide: left -> bottom
+            tape.quadraticTo (px (0.5f), bL.y - 0.06f * Hh, bR.x, bR.y);   // across: slight UPWARD bow over head
+            arcTo (tape, gR, tg, halfPi, aPgR);                        // hug right guide: bottom -> right
+            tape.lineTo (prR);
             g.setColour (ph.withAlpha (0.95f));
             g.strokePath (tape, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         }
