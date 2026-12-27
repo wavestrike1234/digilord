@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.371  2026-12-27"
+#define DL_BUILD "v10.372  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -4633,7 +4633,7 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             {
                 proc.pushDrumUndo();
                 const int cur = proc.drumRatchet[lane][step].load();
-                const int next = (cur == 3) ? 108 : (cur >= 100 ? 1 : 3);   // single->triplet->8-note fade roll->single
+                const int next = (cur >= 100) ? 1 : 108;   // toggle: single <-> 8-note fade roll
                 d[step].store (1);                                          // ensure the step is on
                 proc.drumRatchet[lane][step].store (next);
                 repaintDesign (rDrums);
