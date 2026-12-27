@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.399.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.367.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -133,12 +133,10 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn2/cb_off.png Source/btn2/cb_on.png
   Source/btn2/ch_off.png Source/btn2/ch_on.png
   Source/btn2/clear_off.png Source/btn2/clear_on.png
-  Source/btn2/clr_off.png Source/btn2/clr_on.png
   Source/btn2/clr_smp_off.png Source/btn2/clr_smp_on.png
   Source/btn2/copy_off.png Source/btn2/copy_on.png
   Source/btn2/custom_off.png Source/btn2/custom_on.png
   Source/btn2/del_off_off.png Source/btn2/del_off_on.png
-  Source/btn2/fm_edit_off.png Source/btn2/fm_edit_on.png
   Source/btn2/gate_off.png Source/btn2/gate_on.png
   Source/btn2/gen_off.png Source/btn2/gen_on.png
   Source/btn2/gen1_off.png Source/btn2/gen1_on.png
@@ -150,11 +148,9 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn2/kit_8_off.png Source/btn2/kit_8_on.png
   Source/btn2/kit_9_off.png Source/btn2/kit_9_on.png
   Source/btn2/kit_ds_off.png Source/btn2/kit_ds_on.png
-  Source/btn2/kit_fm_off.png Source/btn2/kit_fm_on.png
   Source/btn2/m_off_off.png Source/btn2/m_off_on.png
   Source/btn2/m_off_red_off.png Source/btn2/m_off_red_on.png
   Source/btn2/mt_off.png Source/btn2/mt_on.png
-  Source/btn2/mem_off.png Source/btn2/mem_on.png
   Source/btn2/mute_off.png Source/btn2/mute_on.png
   Source/btn2/mute_purple_off.png Source/btn2/mute_purple_on.png
   Source/btn2/mute_red_off.png Source/btn2/mute_red_on.png

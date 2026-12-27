@@ -164,11 +164,6 @@ public:
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
     std::atomic<int> drumRatchet[8][kSteps] {};  // per-step sub-hit count (1 = single, 3 = triplet ratchet); drag a trigger right to set
     std::atomic<int> customGrid[8][kSteps] {};  // CUSTOM-KIT layer: purple triggers that play dropped samples, on top of the red grid
-    // MEM automation (KIT DS): per-step recorded TUNE/DECAY values per lane, played back + animated on the knobs
-    std::atomic<float> drumTuneAuto[8][kSteps];
-    std::atomic<float> drumDecayAuto[8][kSteps];
-    std::atomic<bool>  drumAutoHas[8] {};       // per lane: tune/decay automation recorded
-    std::atomic<bool>  uiAutoMem { false };     // MEM record-arm (mirrors drum_auto_mem for the audio thread)
 
     // piano-roll CLEAR / COPY / PASTE (ports Max rollclear / rollclip / rollpaste).
     void clearRollVoice (int v);                 // empty the viewed voice's line
@@ -187,8 +182,8 @@ public:
     bool loadMidiToVoice (const juce::File& f, int voice);   // import a MIDI file into a voice's 64-step roll
     bool writeVoiceMidi  (const juce::File& f, int voice);   // export a voice's roll as a type-0 MIDI file
     static int euclidOnsets (float density01);     // DENSITY encoder 0..1 -> 1..16 Euclidean onsets
-    void fillEuclidLane (int lane, float density, bool custom = false); // EUC: even pulses across one measure, both measures
-    void fillDensityLane (int lane, float density, bool custom = false); // NORMAL: metric-weighted density fill
+    void fillEuclidLane (int lane, float density); // EUC: even pulses across one measure, both measures
+    void fillDensityLane (int lane, float density); // NORMAL: metric-weighted density fill
     // per-synth file presets (TAL-style Save/Load): serialize just one voice's sound params
     juce::String exportVoicePreset (int v) const;   // v: 0 chords,1 bass,2 melody,3 mel2,4 sample
     bool         importVoicePreset (int v, const juce::String& xml);
@@ -276,8 +271,6 @@ private:
     int  eucLenPrev = 0;                          // pattern length when EUC last filled
     float eucDensPrev[8] { -1,-1,-1,-1,-1,-1,-1,-1 };  // per-lane density when EUC last filled
     float eucDensActivePrev = -1.0f; int eucLanePrev = -1;   // per-track density fill tracking
-    bool cEucPrev = false; int cEucLenPrev = 0;             // CUSTOM-layer generation tracking
-    float cEucDensPrev = -1.0f; int cEucLanePrev = -1;
 
     // chord arpeggiator (CHORDS voice)
     std::vector<int> arpHeld;                     // currently held notes
@@ -351,33 +344,9 @@ private:
         double bounceGaps[16] { 0 }; int bounceCount = 0, bounceIdx = 0;   // BOUNCE: Max bgaps() series
         double bounceTimer = 0.0; bool bounceRev = false;
         int    ratchetLeft = 0; double ratchetTimer = 0.0, ratchetGap = 0.0; float ratchetVel = 0.0f;  // RATCHET: N even sub-hits within a step
-        // ---- FM KIT: per-voice 2-operator FM core (set at trigger from the voice's optimized config + 3 knobs) ----
-        bool  fmOn = false;
-        double phaseM = 0.0;                          // modulator phase (carrier uses d.phase)
-        float fmBase = 100.0f;                        // carrier base freq (Hz)
-        float fmRatio = 1.0f;                         // modulator:carrier ratio (harmonic -> inharmonic via METAL)
-        float fmIndex = 1.0f;                         // FM depth (from the FM knob)
-        float fmFb = 0.0f, fmFbState = 0.0f;          // operator self-feedback (-> noise) + its 1-sample memory
-        float fmPEnvDepth = 0.0f, fmPEnvRate = 30.0f; // carrier pitch-envelope (punch/sweep)
-        float fmIdxRate = 60.0f;                      // FM-index envelope decay (the metallic "ping")
-        float fmDrive = 0.0f;                         // wavefold/saturation amount (aggression)
-        float fmNoise = 0.0f;                         // dry noise blend (snare/clap body)
-        // ---- 808-style HAT bank: six inharmonic square oscillators -> twin bandpass + high-pass ----
-        bool  fmHat = false;                          // this voice uses the square-bank hat engine
-        bool  fmClap = false;                         // this voice uses the burst-noise clap engine
-        float clapT[12] { }; int clapCount = 0;       // clap burst onset times (s) - count + spacing are adjustable
-        bool  fmCow = false;                          // this voice uses the two-square (800+540Hz) cowbell engine
-        bool  fmRim = false;                          // this voice uses the stick-crack rimshot engine
-        double hatPh[6] { };                          // the six oscillator phases
-        float svfL1 = 0.0f, svfB1 = 0.0f, svfL2 = 0.0f, svfB2 = 0.0f, hpz = 0.0f;  // 2x SVF bandpass + 1-pole HP state
-        float svfL3 = 0.0f, svfB3 = 0.0f;                                          // 3rd modal resonator (rim wood mode)
-        float hatS1[8] { }, hatS2[8] { };             // TPT state-variable resonator bank (TR-606 hat partials)
-        bool  isCustom = false;                       // CUSTOM-KIT sample layer (its own VOL/TUNE/DECAY/DRIVE)
-        float hatSpread = 1.0f, hatQ = 1.0f;          // METAL: oscillator clash + filter resonance
     };
     DrumVoice drums[8];
     DrumVoice drumsCustom[8];   // CUSTOM-KIT layer: dropped samples play IN ADDITION to the built-in kit
-    float drumLfoPhase[8] { };  // per-voice FM-mod LFO phase (0..1), advanced each block; sampled per trigger
     std::deque<std::array<int, 9 * kSteps>> drumUndo;   // up to 10 grid snapshots (UNDO)
     std::deque<std::array<int, 9 * kSteps>> drumRedo;   // snapshots popped by UNDO (REDO)
     std::deque<std::array<int, 8 * kSteps>> customUndo; // CUSTOM-KIT purple layer, stepped in lockstep

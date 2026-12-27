@@ -373,7 +373,6 @@ private:
     float scratchSlide { 0.0f };                         // 0 = tape shown, 1 = scratch shown (animated)
     juce::OwnedArray<juce::TextButton> tapeBtns;   // rate (1 BAR..1/16) + transport
     std::unique_ptr<LedSelector> euclidSel;        // NORMAL / EUC multi-press switch
-    std::unique_ptr<LedSelector> custEuclidSel;    // NORMAL / EUC for the CUSTOM layer
     std::unique_ptr<juce::ParameterAttachment> euclidDispAttach;   // re-label density encoders on NORMAL/EUC flip
     juce::OwnedArray<juce::TextButton> kitBtns;    // KIT DS / 9 / 8 / 7 / CUSTOM above the grid
     std::unique_ptr<juce::TextButton> kitEditBtn;  // CUSTOM-kit EDIT: show the sample drop-in screen vs the grid
@@ -382,15 +381,6 @@ private:
                                                   "HC", "CH", "OH", "CB" } };
     bool customKit { false };
     bool customKitEdit { false };   // CUSTOM kit: true = sample drop-in screen, false = drum grid
-    bool drumFmView { false };      // drum control columns: false = MAIN (tune/decay...), true = FM (fm/metal/drive + mod)
-    juce::TextButton fmViewBtn { "FM" };          // MAIN/FM sub-tab for the per-voice control columns
-    juce::TextButton fmKitBtn  { "KIT FM" };      // kit-row selector: engages the FM engine (shows the normal drum controls)
-    juce::TextButton fmEditBtn { "FM EDIT" };     // below the BOUNCE column (when FM kit on): opens/closes the FM screen
-    juce::TextButton autoMemBtn { "MEM" };        // KIT DS: record tune/decay automation (right of DECAY)
-    juce::TextButton autoClrBtn { "CLR" };        // clear the recorded automation
-    std::map<juce::String, std::unique_ptr<LedSelector>> modTypeSel;   // per-param SINE/S&H 2-LED switches (FM screen)
-    std::map<juce::String, std::unique_ptr<LedSelector>> modSyncSel;   // per-voice SYNC/HZ 2-LED switches (FM screen)
-    std::vector<std::unique_ptr<juce::ParameterAttachment>> fmSyncRefresh;   // refresh the LFO knob readout when SYNC/HZ flips
     juce::TextButton sampleBtn { "SAMPLE" };        // swaps the drum area to the sample manager
     bool sampleMode { false };
     std::unique_ptr<ArpPatternLeds> arpLeds;        // 8 clickable pattern LEDs

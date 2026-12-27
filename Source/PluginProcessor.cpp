@@ -153,7 +153,6 @@ DigilordAudioProcessor::createParameterLayout()
 void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
 {
     sampleRate  = sr;
-    for (int l = 0; l < 8; ++l) { for (int s = 0; s < kSteps; ++s) { drumTuneAuto[l][s].store (5.0f); drumDecayAuto[l][s].store (5.0f); } }   // MEM buffers default to centre
     djEq.prepare (sr, djEqMeter);
     scratch.prepare (sr);
     // default AUTO scratch: record swings once per beat; crossfader gate = a classic transformer-style
@@ -291,27 +290,17 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     auto synthDec = [] (float D, float lo, float hi) {
         return lo * std::pow (hi / lo, juce::jlimit (0.0f, 10.0f, D) / 10.0f);
     };
-    // MEM automation: when a lane has recorded TUNE/DECAY automation, play back the value at the current step
-    const int astep = juce::jlimit (0, kSteps - 1, step);
-    auto decP = [&] (int ln) { ln = juce::jlimit (0, 7, ln);
-        return drumAutoHas[ln].load() ? drumDecayAuto[ln][astep].load()
-                                       : getParam ((juce::String (pfx[ln]) + "_decay").toRawUTF8()); };
+    auto decP = [&] (int ln) { return getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_decay").toRawUTF8()); };
     // TUNE knob is a unified 0..10 scale: 5 = centre (original pitch), 0 = -12 st, 10 = +12 st.
     auto tuneRatio = [] (float D) { return std::pow (2.0f, (juce::jlimit (0.0f, 10.0f, D) - 5.0f) * 0.2f); };
-    auto tuneP = [&] (int ln) { ln = juce::jlimit (0, 7, ln);
-        const float tv = drumAutoHas[ln].load() ? drumTuneAuto[ln][astep].load()
-                                                 : getParam ((juce::String (pfx[ln]) + "_tune").toRawUTF8());
-        return tuneRatio (tv); };
+    auto tuneP = [&] (int ln) { return tuneRatio (getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_tune").toRawUTF8())); };
 
     // (the CUSTOM-KIT layer fires separately from its own grid via triggerCustom(); this voice
     //  always plays the built-in kit so the red triggers keep sounding underneath it.)
 
-    // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample.
-    // KIT FM overrides any loaded kit - when the FM engine is engaged we skip the sample entirely so
-    // the FM voices always play (otherwise a sampled kit's useSample flag would block FM).
-    const bool fmEngage = getParam ("drum_fm") > 0.5f;
+    // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample
     const int kit = juce::jlimit (0, 3, (int) std::round (getParam ("drum_kit")));
-    if (! fmEngage && kitSample[kit][lane].getNumSamples() > 2)
+    if (kitSample[kit][lane].getNumSamples() > 2)
     {
         d.useSample = true;
         d.sBuf = &kitSample[kit][lane];
@@ -324,127 +313,18 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
 
     switch (lane)
     {
-        case 0: d.freq = 55.0f * tuneP (0) * detune; d.decRate = 1000.0f / synthDec (decP (0), 20.0f, 2000.0f); break;
+        case 0: d.freq = 55.0f * tuneP (0) * detune; d.decRate = 1000.0f / synthDec (pr ("kick_decay"), 20.0f, 2000.0f); break;
         case 1: d.freq = 200.0f * tuneP (1) * detune; d.freq2 = d.freq * 1.6f;
-                d.decRate = 1000.0f / synthDec (decP (1), 10.0f, 1000.0f); break;
-        case 2: d.freq = 120.0f * tuneP (2) * detune; d.decRate = 1000.0f / synthDec (decP (2), 20.0f, 1500.0f); break;
-        case 3: d.freq = 1700.0f * tuneP (3) * detune; d.decRate = 40.0f / synthDec (decP (3), 0.3f, 3.0f); break;
-        case 4: d.decRate = 24.0f / synthDec (decP (4), 0.3f, 3.0f); break;
-        case 5: d.freq = 8000.0f * tuneP (5); d.decRate = 55.0f / synthDec (decP (5), 0.4f, 6.0f); break;   // wide range -> DECAY can sustain the closed hat
-        case 6: d.freq = 7000.0f * tuneP (6); d.decRate = 12.0f / synthDec (decP (6), 0.15f, 1.0f); break;
+                d.decRate = 1000.0f / synthDec (pr ("snare_decay"), 10.0f, 1000.0f); break;
+        case 2: d.freq = 120.0f * tuneP (2) * detune; d.decRate = 1000.0f / synthDec (pr ("midtom_decay"), 20.0f, 1500.0f); break;
+        case 3: d.freq = 1700.0f * tuneP (3) * detune; d.decRate = 40.0f / synthDec (pr ("rim_decay"), 0.3f, 3.0f); break;
+        case 4: d.decRate = 24.0f / synthDec (pr ("clap_decay"), 0.3f, 3.0f); break;
+        case 5: d.freq = 8000.0f * tuneP (5); d.decRate = 55.0f / synthDec (pr ("chat_decay"), 0.5f, 2.0f); break;
+        case 6: d.freq = 7000.0f * tuneP (6); d.decRate = 12.0f / synthDec (pr ("ohat_decay"), 0.15f, 1.0f); break;
         case 7: d.freq = 540.0f * tuneP (7); d.freq2 = d.freq * 1.5f;
-                d.decRate = 18.0f / synthDec (decP (7), 0.15f, 1.0f); break;
+                d.decRate = 18.0f / synthDec (pr ("cowbell_decay"), 0.15f, 1.0f); break;
         default: break;
     }
-
-    // ---- FM KIT: build the per-voice FM core. Each voice has an optimized config so that with the three
-    //      knobs (FM / METAL / DRIVE) at 0 it still sounds like itself; turning them up adds FM body, pushes
-    //      the modulator ratio inharmonic (metallic/clangy), and wavefolds the output (aggressive/distorted).
-    d.fmOn = getParam ("drum_fm") > 0.5f && ! d.useSample;
-    if (d.fmOn)
-    {
-        struct FmCfg { float base, pDepth, pRate, natIdx, idxRate, natRatio, metalRatio, natFb, noiseMix; };
-        static const FmCfg cfg[8] = {
-            //  base   pDepth pRate  natIdx idxRate natRatio metalRatio natFb noiseMix
-            {   55.0f, 2.2f,  48.0f, 0.15f, 70.0f,  1.0f,    3.3f,      0.00f, 0.00f },  // 0 kick  - deep pitch sweep, clean->clangy
-            {  180.0f, 0.25f, 40.0f, 0.00f, 45.0f,  1.83f,   4.7f,      0.20f, 0.60f },  // 1 snare - parallel body (180 + 330Hz) + white-noise wires
-            {  120.0f, 1.1f,  26.0f, 0.20f, 40.0f,  1.0f,    2.7f,      0.00f, 0.00f },  // 2 tom   - deep swept sine -> metallic
-            { 1700.0f, 0.0f,  30.0f, 1.60f, 120.0f, 1.0f,    5.1f,      0.20f, 0.15f },  // 3 rim   - sharp inharmonic tick
-            { 1100.0f, 0.0f,  30.0f, 0.00f, 40.0f,  1.0f,    3.7f,      0.40f, 0.70f },  // 4 clap  - noise bursts (+ FM bite via FM knob)
-            { 8000.0f, 0.0f,  30.0f, 2.40f, 80.0f,  1.4f,    7.0f,      0.60f, 0.35f },  // 5 c.hat - bright inharmonic metal
-            { 7000.0f, 0.0f,  30.0f, 2.40f, 45.0f,  1.4f,    7.0f,      0.60f, 0.35f },  // 6 o.hat - same, longer
-            {  540.0f, 0.0f,  30.0f, 0.80f, 35.0f,  1.5f,    2.4f,      0.00f, 0.00f },  // 7 cowbell- twin-partial bell
-        };
-        const auto& c = cfg[juce::jlimit (0, 7, lane)];
-        // each FM knob can be moved PER TRIGGER by its own LFO: Sine (sampled from the free-running per-voice
-        // phase) or Sample&Hold (a fresh random each hit). modP returns the knob's value after modulation.
-        auto modP = [&] (const char* p) -> float
-        {
-            const juce::String base = juce::String (pfx[lane]) + "_" + p;
-            const float v     = getParam (base.toRawUTF8());
-            const float depth = getParam ((base + "_mod").toRawUTF8());
-            if (depth <= 0.001f) return v;
-            const int shape = (int) std::round (getParam ((base + "_lfo").toRawUTF8()));   // 0 Sine, 1 S&H
-            const float m = (shape == 0)
-                          ? std::sin (drumLfoPhase[juce::jlimit (0, 7, lane)] * juce::MathConstants<float>::twoPi)
-                          : (rng.nextFloat() * 2.0f - 1.0f);
-            return juce::jlimit (0.0f, 10.0f, v + depth * m);
-        };
-        const float fmA = modP ("fm")    / 10.0f;
-        const float met = modP ("metal") / 10.0f;
-        const float drv = modP ("drive") / 10.0f;
-        d.fmBase      = c.base * tuneP (lane) * detune;
-        d.fmRatio     = c.natRatio + met * (c.metalRatio - c.natRatio);
-        d.fmIndex     = c.natIdx + fmA * 3.5f;                       // FM knob deepens the modulation
-        d.fmIdxRate   = c.idxRate;
-        d.fmPEnvDepth = c.pDepth; d.fmPEnvRate = c.pRate;
-        d.fmFb        = juce::jlimit (0.0f, 0.95f, c.natFb + met * 0.30f + drv * 0.25f);  // METAL/DRIVE add grit
-        d.fmDrive     = drv;
-        d.fmNoise     = c.noiseMix;
-        d.phaseM      = 0.0; d.fmFbState = 0.0f;
-        d.hatSpread   = 1.0f + met * 0.6f;                  // METAL: oscillator clash (hats)
-        d.hatQ        = 1.0f + met * 3.0f + fmA * 1.0f;     // METAL/FM: filter resonance (hats + snare noise)
-        d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.hpz = 0.0f;
-
-        // HATS (c.hat / o.hat): alias-free metallic hat - noise-excited inharmonic bandpass resonators +
-        // high-passed noise sizzle. FM detunes the partials, METAL raises resonance/brightness, DRIVE grits.
-        d.fmHat = (lane == 5 || lane == 6);
-        if (d.fmHat)
-        {
-            d.fmRatio = tuneP (lane) * detune;              // reused as the hat tune multiplier
-            d.fmIndex = fmA * 3.5f;                         // FM: inharmonic detune amount
-            d.hatQ    = 1.0f + met * 3.0f;                  // METAL: resonance/brightness
-            d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.svfL3 = d.svfB3 = d.lp = d.hpz = 0.0f;   // reset hib/air state
-            for (int k = 0; k < 8; ++k) { d.hatS1[k] = 0.0f; d.hatS2[k] = 0.0f; }               // reset the TPT resonator bank
-        }
-        // RIM SHOT: a wood stick striking a metal rim = a sharp noise CRACK + a short, gritty inharmonic metal
-        // knock (two fast-damped resonances), not a clean ring. METAL lengthens/detunes the ring, FM adds bite.
-        d.fmRim = (lane == 3);
-        if (d.fmRim)
-        {
-            const float td = tuneP (3) * detune;
-            d.fmBase      = 905.0f * td;                     // mode 1 ~905 Hz (matched to the TR-707 rim)
-            d.fmRatio     = 1.71f * (1.0f + met * 0.35f);    // mode 2 ~1550 Hz (METAL widens inharmonic)
-            d.fmIndex     = fmA * 1.5f;                      // FM cross-mod (bite)
-            d.hatQ        = 1.0f + met * 2.0f;               // METAL: ring-length scale
-            d.fmDrive     = drv;
-            d.phase = d.phase2 = d.phaseM = 0.0; d.fmFbState = 0.0f;
-            d.hpz = d.lp = d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = d.svfL3 = d.svfB3 = 0.0f;   // modal + excitation-LP state
-        }
-        // COWBELL: the authentic 808 pair - two square oscillators at 800 Hz and 540 Hz through a bandpass.
-        // METAL detunes the pair wider (more clang), FM cross-modulates them (metallic), DRIVE saturates.
-        d.fmCow = (lane == 7);
-        if (d.fmCow)
-        {
-            const float td = tuneP (7) * detune;
-            d.fmBase  = 800.0f * td;                         // oscillator 1
-            d.fmRatio = 540.0f / 800.0f;                     // oscillator 2 as a ratio of osc 1 (0.675) - td cancels (no 0/0)
-            d.fmBase  *= (1.0f + met * 0.6f);                // METAL widens osc 1 up -> more clash
-            d.fmIndex = fmA * 2.0f;                          // FM cross-mod depth
-            d.hatQ    = 1.0f + met * 2.0f + fmA;             // bandpass resonance
-            d.fmDrive = drv;
-            d.phase = d.phase2 = 0.0; d.svfL1 = d.svfB1 = d.hpz = 0.0f;
-        }
-        // CLAP: a burst flam + diffuse room tail through a resonant bandpass. Fully elastic: FM sets the number
-        // of claps (1 -> a 12-hand crowd), METAL sets their spacing (tight flam -> slow clap), with humanizing
-        // jitter that grows as the crowd does, so it ranges from one person to an experimental scatter.
-        d.fmClap = (lane == 4);
-        if (d.fmClap)
-        {
-            d.svfL1 = d.svfB1 = d.hpz = 0.0f;
-            const int n = juce::jlimit (1, 12, 1 + (int) std::round (fmA * 11.0f));   // FM: 1 -> 12 claps
-            const float spacing = 0.005f + met * 0.085f;                             // METAL: 5 ms -> 90 ms apart
-            d.clapCount = n;
-            float tt = 0.0f;
-            for (int i = 0; i < n; ++i)
-            {
-                d.clapT[i] = tt;
-                const float jit = (i == 0) ? 0.0f : (rng.nextFloat() - 0.5f) * spacing * (n > 3 ? 0.6f : 0.25f);
-                tt += spacing + juce::jmax (0.0f, jit);
-            }
-        }
-    }
-    else { d.fmHat = false; d.fmClap = false; d.fmCow = false; d.fmRim = false; }
 }
 
 // CUSTOM-KIT layer: fire the lane's dropped sample on its own voice (parallel to the built-in kit).
@@ -455,31 +335,13 @@ void DigilordAudioProcessor::triggerCustom (int lane, float velocity)
     auto& cs = customSample[lane];
     if (cs.getNumSamples() <= 2) { cd.active = false; return; }   // empty lane -> nothing to layer
     static const char* pfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
-    const juce::String vp (pfx[lane]);
-    // CUSTOM layer has its OWN per-voice controls (independent of the base kit's drums)
-    const float D   = getParam ((vp + "_cust_decay").toRawUTF8());
-    const float vol = getParam ((vp + "_cust_vol").toRawUTF8()) / 10.0f;                 // VOL: sample level (no mixer)
-    const float tuneD = getParam ((vp + "_cust_tune").toRawUTF8());
-    const float tune = std::pow (2.0f, (juce::jlimit (0.0f, 10.0f, tuneD) - 5.0f) * 0.2f); // TUNE: +-1 octave playback pitch
+    const float D = getParam ((juce::String (pfx[lane]) + "_decay").toRawUTF8());
     const float tauMs = 15.0f * std::pow (2000.0f, juce::jlimit (0.0f, 10.0f, D) / 10.0f);
     cd = {}; cd.lane = lane; cd.active = true;
-    cd.amp = juce::jlimit (0.0f, 1.0f, velocity) * juce::jlimit (0.0f, 1.0f, vol);
-    cd.useSample = true; cd.isCustom = true; cd.sBuf = &cs; cd.sPos = 0.0;
-    cd.sRate = (float) (customRate[lane] / sampleRate) * juce::jlimit (0.25f, 4.0f, tune);
+    cd.amp = juce::jlimit (0.0f, 1.0f, velocity);
+    cd.useSample = true; cd.sBuf = &cs; cd.sPos = 0.0;
+    cd.sRate = (float) (customRate[lane] / sampleRate);
     cd.decRate = 1000.0f / tauMs;
-    cd.fmDrive = getParam ((vp + "_cust_drive").toRawUTF8()) / 10.0f;                     // DRIVE: saturation
-    // CUSTOM BOUNCE: per-lane retrigger from the custom bounce params
-    if (getParam ((vp + "_cust_bounce").toRawUTF8()) > 0.5f)
-    {
-        const float bt   = getParam ((vp + "_cust_bounce_time").toRawUTF8());
-        const bool  sync = getParam ((vp + "_cust_bounce_sync").toRawUTF8()) > 0.5f;
-        const bool  rev  = getParam ((vp + "_cust_bounce_rev").toRawUTF8())  > 0.5f;
-        const double q   = curStepSamples * 4.0;
-        cd.bounceCount = computeBounceGaps (q, bt, sync, rev, cd.bounceGaps);
-        cd.bounceIdx   = 0;
-        cd.bounceTimer = cd.bounceCount > 0 ? cd.bounceGaps[0] : 0.0;
-        cd.bounceRev   = rev;
-    }
 }
 
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
@@ -526,7 +388,6 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
         // DECAY envelope attached to the sample: turning DECAY down chokes it to silence
         const float env = (float) std::exp (-d.t * d.decRate);
         d.t += 1.0 / sr;
-        if (d.isCustom && d.fmDrive > 0.0f) s = std::tanh (s * (1.0f + d.fmDrive * 6.0f));   // CUSTOM DRIVE: sample saturation
         return s * d.amp * env;
     }
 
@@ -535,209 +396,6 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     auto noise = [&] { return rng.nextFloat() * 2.0f - 1.0f; };
     float out = 0.0f;
     const float env = (float) std::exp (-d.t * d.decRate);
-
-    // ---- FM KIT path: 2-operator FM with self-feedback, a fast index "ping" envelope, a carrier pitch
-    //      envelope, optional noise body, and a wavefold DRIVE stage. Replaces the analog voice when engaged. ----
-    if (d.fmHat)
-    {
-        // TR-606-MODELED hat (spectrum-matched to the user's 606 sample). The 606 open hat is a dense
-        // INHARMONIC partial cluster at 6.3-9.4 kHz with brightness to ~13 kHz and a long two-stage decay.
-        // 8 TPT (trapezoidal) state-variable bandpass resonators sit on that cluster - stable all the way to
-        // Nyquist (Chamberlin blows up that high). They are driven by CONTINUOUS NOISE at LOW Q, so they form
-        // a SMOOTH metallic wash (not sharp ringing tones that distort). METAL sharpens + sustains, FM detunes
-        // the partials, DRIVE saturates, DECAY sets the tail (closed=short / open=long).
-        static const float pf[8] = { 6300, 6800, 7300, 8000, 8700, 9400, 11000, 13200 };  // 606 partial cluster
-        static const float pg[8] = { 1.0f, 0.95f, 0.9f, 0.95f, 0.75f, 0.6f, 0.6f, 0.6f };
-        const float met  = juce::jlimit (0.0f, 1.0f, (d.hatQ - 1.0f) / 3.0f);    // 0..1 METAL amount
-        const float n    = noise();
-        const float tune = juce::jlimit (0.5f, 2.0f, (float) d.fmRatio);         // tune multiplier (set at trigger)
-        const float sprd = 1.0f + d.fmIndex * 0.03f;                             // FM: widen the inharmonic spread
-        const float Qr   = 22.0f + met * 28.0f;                                 // METAL: 22 -> 50 (clear metallic partials, still blended)
-        auto tptBP = [&] (float in, float fc, float Q, float& s1, float& s2) -> float   // stable-to-Nyquist bandpass
-        {
-            fc = juce::jlimit (200.0f, (float) sr * 0.49f, fc);
-            const float g = std::tan (juce::MathConstants<float>::pi * fc / (float) sr);
-            const float k = 1.0f / Q;
-            const float hp = (in - (k + g) * s1 - s2) / (1.0f + k * g + g * g);
-            const float bp = g * hp + s1; s1 = g * hp + bp;
-            const float lp = g * bp + s2; s2 = g * bp + lp;
-            return bp;
-        };
-        float metal = 0.0f;                                                      // continuous-noise excitation -> smooth
-        for (int k = 0; k < 8; ++k)
-            metal += tptBP (n, pf[k] * tune * (k >= 3 ? sprd : 1.0f), Qr, d.hatS1[k], d.hatS2[k]) * pg[k];
-        metal *= 0.5f;
-        const float hiss = tptBP (n, 12500.0f, 1.3f, d.svfL1, d.svfB1);          // bright sizzle band
-        d.lp += 0.5f * (n - d.lp); const float air = n - d.lp;                   // broadband air
-        float sig = metal * (0.85f + met * 0.4f) + hiss * 0.4f + air * 0.22f;
-        if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
-        // two-stage decay (606 character): a fast front + a long tail. DECAY (decRate) scales the tail; METAL
-        // stretches it a touch more. closed hat = fast decRate -> short; open hat = slow decRate -> long.
-        const float rFast = juce::jmax ((float) d.decRate * 1.4f, 20.0f);
-        const float rSlow = (float) d.decRate * (0.5f - met * 0.28f);
-        const float env   = 0.5f * std::exp (-(float) d.t * rFast) + 0.6f * std::exp (-(float) d.t * rSlow);
-        out = std::tanh (sig * env * 0.5f);                                      // gentle soft-limit: healthy body, peaks rounded (no hard-clip distortion)
-        if (d.t < 0.0010) out += n * 0.35f * (float) (1.0 - d.t / 0.0010);       // soft attack
-        d.t += 1.0 / sr;
-        if (env < 0.0006f) d.active = false;
-        return juce::jlimit (-1.0f, 1.0f, out * d.amp);
-    }
-    if (d.fmClap)
-    {
-        // TR-808-style CLAP: white noise through a resonant bandpass (~1 kHz) + high-pass, amplitude-shaped by
-        // a sharp spike at EACH stored burst time (count + spacing set by FM/METAL at trigger), then a diffuse
-        // room tail after the last burst (length follows DECAY). DRIVE saturates.
-        float n = noise();
-        const float fcC  = 950.0f + (d.hatQ - 1.0f) * 300.0f;                          // METAL lifts the band
-        const float f    = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fcC / (float) sr));
-        const float qC   = juce::jlimit (0.20f, 0.9f, 0.85f - (d.hatQ - 1.0f) * 0.10f);
-        const float bpf  = n - d.svfL1 - qC * d.svfB1;
-        d.svfB1 += f * bpf; d.svfL1 += f * d.svfB1;
-        float bp = d.svfB1;
-        d.hpz += 0.03f * (bp - d.hpz); bp -= d.hpz;
-        const float t = (float) d.t;
-        float env = 0.0f;
-        for (int i = 0; i < d.clapCount; ++i)
-        { const float dt = t - d.clapT[i]; if (dt >= 0.0f) env = juce::jmax (env, std::exp (-dt * 300.0f)); }
-        const float lastT = d.clapCount > 0 ? d.clapT[d.clapCount - 1] : 0.0f;
-        const float tailRate = juce::jlimit (5.0f, 45.0f, d.decRate * 0.7f);
-        if (t > lastT) env = juce::jmax (env, std::exp (-(t - lastT) * tailRate) * 0.85f);
-        float sig = bp * env;
-        if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
-        out = sig * 2.1f;
-        d.t += 1.0 / sr;
-        if (t > lastT + 0.004f && env < 0.0008f) d.active = false;
-        return juce::jlimit (-1.0f, 1.0f, out * d.amp);
-    }
-    if (d.fmRim)
-    {
-        // RIM SHOT: bright noise CRACK (stick contact) + a woody low knock + a gritty inharmonic metal ring,
-        // all very short so it reads as wood-on-metal, not a sustained glassy tone. FM bites, DRIVE roughens.
-        // PHYSICAL-MODELING rim: a sharp NOISE IMPULSE (the wooden stick striking) EXCITES two inharmonic modal
-        // RESONATORS (the metal hoop) at ~455 + ~1667 Hz. Noise-excited resonance reads as STRUCK, not a pure
-        // (glassy) sine. Raw stick noise is blended in up front, then a saturating VCA + high-pass. METAL opens
-        // the resonators (longer metallic ring), FM detunes the upper mode, DRIVE saturates.
-        const float t = (float) d.t;
-        const float ring = d.hatQ;                                                     // METAL: 1..3 -> longer ring
-        float exc = noise() * std::exp (-t * 500.0f);                                  // stick knock
-        d.lp += 0.34f * (exc - d.lp); exc = d.lp;                                       // roll the stick noise off (~2.8 kHz) - not harsh
-        const float qr  = juce::jlimit (0.06f, 0.45f, 0.22f / ring);                    // damping (METAL lowers -> longer)
-        auto reson = [&] (float in, float fc, float& lo, float& bp)
-        {
-            const float f = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
-            const float hpf = in - lo - qr * bp; bp += f * hpf; lo += f * bp; return bp;
-        };
-        const float r1 = reson (exc, (float) d.fmBase, d.svfL1, d.svfB1);              // ~905 Hz mode
-        const float r2 = reson (exc, (float) (d.fmBase * d.fmRatio), d.svfL2, d.svfB2); // ~1550 Hz mode (dominant)
-        const float r3 = reson (exc, (float) (d.fmBase * 2.5f), d.svfL3, d.svfB3);      // ~2250 Hz mode
-        float sig = exc * 0.22f + r1 * 0.85f + r2 * 1.0f + r3 * 0.4f;                   // 1550 mode forward, like the 707
-        sig = std::tanh (sig * (2.6f + d.fmDrive * 6.0f));                              // saturating VCA -> woody bite
-        d.hpz += 0.035f * (sig - d.hpz); sig -= d.hpz;                                  // ~270 Hz high-pass
-        out = sig * env * 1.3f;
-        d.t += 1.0 / sr;
-        if (env < 0.0008f) d.active = false;
-        return juce::jlimit (-1.0f, 1.0f, out * d.amp);
-    }
-    if (d.fmCow)
-    {
-        // TR-808 COWBELL: two square oscillators (800 Hz + 540 Hz) summed through a bandpass. Their inharmonic
-        // ratio gives the metallic clang. FM lets osc-1 phase-modulate osc-2; METAL widens + sharpens; DRIVE bites.
-        const double f1 = (double) d.fmBase;
-        const double f2 = f1 * (double) d.fmRatio;
-        const float sq1 = (d.phase  - std::floor (d.phase))  < 0.5 ? 1.0f : -1.0f;
-        float pm = d.phase2 + (double) (d.fmIndex * sq1 * 0.15f);                 // FM cross-mod (knob)
-        const float sq2 = (pm - std::floor (pm)) < 0.5 ? 1.0f : -1.0f;
-        float mix = (sq1 + sq2) * 0.5f;
-        d.phase += f1 / sr; d.phase2 += f2 / sr;
-        // bandpass ~2640 Hz (the cowbell's voice) + light high-pass
-        const float q   = juce::jlimit (0.2f, 1.2f, 1.2f / juce::jmax (0.6f, d.hatQ));
-        const float fc  = 2640.0f;
-        const float f   = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
-        const float hp  = mix - d.svfL1 - q * d.svfB1; d.svfB1 += f * hp; d.svfL1 += f * d.svfB1;
-        float bp = d.svfB1;
-        d.hpz += 0.015f * (bp - d.hpz); bp -= d.hpz;
-        // sharp attack, exp body decay
-        float sig = bp * env;
-        if (d.t < 0.0012) sig += (sq1 * 0.5f) * (float) (1.0 - d.t / 0.0012) * env;  // attack click
-        if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
-        out = sig * 2.2f;
-        d.t += 1.0 / sr;
-        if (env < 0.0008f) d.active = false;
-        return juce::jlimit (-1.0f, 1.0f, out * d.amp);
-    }
-    if (d.fmOn && d.lane == 1)
-    {
-        // TR-808 SNARE (per the user's Operator recipe). PARALLEL (not FM-crossed) structure: two clean sine
-        // BODY oscillators - a low ~180 Hz (-3 dB, ~130 ms) + a ~330 Hz overtone (-6 dB, ~90 ms) - carry the
-        // weight/punch; a fuller WHITE-NOISE layer (own ~200 ms "snappy" decay, only a light sub-cut - not the
-        // old thin 2.9 kHz band) is the wires; a short +24 st PITCH SNAP gives the drumhead click; a ~130 Hz
-        // high-pass trims rumble. SNAPPY (fmNoise)=wire level, DECAY=length, FM adds bite, DRIVE saturates.
-        const float t  = (float) d.t;
-        // DECAY sets the WIRE tail length (the 808 "Snappy"); the BODY keeps its own fixed punchy decay so there
-        // is always a solid pitched thump (substance) no matter where SNAPPY/DECAY sit.
-        const float wireDec = juce::jlimit (6.0f, 60.0f, (float) d.decRate * 0.5f);
-        // PITCH SNAP: +24 st (x4) peak, ~18 ms decay -> the initial drumhead click, routed to both bodies
-        const double pEnv = 1.0 + 3.0 * std::exp (-d.t * 55.0);
-        const double f1 = (double) d.fmBase * pEnv;                              // ~180 Hz low body
-        const double f2 = (double) d.fmBase * (double) d.fmRatio * pEnv;         // ~330 Hz high body
-        float mod = (float) std::sin (TWO_PI * d.phaseM + (double) (d.fmFb * d.fmFbState));
-        d.fmFbState = 0.5f * mod + 0.5f * d.fmFbState;
-        const float idx = d.fmIndex * (0.3f + 0.7f * (float) std::exp (-d.t * (double) d.fmIdxRate));  // 0 at FM knob 0 -> clean parallel
-        const float o1 = (float) std::sin (TWO_PI * d.phase  + (double) (idx * mod));
-        const float o2 = (float) std::sin (TWO_PI * d.phase2 + (double) (idx * mod * 0.7f));
-        d.phase += f1 / sr; d.phase2 += f2 / sr; d.phaseM += f2 / sr;
-        const float eA = std::exp (-t * 30.0f);                                 // Osc A ~130 ms (fixed body punch)
-        const float eB = std::exp (-t * 46.0f);                                 // Osc B ~90 ms
-        float body = o1 * 1.1f * eA + o2 * 0.65f * eB;                          // low body forward (weight/punch)
-        body = std::tanh (body * 2.0f);                                        // substance / harmonics
-        // snare wires: white noise BAND-LIMITED to a full mid band (~250 Hz HP, ~9 kHz LP) so it is thick, not
-        // thin/hissy. Own decay = SNAPPY. Level = SNAPPY knob.
-        const float n = noise();
-        d.svfL1 += 0.035f * (n - d.svfL1);          float wires = n - d.svfL1;   // HP ~250 Hz
-        d.svfL2 += 0.55f  * (wires - d.svfL2);       wires = d.svfL2;            // LP ~9 kHz (tame hiss)
-        const float eC = std::exp (-t * wireDec);
-        float sig = body * 1.15f + wires * (0.4f + d.fmNoise * 0.6f) * eC;       // body prominent; wires on top
-        if (t < 0.006f) sig += (n * 0.5f + o1 * 0.7f) * std::exp (-t * 500.0f) * 1.3f;   // transient SNAP (crack/punch)
-        d.hpz += 0.018f * (sig - d.hpz); sig -= d.hpz;                         // ~130 Hz sub-cut high-pass
-        if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
-        out = sig * 0.7f;
-        d.t += 1.0 / sr;
-        if (juce::jmax (eA, eC) < 0.0008f) d.active = false;
-        return juce::jlimit (-1.0f, 1.0f, out * d.amp);
-    }
-    if (d.fmOn)
-    {
-        const double pEnv = 1.0 + (double) d.fmPEnvDepth * std::exp (-d.t * (double) d.fmPEnvRate);
-        const double fCar = (double) d.fmBase * pEnv;
-        const double fMod = fCar * (double) d.fmRatio;
-        float mod = (float) std::sin (TWO_PI * d.phaseM + (double) (d.fmFb * d.fmFbState));  // self-feedback -> grit/noise
-        d.fmFbState = 0.5f * mod + 0.5f * d.fmFbState;                // smoothed feedback (Opal): keeps high FB usable, not screaming
-        // anti-alias (Opal n_factor): ease the modulation depth off as the carrier climbs, so cranked FM/METAL
-        // stays smooth at high pitch instead of spraying digital aliasing.
-        const float nf = juce::jlimit (0.0f, 1.3f, 20.0f * std::pow (juce::jmax (0.0f, 0.5f - (float) (fMod / sr)), 4.0f));
-        const float idxEnv = d.fmIndex * (0.3f + 0.7f * (float) std::exp (-d.t * (double) d.fmIdxRate));
-        float car = (float) std::sin (TWO_PI * d.phase + (double) (idxEnv * mod * nf));
-        d.phase  += fCar / sr;
-        d.phaseM += fMod / sr;
-        if (d.fmDrive > 0.0f)                                         // DRIVE: wavefold then saturate
-        {
-            car = (float) std::sin ((double) car * (1.0 + (double) d.fmDrive * 4.0));
-            car = std::tanh (car * (1.0f + d.fmDrive * 1.5f));
-        }
-        float sig = car;
-        if (d.fmNoise > 0.0f)                                         // noise body (snare/clap/hats), high-passed
-        {
-            float n = noise(); d.lp += 0.5f * (n - d.lp); float hp = n - d.lp;
-            sig = car * (1.0f - d.fmNoise) + hp * d.fmNoise;
-        }
-        // mallet/beater attack click for the membrane drums (kick + tom) so they read as struck
-        if ((d.lane == 0 || d.lane == 2) && d.t < 0.0025)
-            sig += noise() * (d.lane == 0 ? 0.4f : 0.3f) * (float) (1.0 - d.t / 0.0025);
-        out = sig * env;
-        d.t += 1.0 / sr;
-        if (env < 0.0008f) d.active = false;
-        return out * d.amp;
-    }
 
     switch (d.lane)
     {
@@ -933,12 +591,6 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
       s.setProperty ("drumRatchet", r, nullptr); }
     { juce::String d; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) d += customGrid[l][st].load() ? '1' : '0';
       s.setProperty ("customGrid", d, nullptr); }
-    // MEM automation (tune/decay per step per lane)
-    { juce::String h, tv, dv;
-      for (int l = 0; l < 8; ++l) h += drumAutoHas[l].load() ? '1' : '0';
-      for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st)
-          { tv += juce::String (drumTuneAuto[l][st].load(), 2) + ","; dv += juce::String (drumDecayAuto[l][st].load(), 2) + ","; }
-      s.setProperty ("drumAutoHas", h, nullptr); s.setProperty ("drumTuneAuto", tv, nullptr); s.setProperty ("drumDecayAuto", dv, nullptr); }
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
       s.setProperty ("smpGrid", d, nullptr); }
     for (int v = 0; v < 5; ++v)
@@ -968,14 +620,6 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
     { const juce::String r = s.getProperty ("drumRatchet").toString();   // per-step ratchet (absent in old saves -> single)
       for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st)
           drumRatchet[l][st].store (r.length() >= 8 * kSteps ? juce::jlimit (1, 8, r[l * kSteps + st] - '0') : 1); }
-    // MEM automation restore
-    { const juce::String h = s.getProperty ("drumAutoHas").toString();
-      auto tv = juce::StringArray::fromTokens (s.getProperty ("drumTuneAuto").toString(), ",", "");
-      auto dv = juce::StringArray::fromTokens (s.getProperty ("drumDecayAuto").toString(), ",", "");
-      for (int l = 0; l < 8; ++l) { drumAutoHas[l].store (h.length() >= 8 && h[l] == '1');
-          for (int st = 0; st < kSteps; ++st) { const int idx = l * kSteps + st;
-              drumTuneAuto[l][st].store (idx < tv.size() ? tv[idx].getFloatValue() : 5.0f);
-              drumDecayAuto[l][st].store (idx < dv.size() ? dv[idx].getFloatValue() : 5.0f); } } }
     { const juce::String d = s.getProperty ("customGrid").toString();   // CUSTOM-KIT layer (absent in old saves -> cleared)
       for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) customGrid[l][st].store (d.length() >= 8 * kSteps && d[l * kSteps + st] == '1' ? 1 : 0); }
     if (s.hasProperty ("smpGrid"))
@@ -2272,30 +1916,28 @@ int DigilordAudioProcessor::euclidOnsets (float density01)
 
 // Fill one drum lane with an evenly-distributed Euclidean rhythm over ONE measure (16 steps),
 // repeated identically across both measures of the 32-step grid. The encoder picks 1..16 onsets.
-void DigilordAudioProcessor::fillEuclidLane (int lane, float density, bool custom)
+void DigilordAudioProcessor::fillEuclidLane (int lane, float density)
 {
-    auto put = [&] (int s, int v) { if (custom) customGrid[lane][s].store (v); else drumGrid[lane][s].store (v); };
     const int d = 16;                                    // always one measure, both measures identical
     const int e = euclidOnsets (density);                // 1..16 onsets
     for (int s = 0; s < kSteps; ++s)
     {
         const int f = ((s % d) + d) % d;
-        put (s, ((f * e) % d < e) ? 1 : 0);
+        drumGrid[lane][s].store (((f * e) % d < e) ? 1 : 0);
     }
 }
 
 // NORMAL density fill: place round(density*N) hits by metric priority (downbeats first).
-void DigilordAudioProcessor::fillDensityLane (int lane, float density, bool custom)
+void DigilordAudioProcessor::fillDensityLane (int lane, float density)
 {
-    auto put = [&] (int s, int v) { if (custom) customGrid[lane][s].store (v); else drumGrid[lane][s].store (v); };
     const int n = juce::jlimit (1, kSteps, uiDrumPatLen.load());
     const int k = juce::jlimit (0, n, (int) std::round (juce::jlimit (0.0f, 1.0f, density) * n));
     auto wt = [] (int s) { return (s % 16 == 0) ? 0 : (s % 8 == 0) ? 1 : (s % 4 == 0) ? 2 : (s % 2 == 0) ? 3 : 4; };
     std::array<int, (size_t) kSteps> ord {};
     for (int s = 0; s < n; ++s) ord[(size_t) s] = s;
     std::stable_sort (ord.begin(), ord.begin() + n, [&] (int a, int b) { return wt (a) < wt (b); });
-    for (int s = 0; s < kSteps; ++s) put (s, 0);
-    for (int i = 0; i < k; ++i) put (ord[(size_t) i], 1);
+    for (int s = 0; s < kSteps; ++s) drumGrid[lane][s].store (0);
+    for (int i = 0; i < k; ++i) drumGrid[lane][ord[(size_t) i]].store (1);
 }
 
 dlsample::Params DigilordAudioProcessor::sampleParams() const
@@ -2636,18 +2278,9 @@ void DigilordAudioProcessor::triggerStep (int s)
         const float v   = baseVel + accent * (scheme[ls % 4] - baseVel);
         const float vel = juce::jlimit (0.0f, 1.0f, v / 127.0f);
         // CUSTOM-KIT layer (purple): independent triggers that play the dropped sample ON TOP of the
-        // built-in grid - both sounds play. Fires from its OWN grid with its OWN length + accent.
-        if (laneEnabled && uiCustomKit.load())
-        {
-            static const char* custLen[8] = { "kick_cust_length","snare_cust_length","midtom_cust_length","rim_cust_length",
-                                              "clap_cust_length","chat_cust_length","ohat_cust_length","cowbell_cust_length" };
-            const int   clen = juce::jmin (patLen, juce::jlimit (1, kSteps, (int) std::round (getParam (custLen[lane]))));
-            const int   cls  = (int) (((seqAbs % clen) + clen) % clen);
-            const float cacc = getParam ("drum_cust_accent") * 0.1f;
-            const float cv   = baseVel + cacc * (scheme[cls % 4] - baseVel);
-            if (customGrid[lane][cls].load())
-                triggerCustom (lane, juce::jlimit (0.0f, 1.0f, cv / 127.0f));
-        }
+        // built-in grid - both sounds play. Fires from its own grid, regardless of the red triggers.
+        if (laneEnabled && uiCustomKit.load() && customGrid[lane][ls].load())
+            triggerCustom (lane, vel);
         if (! drumGrid[lane][ls].load()) continue;
         if (! laneEnabled) continue;
         triggerDrum (lane, vel);
@@ -2741,33 +2374,6 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     buffer.clear();
     drumMidiBuf.clear();                               // collects this block's drum MIDI
     updateKeyDetection();                              // refresh detected key/scale from the entered notes
-
-    // advance each voice's FM-mod LFO phase (free-running; sampled at trigger time by triggerDrum)
-    {
-        static const char* lfpfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
-        const double dt = (double) numSamples / juce::jmax (1.0, sampleRate);
-        const float bpm = juce::jlimit (20.0f, 300.0f, uiTempo.load() > 1.0f ? uiTempo.load() : 120.0f);
-        for (int v = 0; v < 8; ++v)
-        {
-            const juce::String base (lfpfx[v]);
-            float rate;                                               // LFO rate in Hz
-            if (getParam ((base + "_mod_sync").toRawUTF8()) > 0.5f)
-            {
-                // SYNC: the knob position picks a clock division; the LFO cycles once per division, tempo-locked
-                static const float beats[6] = { 4.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f };   // 1/1 1/2 1/4 1/8 1/16 1/32
-                const float raw  = getParam ((base + "_mod_rate").toRawUTF8());
-                const float norm = (raw - 0.05f) / (20.0f - 0.05f);
-                const int   idx  = juce::jlimit (0, 5, (int) std::round (norm * 5.0f));
-                rate = (bpm / 60.0f) / beats[idx];
-            }
-            else
-            {
-                rate = juce::jlimit (1.0f, 20.0f, std::round (getParam ((base + "_mod_rate").toRawUTF8())));   // Hz, no decimal
-            }
-            drumLfoPhase[v] += (float) (rate * dt);
-            drumLfoPhase[v] -= std::floor (drumLfoPhase[v]);
-        }
-    }
 
     // --- load the SAMPLE voice's sample if the UI changed it ---
     {
@@ -2960,41 +2566,23 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         static const char* eDens[8] = { "kick_density","snare_density","midtom_density","rim_density",
                                         "clap_density","chat_density","ohat_density","cowbell_density" };
-        static const char* cDens[8] = { "kick_cust_density","snare_cust_density","midtom_cust_density","rim_cust_density",
-                                        "clap_cust_density","chat_cust_density","ohat_cust_density","cowbell_cust_density" };
+        const bool eucOn = getParam ("drums_euclid") > 0.5f;
         const int  al = uiActiveDrum.load();
         const int  eLen = juce::jlimit (1, kSteps, uiDrumPatLen.load());
         if (al >= 0 && al < 8)
         {
-            if (uiCustomKit.load())   // CUSTOM mode: DENSITY/EUC generate the CUSTOM (purple) grid, from custom params
+            const float d = getParam (eDens[al]) * 0.1f;                       // DENSITY 0..10 -> 0..1
+            const bool eucJustOn = eucOn && ! eucPrev;
+            const bool densChanged = (al == eucLanePrev) && std::abs (d - eucDensActivePrev) > 0.0015f;
+            const bool lenChanged  = (al == eucLanePrev) && (eLen != eucLenPrev);
+            if (eucJustOn || densChanged || lenChanged)
             {
-                const bool eucOn = getParam ("drums_cust_euclid") > 0.5f;
-                const float d = getParam (cDens[al]) * 0.1f;
-                const bool eucJustOn = eucOn && ! cEucPrev;
-                const bool densChanged = (al == cEucLanePrev) && std::abs (d - cEucDensPrev) > 0.0015f;
-                const bool lenChanged  = (al == cEucLanePrev) && (eLen != cEucLenPrev);
-                if (eucJustOn || densChanged || lenChanged)
-                {
-                    if (eucOn) fillEuclidLane (al, d, true);
-                    else       fillDensityLane (al, d, true);
-                }
-                cEucDensPrev = d; cEucLanePrev = al; cEucLenPrev = eLen; cEucPrev = eucOn;
+                if (eucOn) fillEuclidLane (al, d);
+                else       fillDensityLane (al, d);
             }
-            else
-            {
-                const bool eucOn = getParam ("drums_euclid") > 0.5f;
-                const float d = getParam (eDens[al]) * 0.1f;                       // DENSITY 0..10 -> 0..1
-                const bool eucJustOn = eucOn && ! eucPrev;
-                const bool densChanged = (al == eucLanePrev) && std::abs (d - eucDensActivePrev) > 0.0015f;
-                const bool lenChanged  = (al == eucLanePrev) && (eLen != eucLenPrev);
-                if (eucJustOn || densChanged || lenChanged)
-                {
-                    if (eucOn) fillEuclidLane (al, d);
-                    else       fillDensityLane (al, d);
-                }
-                eucDensActivePrev = d; eucLanePrev = al; eucLenPrev = eLen; eucPrev = eucOn;
-            }
+            eucDensActivePrev = d; eucLanePrev = al; eucLenPrev = eLen;
         }
+        eucPrev = eucOn;
     }
 
     // RUN/PLAY arms the device; the host transport gates it. In a host it runs
@@ -3314,7 +2902,6 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         for (int l = 0; l < 8; ++l)
         {
             float s = renderDrum (drums[l]) + renderDrum (drumsCustom[l]);   // built-in + CUSTOM-KIT layer
-            if (! std::isfinite (s)) { s = 0.0f; drums[l].active = false; drumsCustom[l].active = false; }   // FM-safety: never let a NaN/Inf poison the master bus
             if (s != 0.0f)
             {
                 s = std::tanh (s * drive) / driveNorm;
