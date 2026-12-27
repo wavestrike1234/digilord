@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.387  2026-12-26"
+#define DL_BUILD "v10.388  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1438,6 +1438,22 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
         };
         c.slider.updateText();
     }
+    // FM LFO RATE: in SYNC mode the knob reads a clock division (1/1 .. 1/32); in Hz mode an integer Hz (no decimal)
+    if (juce::String (dlp::PARAMS[c.def].id).endsWith ("_mod_rate"))
+    {
+        const juce::String vp = juce::String (dlp::PARAMS[c.def].id).dropLastCharacters (9);   // strip "_mod_rate"
+        c.slider.textFromValueFunction = [this, vp] (double v) -> juce::String
+        {
+            if (proc.getParam ((vp + "_mod_sync").toRawUTF8()) > 0.5f)
+            {
+                static const char* dv[6] = { "1/1", "1/2", "1/4", "1/8", "1/16", "1/32" };
+                const double norm = (v - 0.05) / (20.0 - 0.05);
+                return dv[juce::jlimit (0, 5, (int) std::round (norm * 5.0))];
+            }
+            return juce::String (juce::jlimit (1, 20, (int) std::round (v))) + " Hz";
+        };
+        c.slider.updateText();
+    }
     // Juno ENV encoders (ATTACK/DECAY/SUSTAIN/RELEASE) + VCF ENV read on a 0-10 scale
     {
         const juce::String pid (dlp::PARAMS[c.def].id);
@@ -2485,7 +2501,15 @@ void DigilordAudioProcessorEditor::resized()
             fmCol (C[0], "_fm",    "FM");
             fmCol (C[1], "_metal", "METAL");
             fmCol (C[2], "_drive", "DRIVE");
-            placeCtl (fid ("_mod_rate"), slot (C[3], 0, 3), "MOD RATE");
+            placeCtl (fid ("_mod_rate"), slot (C[3], 0, 3), "LFO");
+            // SYNC / Hz switch for the LFO rate (row 1): SYNC = clock division, Hz = integer Hz
+            { const int bi = fid ("_mod_sync");
+              if (bi >= 0) { auto* cb = &ctls[bi]->button;
+                  cb->setButtonText (cb->getToggleState() ? "SYNC" : "Hz");
+                  cb->onClick = [this, cb] { cb->setButtonText (cb->getToggleState() ? "SYNC" : "Hz");
+                      for (auto* c : ctls) if (juce::String (dlp::PARAMS[c->def].id).endsWith ("_mod_rate")) c->slider.updateText();
+                      repaint(); };
+                  cb->setBounds (slot (C[3], 1, 3).reduced (4, 8).withSizeKeepingCentre (juce::jmin (C[3].getWidth() - 6, 64), 20)); } }
             // FM KIT global engage sits under the rate knob
             { const int bi = byId ("drum_fm");
               if (bi >= 0) { auto* cb = &ctls[bi]->button; cb->setButtonText ("FM KIT");

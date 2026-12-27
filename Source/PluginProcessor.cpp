@@ -405,7 +405,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         {
             const float td = tuneP (7) * detune;
             d.fmBase  = 800.0f * td;                         // oscillator 1
-            d.fmRatio = 540.0f * td / (800.0f * td);         // oscillator 2 as a ratio of osc 1 (0.675)
+            d.fmRatio = 540.0f / 800.0f;                     // oscillator 2 as a ratio of osc 1 (0.675) - td cancels (no 0/0)
             d.fmBase  *= (1.0f + met * 0.6f);                // METAL widens osc 1 up -> more clash
             d.fmIndex = fmA * 2.0f;                          // FM cross-mod depth
             d.hatQ    = 1.0f + met * 2.0f + fmA;             // bandpass resonance
@@ -2684,9 +2684,24 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         static const char* lfpfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
         const double dt = (double) numSamples / juce::jmax (1.0, sampleRate);
+        const float bpm = juce::jlimit (20.0f, 300.0f, uiTempo.load() > 1.0f ? uiTempo.load() : 120.0f);
         for (int v = 0; v < 8; ++v)
         {
-            const float rate = getParam ((juce::String (lfpfx[v]) + "_mod_rate").toRawUTF8());
+            const juce::String base (lfpfx[v]);
+            float rate;                                               // LFO rate in Hz
+            if (getParam ((base + "_mod_sync").toRawUTF8()) > 0.5f)
+            {
+                // SYNC: the knob position picks a clock division; the LFO cycles once per division, tempo-locked
+                static const float beats[6] = { 4.0f, 2.0f, 1.0f, 0.5f, 0.25f, 0.125f };   // 1/1 1/2 1/4 1/8 1/16 1/32
+                const float raw  = getParam ((base + "_mod_rate").toRawUTF8());
+                const float norm = (raw - 0.05f) / (20.0f - 0.05f);
+                const int   idx  = juce::jlimit (0, 5, (int) std::round (norm * 5.0f));
+                rate = (bpm / 60.0f) / beats[idx];
+            }
+            else
+            {
+                rate = juce::jlimit (1.0f, 20.0f, std::round (getParam ((base + "_mod_rate").toRawUTF8())));   // Hz, no decimal
+            }
             drumLfoPhase[v] += (float) (rate * dt);
             drumLfoPhase[v] -= std::floor (drumLfoPhase[v]);
         }
@@ -3219,6 +3234,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         for (int l = 0; l < 8; ++l)
         {
             float s = renderDrum (drums[l]) + renderDrum (drumsCustom[l]);   // built-in + CUSTOM-KIT layer
+            if (! std::isfinite (s)) { s = 0.0f; drums[l].active = false; drumsCustom[l].active = false; }   // FM-safety: never let a NaN/Inf poison the master bus
             if (s != 0.0f)
             {
                 s = std::tanh (s * drive) / driveNorm;
