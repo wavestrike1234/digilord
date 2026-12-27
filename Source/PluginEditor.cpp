@@ -219,6 +219,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
     if (auto* e = std::getenv ("DL_DRUM"))  { activeDrum = juce::jlimit (0, 8, atoi (e)); proc.uiActiveDrum.store (activeDrum); }  // render harness helper
     if (auto* e = std::getenv ("DL_SMPSCROLL")) smpRowScroll = atoi (e);
+    if (std::getenv ("DL_FMVIEW")) { drumFmView = true; fmViewBtn.setToggleState (true, juce::dontSendNotification); }  // render harness: FM panel
     if (std::getenv ("DL_VINYL")) { showScratch = true; scratchSlide = 1.0f; }            // render harness: force vinyl deck
     if (std::getenv ("DL_DRYMUTE")) { for (int ch = 0; ch < 8; ++ch) { proc.chanDryMute[ch].store (true);   // render harness: drums dry-muted (purple)
         if (auto* p = proc.apvts.getParameter (juce::String ("mixer_") + kEdMixBase[ch] + "_mute")) p->setValueNotifyingHost (1.0f); } }
