@@ -81,14 +81,15 @@ static float render(Voice&v){
     if(v.fmRim){
         float t=(float)v.t; float ring=v.hatQ;
         double fA=(double)v.fmBase, fB=fA*(double)v.fmRatio;
-        float oscA=(float)std::sin(TWO_PI*v.phase)*std::exp(-t*95.0f/ring);
-        float mod=(float)std::sin(TWO_PI*v.phaseM);
-        float oscB=(float)std::sin(TWO_PI*v.phase2+(double)(v.fmIndex*mod))*std::exp(-t*150.0f/ring);
-        v.phase+=fA/SR; v.phase2+=fB/SR; v.phaseM+=fB/SR;
-        float sig=oscA*0.8f+oscB*0.7f;
-        sig=std::tanh(sig*(2.3f+v.fmDrive*6.0f));
+        float exc=noise()*std::exp(-t*600.0f);
+        float qr=std::max(0.08f,std::min(0.5f,0.35f/ring));
+        auto reson=[&](float in,float fc,float&lo,float&bp){ float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fc/SR));
+            float hp=in-lo-qr*bp; bp+=f*hp; lo+=f*bp; return bp; };
+        float r1=reson(exc,(float)fA,v.svfL1,v.svfB1), r2=reson(exc,(float)fB,v.svfL2,v.svfB2);
+        float sig=exc*0.5f+r1*0.9f+r2*0.8f;
+        sig=std::tanh(sig*(2.8f+v.fmDrive*6.0f));
         v.hpz+=0.033f*(sig-v.hpz); sig-=v.hpz;
-        float o=sig*env; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
+        float o=sig*env*1.2f; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
     if(v.fmCow){

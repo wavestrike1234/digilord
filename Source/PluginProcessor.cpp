@@ -395,7 +395,8 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
             d.fmIndex     = fmA * 1.5f;                      // FM cross-mod (bite)
             d.hatQ        = 1.0f + met * 2.0f;               // METAL: ring-length scale
             d.fmDrive     = drv;
-            d.phase = d.phase2 = d.phaseM = 0.0; d.fmFbState = 0.0f; d.hpz = 0.0f;
+            d.phase = d.phase2 = d.phaseM = 0.0; d.fmFbState = 0.0f;
+            d.hpz = d.svfL1 = d.svfB1 = d.svfL2 = d.svfB2 = 0.0f;   // modal resonator state
         }
         // COWBELL: the authentic 808 pair - two square oscillators at 800 Hz and 540 Hz through a bandpass.
         // METAL detunes the pair wider (more clang), FM cross-modulates them (metallic), DRIVE saturates.
@@ -583,22 +584,25 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     {
         // RIM SHOT: bright noise CRACK (stick contact) + a woody low knock + a gritty inharmonic metal ring,
         // all very short so it reads as wood-on-metal, not a sustained glassy tone. FM bites, DRIVE roughens.
-        // two decaying inharmonic SINE oscillators (bridged-T: 455 Hz + 1667 Hz), summed through a SATURATING
-        // VCA (the harmonic clipping IS the woody bite) and a high-pass. Instant attack, tight RC decay. No
-        // pitch envelope - that was the "laser". METAL lengthens the ring + detunes; FM cross-mods; DRIVE saturates harder.
+        // PHYSICAL-MODELING rim: a sharp NOISE IMPULSE (the wooden stick striking) EXCITES two inharmonic modal
+        // RESONATORS (the metal hoop) at ~455 + ~1667 Hz. Noise-excited resonance reads as STRUCK, not a pure
+        // (glassy) sine. Raw stick noise is blended in up front, then a saturating VCA + high-pass. METAL opens
+        // the resonators (longer metallic ring), FM detunes the upper mode, DRIVE saturates.
         const float t = (float) d.t;
         const float ring = d.hatQ;                                                     // METAL: 1..3 -> longer ring
-        const double fA = (double) d.fmBase;
-        const double fB = fA * (double) d.fmRatio;
-        float oscA = (float) std::sin (TWO_PI * d.phase)  * std::exp (-t * 95.0f / ring);     // 455 Hz body
-        float mod  = (float) std::sin (TWO_PI * d.phaseM);
-        float oscB = (float) std::sin (TWO_PI * d.phase2 + (double) (d.fmIndex * mod))
-                     * std::exp (-t * 150.0f / ring);                                   // 1667 Hz, inharmonic
-        d.phase += fA / sr; d.phase2 += fB / sr; d.phaseM += fB / sr;
-        float sig = oscA * 0.8f + oscB * 0.7f;
-        sig = std::tanh (sig * (2.3f + d.fmDrive * 6.0f));                              // saturating VCA -> woody bite
+        const float exc = noise() * std::exp (-t * 600.0f);                            // stick strike (~1.5 ms impulse)
+        const float qr  = juce::jlimit (0.08f, 0.5f, 0.35f / ring);                     // modal damping (METAL lowers -> longer)
+        auto reson = [&] (float in, float fc, float& lo, float& bp)
+        {
+            const float f = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
+            const float hpf = in - lo - qr * bp; bp += f * hpf; lo += f * bp; return bp;
+        };
+        const float r1 = reson (exc, (float) d.fmBase, d.svfL1, d.svfB1);              // 455 Hz mode
+        const float r2 = reson (exc, (float) (d.fmBase * d.fmRatio), d.svfL2, d.svfB2); // 1667 Hz mode
+        float sig = exc * 0.5f + r1 * 0.9f + r2 * 0.8f;                                 // stick noise + the two modes
+        sig = std::tanh (sig * (2.8f + d.fmDrive * 6.0f));                              // saturating VCA -> woody bite
         d.hpz += 0.033f * (sig - d.hpz); sig -= d.hpz;                                  // high-pass, keep it crisp
-        out = sig * env;
+        out = sig * env * 1.2f;
         d.t += 1.0 / sr;
         if (env < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);

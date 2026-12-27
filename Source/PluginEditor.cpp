@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.377  2026-12-26"
+#define DL_BUILD "v10.378  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2362,7 +2362,25 @@ void DigilordAudioProcessorEditor::resized()
         drumsPatternBox.setVisible (false);              // numbered PATTERN dropdown removed - named save replaces it
         presetNameBtn[kDrumPreset].setVisible (! brk);   // drum pattern name shows on the drum page only
         rBreakName = {};
-        if (! brk)
+
+        // FM KIT controls are shown ONLY in the FM view, and only for the active voice (+ the global engage).
+        {
+            static const char* vgrp[8] = { "Kick","Snare","Mid Tom","Rim","Clap","C.Hat","O.Hat","Cowbell" };
+            const juce::String ag = vgrp[juce::jlimit (0, 7, activeDrum)];
+            const bool showFm = (! brk && drumFmView);
+            for (int i = 0; i < ctls.size(); ++i)
+            {
+                const auto& p = dlp::PARAMS[ctls[i]->def];
+                const juce::String s = p.section, id = p.id;
+                if (s != "FM" && s != "FMMOD" && id != "drum_fm") continue;
+                const bool vis = showFm && (((s == "FM" || s == "FMMOD") && juce::String (p.group) == ag) || id == "drum_fm");
+                ctls[i]->slider.setVisible (vis); ctls[i]->label.setVisible (vis); ctls[i]->button.setVisible (vis);
+            }
+            fmViewBtn.setVisible (! brk);                 // MAIN/FM sub-tab lives on the drum page
+            fmViewBtn.setToggleState (drumFmView, juce::dontSendNotification);
+            fmViewBtn.setBounds (rDrums.getRight() - 80, rDrums.getY() + 3, 42, 16);
+        }
+        if (! brk && ! drumFmView)
         {
             // ---- normal per-drum controls ----
             // col 1: TUNE / DECAY / POLYMETER (active drum)
@@ -2425,6 +2443,53 @@ void DigilordAudioProcessorEditor::resized()
               setBtn ("drums_clear_edits", rowRect (3), "UNDO",       "undo");
               setBtn ("drums_redo",        rowRect (4), "REDO",       "redo"); }
             capScale = 1.0f;             // end drum-heading scale
+        }
+        else if (! brk && drumFmView)
+        {
+            // ---- FM KIT controls for the active voice: FM / METAL / DRIVE, each with an LFO (mod depth +
+            //      Sine/S&H shape), plus the per-voice MOD RATE and the global FM KIT engage. ----
+            static const char* vb[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
+            const juce::String vp = vb[juce::jlimit (0, 7, activeDrum)];
+            auto fid = [&] (const juce::String& suf) { return byId ((vp + suf).toRawUTF8()); };
+            // one column = big knob (row 0), MOD depth knob (row 1), Sine/S&H shape button (row 2)
+            auto fmCol = [&] (juce::Rectangle<int> col, const char* knob, const char* label)
+            {
+                placeCtl (fid (knob), slot (col, 0, 3), label);
+                placeCtl (fid (juce::String (knob) + "_mod"), slot (col, 1, 3), "MOD");
+                const int bi = fid (juce::String (knob) + "_lfo");
+                if (bi >= 0)
+                {
+                    auto* cb = &ctls[bi]->button;
+                    cb->setButtonText (cb->getToggleState() ? "S&H" : "SINE");
+                    cb->onClick = [cb] { cb->setButtonText (cb->getToggleState() ? "S&H" : "SINE"); };
+                    cb->setBounds (slot (col, 2, 3).reduced (4, 8)
+                                   .withSizeKeepingCentre (juce::jmin (col.getWidth() - 6, 64), 20));
+                }
+            };
+            fmCol (C[0], "_fm",    "FM");
+            fmCol (C[1], "_metal", "METAL");
+            fmCol (C[2], "_drive", "DRIVE");
+            placeCtl (fid ("_mod_rate"), slot (C[3], 0, 3), "MOD RATE");
+            // FM KIT global engage sits under the rate knob
+            { const int bi = byId ("drum_fm");
+              if (bi >= 0) { auto* cb = &ctls[bi]->button; cb->setButtonText ("FM KIT");
+                  cb->setBounds (slot (C[3], 2, 3).reduced (4, 8).withSizeKeepingCentre (juce::jmin (C[3].getWidth() - 6, 72), 22)); } }
+            // keep the pattern save / clear / generate / undo / redo column (col 6) available in FM view too
+            { auto col = C[5].reduced (3, 0);
+              const int rows = 5;
+              const int bh = juce::jlimit (20, 30, (col.getHeight() * 92 / 100) / rows - 4);
+              const int pitch = (col.getHeight() * 92 / 100 - bh) / (rows - 1);
+              const int y0 = col.getY() + 4, x = col.getX(), w = col.getWidth();
+              auto rowRect = [&] (int i) { return juce::Rectangle<int> (x, y0 + i * pitch, w, bh); };
+              auto setBtn  = [&] (const char* id, juce::Rectangle<int> r, const char* lbl, const char* strip = nullptr)
+                  { const int bi = byId (id); if (bi < 0) return; auto& c = *ctls[bi]; c.button.setButtonText (lbl); c.button.setBounds (r);
+                    if (strip) c.button.getProperties().set ("strip", strip); };
+              presetNameBtn[kDrumPreset].setBounds (rowRect (0));
+              setBtn ("drums_clear_grid",  rowRect (1), "CLEAR GRID", "clear");
+              setBtn ("drums_generate",    rowRect (2), "GENERATE",   "gen");
+              setBtn ("drums_clear_edits", rowRect (3), "UNDO",       "undo");
+              setBtn ("drums_redo",        rowRect (4), "REDO",       "redo"); }
+            capScale = 1.0f;
         }
         else
         {
