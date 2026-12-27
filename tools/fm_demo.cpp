@@ -30,7 +30,7 @@ struct Voice {
     int lane; double t=0, phase=0, phase2=0, phaseM=0; float amp=1, lp=0, fmFbState=0;
     float fmBase,fmRatio,fmIndex,fmIdxRate,fmPEnvDepth,fmPEnvRate,fmFb,fmDrive,fmNoise; bool active=false;
     bool fmHat=false,fmClap=false; double hatPh[6]={}; float svfL1=0,svfB1=0,svfL2=0,svfB2=0,hpz=0,hatSpread=1,hatQ=1;
-    float clapT[12]={}; int clapCount=0; bool fmCow=false,fmRim=false;
+    float clapT[12]={}; int clapCount=0; bool fmCow=false,fmRim=false; float svfL3=0,svfB3=0;
 };
 static void trig(Voice&v,int lane,float fm,float metal,float drive){
     const FmCfg&c=cfg[lane];
@@ -81,13 +81,13 @@ static float render(Voice&v){
     if(v.fmRim){
         float t=(float)v.t; float ring=v.hatQ;
         double fA=(double)v.fmBase, fB=fA*(double)v.fmRatio;
-        float exc=noise()*std::exp(-t*600.0f);
-        float qr=std::max(0.08f,std::min(0.5f,0.35f/ring));
+        float exc=noise()*std::exp(-t*380.0f);
+        float qr=std::max(0.05f,std::min(0.4f,0.17f/ring));
         auto reson=[&](float in,float fc,float&lo,float&bp){ float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fc/SR));
             float hp=in-lo-qr*bp; bp+=f*hp; lo+=f*bp; return bp; };
-        float r1=reson(exc,(float)fA,v.svfL1,v.svfB1), r2=reson(exc,(float)fB,v.svfL2,v.svfB2);
-        float sig=exc*0.5f+r1*0.9f+r2*0.8f;
-        sig=std::tanh(sig*(2.8f+v.fmDrive*6.0f));
+        float r1=reson(exc,(float)fA,v.svfL1,v.svfB1), r2=reson(exc,(float)(fA*1.94),v.svfL2,v.svfB2), r3=reson(exc,(float)fB,v.svfL3,v.svfB3);
+        float sig=exc*0.32f+r1*1.0f+r2*0.7f+r3*0.55f;
+        sig=std::tanh(sig*(2.6f+v.fmDrive*6.0f));
         v.hpz+=0.033f*(sig-v.hpz); sig-=v.hpz;
         float o=sig*env*1.2f; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));

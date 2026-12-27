@@ -363,6 +363,7 @@ private:
         bool  fmRim = false;                          // this voice uses the stick-crack rimshot engine
         double hatPh[6] { };                          // the six oscillator phases
         float svfL1 = 0.0f, svfB1 = 0.0f, svfL2 = 0.0f, svfB2 = 0.0f, hpz = 0.0f;  // 2x SVF bandpass + 1-pole HP state
+        float svfL3 = 0.0f, svfB3 = 0.0f;                                          // 3rd modal resonator (rim wood mode)
         float hatSpread = 1.0f, hatQ = 1.0f;          // METAL: oscillator clash + filter resonance
     };
     DrumVoice drums[8];
