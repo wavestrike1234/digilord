@@ -339,7 +339,7 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
         static const FmCfg cfg[8] = {
             //  base   pDepth pRate  natIdx idxRate natRatio metalRatio natFb noiseMix
             {   55.0f, 2.2f,  48.0f, 0.15f, 70.0f,  1.0f,    3.3f,      0.00f, 0.00f },  // 0 kick  - deep pitch sweep, clean->clangy
-            {  185.0f, 0.25f, 40.0f, 0.15f, 45.0f,  1.78f,   4.7f,      0.20f, 0.68f },  // 1 snare - FM body (185 + ~330Hz) + HP noise snap
+            {  180.0f, 0.25f, 40.0f, 0.00f, 45.0f,  1.83f,   4.7f,      0.20f, 0.60f },  // 1 snare - parallel body (180 + 330Hz) + white-noise wires
             {  120.0f, 1.1f,  26.0f, 0.20f, 40.0f,  1.0f,    2.7f,      0.00f, 0.00f },  // 2 tom   - deep swept sine -> metallic
             { 1700.0f, 0.0f,  30.0f, 1.60f, 120.0f, 1.0f,    5.1f,      0.20f, 0.15f },  // 3 rim   - sharp inharmonic tick
             { 1100.0f, 0.0f,  30.0f, 0.00f, 40.0f,  1.0f,    3.7f,      0.40f, 0.70f },  // 4 clap  - noise bursts (+ FM bite via FM knob)
@@ -640,34 +640,42 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
     }
     if (d.fmOn && d.lane == 1)
     {
-        // TR-808 SNARE: TWO pitched oscillators (FM-capable) ring out for the drum BODY - a low ~185 Hz
-        // fundamental + a hollow ~330 Hz overtone - summed with WHITE NOISE through a resonant HIGH-PASS
-        // (~2.9 kHz) for the snare-wire sizzle. SNAPPY = noise mix (fmNoise); FM/METAL bend the body + sharpen
-        // the noise; DRIVE saturates. At rest the body is clean pinged sines (no glass, no wood).
-        // body pitch env: a slow thump-drop + a very fast high "crack" transient (the snare attack snap)
-        const double pEnv = 1.0 + 0.12 * std::exp (-d.t * 42.0) + 1.8 * std::exp (-d.t * 340.0);
-        const double f1 = (double) d.fmBase * pEnv;
-        const double f2 = f1 * (double) d.fmRatio;
+        // TR-808 SNARE (per the user's Operator recipe). PARALLEL (not FM-crossed) structure: two clean sine
+        // BODY oscillators - a low ~180 Hz (-3 dB, ~130 ms) + a ~330 Hz overtone (-6 dB, ~90 ms) - carry the
+        // weight/punch; a fuller WHITE-NOISE layer (own ~200 ms "snappy" decay, only a light sub-cut - not the
+        // old thin 2.9 kHz band) is the wires; a short +24 st PITCH SNAP gives the drumhead click; a ~130 Hz
+        // high-pass trims rumble. SNAPPY (fmNoise)=wire level, DECAY=length, FM adds bite, DRIVE saturates.
+        const float t  = (float) d.t;
+        // DECAY sets the WIRE tail length (the 808 "Snappy"); the BODY keeps its own fixed punchy decay so there
+        // is always a solid pitched thump (substance) no matter where SNAPPY/DECAY sit.
+        const float wireDec = juce::jlimit (6.0f, 60.0f, (float) d.decRate * 0.5f);
+        // PITCH SNAP: +24 st (x4) peak, ~18 ms decay -> the initial drumhead click, routed to both bodies
+        const double pEnv = 1.0 + 3.0 * std::exp (-d.t * 55.0);
+        const double f1 = (double) d.fmBase * pEnv;                              // ~180 Hz low body
+        const double f2 = (double) d.fmBase * (double) d.fmRatio * pEnv;         // ~330 Hz high body
         float mod = (float) std::sin (TWO_PI * d.phaseM + (double) (d.fmFb * d.fmFbState));
-        d.fmFbState = 0.5f * mod + 0.5f * d.fmFbState;               // smoothed feedback (Opal)
-        const float nf = juce::jlimit (0.0f, 1.3f, 20.0f * std::pow (juce::jmax (0.0f, 0.5f - (float) (f2 / sr)), 4.0f));
-        const float idxEnv = d.fmIndex * (0.3f + 0.7f * (float) std::exp (-d.t * (double) d.fmIdxRate));
-        float o1 = (float) std::sin (TWO_PI * d.phase  + (double) (idxEnv * mod * nf));
-        float o2 = (float) std::sin (TWO_PI * d.phase2 + (double) (idxEnv * mod * nf * 0.7f));
-        float body = (o1 + o2 * 0.7f) * 0.5f;
+        d.fmFbState = 0.5f * mod + 0.5f * d.fmFbState;
+        const float idx = d.fmIndex * (0.3f + 0.7f * (float) std::exp (-d.t * (double) d.fmIdxRate));  // 0 at FM knob 0 -> clean parallel
+        const float o1 = (float) std::sin (TWO_PI * d.phase  + (double) (idx * mod));
+        const float o2 = (float) std::sin (TWO_PI * d.phase2 + (double) (idx * mod * 0.7f));
         d.phase += f1 / sr; d.phase2 += f2 / sr; d.phaseM += f2 / sr;
-        // snare wires: white noise -> resonant high-pass ~2.9 kHz (SVF high-pass output)
-        const float q = juce::jlimit (0.3f, 1.4f, 1.0f / juce::jmax (0.7f, d.hatQ));
+        const float eA = std::exp (-t * 30.0f);                                 // Osc A ~130 ms (fixed body punch)
+        const float eB = std::exp (-t * 46.0f);                                 // Osc B ~90 ms
+        float body = o1 * 1.1f * eA + o2 * 0.65f * eB;                          // low body forward (weight/punch)
+        body = std::tanh (body * 2.0f);                                        // substance / harmonics
+        // snare wires: white noise BAND-LIMITED to a full mid band (~250 Hz HP, ~9 kHz LP) so it is thick, not
+        // thin/hissy. Own decay = SNAPPY. Level = SNAPPY knob.
         const float n = noise();
-        const float fc = 2900.0f;
-        const float f  = juce::jmin (0.99f, 2.0f * std::sin (juce::MathConstants<float>::pi * fc / (float) sr));
-        const float hp = n - d.svfL1 - q * d.svfB1;                           // high-pass output
-        d.svfB1 += f * hp; d.svfL1 += f * d.svfB1;
-        float sig = body * (1.0f - d.fmNoise) + hp * d.fmNoise * 1.3f;        // SNAPPY blend (+ makeup)
+        d.svfL1 += 0.035f * (n - d.svfL1);          float wires = n - d.svfL1;   // HP ~250 Hz
+        d.svfL2 += 0.55f  * (wires - d.svfL2);       wires = d.svfL2;            // LP ~9 kHz (tame hiss)
+        const float eC = std::exp (-t * wireDec);
+        float sig = body * 1.15f + wires * (0.4f + d.fmNoise * 0.6f) * eC;       // body prominent; wires on top
+        if (t < 0.006f) sig += (n * 0.5f + o1 * 0.7f) * std::exp (-t * 500.0f) * 1.3f;   // transient SNAP (crack/punch)
+        d.hpz += 0.018f * (sig - d.hpz); sig -= d.hpz;                         // ~130 Hz sub-cut high-pass
         if (d.fmDrive > 0.0f) sig = std::tanh (sig * (1.0f + d.fmDrive * 4.0f));
-        out = sig * env;
+        out = sig * 0.7f;
         d.t += 1.0 / sr;
-        if (env < 0.0008f) d.active = false;
+        if (juce::jmax (eA, eC) < 0.0008f) d.active = false;
         return juce::jlimit (-1.0f, 1.0f, out * d.amp);
     }
     if (d.fmOn)

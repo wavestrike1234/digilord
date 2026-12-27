@@ -15,7 +15,7 @@ static float noise(){ return (float)(rngE()/4294967295.0)*2.0f-1.0f; }
 struct FmCfg { float base,pDepth,pRate,natIdx,idxRate,natRatio,metalRatio,natFb,noiseMix; };
 static const FmCfg cfg[8] = {
     {   55.0f, 2.2f,  48.0f, 0.15f, 70.0f,  1.0f, 3.3f, 0.00f, 0.00f }, // kick
-    {  185.0f, 0.25f, 40.0f, 0.15f, 45.0f,  1.78f,4.7f, 0.20f, 0.68f }, // snare
+    {  180.0f, 0.25f, 40.0f, 0.00f, 45.0f,  1.83f,4.7f, 0.20f, 0.60f }, // snare
     {  120.0f, 1.1f,  26.0f, 0.20f, 40.0f,  1.0f, 2.7f, 0.00f, 0.00f }, // tom
     { 1700.0f, 0.0f,  30.0f, 1.60f, 120.0f, 1.0f, 5.1f, 0.20f, 0.15f }, // rim
     { 1100.0f, 0.0f,  30.0f, 1.00f, 40.0f,  1.0f, 3.7f, 0.40f, 0.70f }, // clap
@@ -132,21 +132,24 @@ static float render(Voice&v){
         float o=sig*2.1f; v.t+=1.0/SR; if(t>lastT+0.004f&&env<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
-    if(v.lane==1){ // SNARE: FM body + HP noise
-        double pEnv=1.0+0.12*std::exp(-v.t*42.0)+1.8*std::exp(-v.t*340.0);
-        double f1=(double)v.fmBase*pEnv, f2=f1*(double)v.fmRatio;
+    if(v.lane==1){ // TR-808 SNARE: parallel sine bodies + white-noise wires + pitch snap
+        const float t=(float)v.t; const float wireDec=std::max(6.0f,std::min(60.0f,(float)decRate[1]*0.5f));
+        double pEnv=1.0+3.0*std::exp(-v.t*55.0);
+        double f1=(double)v.fmBase*pEnv, f2=(double)v.fmBase*(double)v.fmRatio*pEnv;
         float mod=(float)std::sin(TWO_PI*v.phaseM+(double)(v.fmFb*v.fmFbState)); v.fmFbState=0.5f*mod+0.5f*v.fmFbState;
-        float nf=std::max(0.0f,std::min(1.3f,20.0f*std::pow(std::max(0.0f,0.5f-(float)(f2/SR)),4.0f)));
-        float idxEnv=v.fmIndex*(0.3f+0.7f*(float)std::exp(-v.t*(double)v.fmIdxRate));
-        float o1=(float)std::sin(TWO_PI*v.phase+(double)(idxEnv*mod*nf));
-        float o2=(float)std::sin(TWO_PI*v.phase2+(double)(idxEnv*mod*nf*0.7f));
-        float body=(o1+o2*0.7f)*0.5f; v.phase+=f1/SR; v.phase2+=f2/SR; v.phaseM+=f2/SR;
-        float q=std::max(0.3f,std::min(1.4f,1.0f/std::max(0.7f,v.hatQ)));
-        float n=noise(); float fc=2900.0f; float f=std::min(0.99f,2.0f*(float)std::sin(M_PI*fc/SR));
-        float hp=n-v.svfL1-q*v.svfB1; v.svfB1+=f*hp; v.svfL1+=f*v.svfB1;
-        float sig=body*(1.0f-v.fmNoise)+hp*v.fmNoise*1.3f;
+        float idx=v.fmIndex*(0.3f+0.7f*(float)std::exp(-v.t*(double)v.fmIdxRate));
+        float o1=(float)std::sin(TWO_PI*v.phase+(double)(idx*mod));
+        float o2=(float)std::sin(TWO_PI*v.phase2+(double)(idx*mod*0.7f));
+        v.phase+=f1/SR; v.phase2+=f2/SR; v.phaseM+=f2/SR;
+        float eA=std::exp(-t*30.0f), eB=std::exp(-t*46.0f);
+        float body=o1*1.1f*eA+o2*0.65f*eB; body=std::tanh(body*2.0f);
+        float n=noise(); v.svfL1+=0.035f*(n-v.svfL1); float wires=n-v.svfL1; v.svfL2+=0.55f*(wires-v.svfL2); wires=v.svfL2;
+        float eC=std::exp(-t*wireDec);
+        float sig=body*1.15f+wires*(0.4f+v.fmNoise*0.6f)*eC;
+        if(t<0.006f) sig+=(n*0.5f+o1*0.7f)*(float)std::exp(-t*500.0f)*1.3f;
+        v.hpz+=0.018f*(sig-v.hpz); sig-=v.hpz;
         if(v.fmDrive>0) sig=std::tanh(sig*(1.0f+v.fmDrive*4.0f));
-        float o=sig*env; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
+        float o=sig*0.7f; v.t+=1.0/SR; if(std::max(eA,eC)<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
     double pEnv=1.0+(double)v.fmPEnvDepth*std::exp(-v.t*(double)v.fmPEnvRate);
