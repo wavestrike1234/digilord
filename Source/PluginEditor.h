@@ -386,6 +386,8 @@ private:
     juce::TextButton fmViewBtn { "FM" };          // MAIN/FM sub-tab for the per-voice control columns
     juce::TextButton fmKitBtn  { "KIT FM" };      // kit-row selector: engages the FM engine (shows the normal drum controls)
     juce::TextButton fmEditBtn { "FM EDIT" };     // below the BOUNCE column (when FM kit on): opens/closes the FM screen
+    juce::TextButton autoMemBtn { "MEM" };        // KIT DS: record tune/decay automation (right of DECAY)
+    juce::TextButton autoClrBtn { "CLR" };        // clear the recorded automation
     std::map<juce::String, std::unique_ptr<LedSelector>> modTypeSel;   // per-param SINE/S&H 2-LED switches (FM screen)
     std::map<juce::String, std::unique_ptr<LedSelector>> modSyncSel;   // per-voice SYNC/HZ 2-LED switches (FM screen)
     std::vector<std::unique_ptr<juce::ParameterAttachment>> fmSyncRefresh;   // refresh the LFO knob readout when SYNC/HZ flips

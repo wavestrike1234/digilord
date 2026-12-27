@@ -153,6 +153,7 @@ DigilordAudioProcessor::createParameterLayout()
 void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
 {
     sampleRate  = sr;
+    for (int l = 0; l < 8; ++l) { for (int s = 0; s < kSteps; ++s) { drumTuneAuto[l][s].store (5.0f); drumDecayAuto[l][s].store (5.0f); } }   // MEM buffers default to centre
     djEq.prepare (sr, djEqMeter);
     scratch.prepare (sr);
     // default AUTO scratch: record swings once per beat; crossfader gate = a classic transformer-style
@@ -290,10 +291,17 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     auto synthDec = [] (float D, float lo, float hi) {
         return lo * std::pow (hi / lo, juce::jlimit (0.0f, 10.0f, D) / 10.0f);
     };
-    auto decP = [&] (int ln) { return getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_decay").toRawUTF8()); };
+    // MEM automation: when a lane has recorded TUNE/DECAY automation, play back the value at the current step
+    const int astep = juce::jlimit (0, kSteps - 1, step);
+    auto decP = [&] (int ln) { ln = juce::jlimit (0, 7, ln);
+        return drumAutoHas[ln].load() ? drumDecayAuto[ln][astep].load()
+                                       : getParam ((juce::String (pfx[ln]) + "_decay").toRawUTF8()); };
     // TUNE knob is a unified 0..10 scale: 5 = centre (original pitch), 0 = -12 st, 10 = +12 st.
     auto tuneRatio = [] (float D) { return std::pow (2.0f, (juce::jlimit (0.0f, 10.0f, D) - 5.0f) * 0.2f); };
-    auto tuneP = [&] (int ln) { return tuneRatio (getParam ((juce::String (pfx[juce::jlimit (0, 7, ln)]) + "_tune").toRawUTF8())); };
+    auto tuneP = [&] (int ln) { ln = juce::jlimit (0, 7, ln);
+        const float tv = drumAutoHas[ln].load() ? drumTuneAuto[ln][astep].load()
+                                                 : getParam ((juce::String (pfx[ln]) + "_tune").toRawUTF8());
+        return tuneRatio (tv); };
 
     // (the CUSTOM-KIT layer fires separately from its own grid via triggerCustom(); this voice
     //  always plays the built-in kit so the red triggers keep sounding underneath it.)
@@ -316,16 +324,16 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
 
     switch (lane)
     {
-        case 0: d.freq = 55.0f * tuneP (0) * detune; d.decRate = 1000.0f / synthDec (pr ("kick_decay"), 20.0f, 2000.0f); break;
+        case 0: d.freq = 55.0f * tuneP (0) * detune; d.decRate = 1000.0f / synthDec (decP (0), 20.0f, 2000.0f); break;
         case 1: d.freq = 200.0f * tuneP (1) * detune; d.freq2 = d.freq * 1.6f;
-                d.decRate = 1000.0f / synthDec (pr ("snare_decay"), 10.0f, 1000.0f); break;
-        case 2: d.freq = 120.0f * tuneP (2) * detune; d.decRate = 1000.0f / synthDec (pr ("midtom_decay"), 20.0f, 1500.0f); break;
-        case 3: d.freq = 1700.0f * tuneP (3) * detune; d.decRate = 40.0f / synthDec (pr ("rim_decay"), 0.3f, 3.0f); break;
-        case 4: d.decRate = 24.0f / synthDec (pr ("clap_decay"), 0.3f, 3.0f); break;
-        case 5: d.freq = 8000.0f * tuneP (5); d.decRate = 55.0f / synthDec (pr ("chat_decay"), 0.4f, 6.0f); break;   // wide range -> DECAY can sustain the closed hat
-        case 6: d.freq = 7000.0f * tuneP (6); d.decRate = 12.0f / synthDec (pr ("ohat_decay"), 0.15f, 1.0f); break;
+                d.decRate = 1000.0f / synthDec (decP (1), 10.0f, 1000.0f); break;
+        case 2: d.freq = 120.0f * tuneP (2) * detune; d.decRate = 1000.0f / synthDec (decP (2), 20.0f, 1500.0f); break;
+        case 3: d.freq = 1700.0f * tuneP (3) * detune; d.decRate = 40.0f / synthDec (decP (3), 0.3f, 3.0f); break;
+        case 4: d.decRate = 24.0f / synthDec (decP (4), 0.3f, 3.0f); break;
+        case 5: d.freq = 8000.0f * tuneP (5); d.decRate = 55.0f / synthDec (decP (5), 0.4f, 6.0f); break;   // wide range -> DECAY can sustain the closed hat
+        case 6: d.freq = 7000.0f * tuneP (6); d.decRate = 12.0f / synthDec (decP (6), 0.15f, 1.0f); break;
         case 7: d.freq = 540.0f * tuneP (7); d.freq2 = d.freq * 1.5f;
-                d.decRate = 18.0f / synthDec (pr ("cowbell_decay"), 0.15f, 1.0f); break;
+                d.decRate = 18.0f / synthDec (decP (7), 0.15f, 1.0f); break;
         default: break;
     }
 
@@ -925,6 +933,12 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
       s.setProperty ("drumRatchet", r, nullptr); }
     { juce::String d; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) d += customGrid[l][st].load() ? '1' : '0';
       s.setProperty ("customGrid", d, nullptr); }
+    // MEM automation (tune/decay per step per lane)
+    { juce::String h, tv, dv;
+      for (int l = 0; l < 8; ++l) h += drumAutoHas[l].load() ? '1' : '0';
+      for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st)
+          { tv += juce::String (drumTuneAuto[l][st].load(), 2) + ","; dv += juce::String (drumDecayAuto[l][st].load(), 2) + ","; }
+      s.setProperty ("drumAutoHas", h, nullptr); s.setProperty ("drumTuneAuto", tv, nullptr); s.setProperty ("drumDecayAuto", dv, nullptr); }
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
       s.setProperty ("smpGrid", d, nullptr); }
     for (int v = 0; v < 5; ++v)
@@ -954,6 +968,14 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
     { const juce::String r = s.getProperty ("drumRatchet").toString();   // per-step ratchet (absent in old saves -> single)
       for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st)
           drumRatchet[l][st].store (r.length() >= 8 * kSteps ? juce::jlimit (1, 8, r[l * kSteps + st] - '0') : 1); }
+    // MEM automation restore
+    { const juce::String h = s.getProperty ("drumAutoHas").toString();
+      auto tv = juce::StringArray::fromTokens (s.getProperty ("drumTuneAuto").toString(), ",", "");
+      auto dv = juce::StringArray::fromTokens (s.getProperty ("drumDecayAuto").toString(), ",", "");
+      for (int l = 0; l < 8; ++l) { drumAutoHas[l].store (h.length() >= 8 && h[l] == '1');
+          for (int st = 0; st < kSteps; ++st) { const int idx = l * kSteps + st;
+              drumTuneAuto[l][st].store (idx < tv.size() ? tv[idx].getFloatValue() : 5.0f);
+              drumDecayAuto[l][st].store (idx < dv.size() ? dv[idx].getFloatValue() : 5.0f); } } }
     { const juce::String d = s.getProperty ("customGrid").toString();   // CUSTOM-KIT layer (absent in old saves -> cleared)
       for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) customGrid[l][st].store (d.length() >= 8 * kSteps && d[l * kSteps + st] == '1' ? 1 : 0); }
     if (s.hasProperty ("smpGrid"))

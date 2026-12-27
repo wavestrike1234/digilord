@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.398  2026-12-27"
+#define DL_BUILD "v10.399  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -87,6 +87,26 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         fmEditBtn.setToggleState (false, juce::dontSendNotification);
         updateKitButtons(); updateVisibility(); resized(); repaint();
     };
+
+    // MEM / CLR automation (KIT DS): MEM arms tune/decay recording, CLR wipes it.
+    addChildComponent (autoMemBtn);
+    autoMemBtn.setClickingTogglesState (true);
+    makeBacklit (autoMemBtn);
+    autoMemBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+    autoMemBtn.getProperties().set ("strip2", "mem");
+    if (auto* mp = proc.apvts.getParameter ("drum_auto_mem"))
+        autoMemBtn.setToggleState (mp->getValue() > 0.5f, juce::dontSendNotification);
+    autoMemBtn.onClick = [this] { if (auto* mp = proc.apvts.getParameter ("drum_auto_mem"))
+                                      mp->setValueNotifyingHost (autoMemBtn.getToggleState() ? 1.0f : 0.0f); };
+    addChildComponent (autoClrBtn);
+    makeBacklit (autoClrBtn);
+    autoClrBtn.getProperties().set ("strip2", "clr");
+    autoClrBtn.onClick = [this] {
+        for (int l = 0; l < 8; ++l) { proc.drumAutoHas[l].store (false);
+            for (int s = 0; s < proc.kSteps; ++s) { proc.drumTuneAuto[l][s].store (5.0f); proc.drumDecayAuto[l][s].store (5.0f); } }
+        if (auto* mp = proc.apvts.getParameter ("drum_auto_mem")) mp->setValueNotifyingHost (0.0f);
+        autoMemBtn.setToggleState (false, juce::dontSendNotification);
+        updateVisibility(); resized(); repaint(); };
 
     // FM EDIT: appears below the BOUNCE column while the FM kit is engaged; opens/closes the FM screen.
     addAndMakeVisible (fmEditBtn);
@@ -2473,6 +2493,7 @@ void DigilordAudioProcessorEditor::resized()
             fmViewBtn.setVisible (false);
             fmEditBtn.setToggleState (drumFmView, juce::dontSendNotification);
             fmEditBtn.setVisible (! brk && fmOn);
+            if (brk || drumFmView) { autoMemBtn.setVisible (false); autoClrBtn.setVisible (false); }   // MEM/CLR only on the normal drum page
             if (! fmOn || ! drumFmView)                       // hide the FM 2-LED switches unless on the FM screen
             {
                 for (auto& kv : modTypeSel) if (kv.second) kv.second->setVisible (false);
@@ -2498,6 +2519,21 @@ void DigilordAudioProcessorEditor::resized()
                 placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
             }
             placeCtl (customMode ? custId ("_cust_length") : drumP ("LENGTH"), slot (C[0], 2, 3), "POLYMETER");
+            // MEM / CLR (KIT DS tune+decay automation): two small buttons to the RIGHT of the DECAY knob
+            {
+                const bool kitDS = (proc.getParam ("drum_fm") <= 0.5f) && ((int) std::round (proc.getParam ("drum_kit")) == 0);
+                const bool showMem = (! customMode && kitDS && activeDrum < 8);
+                if (showMem)
+                {
+                    auto dc = slot (C[0], 1, 3);
+                    const int bw2 = 42, bh2 = 17, bx = dc.getRight() - 14;
+                    autoMemBtn.setBounds (bx, dc.getCentreY() - bh2 - 1, bw2, bh2);
+                    autoClrBtn.setBounds (bx, dc.getCentreY() + 1, bw2, bh2);
+                    autoMemBtn.setToggleState (proc.getParam ("drum_auto_mem") > 0.5f, juce::dontSendNotification);
+                }
+                autoMemBtn.setVisible (showMem);
+                autoClrBtn.setVisible (showMem);
+            }
             // col 2: DENSITY (top) + NORMAL-EUC switch paired right beneath it; ACCENT sits in the
             // bottom row, in line with POLYMETER (see below)
             { auto dcell = slot (C[1], 0, 3);
@@ -5222,6 +5258,35 @@ void DigilordAudioProcessorEditor::mouseWheelMove (const juce::MouseEvent& e, co
 
 void DigilordAudioProcessorEditor::timerCallback()
 {
+    // MEM automation (KIT DS): record the live TUNE/DECAY knob values per step while MEM is lit;
+    // during playback, animate those two knobs so they move with the recorded automation.
+    {
+        static const char* vpfx[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
+        const int  ad    = juce::jlimit (0, 7, activeDrum);
+        const int  astep = juce::jlimit (0, proc.kSteps - 1, proc.currentStep.load());
+        const bool kitDS = (proc.getParam ("drum_fm") <= 0.5f) && ((int) std::round (proc.getParam ("drum_kit")) == 0);
+        if (activeDrum < 8 && kitDS && ! drumFmView && ! customKit)
+        {
+            const int ti = ctlIndex ((juce::String (vpfx[ad]) + "_tune"));
+            const int di = ctlIndex ((juce::String (vpfx[ad]) + "_decay"));
+            if (proc.getParam ("drum_auto_mem") > 0.5f)                         // RECORD
+            {
+                proc.drumTuneAuto[ad][astep].store (proc.getParam ((juce::String (vpfx[ad]) + "_tune").toRawUTF8()));
+                proc.drumDecayAuto[ad][astep].store (proc.getParam ((juce::String (vpfx[ad]) + "_decay").toRawUTF8()));
+                proc.drumAutoHas[ad].store (true);
+            }
+            else if (proc.drumAutoHas[ad].load() && proc.running.load())        // ANIMATE during playback
+            {
+                if (ti >= 0) ctls[ti]->slider.setValue (proc.drumTuneAuto[ad][astep].load(), juce::dontSendNotification);
+                if (di >= 0) ctls[di]->slider.setValue (proc.drumDecayAuto[ad][astep].load(), juce::dontSendNotification);
+            }
+            else   // no automation driving them: keep the knobs showing the real parameter value
+            {
+                if (ti >= 0) ctls[ti]->slider.setValue (proc.getParam ((juce::String (vpfx[ad]) + "_tune").toRawUTF8()), juce::dontSendNotification);
+                if (di >= 0) ctls[di]->slider.setValue (proc.getParam ((juce::String (vpfx[ad]) + "_decay").toRawUTF8()), juce::dontSendNotification);
+            }
+        }
+    }
     // RECORD: scroll the piano roll so a just-recorded note lands in view (notes played in
     // another octave were being recorded off-screen)
     { const int rn = proc.uiLastRecNote.exchange (-1);

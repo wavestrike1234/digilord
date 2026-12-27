@@ -475,6 +475,7 @@ namespace dlp
         { "tape_stretch", "Tape Stretch", "Tape", "ENV", "TIME\nSTRETCH", Knob, 0.0f, 15.0f, 0.0f },   // 0 = OFF (disconnected); turn up to engage the frozen-buffer stretch
         { "run", "Run", "Run", "MISC", "RUN", Button, 0.0f, 1.0f, 1.0f },
         { "drums_euclid", "Drums Euclid", "Drums", "MISC", "EUCLID", Button, 0.0f, 1.0f, 0.0f },
+        { "drum_auto_mem", "Drum Auto Mem", "Drums", "MISC", "MEM", Button, 0.0f, 1.0f, 0.0f },   // MEM: record tune/decay automation
         { "drums_midi_out", "Drums MIDI Out", "Drums", "MISC", "MIDI OUT", Button, 0.0f, 1.0f, 0.0f },
         { "fx_tape_sync", "FX Delay Sync", "FX", "MISC", "SYNC", Button, 0.0f, 1.0f, 1.0f },   // 1 S(ync) / 0 T(ime)
         { "generate_loop", "Generate Loop", "Generate", "MISC", "LOOP", Button, 0.0f, 1.0f, 0.0f },

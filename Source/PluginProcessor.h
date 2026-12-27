@@ -164,6 +164,11 @@ public:
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
     std::atomic<int> drumRatchet[8][kSteps] {};  // per-step sub-hit count (1 = single, 3 = triplet ratchet); drag a trigger right to set
     std::atomic<int> customGrid[8][kSteps] {};  // CUSTOM-KIT layer: purple triggers that play dropped samples, on top of the red grid
+    // MEM automation (KIT DS): per-step recorded TUNE/DECAY values per lane, played back + animated on the knobs
+    std::atomic<float> drumTuneAuto[8][kSteps];
+    std::atomic<float> drumDecayAuto[8][kSteps];
+    std::atomic<bool>  drumAutoHas[8] {};       // per lane: tune/decay automation recorded
+    std::atomic<bool>  uiAutoMem { false };     // MEM record-arm (mirrors drum_auto_mem for the audio thread)
 
     // piano-roll CLEAR / COPY / PASTE (ports Max rollclear / rollclip / rollpaste).
     void clearRollVoice (int v);                 // empty the viewed voice's line
