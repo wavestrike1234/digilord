@@ -382,7 +382,8 @@ private:
     bool customKit { false };
     bool customKitEdit { false };   // CUSTOM kit: true = sample drop-in screen, false = drum grid
     bool drumFmView { false };      // drum control columns: false = MAIN (tune/decay...), true = FM (fm/metal/drive + mod)
-    juce::TextButton fmViewBtn { "FM" };   // MAIN/FM sub-tab for the per-voice control columns
+    juce::TextButton fmViewBtn { "FM" };          // MAIN/FM sub-tab for the per-voice control columns
+    juce::TextButton fmKitBtn  { "KIT FM" };      // kit-row selector: engages the FM engine + opens the FM panel
     juce::TextButton sampleBtn { "SAMPLE" };        // swaps the drum area to the sample manager
     bool sampleMode { false };
     std::unique_ptr<ArpPatternLeds> arpLeds;        // 8 clickable pattern LEDs

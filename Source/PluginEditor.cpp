@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.381  2026-12-26"
+#define DL_BUILD "v10.382  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -73,12 +73,25 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     setLookAndFeel (&lnf);
     buildControls();
 
+    // KIT FM kit-row selector: toggles the FM engine (drum_fm) and opens the FM control panel.
+    addAndMakeVisible (fmKitBtn);
+    fmKitBtn.setClickingTogglesState (true);
+    makeBacklit (fmKitBtn);
+    fmKitBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+    fmKitBtn.onClick = [this]
+    {
+        const bool on = fmKitBtn.getToggleState();
+        if (auto* p = proc.apvts.getParameter ("drum_fm")) p->setValueNotifyingHost (on ? 1.0f : 0.0f);
+        drumFmView = on;                                   // entering the FM kit shows the FM panel
+        updateKitButtons(); updateVisibility(); resized(); repaint();
+    };
+
     // MAIN/FM sub-tab for the drum control columns (only meaningful while the FM KIT is engaged)
     addAndMakeVisible (fmViewBtn);
     fmViewBtn.setClickingTogglesState (true);
     makeBacklit (fmViewBtn);
     fmViewBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
-    fmViewBtn.onClick = [this] { drumFmView = fmViewBtn.getToggleState(); resized(); repaintDesign (rDrums); };
+    fmViewBtn.onClick = [this] { drumFmView = fmViewBtn.getToggleState(); updateVisibility(); resized(); repaintDesign (rDrums); };
 
     // DRUMS-group M: left-click toggles drums_mute (full), right-click = dry (handled in mouseDown).
     // When drums_mute changes, cascade it to all 8 drum mixer channels (so every drum M lights red/purple).
@@ -219,7 +232,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
     if (auto* e = std::getenv ("DL_DRUM"))  { activeDrum = juce::jlimit (0, 8, atoi (e)); proc.uiActiveDrum.store (activeDrum); }  // render harness helper
     if (auto* e = std::getenv ("DL_SMPSCROLL")) smpRowScroll = atoi (e);
-    if (std::getenv ("DL_FMVIEW")) { drumFmView = true; fmViewBtn.setToggleState (true, juce::dontSendNotification); }  // render harness: FM panel
+    if (std::getenv ("DL_FMVIEW")) { drumFmView = true; fmViewBtn.setToggleState (true, juce::dontSendNotification);
+        if (auto* p = proc.apvts.getParameter ("drum_fm")) p->setValueNotifyingHost (1.0f); fmKitBtn.setToggleState (true, juce::dontSendNotification); }  // render harness: FM panel
     if (std::getenv ("DL_VINYL")) { showScratch = true; scratchSlide = 1.0f; }            // render harness: force vinyl deck
     if (std::getenv ("DL_DRYMUTE")) { for (int ch = 0; ch < 8; ++ch) { proc.chanDryMute[ch].store (true);   // render harness: drums dry-muted (purple)
         if (auto* p = proc.apvts.getParameter (juce::String ("mixer_") + kEdMixBase[ch] + "_mute")) p->setValueNotifyingHost (1.0f); } }
@@ -1020,8 +1034,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         for (int i = 0; i < 5; ++i)
         {
             auto* b = new juce::TextButton (kn[i]);
-            if (i < 4) b->onClick = [this, kp, i] { customKit = false; customKitEdit = false; proc.uiCustomKit.store (false); kp->setValueNotifyingHost ((float) i / 3.0f); updateKitButtons(); resized(); repaint(); };
-            else       b->onClick = [this]        { customKit = true;  customKitEdit = false; proc.uiCustomKit.store (true);  updateKitButtons(); resized(); repaint(); };   // show the grid with the purple custom layer; EDIT opens the drop-in screen
+            auto exitFm = [this] { if (auto* p = proc.apvts.getParameter ("drum_fm")) p->setValueNotifyingHost (0.0f); drumFmView = false; fmKitBtn.setToggleState (false, juce::dontSendNotification); };
+            if (i < 4) b->onClick = [this, kp, i, exitFm] { exitFm(); customKit = false; customKitEdit = false; proc.uiCustomKit.store (false); kp->setValueNotifyingHost ((float) i / 3.0f); updateKitButtons(); updateVisibility(); resized(); repaint(); };
+            else       b->onClick = [this, exitFm]       { exitFm(); customKit = true;  customKitEdit = false; proc.uiCustomKit.store (true);  updateKitButtons(); updateVisibility(); resized(); repaint(); };   // show the grid with the purple custom layer; EDIT opens the drop-in screen
             makeBacklit (*b);
             b->getProperties().set ("strip", ks[i]);
             addAndMakeVisible (b);
@@ -1479,12 +1494,17 @@ void DigilordAudioProcessorEditor::updateVisibility()
     {
         const juce::String s = dlp::PARAMS[c->def].section;
         const juce::String cid = dlp::PARAMS[c->def].id;
+        static const char* fmSec[8] = { "Kick","Snare","Mid Tom","Rim","Clap","C.Hat","O.Hat","Cowbell" };
+        const juce::String grp = dlp::PARAMS[c->def].group;       // FM params carry group "FM"/"FMMOD", section = voice name
+        const bool fmView = (activeDrum < 8 && drumFmView);        // FM control panel is up for this voice
         bool vis = true;
         if (s == "Tape" && scratchSlide >= 0.999f) vis = false;   // hidden when the SCRATCH deck is in
+        else if (grp == "FM" || grp == "FMMOD")                    // per-voice FM knobs + their LFO controls
+            vis = (fmView && s == fmSec[juce::jlimit (0, 7, activeDrum)]);
         else if (isVoice (s)) vis = (s == av);
-        else if (isDrum (s)) vis = (activeDrum < 8 && s == ad);   // no per-drum controls on the SAMPLE page
-        else if (s == "Drums") vis = (activeDrum < 8);            // group drum controls hide on the SMP page
-        else if (s == "Drum")  vis = (activeDrum < 8);            // DRUM DRIVE/ACCENT etc. hide on the SMP page too
+        else if (isDrum (s)) vis = (! fmView && activeDrum < 8 && s == ad);   // MAIN per-drum controls hide behind the FM panel
+        else if (s == "Drums") vis = (! fmView && activeDrum < 8);            // group drum controls hide on SMP + FM panel
+        else if (s == "Drum")  vis = (! fmView && activeDrum < 8);            // DRUM DRIVE/ACCENT hide on SMP + FM panel
         // Break (SMP slicer) controls ONLY exist on the SMP page. They must hide on every drum
         // lane - otherwise, since they're only repositioned on the SMP page, they linger at their
         // stale SMP spot on a drum page (e.g. the BOUNCE/SYN/REV buttons showing under TIME).
@@ -1497,6 +1517,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "break_loop_mode" || cid == "break_grid_mode" || cid == "break_pitch_algo") vis = false;  // -> LED selectors
         if (cid == "drums_euclid") vis = false;            // represented by the LED switch instead
         if (cid == "drum_kit")     vis = false;            // represented by the KIT buttons instead
+        if (cid == "drum_fm")      vis = false;            // represented by the KIT FM button instead
         if (cid == "drum_edit")    vis = false;            // removed — had no function
         if (cid.endsWith ("_on"))  vis = false;            // per-drum ON removed from the drum area
         if (cid == "generate_dens_on") vis = false;        // -> DENS OFF/ON LED selector
@@ -1596,11 +1617,13 @@ void DigilordAudioProcessorEditor::updateKitButtons()
 {
     int kv = 0;
     if (auto* p = proc.apvts.getRawParameterValue ("drum_kit")) kv = juce::jlimit (0, 3, (int) std::round (p->load()));
+    const bool fmOn = proc.getParam ("drum_fm") > 0.5f;
     for (int i = 0; i < kitBtns.size(); ++i)
     {
-        const bool on = customKit ? (i == 4) : (i == kv);
+        const bool on = ! fmOn && (customKit ? (i == 4) : (i == kv));   // a sampled/synth kit lights only when FM is off
         kitBtns[i]->setColour (juce::TextButton::buttonColourId, on ? dl::orange : dl::blue);
     }
+    fmKitBtn.setToggleState (fmOn, juce::dontSendNotification);          // KIT FM lit when the FM engine is engaged
 }
 
 void DigilordAudioProcessorEditor::loadCustomKit()
@@ -2364,20 +2387,11 @@ void DigilordAudioProcessorEditor::resized()
         presetNameBtn[kDrumPreset].setVisible (! brk);   // drum pattern name shows on the drum page only
         rBreakName = {};
 
-        // FM KIT controls are shown ONLY in the FM view, and only for the active voice (+ the global engage).
+        // MAIN/FM sub-tab lives top-right of the drum page, only while the FM engine is engaged (visibility of
+        // the FM/normal controls themselves is handled centrally in updateVisibility()).
         {
-            static const char* vgrp[8] = { "Kick","Snare","Mid Tom","Rim","Clap","C.Hat","O.Hat","Cowbell" };
-            const juce::String ag = vgrp[juce::jlimit (0, 7, activeDrum)];
-            const bool showFm = (! brk && drumFmView);
-            for (int i = 0; i < ctls.size(); ++i)
-            {
-                const auto& p = dlp::PARAMS[ctls[i]->def];
-                const juce::String s = p.section, id = p.id;
-                if (s != "FM" && s != "FMMOD" && id != "drum_fm") continue;
-                const bool vis = showFm && (((s == "FM" || s == "FMMOD") && juce::String (p.group) == ag) || id == "drum_fm");
-                ctls[i]->slider.setVisible (vis); ctls[i]->label.setVisible (vis); ctls[i]->button.setVisible (vis);
-            }
-            fmViewBtn.setVisible (! brk);                 // MAIN/FM sub-tab lives on the drum page
+            const bool fmOn = proc.getParam ("drum_fm") > 0.5f;
+            fmViewBtn.setVisible (! brk && fmOn);
             fmViewBtn.setToggleState (drumFmView, juce::dontSendNotification);
             fmViewBtn.setBounds (rDrums.getRight() - 80, rDrums.getY() + 3, 42, 16);
         }
@@ -2449,6 +2463,7 @@ void DigilordAudioProcessorEditor::resized()
         {
             // ---- FM KIT controls for the active voice: FM / METAL / DRIVE, each with an LFO (mod depth +
             //      Sine/S&H shape), plus the per-voice MOD RATE and the global FM KIT engage. ----
+            if (euclidSel) euclidSel->setVisible (false);   // normal-view component; hide behind the FM panel
             static const char* vb[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
             const juce::String vp = vb[juce::jlimit (0, 7, activeDrum)];
             auto fid = [&] (const juce::String& suf) { return byId ((vp + suf).toRawUTF8()); };
@@ -2579,6 +2594,8 @@ void DigilordAudioProcessorEditor::resized()
             kitEditBtn->setBounds (ex, kitRow.getY() + 1, kitRow.getHeight() - 2, kitRow.getHeight() - 2);   // square pencil
             kitEditBtn->setVisible (customKit);
             kitEditBtn->setToggleState (customKitEdit, juce::dontSendNotification);
+            // KIT FM selector sits at the end of the kit row (after the CUSTOM/EDIT pair)
+            fmKitBtn.setBounds (ex + kitRow.getHeight() + kgap, kitRow.getY() + 1, kbw, kitRow.getHeight() - 2);
         }
         rGrid = inner.reduced (2);
         // match the grid's float row boundaries exactly (integer laneH drifted down the lanes)
