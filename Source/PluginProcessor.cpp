@@ -460,6 +460,18 @@ void DigilordAudioProcessor::triggerCustom (int lane, float velocity)
     cd.sRate = (float) (customRate[lane] / sampleRate) * juce::jlimit (0.25f, 4.0f, tune);
     cd.decRate = 1000.0f / tauMs;
     cd.fmDrive = getParam ((vp + "_cust_drive").toRawUTF8()) / 10.0f;                     // DRIVE: saturation
+    // CUSTOM BOUNCE: per-lane retrigger from the custom bounce params
+    if (getParam ((vp + "_cust_bounce").toRawUTF8()) > 0.5f)
+    {
+        const float bt   = getParam ((vp + "_cust_bounce_time").toRawUTF8());
+        const bool  sync = getParam ((vp + "_cust_bounce_sync").toRawUTF8()) > 0.5f;
+        const bool  rev  = getParam ((vp + "_cust_bounce_rev").toRawUTF8())  > 0.5f;
+        const double q   = curStepSamples * 4.0;
+        cd.bounceCount = computeBounceGaps (q, bt, sync, rev, cd.bounceGaps);
+        cd.bounceIdx   = 0;
+        cd.bounceTimer = cd.bounceCount > 0 ? cd.bounceGaps[0] : 0.0;
+        cd.bounceRev   = rev;
+    }
 }
 
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
@@ -2238,28 +2250,30 @@ int DigilordAudioProcessor::euclidOnsets (float density01)
 
 // Fill one drum lane with an evenly-distributed Euclidean rhythm over ONE measure (16 steps),
 // repeated identically across both measures of the 32-step grid. The encoder picks 1..16 onsets.
-void DigilordAudioProcessor::fillEuclidLane (int lane, float density)
+void DigilordAudioProcessor::fillEuclidLane (int lane, float density, bool custom)
 {
+    auto put = [&] (int s, int v) { if (custom) customGrid[lane][s].store (v); else drumGrid[lane][s].store (v); };
     const int d = 16;                                    // always one measure, both measures identical
     const int e = euclidOnsets (density);                // 1..16 onsets
     for (int s = 0; s < kSteps; ++s)
     {
         const int f = ((s % d) + d) % d;
-        drumGrid[lane][s].store (((f * e) % d < e) ? 1 : 0);
+        put (s, ((f * e) % d < e) ? 1 : 0);
     }
 }
 
 // NORMAL density fill: place round(density*N) hits by metric priority (downbeats first).
-void DigilordAudioProcessor::fillDensityLane (int lane, float density)
+void DigilordAudioProcessor::fillDensityLane (int lane, float density, bool custom)
 {
+    auto put = [&] (int s, int v) { if (custom) customGrid[lane][s].store (v); else drumGrid[lane][s].store (v); };
     const int n = juce::jlimit (1, kSteps, uiDrumPatLen.load());
     const int k = juce::jlimit (0, n, (int) std::round (juce::jlimit (0.0f, 1.0f, density) * n));
     auto wt = [] (int s) { return (s % 16 == 0) ? 0 : (s % 8 == 0) ? 1 : (s % 4 == 0) ? 2 : (s % 2 == 0) ? 3 : 4; };
     std::array<int, (size_t) kSteps> ord {};
     for (int s = 0; s < n; ++s) ord[(size_t) s] = s;
     std::stable_sort (ord.begin(), ord.begin() + n, [&] (int a, int b) { return wt (a) < wt (b); });
-    for (int s = 0; s < kSteps; ++s) drumGrid[lane][s].store (0);
-    for (int i = 0; i < k; ++i) drumGrid[lane][ord[(size_t) i]].store (1);
+    for (int s = 0; s < kSteps; ++s) put (s, 0);
+    for (int i = 0; i < k; ++i) put (ord[(size_t) i], 1);
 }
 
 dlsample::Params DigilordAudioProcessor::sampleParams() const
@@ -2600,9 +2614,18 @@ void DigilordAudioProcessor::triggerStep (int s)
         const float v   = baseVel + accent * (scheme[ls % 4] - baseVel);
         const float vel = juce::jlimit (0.0f, 1.0f, v / 127.0f);
         // CUSTOM-KIT layer (purple): independent triggers that play the dropped sample ON TOP of the
-        // built-in grid - both sounds play. Fires from its own grid, regardless of the red triggers.
-        if (laneEnabled && uiCustomKit.load() && customGrid[lane][ls].load())
-            triggerCustom (lane, vel);
+        // built-in grid - both sounds play. Fires from its OWN grid with its OWN length + accent.
+        if (laneEnabled && uiCustomKit.load())
+        {
+            static const char* custLen[8] = { "kick_cust_length","snare_cust_length","midtom_cust_length","rim_cust_length",
+                                              "clap_cust_length","chat_cust_length","ohat_cust_length","cowbell_cust_length" };
+            const int   clen = juce::jmin (patLen, juce::jlimit (1, kSteps, (int) std::round (getParam (custLen[lane]))));
+            const int   cls  = (int) (((seqAbs % clen) + clen) % clen);
+            const float cacc = getParam ("drum_cust_accent") * 0.1f;
+            const float cv   = baseVel + cacc * (scheme[cls % 4] - baseVel);
+            if (customGrid[lane][cls].load())
+                triggerCustom (lane, juce::jlimit (0.0f, 1.0f, cv / 127.0f));
+        }
         if (! drumGrid[lane][ls].load()) continue;
         if (! laneEnabled) continue;
         triggerDrum (lane, vel);
@@ -2915,23 +2938,41 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         static const char* eDens[8] = { "kick_density","snare_density","midtom_density","rim_density",
                                         "clap_density","chat_density","ohat_density","cowbell_density" };
-        const bool eucOn = getParam ("drums_euclid") > 0.5f;
+        static const char* cDens[8] = { "kick_cust_density","snare_cust_density","midtom_cust_density","rim_cust_density",
+                                        "clap_cust_density","chat_cust_density","ohat_cust_density","cowbell_cust_density" };
         const int  al = uiActiveDrum.load();
         const int  eLen = juce::jlimit (1, kSteps, uiDrumPatLen.load());
         if (al >= 0 && al < 8)
         {
-            const float d = getParam (eDens[al]) * 0.1f;                       // DENSITY 0..10 -> 0..1
-            const bool eucJustOn = eucOn && ! eucPrev;
-            const bool densChanged = (al == eucLanePrev) && std::abs (d - eucDensActivePrev) > 0.0015f;
-            const bool lenChanged  = (al == eucLanePrev) && (eLen != eucLenPrev);
-            if (eucJustOn || densChanged || lenChanged)
+            if (uiCustomKit.load())   // CUSTOM mode: DENSITY/EUC generate the CUSTOM (purple) grid, from custom params
             {
-                if (eucOn) fillEuclidLane (al, d);
-                else       fillDensityLane (al, d);
+                const bool eucOn = getParam ("drums_cust_euclid") > 0.5f;
+                const float d = getParam (cDens[al]) * 0.1f;
+                const bool eucJustOn = eucOn && ! cEucPrev;
+                const bool densChanged = (al == cEucLanePrev) && std::abs (d - cEucDensPrev) > 0.0015f;
+                const bool lenChanged  = (al == cEucLanePrev) && (eLen != cEucLenPrev);
+                if (eucJustOn || densChanged || lenChanged)
+                {
+                    if (eucOn) fillEuclidLane (al, d, true);
+                    else       fillDensityLane (al, d, true);
+                }
+                cEucDensPrev = d; cEucLanePrev = al; cEucLenPrev = eLen; cEucPrev = eucOn;
             }
-            eucDensActivePrev = d; eucLanePrev = al; eucLenPrev = eLen;
+            else
+            {
+                const bool eucOn = getParam ("drums_euclid") > 0.5f;
+                const float d = getParam (eDens[al]) * 0.1f;                       // DENSITY 0..10 -> 0..1
+                const bool eucJustOn = eucOn && ! eucPrev;
+                const bool densChanged = (al == eucLanePrev) && std::abs (d - eucDensActivePrev) > 0.0015f;
+                const bool lenChanged  = (al == eucLanePrev) && (eLen != eucLenPrev);
+                if (eucJustOn || densChanged || lenChanged)
+                {
+                    if (eucOn) fillEuclidLane (al, d);
+                    else       fillDensityLane (al, d);
+                }
+                eucDensActivePrev = d; eucLanePrev = al; eucLenPrev = eLen; eucPrev = eucOn;
+            }
         }
-        eucPrev = eucOn;
     }
 
     // RUN/PLAY arms the device; the host transport gates it. In a host it runs

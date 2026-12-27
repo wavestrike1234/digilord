@@ -182,8 +182,8 @@ public:
     bool loadMidiToVoice (const juce::File& f, int voice);   // import a MIDI file into a voice's 64-step roll
     bool writeVoiceMidi  (const juce::File& f, int voice);   // export a voice's roll as a type-0 MIDI file
     static int euclidOnsets (float density01);     // DENSITY encoder 0..1 -> 1..16 Euclidean onsets
-    void fillEuclidLane (int lane, float density); // EUC: even pulses across one measure, both measures
-    void fillDensityLane (int lane, float density); // NORMAL: metric-weighted density fill
+    void fillEuclidLane (int lane, float density, bool custom = false); // EUC: even pulses across one measure, both measures
+    void fillDensityLane (int lane, float density, bool custom = false); // NORMAL: metric-weighted density fill
     // per-synth file presets (TAL-style Save/Load): serialize just one voice's sound params
     juce::String exportVoicePreset (int v) const;   // v: 0 chords,1 bass,2 melody,3 mel2,4 sample
     bool         importVoicePreset (int v, const juce::String& xml);
@@ -271,6 +271,8 @@ private:
     int  eucLenPrev = 0;                          // pattern length when EUC last filled
     float eucDensPrev[8] { -1,-1,-1,-1,-1,-1,-1,-1 };  // per-lane density when EUC last filled
     float eucDensActivePrev = -1.0f; int eucLanePrev = -1;   // per-track density fill tracking
+    bool cEucPrev = false; int cEucLenPrev = 0;             // CUSTOM-layer generation tracking
+    float cEucDensPrev = -1.0f; int cEucLanePrev = -1;
 
     // chord arpeggiator (CHORDS voice)
     std::vector<int> arpHeld;                     // currently held notes

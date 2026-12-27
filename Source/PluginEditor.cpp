@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.397  2026-12-27"
+#define DL_BUILD "v10.398  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1051,6 +1051,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         euclidSel = std::make_unique<LedSelector> (*ep, juce::StringArray { "NORMAL", "EUC" });
         addAndMakeVisible (*euclidSel);
+        if (auto* cep = proc.apvts.getParameter ("drums_cust_euclid"))
+        {
+            custEuclidSel = std::make_unique<LedSelector> (*cep, juce::StringArray { "NORMAL", "EUC" });
+            addChildComponent (*custEuclidSel);   // shown only in CUSTOM mode
+        }
         // re-label the density encoders (0-10 density <-> 1-16 Euclidean onsets) when NORMAL/EUC flips
         euclidDispAttach = std::make_unique<juce::ParameterAttachment> (*ep,
             [this] (float) { for (auto* c : ctls)
@@ -1567,8 +1572,10 @@ void DigilordAudioProcessorEditor::updateVisibility()
         else if (isDrum (s))
         {
             vis = (! fmView && activeDrum < 8 && s == ad);
-            // in CUSTOM mode the base TUNE/DECAY are replaced by the custom versions
-            if (customMode && (cid.endsWith ("_tune") || cid.endsWith ("_decay"))) vis = false;
+            // in CUSTOM mode every base per-drum control that has a custom equivalent is hidden (custom shown)
+            if (customMode && (cid.endsWith ("_tune") || cid.endsWith ("_decay") || cid.endsWith ("_density")
+                               || cid.endsWith ("_length") || cid.endsWith ("_bounce") || cid.endsWith ("_bounce_time")
+                               || cid.endsWith ("_bounce_sync") || cid.endsWith ("_bounce_rev"))) vis = false;
         }
         else if (s == "Drums") vis = (! fmView && activeDrum < 8);            // group drum controls hide on SMP + FM panel
         else if (s == "Drum")  vis = (! fmView && activeDrum < 8);            // DRUM DRIVE/ACCENT hide on SMP + FM panel
@@ -1578,7 +1585,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         // The per-drum bounce is a separate per-lane param group (Kick/Snare/...), not "Break".
         if (s == "Break")
             vis = (activeDrum == 8);
-        if (cid == "drum_drive" && customMode) vis = false;      // CUSTOM mode: custom DRIVE replaces the global drum DRIVE
+        if ((cid == "drum_drive" || cid == "drum_accent") && customMode) vis = false;   // CUSTOM mode: custom DRIVE/ACCENT replace the globals
         if (s == "Scratch") vis = false;                         // -> dedicated scratch-deck controls (LFO/RND/RECENTER)
         if (cid == "break_preset") vis = false;                  // -> BREAK PATTERN dropdown
         if (cid == "sidechain_target") vis = false;              // -> TARGET dropdown
@@ -1646,7 +1653,10 @@ void DigilordAudioProcessorEditor::updateVisibility()
         c->label .setVisible (vis && ! c->isButton && c->showLabel);
         c->button.setVisible (vis && c->isButton);
     }
-    if (euclidSel) euclidSel->setVisible (activeDrum < 8 && ! drumFmView);   // NORMAL/EUC: drum pages only, hidden in FM view
+    // NORMAL/EUC: drum pages only, hidden in FM view; the custom one shows in CUSTOM mode, the base one otherwise
+    const bool euVis = (activeDrum < 8 && ! drumFmView);
+    if (euclidSel)     euclidSel->setVisible (euVis && ! customKit);
+    if (custEuclidSel) custEuclidSel->setVisible (euVis && customKit);
     const bool m2tbEng = proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f;   // Melody 2 TB engine
     for (auto& kv : synthSel)
         if (kv.second)
@@ -2487,18 +2497,20 @@ void DigilordAudioProcessorEditor::resized()
                 placeCtl (drumP ("TUNE"),   slot (C[0], 0, 3));
                 placeCtl (drumP ("DECAY"),  slot (C[0], 1, 3));
             }
-            placeCtl (drumP ("LENGTH"), slot (C[0], 2, 3), "POLYMETER");
+            placeCtl (customMode ? custId ("_cust_length") : drumP ("LENGTH"), slot (C[0], 2, 3), "POLYMETER");
             // col 2: DENSITY (top) + NORMAL-EUC switch paired right beneath it; ACCENT sits in the
             // bottom row, in line with POLYMETER (see below)
             { auto dcell = slot (C[1], 0, 3);
-              placeCtl (drumP ("DENSITY"), dcell);
-              if (euclidSel)
+              placeCtl (customMode ? custId ("_cust_density") : drumP ("DENSITY"), dcell);
+              // NORMAL/EUC switch: the custom one in CUSTOM mode, the base one otherwise
+              LedSelector* es = customMode ? custEuclidSel.get() : euclidSel.get();
+              if (euclidSel)     euclidSel->setVisible (! customMode);
+              if (custEuclidSel) custEuclidSel->setVisible (customMode);
+              if (es)
               {
-                  // give it the FULL content height (2 rows: NORMAL/EUC) so the top row isn't clipped,
-                  // and pull it UP snug under the DENSITY readout so the two read as a pair
-                  const int ew = juce::jmin (dcell.getWidth(), euclidSel->contentWidth());
-                  const int eh = euclidSel->contentHeight();
-                  euclidSel->setBounds (juce::Rectangle<int> (ew, eh)
+                  const int ew = juce::jmin (dcell.getWidth(), es->contentWidth());
+                  const int eh = es->contentHeight();
+                  es->setBounds (juce::Rectangle<int> (ew, eh)
                       .withCentre ({ dcell.getCentreX(), dcell.getBottom() + 2 }));
               } }
             // col 3: DRIVE (top row). In CUSTOM mode -> the custom sample's DRIVE, with VOL right below it.
@@ -2515,7 +2527,8 @@ void DigilordAudioProcessorEditor::resized()
               const int bh = btns.getHeight() / 3;
               static const char* bch[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
               const juce::String bp = bch[juce::jlimit (0, 7, activeDrum)];
-              auto bid = [&] (const char* suf) { return byId ((bp + suf).toRawUTF8()); };
+              // in CUSTOM mode BOUNCE/SYNC/REV/TIME control the custom-layer bounce params
+              auto bid = [&] (const char* suf) { return byId ((bp + (customMode ? "_cust" : "") + suf).toRawUTF8()); };
               // place directly (not via placeCtl, which caps button height at 22px) so BOUNCE/SYNC/REV
               // fill their cells and are properly tall
               auto placeTall = [this] (int idx, juce::Rectangle<int> cell, const char* lbl, const char* strip = nullptr) {
@@ -2536,7 +2549,7 @@ void DigilordAudioProcessorEditor::resized()
                       fmEditBtn.setBounds (juce::Rectangle<int> (tr.getX() - 20, tr.getBottom() + 20, tr.getWidth() + 40, 24)
                                                .withSizeKeepingCentre (juce::jmin (C[3].getWidth() - 6, 100), 24)); } }
               // ACCENT in col 2, bottom row - in line with POLYMETER (col 1, row 3)
-              placeCtl (byId ("drum_accent"), slot (C[1], 2, 3)); }
+              placeCtl (customMode ? byId ("drum_cust_accent") : byId ("drum_accent"), slot (C[1], 2, 3)); }
             // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)
             placeCtl (drumP ("RANDOM PITCH"), slot (C[4], 0, 2), "R.PITCH");
             // col 6: named PATTERN save/load (TAL-style) / CLEAR GRID / UNDO|REDO / GENERATE
@@ -2562,6 +2575,7 @@ void DigilordAudioProcessorEditor::resized()
             // ---- FM KIT controls for the active voice: FM / METAL / DRIVE, each with an LFO (mod depth +
             //      Sine/S&H shape), plus the per-voice MOD RATE and the global FM KIT engage. ----
             if (euclidSel) euclidSel->setVisible (false);   // normal-view component; hide behind the FM panel
+            if (custEuclidSel) custEuclidSel->setVisible (false);
             static const char* vb[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
             const juce::String vp = vb[juce::jlimit (0, 7, activeDrum)];
             auto fid = [&] (const juce::String& suf) { return byId ((vp + suf).toRawUTF8()); };
@@ -4269,7 +4283,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                                                 (float) (kSteps - patLen) * cw, (float) rGrid.getHeight()));
         }
         auto hr = gridHandleRect();
-        g.setColour (dl::orange);
+        g.setColour (customKit ? juce::Colour (0xffb266ff) : dl::orange);   // purple handle when the CUSTOM layer is active
         g.fillRoundedRectangle (hr.toFloat(), 2.0f);
         g.setColour (juce::Colours::black.withAlpha (0.55f));
         for (int k = -1; k <= 1; ++k)
