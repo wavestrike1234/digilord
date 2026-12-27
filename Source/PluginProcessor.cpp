@@ -298,9 +298,12 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     // (the CUSTOM-KIT layer fires separately from its own grid via triggerCustom(); this voice
     //  always plays the built-in kit so the red triggers keep sounding underneath it.)
 
-    // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample
+    // Sampled kits (KIT 7 = index 3 / KIT 8 = index 2): play the embedded sample.
+    // KIT FM overrides any loaded kit - when the FM engine is engaged we skip the sample entirely so
+    // the FM voices always play (otherwise a sampled kit's useSample flag would block FM).
+    const bool fmEngage = getParam ("drum_fm") > 0.5f;
     const int kit = juce::jlimit (0, 3, (int) std::round (getParam ("drum_kit")));
-    if (kitSample[kit][lane].getNumSamples() > 2)
+    if (! fmEngage && kitSample[kit][lane].getNumSamples() > 2)
     {
         d.useSample = true;
         d.sBuf = &kitSample[kit][lane];
