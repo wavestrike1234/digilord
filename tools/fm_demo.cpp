@@ -45,7 +45,7 @@ static void trig(Voice&v,int lane,float fm,float metal,float drive){
     if(v.fmHat){ v.fmRatio=1.0f; for(int k=0;k<6;k++) v.hatPh[k]=(rngE()/4294967295.0); }
     v.fmRim=(lane==3);
     if(v.fmRim){ v.fmBase=420.0f; v.fmRatio=4.0f*(1.0f+met*0.6f); v.fmIndex=fmA*2.0f;
-        v.fmPEnvDepth=1.8f+fmA*1.6f; v.hatQ=1.0f+met*2.0f; }
+        v.fmPEnvDepth=0.35f+fmA*1.4f; v.hatQ=1.0f+met*2.0f; }
     v.fmCow=(lane==7);
     if(v.fmCow){ v.fmBase=800.0f; v.fmRatio=540.0f/800.0f; v.fmBase*=(1.0f+met*0.6f);
         v.fmIndex=fmA*2.0f; v.hatQ=1.0f+met*2.0f+fmA; }
@@ -80,17 +80,15 @@ static float render(Voice&v){
     }
     if(v.fmRim){
         float t=(float)v.t; float ring=v.hatQ;
-        float pe=1.0f+v.fmPEnvDepth*std::exp(-t*170.0f);
-        double fA=(double)v.fmBase*pe, fB=fA*(double)v.fmRatio;
-        float oscA=(float)std::sin(TWO_PI*v.phase)*std::exp(-t*70.0f/ring);
+        double fA=(double)v.fmBase, fB=fA*(double)v.fmRatio;
+        float oscA=(float)std::sin(TWO_PI*v.phase)*std::exp(-t*95.0f/ring);
         float mod=(float)std::sin(TWO_PI*v.phaseM);
-        float oscB=(float)std::sin(TWO_PI*v.phase2+(double)(v.fmIndex*mod))*std::exp(-t*120.0f/ring);
-        float oscC=noise()*std::exp(-t*170.0f);
+        float oscB=(float)std::sin(TWO_PI*v.phase2+(double)(v.fmIndex*mod))*std::exp(-t*150.0f/ring);
         v.phase+=fA/SR; v.phase2+=fB/SR; v.phaseM+=fB/SR;
-        float sig=oscA*0.7f+oscB*0.32f+oscC*0.35f;
+        float sig=oscA*0.8f+oscB*0.7f;
+        sig=std::tanh(sig*(2.3f+v.fmDrive*6.0f));
         v.hpz+=0.033f*(sig-v.hpz); sig-=v.hpz;
-        if(v.fmDrive>0) sig=std::tanh(sig*(1.0f+v.fmDrive*5.0f));
-        float o=sig*env*1.3f; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
+        float o=sig*env; v.t+=1.0/SR; if(env<0.0008f) v.active=false;
         return std::max(-1.0f,std::min(1.0f,o*v.amp));
     }
     if(v.fmCow){

@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.376  2026-12-26"
+#define DL_BUILD "v10.377  2026-12-26"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -72,6 +72,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     dl::applySkin (skin0); lnf.refreshColours();
     setLookAndFeel (&lnf);
     buildControls();
+
+    // MAIN/FM sub-tab for the drum control columns (only meaningful while the FM KIT is engaged)
+    addAndMakeVisible (fmViewBtn);
+    fmViewBtn.setClickingTogglesState (true);
+    makeBacklit (fmViewBtn);
+    fmViewBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
+    fmViewBtn.onClick = [this] { drumFmView = fmViewBtn.getToggleState(); resized(); repaintDesign (rDrums); };
 
     // DRUMS-group M: left-click toggles drums_mute (full), right-click = dry (handled in mouseDown).
     // When drums_mute changes, cascade it to all 8 drum mixer channels (so every drum M lights red/purple).
