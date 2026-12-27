@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.368  2026-12-27"
+#define DL_BUILD "v10.369  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3953,15 +3953,19 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                 const bool classic = (dl::skin == dl::Classic);
                 if (red)
                 {
-                    // RATCHET: a step split into N even sub-hits draws as N divided pieces
-                    const int rN = (lane < 8) ? juce::jlimit (1, 8, proc.drumRatchet[lane][s].load()) : 1;
+                    // RATCHET: a step split into N even sub-hits draws as N divided pieces. A value >= 100 is a
+                    // FADING roll - the pieces step down in brightness to show the volume trailing off.
+                    const int rraw = (lane < 8) ? proc.drumRatchet[lane][s].load() : 1;
+                    const bool rFade = rraw >= 100;
+                    const int rN = juce::jlimit (1, 8, rFade ? rraw - 100 : rraw);
                     if (classic)
                     {
                         g.setColour (juce::Colours::black);          // solid black hit (or N divided pieces)
                         auto cr = cell.toFloat().reduced (1.0f);
                         if (rN <= 1) g.fillRect (cr);
                         else { const float gap = 1.6f; const float pw = (cr.getWidth() - gap * (rN - 1)) / (float) rN;
-                               for (int k = 0; k < rN; ++k) g.fillRect (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight()); }
+                               for (int k = 0; k < rN; ++k) { if (rFade) g.setColour (juce::Colours::black.withAlpha (std::pow (0.68f, (float) k)));
+                                   g.fillRect (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight()); } }
                     }
                     else
                     {
@@ -3973,7 +3977,8 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                         auto cr = cell.toFloat();
                         if (rN <= 1) g.fillRoundedRectangle (cr, 1.0f);
                         else { const float gap = 1.6f; const float pw = (cr.getWidth() - gap * (rN - 1)) / (float) rN;
-                               for (int k = 0; k < rN; ++k) g.fillRoundedRectangle (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight(), 1.0f); }
+                               for (int k = 0; k < rN; ++k) { if (rFade) g.setColour (dl::orangeLit.withAlpha (juce::jmax (0.25f, std::pow (0.68f, (float) k))));
+                                   g.fillRoundedRectangle (cr.getX() + (float) k * (pw + gap), cr.getY(), pw, cr.getHeight(), 1.0f); } }
                     }
                 }
                 else
@@ -4605,12 +4610,14 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         {
             auto* d = editRowData (lane);
             const bool ratchetable = (lane < 8);   // CUSTOM shares the grid, so ratchet works for it too
-            // RIGHT-CLICK: divide this step into a triplet (3 sub-hits); right-click again -> single
+            // RIGHT-CLICK cycles the step: single -> triplet (3) -> 6-hit fading roll (encoded 106) -> single
             if (e.mods.isRightButtonDown() && ratchetable)
             {
                 proc.pushDrumUndo();
-                if (proc.drumRatchet[lane][step].load() >= 3) proc.drumRatchet[lane][step].store (1);  // back to single
-                else { d[step].store (1); proc.drumRatchet[lane][step].store (3); }                    // ensure on + triplet
+                const int cur = proc.drumRatchet[lane][step].load();
+                const int next = (cur == 3) ? 106 : (cur >= 100 ? 1 : 3);   // single->triplet->fade-roll->single
+                d[step].store (1);                                          // ensure the step is on
+                proc.drumRatchet[lane][step].store (next);
                 repaintDesign (rDrums);
                 return;
             }

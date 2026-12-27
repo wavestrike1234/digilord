@@ -344,6 +344,7 @@ private:
         double bounceGaps[16] { 0 }; int bounceCount = 0, bounceIdx = 0;   // BOUNCE: Max bgaps() series
         double bounceTimer = 0.0; bool bounceRev = false;
         int    ratchetLeft = 0; double ratchetTimer = 0.0, ratchetGap = 0.0; float ratchetVel = 0.0f;  // RATCHET: N even sub-hits within a step
+        float  ratchetFade = 1.0f;   // per sub-hit velocity multiplier (1.0 = even; <1 = fading roll)
     };
     DrumVoice drums[8];
     DrumVoice drumsCustom[8];   // CUSTOM-KIT layer: dropped samples play IN ADDITION to the built-in kit
