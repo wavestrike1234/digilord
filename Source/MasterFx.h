@@ -829,7 +829,8 @@ namespace dlmaster
             if (p.djSource == 2 && std::abs (dj) > 0.001f)
             {
                 if (dj < 0.0f) for (int i = 0; i < n; ++i) { L[i] = djLP.processSample (0, L[i]); R[i] = djLP.processSample (1, R[i]); }
-                else           for (int i = 0; i < n; ++i) { L[i] = djHP.processSample (0, L[i]); R[i] = djHP.processSample (1, R[i]); }
+                else { const float mk = 1.0f + dj * 1.4f;   // HP makeup: compensate the low-end lost as the knob sweeps up
+                       for (int i = 0; i < n; ++i) { L[i] = djHP.processSample (0, L[i]) * mk; R[i] = djHP.processSample (1, R[i]) * mk; } }
             }
         }
 

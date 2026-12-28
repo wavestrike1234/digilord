@@ -3228,6 +3228,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const float djAmt  = (getParam ("dj_filter") - 5.0f) * 0.2f;        // 0..10 (5 = off) -> -1 LP .. +1 HP
     const float djReso = 0.2f + getParam ("dj_filter_reso") * 0.1f * 1.2f;   // 0..10 -> resonance
     const bool  djBusOn = (djSrc != 2) && std::abs (djAmt) > 0.001f;   // per-bus filtering active
+    const float djHpMk  = (djAmt > 0.0f) ? (1.0f + djAmt * 1.4f) : 1.0f;   // HP makeup gain (matches the MIX-source path)
     if (djBusOn)
     {
         if (djAmt < 0.0f) { djBusLP.setCutoffFrequency (juce::jlimit (30.0f, 20000.0f, 20000.0f * std::pow (0.0012f, -djAmt))); djBusLP.setResonance (djReso); }
@@ -3331,12 +3332,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (djSrc == 0)        // DRUMS: filter the (non-kick) drum bus
             {
                 if (djAmt < 0.0f) { drmL = djBusLP.processSample (0, drmL); drmR = djBusLP.processSample (1, drmR); }
-                else              { drmL = djBusHP.processSample (0, drmL); drmR = djBusHP.processSample (1, drmR); }
+                else              { drmL = djBusHP.processSample (0, drmL) * djHpMk; drmR = djBusHP.processSample (1, drmR) * djHpMk; }
             }
             else if (djSrc == 1)   // SYNTHS: filter the synth bus
             {
                 if (djAmt < 0.0f) { synL = djBusLP.processSample (0, synL); synR = djBusLP.processSample (1, synR); }
-                else              { synL = djBusHP.processSample (0, synL); synR = djBusHP.processSample (1, synR); }
+                else              { synL = djBusHP.processSample (0, synL) * djHpMk; synR = djBusHP.processSample (1, synR) * djHpMk; }
             }
         }
         float l = synL + drmL, r = synR + drmR;
@@ -3350,7 +3351,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         if (djBusOn && djSrc == 0)   // DRUMS source filters the KICK too (own filter channels 2/3)
         {
             if (djAmt < 0.0f) { kOutL = djBusLP.processSample (2, kOutL); kOutR = djBusLP.processSample (3, kOutR); }
-            else              { kOutL = djBusHP.processSample (2, kOutL); kOutR = djBusHP.processSample (3, kOutR); }
+            else              { kOutL = djBusHP.processSample (2, kOutL) * djHpMk; kOutR = djBusHP.processSample (3, kOutR) * djHpMk; }
         }
         if (scMixMode) { scKickL[(size_t) i] = kOutL; scKickR[(size_t) i] = kOutR; }
         else           { l += kOutL; r += kOutR; scKickL[(size_t) i] = scKickR[(size_t) i] = 0.0f; }

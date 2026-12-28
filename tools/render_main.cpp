@@ -37,6 +37,30 @@ int main()
         return 0;
     }
     // SIDECHAIN: full-mix duck via masterFx, kick exempt, tape exempt (set DL_SCTEST=1).
+    if (std::getenv ("DL_DJTEST"))
+    {
+        dlmaster::Engine fx; fx.prepare (48000.0, 512);
+        const int N = 512;
+        std::vector<float> go (N, 1.0f), z (N, 0.0f);
+        juce::Random rng (1);
+        auto mk = [] (float dj) { dlmaster::Params p {}; p.delayOn=false; p.reverbOn=false; p.gateOn=false;
+            p.djSource=2; p.djFilter=dj; p.djReso=0.0f; p.drive=0; p.stretch=0; p.wow=0; p.flutter=0; p.hiss=0; p.tempo=120; return p; };
+        float pink=0;
+        auto run = [&] (float dj) { double acc=0; for (int blk=0; blk<40; ++blk) {
+            juce::AudioBuffer<float> b (2, N);
+            for (int i=0;i<N;++i){ float w=rng.nextFloat()*2-1; pink += 0.02f*(w-pink);   // leaky-integrated = low-tilted (pink-ish)
+                float s=(0.78f*pink*6.0f + 0.22f*w); b.setSample(0,i,s*0.3f); b.setSample(1,i,s*0.3f); }
+            auto p = mk (dj);
+            fx.process (b, p, 1000.0, false, nullptr,nullptr,nullptr,nullptr, go.data(), z.data(), z.data());
+            if (blk>=35){ for(int i=0;i<N;++i){ float v=b.getSample(0,i); acc+=v*v; } } }
+            return std::sqrt (acc / (5.0*N)); };
+        const float off = run (0.0f);
+        const float hp50 = run (0.5f);    // 75% knob (HP half up, cutoff ~600 Hz)
+        const float hp75 = run (0.75f);
+        printf ("DJ HP makeup: off RMS=%.4f | HP 0.5 (knob 7.5)=%.4f (%.1f dB) | HP 0.75 (knob 8.75)=%.4f (%.1f dB)\n",
+                off, hp50, 20*std::log10(hp50/off), hp75, 20*std::log10(hp75/off));
+        return 0;
+    }
     if (std::getenv ("DL_SCTEST"))
     {
         dlmaster::Engine fx; fx.prepare (48000.0, 512);
