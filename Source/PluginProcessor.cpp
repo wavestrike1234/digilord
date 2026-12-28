@@ -2704,10 +2704,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     if (--analogWanderCount <= 0) { analogWanderTarget = analogRng.nextFloat() * 2.0f - 1.0f; analogWanderCount = (int) (getSampleRate() * 0.11); }
     analogWander += (analogWanderTarget - analogWander) * 0.0009f;
     const float analogDriftCents = analogAmt * analogWander * 45.0f;
+    // per-synth ANALOG: each voice's own dial ADDS to the MASTER amount (clamped), driving both its
+    // shared pitch drift and (inside the engine) its per-note random. Default 0 -> voice = MASTER only.
+    auto voiceAnalog = [&] (const char* id, float& amtOut, float& driftOut)
+    { amtOut = juce::jlimit (0.0f, 1.0f, analogAmt + getParam (id)); driftOut = amtOut * analogWander * 45.0f; };
 
     // --- CHORDS voice -> Juno engine ---
     dljuno::Params jp;
-    jp.analogAmt = analogAmt; jp.analogDrift = analogDriftCents;
+    voiceAnalog ("chords_analog", jp.analogAmt, jp.analogDrift);
     jp.range  = (int) std::round (getParam ("chords_range"));          // DCO RANGE 16'/8'/4'
     jp.glide  = getParam ("chords_portamento");                        // PORTAMENTO time
     jp.porta  = getParam ("chords_porta_on") > 0.5f || getParam ("chords_portamento") > 0.001f;  // PORTA ON, or just turn the knob up
@@ -2742,7 +2746,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- MELODY voice -> SH-101 engine ---
     dlsh101::Params sp;
-    sp.analogAmt = analogAmt; sp.analogDrift = analogDriftCents;
+    voiceAnalog ("melody_analog", sp.analogAmt, sp.analogDrift);
     // CUTOFF: 0..1 encoder -> 30 Hz..16 kHz exponentially (SH-101-style sweep, not linear/too fast)
     sp.cutoff  = juce::jlimit (30.0f, 16000.0f, 30.0f * std::pow (16000.0f / 30.0f, getParam ("melody_cutoff")));
     sp.reso    = getParam ("melody_reso");
@@ -2775,7 +2779,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- BASS voice -> TB-303 engine ---
     dltb303::Params bp;
-    bp.analogAmt = analogAmt; bp.analogDrift = analogDriftCents;
+    voiceAnalog ("bass_analog", bp.analogAmt, bp.analogDrift);
     bp.cutoff = getParam ("bass_cutoff");
     bp.reso   = getParam ("bass_reso");
     bp.envMod = getParam ("bass_env_mod");
@@ -2798,7 +2802,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- MELODY 2 voice -> polyphonic SH-101 engine (same voice as MELODY, poly) ---
     dlsh101poly::Params jp2;
-    jp2.analogAmt = analogAmt; jp2.analogDrift = analogDriftCents;
+    voiceAnalog ("melody_2_analog", jp2.analogAmt, jp2.analogDrift);
     jp2.cutoff  = juce::jlimit (30.0f, 16000.0f, 30.0f * std::pow (16000.0f / 30.0f, getParam ("melody_2_cutoff")));
     jp2.reso    = getParam ("melody_2_reso");
     jp2.envAmt  = getParam ("melody_2_env");
@@ -3123,7 +3127,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     {
         // MELODY 2 = TB-303 (a 2nd Bass): build its own params from melody_2_tb_* and render
         dltb303::Params bp2;
-        bp2.analogAmt = analogAmt; bp2.analogDrift = analogDriftCents;
+        voiceAnalog ("melody_2_analog", bp2.analogAmt, bp2.analogDrift);
         bp2.cutoff = getParam ("melody_2_tb_cutoff");
         bp2.reso   = getParam ("melody_2_tb_reso");
         bp2.envMod = getParam ("melody_2_tb_env_mod");
@@ -3387,7 +3391,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.wow       = getParam ("tape_wow");
     mp.flutter   = getParam ("tape_flutter");
     mp.hiss      = getParam ("tape_hiss");
-    mp.analog    = getParam ("master_analog");
+    mp.analog    = juce::jlimit (0.0f, 1.0f, analogAmt + getParam ("sample_analog"));   // SAMPLE voice: own dial + MASTER
     mp.stretch   = getParam ("tape_stretch");
     mp.tapeStop  = uiTapeStopped.load() || getParam ("tape_stop") > 0.5f;        // merge mouse + host-mappable params
     mp.tapeRev   = uiTapeRev.load()     || getParam ("tape_reverse") > 0.5f;

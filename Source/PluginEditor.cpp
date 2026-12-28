@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.376  2026-12-27"
+#define DL_BUILD "v10.377  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1806,12 +1806,14 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("chords_vca_mode", bd.removeFromTop (bd.getHeight() / 2), "MODE");
           knob   ("chords_vca_level", bd, "LEVEL"); }
         // ENV: A D S R
-        { auto bd = panel ("ENV", 122);
-          const int cw = bd.getWidth() / 4;
+        { auto bd = panel ("ENV", 166);              // widened for the per-synth ANALOG dial (chords lives here, not the header)
+          const int aw = 54;                         // ANALOG column: wider so the label fits like the other voices
+          const int cw = (bd.getWidth() - aw) / 4;   // A / D / S / R
           knob ("chords_attack",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
           knob ("chords_decay",   { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
           knob ("chords_sustain", { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "S");
-          knob ("chords_release", { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, "R"); }
+          knob ("chords_release", { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, "R");
+          knob ("chords_analog",  { bd.getX() + 4 * cw, bd.getY(), aw, bd.getHeight() }, "ANALOG"); }
         // CHORUS
         { auto bd = panel ("CHORUS", 56);
           putSel ("chords_chorus", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 60)), ""); }
@@ -1858,7 +1860,9 @@ void DigilordAudioProcessorEditor::resized()
             putBtnLocal ("bass_solo", msp.removeFromLeft (msz), "SOLO", "solo"); }
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
-          { auto pr = bd.removeFromTop (22).reduced (2, 0); bassPresetBox.setBounds (pr); presetNameBtn[1].setBounds (pr); } }
+          { auto pr = bd.removeFromTop (22).reduced (2, 0); bassPresetBox.setBounds (pr); presetNameBtn[1].setBounds (pr); }
+          bd.removeFromTop (10);
+          knob ("bass_analog", bd.removeFromTop (46).withSizeKeepingCentre (54, 46), "ANALOG"); }
         // OSC: WAVE (SAW/SQUARE) + OSC2 PITCH + OCT JUMP/SUSTAIN/RR pattern controls
         { auto bd = panel ("OSC", 330);
           // left column: WAVE (upper left); OSC2 on/off + OSC2 PITCH (lower left)
@@ -1952,7 +1956,9 @@ void DigilordAudioProcessorEditor::resized()
             putBtnLocal ("melody_solo", msp.removeFromLeft (msz), "SOLO", "solo"); }
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
-          { auto pr = bd.removeFromTop (22).reduced (2, 0); melodyPresetBox.setBounds (pr); presetNameBtn[2].setBounds (pr); } }
+          { auto pr = bd.removeFromTop (22).reduced (2, 0); melodyPresetBox.setBounds (pr); presetNameBtn[2].setBounds (pr); }
+          bd.removeFromTop (10);
+          knob ("melody_analog", bd.removeFromTop (46).withSizeKeepingCentre (54, 46), "ANALOG"); }
         // TUNE: PORTA/TRANSP, OCT JUMP/EVERY and TB MODE stacked (oscillator OCTAVE now lives in VCO)
         { auto bd = panel ("TUNE", 112);
           const int rh = bd.getHeight() / 3;
@@ -2250,7 +2256,9 @@ void DigilordAudioProcessorEditor::resized()
           // PRESET name button (click -> Save/Load/browse, saves the sample + all synth settings)
           bd.removeFromTop (6);
           synthCaps.push_back ({ { bd.getX(), bd.getY(), bd.getWidth(), 11 }, "PRESET" });
-          presetNameBtn[kSampleVoice].setBounds (bd.getX() + 2, bd.getY() + 12, bd.getWidth() - 4, 22); }
+          presetNameBtn[kSampleVoice].setBounds (bd.getX() + 2, bd.getY() + 12, bd.getWidth() - 4, 22);
+          bd.removeFromTop (44);   // past the PRESET caption + button
+          knob ("sample_analog", bd.removeFromTop (46).withSizeKeepingCentre (54, 46), "ANALOG"); }
         // TUNE: 2-column grid — PORTA/TIME, TUNE/FINE, KEY TRK / POLY-MONO
         { auto bd = panel ("TUNE", 140);
           const int rh = bd.getHeight() / 3;
@@ -2892,6 +2900,10 @@ void DigilordAudioProcessorEditor::resized()
     {
         synthCaps.push_back ({ { rVoice.getX() + 14, rVoice.getY() + 120, 92, 11 }, "PRESET" });
         presetNameBtn[3].setBounds (rVoice.getX() + 14, rVoice.getY() + 132, 92, 22);
+        // per-synth ANALOG in the header, below the PRESET dropdown (clear space there)
+        for (int i = 0; i < ctls.size(); ++i)
+            if (juce::String (dlp::PARAMS[ctls[i]->def].id) == "melody_2_analog")
+            { placeKnob (*ctls[i], { rVoice.getX() + 14 + 19, rVoice.getY() + 162, 54, 46 }, 36, 46, "ANALOG"); break; }
     }
     rDJ = { 1164, top + 598, 124, 250 };
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);   // FILTER / RES / SOURCE knobs (SOURCE auto-laid as the 3rd)

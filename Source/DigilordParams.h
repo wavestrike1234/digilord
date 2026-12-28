@@ -294,6 +294,12 @@ namespace dlp
         { "master_volume", "Master Volume", "Master", "AMP", "VOLUME", Knob, 0.0f, 1.0f, 0.5f },
         { "master_analog", "Master ANALOG", "Master", "ENV", "ANALOG", Knob, 0.0f, 1.0f, 0.0f },
         { "master_swing", "Master Swing", "Master", "ENV", "SWING", Knob, 0.0f, 1.0f, 0.0f },
+        // per-synth ANALOG: adds to the MASTER amount for that voice (default 0 -> voice follows MASTER only)
+        { "chords_analog",  "Chords ANALOG",  "Chords",  "ENV", "ANALOG", Knob, 0.0f, 1.0f, 0.0f },
+        { "melody_analog",  "Melody ANALOG",  "Melody",  "AMP", "ANALOG", Knob, 0.0f, 1.0f, 0.0f },
+        { "bass_analog",    "Bass ANALOG",    "Bass",    "AMP", "ANALOG", Knob, 0.0f, 1.0f, 0.0f },
+        { "melody_2_analog","Melody 2 ANALOG","Melody 2","AMP", "ANALOG", Knob, 0.0f, 1.0f, 0.0f },
+        { "sample_analog",  "Sample ANALOG",  "Sample",  "AMP", "ANALOG", Knob, 0.0f, 1.0f, 0.0f },
         { "tape_wow", "Tape Wow", "Tape", "MISC", "WOW", Knob, 0.0f, 1.0f, 0.0f },
         { "tape_flutter", "Tape Flutter", "Tape", "MISC", "FLUTTER", Knob, 0.0f, 1.0f, 0.0f },
         { "tape_hiss", "Tape Hiss", "Tape", "MISC", "HISS", Knob, 0.0f, 1.0f, 0.0f },
