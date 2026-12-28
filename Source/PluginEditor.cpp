@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.378  2026-12-27"
+#define DL_BUILD "v10.379  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -5335,7 +5335,9 @@ void DigilordAudioProcessorEditor::showSongBlockMenu (int block)
     m.addSeparator();
     m.addItem (2, "Clear block", proc.songPat[block].load() >= 1);
 
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (songCellRect (block))),
+    auto topBar = songCellRect (block).withHeight (16);   // the little bar at the top of the block (where you click)
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (topBar))
+                                               .withMinimumWidth (juce::jmax (120, songCellRect (block).getWidth())),
         [this, block, fileMap] (int r)
         {
             if (r == 2) { proc.songPat[block].store (0); proc.songName[block].clear(); repaintDesign (rRoll); return; }
