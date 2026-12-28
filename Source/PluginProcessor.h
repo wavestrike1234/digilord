@@ -271,6 +271,10 @@ private:
     int  songRunPrev = 0;                         // rising-edge latch on uiSongRun
     int  songPtr = 0, songBarCt = 0;              // current block + bars elapsed in it
     bool songStarted = false;
+    // per-sample smoothed mixer gains (kills mute/solo pops + breakdown-morph zipper on the channels)
+    struct MixSmooth { float gL = 1.0f, gR = 1.0f, sL = 1.0f, sR = 1.0f; };
+    MixSmooth mixSm[14];
+    bool mixSmReady = false;
     bool preSongRunState = false;                 // uiRun value before song mode engaged (restored on exit)
     bool preSongCaptured = false;                 // a pre-song snapshot is stashed and awaits restore
     bool songPendingStart = false;                // song PLAY pressed, waiting for the launch boundary

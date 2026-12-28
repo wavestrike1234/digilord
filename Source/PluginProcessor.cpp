@@ -601,6 +601,8 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
         if (id.startsWith ("xfade") || id.startsWith ("song_")) continue;
         if (auto* v = apvts.getRawParameterValue (id)) s.setProperty (id, v->load(), nullptr);
     }
+    // per-channel DRY (purple) mute flags - the mute PARAM only says muted, not that the sends survive
+    { juce::String dm; for (int c = 0; c < 14; ++c) dm += chanDryMute[c].load() ? '1' : '0'; s.setProperty ("dryMute", dm, nullptr); }
     // the programmed pattern too: drum grid, custom-kit grid, SMP grid, roll sequences, chord poly
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
@@ -1310,7 +1312,14 @@ void DigilordAudioProcessor::morphBreakdown (float t)
     // the beat/notes can't be morphed -> switch them to the dominant scene (only when it changes,
     // so we don't re-parse the pattern on every fader tick). The sample itself never switches.
     const int scene = (frac < 0.5 ? lo : hi);
-    if (scene != lastMorphScene) { applyBreakdownGrids (slot[scene]); lastMorphScene = scene; }
+    if (scene != lastMorphScene)
+    {
+        applyBreakdownGrids (slot[scene]);
+        if (slot[scene].hasProperty ("dryMute"))      // restore the purple (keep-sends) mute flags for this scene
+        { const juce::String dm = slot[scene].getProperty ("dryMute").toString();
+          for (int c = 0; c < 14 && c < dm.length(); ++c) chanDryMute[c].store (dm[(int) c] == '1'); }
+        lastMorphScene = scene;
+    }
 }
 
 void DigilordAudioProcessor::generatePattern()
@@ -2920,11 +2929,17 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     };
     // drum lane -> mixer base ("" = no strip, plays at unity/centre)
     static const char* drumChan[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
-    Strip drumStrip[8];
-    for (int l = 0; l < 8; ++l)
-        drumStrip[l] = strip (drumChan[l]);   // every drum (MidTom included) has its own mixer channel
-    const Strip sB = strip ("bass"), sC = strip ("chords"), sM = strip ("melody"),
-                sM2 = strip ("melody_2"), sS = strip ("sample"), sBrk = strip ("break");
+    // TARGET gains for all 14 channels (ch 0..7 drums, 8 break, 9 bass, 10 chords, 11 melody, 12 mel2, 13 sample)
+    Strip mixTgt[14];
+    for (int l = 0; l < 8; ++l) mixTgt[l] = strip (drumChan[l]);
+    mixTgt[8] = strip ("break");   mixTgt[9]  = strip ("bass");    mixTgt[10] = strip ("chords");
+    mixTgt[11] = strip ("melody"); mixTgt[12] = strip ("melody_2"); mixTgt[13] = strip ("sample");
+    if (! mixSmReady) { for (int c = 0; c < 14; ++c) mixSm[c] = { mixTgt[c].gL, mixTgt[c].gR, mixTgt[c].sL, mixTgt[c].sR }; mixSmReady = true; }
+    const float gSmCoef = 1.0f - std::exp (-1.0f / (0.004f * (float) juce::jmax (1.0, sampleRate)));   // ~4 ms gain ramp
+    // the drum/synth mixer gains are read through these SMOOTHED strips (advanced once per sample below)
+    MixSmooth* drumStrip = mixSm;                         // ch 0..7
+    MixSmooth& sBrk = mixSm[8]; MixSmooth& sB = mixSm[9]; MixSmooth& sC = mixSm[10];
+    MixSmooth& sM = mixSm[11]; MixSmooth& sM2 = mixSm[12]; MixSmooth& sS = mixSm[13];
 
     // --- FX send buses (reverb / delay): each channel contributes via its send knob ---
     juce::HeapBlock<float> revSendL (numSamples), revSendR (numSamples), delSendL (numSamples), delSendR (numSamples);
@@ -3036,6 +3051,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 if (bar != songBarPrev) { songBarPrev = bar; if (uiSongRun.load()) songTick(); }
             }
             if (! hasHostTransport) stepCounter -= 1.0;
+        }
+        // advance the smoothed mixer gains toward their block targets (per-sample -> no mute/morph pops)
+        for (int ch = 0; ch < 14; ++ch)
+        {
+            mixSm[ch].gL += (mixTgt[ch].gL - mixSm[ch].gL) * gSmCoef;
+            mixSm[ch].gR += (mixTgt[ch].gR - mixSm[ch].gR) * gSmCoef;
+            mixSm[ch].sL += (mixTgt[ch].sL - mixSm[ch].sL) * gSmCoef;
+            mixSm[ch].sR += (mixTgt[ch].sR - mixSm[ch].sR) * gSmCoef;
         }
         float dl = 0.0f, dr = 0.0f;
         kickL[i] = 0.0f; kickR[i] = 0.0f;
