@@ -210,6 +210,7 @@ namespace dljuno
         float  cutSm = 1000.0f, hpfSm = 30.0f;
         juce::Random lfoRng;                            // S&H LFO source
         double engLastFreq = 0.0;                       // last-played pitch, for PORTAMENTO glide seeding
+        int    maxVoices   = 6;                          // VOICES limit (analog-style polyphony cap)
         juce::dsp::StateVariableTPTFilter<float> hpf;   // smooth resonant output HPF
 
         void prepare (double sampleRate, int blockSize)
@@ -231,14 +232,26 @@ namespace dljuno
             chorus.reset();
         }
 
+        // VOICES limit (1..6): cap active polyphony like an analog poly synth. Only the first
+        // `maxVoices` voices are used; exceeding them steals the oldest, so an N-voice setting
+        // sounds only N notes of a bigger chord. Lowering it stops the now-excluded voices.
+        void setMaxVoices (int m)
+        {
+            const int lim = juce::jlimit (1, (int) voices.size(), m);
+            if (lim == maxVoices) return;
+            maxVoices = lim;
+            for (int i = maxVoices; i < (int) voices.size(); ++i) voices[(size_t) i].stop();
+        }
+
         void noteOn (int n)
         {
+            const int lim = juce::jlimit (1, (int) voices.size(), maxVoices);
             Voice* best = nullptr;
-            for (auto& v : voices) if (! v.active) { best = &v; break; }
+            for (int i = 0; i < lim; ++i) if (! voices[(size_t) i].active) { best = &voices[(size_t) i]; break; }
             if (best == nullptr)
             {
                 double maxAge = -1.0;
-                for (auto& v : voices) if (v.age > maxAge) { maxAge = v.age; best = &v; }
+                for (int i = 0; i < lim; ++i) if (voices[(size_t) i].age > maxAge) { maxAge = voices[(size_t) i].age; best = &voices[(size_t) i]; }
             }
             const int idx = (int) (best - voices.data());
             best->start (n, idx * 0.7 - 2.0, engLastFreq); // detune spread + PORTAMENTO seed (last pitch)

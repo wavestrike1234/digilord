@@ -2141,6 +2141,7 @@ void DigilordAudioProcessor::triggerStep (int s)
     // --- CHORDS (voice 0): arpeggiator when held notes exist, else its sequence line ---
     // The chords voice is polyphonic: each programmed root is baked into a diatonic
     // triad (chordTones), and a note sustains for its length (voiceLen) before release.
+    juno.setMaxVoices ((int) std::round (getParam ("chords_voices_ui")));   // VOICES: analog-style polyphony cap (steals oldest)
     const bool arpOn = getParam ("chords_arp") > 0.5f;
     // Track the chord currently programmed in the sequence (triad + any stacked/DB notes), with its
     // hold length. This is both what plays directly (ARP off) and what the ARP arpeggiates (ARP on).
