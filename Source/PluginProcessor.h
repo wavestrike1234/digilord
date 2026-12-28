@@ -230,6 +230,10 @@ public:
     std::atomic<int> uiSongPtr  { -1 };         // block currently playing (panel highlight), -1 none
     void saveSongPattern   (int slot);          // snapshot ALL params + grids + sequences into slot 1..16
     void recallSongPattern (int slot);          // recall a full snapshot
+    void writeSongSnapshot (juce::ValueTree s); // serialise the live musical state into a node
+    void readSongSnapshot  (juce::ValueTree s); // restore the live musical state from a node
+    void savePreSongState();                    // stash the live pattern before song mode takes over
+    void restorePreSongState();                 // put the pre-song pattern back when song mode ends
     bool songPatternStored (int slot) const;    // does slot 1..16 hold a saved snapshot?
     bool loadStatePresetIntoSongSlot (int slot, const juce::String& digistateText);  // named preset -> slot
     void pushDrumUndo();                         // snapshot grid before a change (UI thread)
@@ -267,6 +271,12 @@ private:
     int  songRunPrev = 0;                         // rising-edge latch on uiSongRun
     int  songPtr = 0, songBarCt = 0;              // current block + bars elapsed in it
     bool songStarted = false;
+    bool preSongRunState = false;                 // uiRun value before song mode engaged (restored on exit)
+    bool preSongCaptured = false;                 // a pre-song snapshot is stashed and awaits restore
+    bool songPendingStart = false;                // song PLAY pressed, waiting for the launch boundary
+    bool songPendingDownbeat = false;             // true -> launch (and engage RUN) on the host '1'; false -> at the roll top
+    long songHostBarPrev = -1;                    // host bar index, for downbeat detection while armed
+    int  songFirstFilled() const;                 // first arrangement block that holds a pattern (-1 none)
     void songTick();                              // one bar: hold / advance / loop / stop
     void songEnter (int i);                       // jump to block i and recall its pattern
     bool eucPrev = false;                         // EUC mode latch (fill on enable)

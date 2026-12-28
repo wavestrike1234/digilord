@@ -1101,7 +1101,12 @@ bool DigilordAudioProcessor::songPatternStored (int slot) const
 void DigilordAudioProcessor::saveSongPattern (int slot)
 {
     auto tree = apvts.state.getOrCreateChildWithName ("songPatterns", nullptr);
-    auto s = tree.getOrCreateChildWithName ("p" + juce::String (juce::jlimit (1, 16, slot)), nullptr);
+    writeSongSnapshot (tree.getOrCreateChildWithName ("p" + juce::String (juce::jlimit (1, 16, slot)), nullptr));
+}
+
+// serialise the full musical state (params + grids + note sequences) into a ValueTree node
+void DigilordAudioProcessor::writeSongSnapshot (juce::ValueTree s)
+{
     s.removeAllProperties (nullptr);
     // every parameter except the song-arrangement controls (those stay put across recalls)
     for (int i = 0; i < dlp::NUM_PARAMS; ++i)
@@ -1139,7 +1144,12 @@ void DigilordAudioProcessor::recallSongPattern (int slot)
     auto tree = apvts.state.getChildWithName ("songPatterns");
     if (! tree.isValid()) return;
     auto s = tree.getChildWithName ("p" + juce::String (juce::jlimit (1, 16, slot)));
-    if (! s.isValid()) return;
+    if (s.isValid()) readSongSnapshot (s);
+}
+
+// restore the full musical state from a ValueTree node (inverse of writeSongSnapshot)
+void DigilordAudioProcessor::readSongSnapshot (juce::ValueTree s)
+{
     for (int i = 0; i < dlp::NUM_PARAMS; ++i)
     {
         const juce::String id = dlp::PARAMS[i].id;
@@ -1179,6 +1189,11 @@ void DigilordAudioProcessor::recallSongPattern (int slot)
           if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
     if (s.hasProperty ("patLen")) uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) s.getProperty ("patLen")));
 }
+
+// SONG MODE: snapshot the live pattern before the arrangement takes over, and put it back when
+// song mode ends (second PLAY press or the song reaching its end), so playback resumes as it was.
+void DigilordAudioProcessor::savePreSongState()    { writeSongSnapshot (apvts.state.getOrCreateChildWithName ("preSong", nullptr)); }
+void DigilordAudioProcessor::restorePreSongState() { if (auto s = apvts.state.getChildWithName ("preSong"); s.isValid()) readSongSnapshot (s); }
 
 // SONG MODE: load a named whole-device STATE preset (.digistate) straight into an in-memory
 // song slot, in the exact property layout recallSongPattern() reads - WITHOUT disturbing the
@@ -1228,21 +1243,33 @@ void DigilordAudioProcessor::songEnter (int i)
     if (pat >= 1) recallSongPattern (pat);
 }
 
+int DigilordAudioProcessor::songFirstFilled() const
+{
+    for (int i = 0; i < kSongBlocks; ++i) if (songPat[i].load() >= 1) return i;
+    return -1;
+}
+
 void DigilordAudioProcessor::songTick()
 {
     const int rm = uiSongRun.load();
     if (rm == 0) { uiSongPtr.store (-1); return; }
+    if (songPendingStart) return;                       // armed but waiting for the launch boundary
     int last = -1; for (int i = 0; i < kSongBlocks; ++i) if (songPat[i].load() >= 1) last = i;
     if (last < 0) { uiSongRun.store (0); uiSongPtr.store (-1); songStarted = false; return; }
-    auto firstFilled = [this] { for (int i = 0; i < kSongBlocks; ++i) if (songPat[i].load() >= 1) return i; return -1; };
-    if (! songStarted) { songStarted = true; songEnter (firstFilled()); return; }
+    if (! songStarted) { songStarted = true; songEnter (songFirstFilled()); return; }
     ++songBarCt;
     const int hold = juce::jmax (1, songBars[songPtr].load()) * juce::jmax (1, songTimes[songPtr].load());
     if (songBarCt < hold) return;                       // still holding this block
     int nx = songPtr + 1;
     while (nx <= last && songPat[nx].load() < 1) ++nx;  // skip empty blocks
-    if (nx > last) { if (rm == 2) songEnter (firstFilled());        // loop
-                     else { uiSongRun.store (0); uiSongPtr.store (-1); songStarted = false; } }  // play-to-end -> stop
+    if (nx > last)
+    {
+        if (rm == 2) songEnter (songFirstFilled());                 // loop
+        else                                                        // play-to-end -> stop, restore the pre-song pattern
+        { uiSongRun.store (0); uiSongPtr.store (-1); songStarted = false;
+          if (preSongCaptured) { restorePreSongState(); preSongCaptured = false; }
+          uiRun.store (preSongRunState); }
+    }
     else songEnter (nx);
 }
 
@@ -2663,12 +2690,42 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const bool seqRun = hasHostTransport ? (hostPlaying && armed) : armed;
     running.store (seqRun);
 
-    // SONG MODE: restart the arrangement whenever the run mode is (re)engaged, and
-    // disarm the engine when it stops so the next start begins at the first block.
+    // SONG MODE launch/stop. PLAY is a toggle: engage -> start at a musical boundary; press again
+    // (or the song reaches its end) -> restore the pattern + RUN state that were live before song mode.
+    //   * DIGILORD already playing  -> song starts at the next piano-roll beginning (step 0).
+    //   * DIGILORD stopped (host up) -> engage RUN + song on the host '1' (next bar downbeat).
     {
         const int rm = uiSongRun.load();
-        if (rm != 0 && songRunPrev == 0) { songStarted = false; songBarPrev = -1; }
-        if (rm == 0 || ! seqRun)          { songStarted = false; }
+        const bool rising  = (rm != 0 && songRunPrev == 0);
+        const bool falling = (rm == 0 && songRunPrev != 0);
+        if (rising)
+        {
+            preSongRunState = uiRun.load();
+            songStarted = false; songBarPrev = -1; songPendingStart = true;
+            songPendingDownbeat = ! seqRun;                         // not sounding -> wait for the host '1' and engage RUN
+            songHostBarPrev = (long) std::floor (ppqStart / 4.0);
+        }
+        if (falling)
+        {
+            if (preSongCaptured) { restorePreSongState(); preSongCaptured = false; }
+            uiRun.store (preSongRunState);                          // resume the pre-song RUN state
+            songStarted = false; songPendingStart = false; songPendingDownbeat = false;
+        }
+        // waiting to launch from a stopped transport: fire on the host downbeat (or at once, standalone)
+        if (songPendingStart && songPendingDownbeat)
+        {
+            bool fire = false;
+            if (hasHostTransport && hostPlaying)
+            { const long hb = (long) std::floor (ppqStart / 4.0); if (hb != songHostBarPrev) fire = true; songHostBarPrev = hb; }
+            else if (! hasHostTransport) fire = true;               // no transport to wait for
+            if (fire)
+            {
+                savePreSongState(); preSongCaptured = true;
+                uiRun.store (true);                                 // DIGILORD play begins on the '1'; songTick enters next
+                songPendingStart = false; songPendingDownbeat = false; songStarted = false; songBarPrev = -1;
+            }
+        }
+        if (rm == 0 || (! seqRun && ! songPendingStart)) songStarted = false;
         songRunPrev = rm;
     }
     // TIME grid: straight 16ths (4/beat), triplet (6/beat), or half-time (2/beat)
@@ -2958,7 +3015,11 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 }
                 if (tickIdx != lastAbsStep) { lastAbsStep = tickIdx; seqAbs = stepIdx; seqAbsUi.store (seqAbs);
                     const int pl = juce::jlimit (1, kSteps, uiDrumPatLen.load());
-                    triggerStep ((int) (((stepIdx % pl) + pl) % pl));
+                    const int pos = (((stepIdx % pl) + pl) % pl);
+                    if (songPendingStart && ! songPendingDownbeat && pos == 0)   // piano-roll beginning -> launch the song here
+                    { savePreSongState(); preSongCaptured = true; songPendingStart = false; songStarted = true;
+                      songBarPrev = (long) std::floor (ppqNow / 4.0); songEnter (songFirstFilled()); }
+                    triggerStep (pos);
                     const long bar = (long) std::floor (ppqNow / 4.0);   // 4 beats per bar
                     if (bar != songBarPrev) { songBarPrev = bar; if (uiSongRun.load()) songTick(); } }
             }
@@ -2968,6 +3029,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 const double sw = getParam ("master_swing") * 0.5;      // shuffle the offbeats
                 stepCounter += stepSamples * ((step % 2 == 0) ? (1.0 + sw) : (1.0 - sw));
                 const long bar = (long) std::floor ((double) seqAbs / (4.0 * stepsPerBeat));
+                if (songPendingStart && ! songPendingDownbeat && step == 0)   // piano-roll beginning (standalone)
+                { savePreSongState(); preSongCaptured = true; songPendingStart = false; songStarted = true;
+                  songBarPrev = bar; songEnter (songFirstFilled()); }
                 if (bar != songBarPrev) { songBarPrev = bar; if (uiSongRun.load()) songTick(); }
             }
             if (! hasHostTransport) stepCounter -= 1.0;

@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.379  2026-12-27"
+#define DL_BUILD "v10.380  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -5139,6 +5139,9 @@ void DigilordAudioProcessorEditor::timerCallback()
     { const float tp = proc.uiTempo.load(); const int hs = proc.uiHostSync.load();   // refresh the tempo/SYNC readout
       if (std::abs (tp - lastTempo) > 0.05f || hs != lastHostSync) { lastTempo = tp; lastHostSync = hs; repaintDesign ({ 0, 0, kDesignW, 120 }); } }
     proc.uiRecord.store (proc.apvts.getRawParameterValue ("record")->load() > 0.5f);  // RECORD arm
+    // RUN/PLAY can be engaged by SONG MODE (launch from a stopped transport) - mirror it on the button
+    if (runButton.getToggleState() != proc.uiRun.load())
+        runButton.setToggleState (proc.uiRun.load(), juce::dontSendNotification);
     // SONG MODE: keep the button lit, and repaint the grid when the playing block advances
     if (songModeBtn) songModeBtn->setToggleState (songView(), juce::dontSendNotification);
     { const int sp = proc.uiSongPtr.load();
