@@ -35,8 +35,11 @@ namespace dlscratch
 
         // AUTOMATIC-mode config (set from the processor)
         float autoScrub = 1.6f;      // how hard the record is pushed/pulled
+        float autoScrubSm = 1.6f;    // smoothed DEPTH (ramped per-sample so turning it doesn't jump the read head -> click)
         float autoRate  = 1.0f;      // record back-and-forth cycles per beat (1 = per quarter note)
+        float autoRateSm = 1.0f;     // smoothed SPEED (ramped per-sample so a division change glides the LFO rate)
         float autoCentreSec = 0.18f; // RECENTER: where in the buffer the AUTO oscillation is centred (seconds behind live)
+        float autoCentreSecSm = 0.18f; // smoothed RECENTER (ramped per-sample so moving it doesn't jump the centre -> click)
         float autoShape = 0.0f;      // LFO SHAPE: 0 = symmetric triangle, 1 = shark fin (slow rise, fast fall)
         bool  gate16[16];            // crossfader on/off, one step per 16th across a bar (the "timing database")
         bool  snapshotMode = false;  // true = play a FROZEN copy of the tape buffer (no recording of our own)
@@ -224,7 +227,8 @@ namespace dlscratch
                         {   // record LFO: read head oscillates around a FIXED point (no drift/clamp).
                             // Phase is ACCUMULATED (not beat*rate) so the depth-compensated rate can change
                             // smoothly - turning DEPTH re-rates the LFO without a phase jump/click.
-                            autoPhase += (double) autoRate * beatsPerSample;
+                            autoRateSm += (autoRate - autoRateSm) * 0.0015f;   // SPEED glide (no velocity jump)
+                            autoPhase += (double) autoRateSm * beatsPerSample;
                             autoPhase -= std::floor (autoPhase);
                             const double fr   = autoPhase;
                             // SHAPE skews the peak position: 0 = symmetric triangle, 1 = shark fin (a FAST rise
@@ -233,8 +237,11 @@ namespace dlscratch
                             const float  f    = (float) fr;
                             const float  tri  = (f < pk) ? (-1.0f + 2.0f * (f / pk))
                                                          : ( 1.0f - 2.0f * ((f - pk) / (1.0f - pk)));   // -1..+1
-                            const double ampS   = sr * 0.05 * (double) autoScrub;
-                            const double centre = juce::jlimit (ampS + sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSec);   // keep the full swing off the live edge
+                            // DEPTH + RECENTER ramp per-sample (~15 ms) so turning them glides the read head instead of jumping it
+                            autoScrubSm     += (autoScrub     - autoScrubSm)     * 0.0015f;
+                            autoCentreSecSm += (autoCentreSec - autoCentreSecSm) * 0.0015f;
+                            const double ampS   = sr * 0.05 * (double) autoScrubSm;
+                            const double centre = juce::jlimit (ampS + sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSecSm);   // keep the full swing off the live edge
                             const double newLag = juce::jlimit (0.0, maxlag, centre - ampS * (double) tri);   // match the manual grab: CW platter -> forward, CCW -> reverse
                             spdSm = (float) (-(newLag - lag));   // write head frozen -> read speed is just the LFO swing (symmetric fwd/rev)
                             lag   = newLag;
