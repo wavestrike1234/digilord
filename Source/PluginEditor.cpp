@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.393  2026-12-28"
+#define DL_BUILD "v10.394  2026-12-28"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -899,6 +899,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     for (int v = 0; v < 8; ++v)
     {
         auto& b = presetNameBtn[v];
+        if (v < 7) presetCurName[v] = proc.uiPresetName[v];   // pick up names from a state loaded before the editor opened
         b.setButtonText (presetCurName[v]);
         b.setColour (juce::TextButton::buttonColourId, dl::blue.withAlpha (0.30f));
         b.setColour (juce::TextButton::textColourOffId, dl::ink.brighter (0.4f));
@@ -1626,6 +1627,10 @@ void DigilordAudioProcessorEditor::loadCustomKit()
 void DigilordAudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 {
     loadCustomKit();                 // host restored project state
+    // a whole-device state load restores the preset NAMES too -> show what each voice is actually playing
+    for (int v = 0; v < 7; ++v)
+        if (presetCurName[v] != proc.uiPresetName[v])
+        { presetCurName[v] = proc.uiPresetName[v]; presetNameBtn[v].setButtonText (presetCurName[v]); }
     rollSampler.setPath (proc.getRollSample());
     // a drum-pattern load (or host state restore) may change the chosen KIT: mirror the CUSTOM
     // flag back into the editor so the KIT buttons and grid/EDIT view follow it.
@@ -5313,6 +5318,7 @@ void DigilordAudioProcessorEditor::applyPresetFile (int v, const juce::File& f)
     {
         presetCurName[v] = f.getFileNameWithoutExtension();
         presetNameBtn[v].setButtonText (presetCurName[v]);
+        if (v < 7) proc.uiPresetName[v] = presetCurName[v];   // mirror to the processor so it rides in the save state
         if (v == kDrumPreset || v == kRollPreset || v == kStatePreset)
         { updateVisibility(); resized(); repaint(); }   // a whole-state load can change everything
     }
@@ -5333,6 +5339,7 @@ void DigilordAudioProcessorEditor::savePresetDialog (int v)
             f.replaceWithText (dlExportFor (proc, v));
             presetCurName[v] = f.getFileNameWithoutExtension();
             presetNameBtn[v].setButtonText (presetCurName[v]);
+            if (v < 7) proc.uiPresetName[v] = presetCurName[v];
         });
 }
 

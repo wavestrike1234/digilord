@@ -692,11 +692,23 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
 // into apvts.state under "liveGrids", so a whole-state save (getStateInformation / exportDeviceState)
 // carries it: these live in atomic arrays, not parameters, so copyState() alone would drop them.
 // Restore is applyBreakdownGrids (apvts.state.getChildWithName ("liveGrids")) - identical layout.
+// restore the per-voice/drum/roll preset NAMES from a loaded state (so the dropdowns show what plays)
+void DigilordAudioProcessor::restorePresetNamesFromState()
+{
+    if (auto lg = apvts.state.getChildWithName ("liveGrids"); lg.isValid() && lg.hasProperty ("presetNames"))
+    {
+        auto nm = juce::StringArray::fromTokens (lg.getProperty ("presetNames").toString(), "\t", "");
+        for (int v = 0; v < 7; ++v) uiPresetName[v] = (v < nm.size()) ? nm[v] : juce::String ("Init");
+    }
+}
+
 void DigilordAudioProcessor::foldLivePatternIntoState()
 {
     auto s = apvts.state.getOrCreateChildWithName ("liveGrids", nullptr);
     s.setProperty ("customKitActive", uiCustomKit.load() ? 1 : 0, nullptr);   // persist the CUSTOM-KIT flag with the state
     s.setProperty ("uiSkin", uiSkin.load(), nullptr);                          // persist the UI skin
+    { juce::String nm; for (int v = 0; v < 7; ++v) { if (v) nm += '\t'; nm += uiPresetName[v]; }  // voice/drum/roll preset NAMES
+      s.setProperty ("presetNames", nm, nullptr); }
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
     { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) { const int rv = drumRatchet[l][st].load(); r += (rv >= 100 ? juce::String ("A") : juce::String (juce::jlimit (1, 8, rv))); }
@@ -1063,6 +1075,7 @@ bool DigilordAudioProcessor::importDeviceState (const juce::String& text)
               songName[i] = (i < nm.size()) ? nm[i] : juce::String(); }
         }
         applyBreakdownGrids (apvts.state.getChildWithName ("liveGrids"));   // restore drum grid + roll sequences
+        restorePresetNamesFromState();                                      // + the preset NAMES for the dropdowns
     }
     // 2) restore embedded CUSTOM-KIT audio, overriding the path reload where present
     if (auto* samples = root->getChildByName ("embeddedSamples"))
@@ -3702,6 +3715,7 @@ void DigilordAudioProcessor::setStateInformation (const void* data, int sizeInBy
               songName[i] = (i < nm.size()) ? nm[i] : juce::String(); }
         }
         applyBreakdownGrids (apvts.state.getChildWithName ("liveGrids"));   // restore drum grid + roll sequences
+        restorePresetNamesFromState();       // + the preset NAMES for the dropdowns
         sendChangeMessage();                 // let an open editor refresh custom-kit slots
     }
 }

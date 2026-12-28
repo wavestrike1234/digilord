@@ -200,6 +200,7 @@ public:
     void morphBreakdown (float t);              // XFADE: morph all params between the 4 saved scenes (Max morphx)
     void applyBreakdownGrids (const juce::ValueTree& slot);   // switch drum/SMP grids + roll to a scene
     void foldLivePatternIntoState();                          // write live drumGrid/SMP/roll/chordPoly into apvts.state (for whole-state save)
+    void restorePresetNamesFromState();                       // read saved preset NAMES back into uiPresetName on a state load
     int  lastMorphScene = -1;                   // which breakdown scene's grids are currently loaded
 
     // DJ EQ (3-band kill/boost) on the master + 10-band analyzer for the OLED meters
@@ -226,6 +227,7 @@ public:
     std::atomic<int> songBars [kSongBlocks];    // measures the block plays (1..8)
     std::atomic<int> songTimes[kSongBlocks];    // repeats (0..8); block holds BARS x TIMES bars
     juce::String     songName [kSongBlocks];    // saved-pattern NAME shown on each block (message thread only)
+    juce::String     uiPresetName[7] = { "Init","Init","Init","Init","Init","Init","Init" };  // per-voice/drum/roll preset NAME, saved with the state so the dropdowns show what you hear
     std::atomic<int> uiSongView { 0 };          // SONG MODE panel showing in place of the roll
     std::atomic<int> uiSongRun  { 0 };          // 0 stopped, 1 play-to-end, 2 loop
     std::atomic<int> uiSongPtr  { -1 };         // block currently playing (panel highlight), -1 none
