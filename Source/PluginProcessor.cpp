@@ -1657,9 +1657,9 @@ void DigilordAudioProcessor::generateNotes()
     }
     // ---- ACID (Max 303 engine): busy 16th line, mostly the root with sudden octave jumps and a few
     //      scale tones, random ACCENTS, and SLIDES (a tied note into the next step), plus rests. ----
-    else if (useAcid && (gv == 2 || gv == 3))
+    else if (useAcid && (gv == 2 || gv == 3 || gv == 4))
     {
-        // ---- ACID MELODY (voice 2 or melody 2): keep the UPLOADED melody audible, then apply the
+        // ---- ACID MELODY (voice 2, melody 2, or SAMPLE): keep the UPLOADED melody audible, then apply the
         //      TB-303 acid rules on top. Start from the melody-corpus line (its contour/phrases), then:
         //      bounce ~30% of notes an octave (keeps the pitch class, so you still hear the tune), dodge
         //      the bar downbeat ~half the time, and fill the gaps with syncopated pedal-root pulses to a
@@ -1746,7 +1746,7 @@ void DigilordAudioProcessor::generateNotes()
     // ---- MELODY (voice 2 and MELODY 2 / voice 3): synthesise from the melody-corpus phrase mosaic
     //      (MelodyMarkov.h) - pitch from 3 random corpus melodies, rhythm from the whole corpus. Corpus
     //      is in C -> add key + snap to scale. Each keeps its own register (gbase[gv]). ----
-    else if (gv == 2 || gv == 3)
+    else if (gv == 2 || gv == 3 || gv == 4)
     {
         const int base = gbase[gv] + key;
         // NORMAL: the rhythm is the EXACT onset pattern of ONE randomly picked corpus melody (fresh each
