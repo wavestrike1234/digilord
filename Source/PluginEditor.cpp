@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.386  2026-12-27"
+#define DL_BUILD "v10.387  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1809,19 +1809,19 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("chords_vcf_env",      { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "ENV");
           putSel ("chords_env_polarity", { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "POL");
           knob   ("chords_vcf_lfo",      { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "LFO"); }
-        // VCA: MODE selector on top; LEVEL + ANALOG side by side below (same-size knobs)
-        { auto bd = panel ("VCA", 132);
+        // VCA: MODE selector + LEVEL (VCA level is the voice volume; no separate VOLUME)
+        { auto bd = panel ("VCA", 92);
           putSel ("chords_vca_mode", bd.removeFromTop (bd.getHeight() / 2), "MODE");
-          const int cw = bd.getWidth() / 2;
-          knob ("chords_vca_level", { bd.getX(),      bd.getY(), cw, bd.getHeight() }, "LEVEL");
-          knob ("chords_analog",    { bd.getX() + cw, bd.getY(), cw, bd.getHeight() }, "ANALOG"); }
-        // ENV: A D S R
+          knob   ("chords_vca_level", bd, "LEVEL"); }
+        // ENV: A D S R on top, ANALOG in the bottom half (aligned with the VCA LEVEL row, same knob size)
         { auto bd = panel ("ENV", 122);
           const int cw = bd.getWidth() / 4;
-          knob ("chords_attack",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
-          knob ("chords_decay",   { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
-          knob ("chords_sustain", { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "S");
-          knob ("chords_release", { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, "R"); }
+          auto top = bd.removeFromTop (bd.getHeight() / 2);
+          knob ("chords_attack",  { top.getX(),          top.getY(), cw, top.getHeight() }, "A");
+          knob ("chords_decay",   { top.getX() + cw,     top.getY(), cw, top.getHeight() }, "D");
+          knob ("chords_sustain", { top.getX() + 2 * cw, top.getY(), cw, top.getHeight() }, "S");
+          knob ("chords_release", { top.getX() + 3 * cw, top.getY(), cw, top.getHeight() }, "R");
+          knob ("chords_analog",  bd, "ANALOG"); }
         // CHORUS
         { auto bd = panel ("CHORUS", 56);
           putSel ("chords_chorus", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 60)), ""); }
