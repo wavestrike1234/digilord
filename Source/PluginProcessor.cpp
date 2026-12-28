@@ -3248,6 +3248,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         juno2.renderBlock (juno2Buf, jp2, getParam ("melody_2_tb_mode") > 0.5f ? 0.4f : 0.0f);
     samplerBuf.setSize (2, numSamples, false, false, true); samplerBuf.clear();
     sampler.renderBlock (samplerBuf, smp);
+    samplerBuf.applyGain (1.2f);                  // SAMPLE voice runs 20% hotter than the other synths (dry + FX sends)
     uiSamplePlayPos.store (sampler.playPos());   // SAMPLE player cursor position for the waveform display
 
     // --- per-voice level trims (the voice-panel VCA controls) ---
