@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.390  2026-12-28"
+#define DL_BUILD "v10.391  2026-12-28"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -96,16 +96,24 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         proc.running.store (true); proc.seqAbsUi.store (20); proc.currentStep.store (20); proc.uiDrumPatLen.store (32);
     }
 
-    // top-bar skin selector: cycles MODERN <-> CLASSIC, persists, relayouts
-    skinBtn.setButtonText (dl::skin == dl::Classic ? "CLASSIC" : "MODERN");
-    skinBtn.onClick = [this]
+    // top-bar skin selector: cycles MODERN <-> CLASSIC, persists, relayouts.
+    // MODERN skin shows the rendered MODERN cap art; CLASSIC skin keeps the plain text label.
+    auto skinBtnLook = [this] (int sk)
+    {
+        skinBtn.setButtonText (sk == dl::Classic ? "CLASSIC" : "MODERN");
+        if (sk == dl::Classic) skinBtn.getProperties().remove ("strip2");
+        else                   skinBtn.getProperties().set ("strip2", "modern");
+    };
+    skinBtnLook (dl::skin);
+    skinBtn.setLookAndFeel (&lnf);
+    skinBtn.onClick = [this, skinBtnLook]
     {
         const int ns = (dl::skin == dl::Classic) ? dl::Modern : dl::Classic;
         dl::applySkin (ns); lnf.refreshColours();
         voiceKnobCap.setColour (juce::Label::textColourId, dl::ink);      // cached label colours must follow the skin
         rollLenCap.setColour  (juce::Label::textColourId, dl::inkDim);
         proc.uiSkin.store (ns);
-        skinBtn.setButtonText (ns == dl::Classic ? "CLASSIC" : "MODERN");
+        skinBtnLook (ns);
         resized(); repaint();
     };
     addAndMakeVisible (skinBtn);
@@ -165,7 +173,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             makeBacklit (c->button, hue);
         }
         if (juce::String (dlp::PARAMS[c->def].id) == "song_mode" && c->isButton)
-        { auto* b = &c->button; b->setColour (juce::TextButton::buttonOnColourId, dl::orange); songModeBtn = b; }
+        { auto* b = &c->button; b->setColour (juce::TextButton::buttonOnColourId, dl::orange); songModeBtn = b;
+          b->getProperties().set ("strip2", "song_mode"); }   // rendered SONG MODE cap (white off / red on)
     }
 
     // DRUMS PATTERN dropdown (replaces the knob, upper-right of the drum section)

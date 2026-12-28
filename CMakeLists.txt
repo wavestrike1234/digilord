@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.390.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.391.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -128,6 +128,8 @@ juce_add_binary_data(DigilordSamples SOURCES
   # Two-frame (off/on) Matched-Selector button pack (+ Four-Additions: mute_purple, rev_off, del_off, pp)
   Source/btn2/arp_on_off.png Source/btn2/arp_on_on.png
   Source/btn2/auto_off.png Source/btn2/auto_on.png
+  Source/btn2/modern_off.png Source/btn2/modern_on.png
+  Source/btn2/song_mode_off.png Source/btn2/song_mode_on.png
   Source/btn2/bd_off.png Source/btn2/bd_on.png
   Source/btn2/bounce_off.png Source/btn2/bounce_on.png
   Source/btn2/cb_off.png Source/btn2/cb_on.png
