@@ -1000,11 +1000,11 @@ juce::String DigilordAudioProcessor::exportDeviceState()
     // fold the live SONG arrangement into the tree (same as getStateInformation)
     {
         auto t = apvts.state.getOrCreateChildWithName ("songArrange", nullptr);
-        juce::String pa, ba, ti;
+        juce::String pa, ba, ti, nm;
         for (int i = 0; i < kSongBlocks; ++i)
-        { if (i) { pa += ','; ba += ','; ti += ','; }
-          pa += juce::String (songPat[i].load()); ba += juce::String (songBars[i].load()); ti += juce::String (songTimes[i].load()); }
-        t.setProperty ("pat", pa, nullptr); t.setProperty ("bars", ba, nullptr); t.setProperty ("times", ti, nullptr);
+        { if (i) { pa += ','; ba += ','; ti += ','; nm += '\t'; }
+          pa += juce::String (songPat[i].load()); ba += juce::String (songBars[i].load()); ti += juce::String (songTimes[i].load()); nm += songName[i]; }
+        t.setProperty ("pat", pa, nullptr); t.setProperty ("bars", ba, nullptr); t.setProperty ("times", ti, nullptr); t.setProperty ("names", nm, nullptr);
     }
     foldLivePatternIntoState();   // fold drum grid + roll sequences in (they are not parameters)
     auto root = std::make_unique<juce::XmlElement> ("DigilordDeviceState");
@@ -1045,10 +1045,12 @@ bool DigilordAudioProcessor::importDeviceState (const juce::String& text)
             auto pa = juce::StringArray::fromTokens (t.getProperty ("pat").toString(),   ",", "");
             auto ba = juce::StringArray::fromTokens (t.getProperty ("bars").toString(),  ",", "");
             auto ti = juce::StringArray::fromTokens (t.getProperty ("times").toString(), ",", "");
+            auto nm = juce::StringArray::fromTokens (t.getProperty ("names").toString(), "\t", "");
             for (int i = 0; i < kSongBlocks; ++i)
             { if (i < pa.size()) songPat[i].store (juce::jlimit (0, 16, pa[i].getIntValue()));
               if (i < ba.size()) songBars[i].store (juce::jlimit (1, 8, ba[i].getIntValue()));
-              if (i < ti.size()) songTimes[i].store (juce::jlimit (0, 8, ti[i].getIntValue())); }
+              if (i < ti.size()) songTimes[i].store (juce::jlimit (0, 8, ti[i].getIntValue()));
+              songName[i] = (i < nm.size()) ? nm[i] : juce::String(); }
         }
         applyBreakdownGrids (apvts.state.getChildWithName ("liveGrids"));   // restore drum grid + roll sequences
     }
@@ -1176,6 +1178,45 @@ void DigilordAudioProcessor::recallSongPattern (int slot)
       int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i)
           if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
     if (s.hasProperty ("patLen")) uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) s.getProperty ("patLen")));
+}
+
+// SONG MODE: load a named whole-device STATE preset (.digistate) straight into an in-memory
+// song slot, in the exact property layout recallSongPattern() reads - WITHOUT disturbing the
+// live device. This lets each arrangement block reference a saved pattern by name and switch to
+// it instantly at the bar line (the file is parsed once here, off the audio thread).
+bool DigilordAudioProcessor::loadStatePresetIntoSongSlot (int slot, const juce::String& text)
+{
+    auto root = juce::parseXML (text);
+    if (root == nullptr || ! root->hasTagName ("DigilordDeviceState")) return false;
+    juce::XmlElement* stateXml = nullptr;                       // the APVTS state is the first non-samples child
+    for (auto* c : root->getChildIterator())
+        if (! c->hasTagName ("embeddedSamples")) { stateXml = c; break; }
+    if (stateXml == nullptr) return false;
+    auto st = juce::ValueTree::fromXml (*stateXml);
+    if (! st.isValid()) return false;
+
+    auto tree = apvts.state.getOrCreateChildWithName ("songPatterns", nullptr);
+    auto s = tree.getOrCreateChildWithName ("p" + juce::String (juce::jlimit (1, 16, slot)), nullptr);
+    s.removeAllProperties (nullptr);
+    // 1) parameters (APVTS serialises each as a PARAM child with id/value = the raw value)
+    for (int i = 0; i < st.getNumChildren(); ++i)
+    {
+        auto ch = st.getChild (i);
+        if (! ch.hasType ("PARAM")) continue;
+        const juce::String id = ch.getProperty ("id").toString();
+        if (id.isEmpty() || id.startsWith ("song_") || id == "xfade_slot") continue;
+        s.setProperty (id, (float) ch.getProperty ("value"), nullptr);
+    }
+    // 2) grids + note sequences: the preset's liveGrids child uses the identical property names/formats
+    if (auto lg = st.getChildWithName ("liveGrids"); lg.isValid())
+    {
+        static const char* keys[] = { "drumGrid", "drumRatchet", "smpGrid", "cpoly",
+            "seq0","len0","acc0", "seq1","len1","acc1", "seq2","len2","acc2",
+            "seq3","len3","acc3", "seq4","len4","acc4" };
+        for (auto* k : keys) if (lg.hasProperty (k)) s.setProperty (k, lg.getProperty (k), nullptr);
+    }
+    s.setProperty ("patLen", kSteps, nullptr);   // State presets don't record grid length -> play the full grid
+    return true;
 }
 
 // Max dl363_song.js bang(): one call per bar. Holds each block BARS x TIMES bars,
@@ -3525,11 +3566,11 @@ void DigilordAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
     // persist the SONG arrangement (per-block pattern / bars / times)
     {
         auto t = apvts.state.getOrCreateChildWithName ("songArrange", nullptr);
-        juce::String pa, ba, ti;
+        juce::String pa, ba, ti, nm;
         for (int i = 0; i < kSongBlocks; ++i)
-        { if (i) { pa += ','; ba += ','; ti += ','; }
-          pa += juce::String (songPat[i].load()); ba += juce::String (songBars[i].load()); ti += juce::String (songTimes[i].load()); }
-        t.setProperty ("pat", pa, nullptr); t.setProperty ("bars", ba, nullptr); t.setProperty ("times", ti, nullptr);
+        { if (i) { pa += ','; ba += ','; ti += ','; nm += '\t'; }
+          pa += juce::String (songPat[i].load()); ba += juce::String (songBars[i].load()); ti += juce::String (songTimes[i].load()); nm += songName[i]; }
+        t.setProperty ("pat", pa, nullptr); t.setProperty ("bars", ba, nullptr); t.setProperty ("times", ti, nullptr); t.setProperty ("names", nm, nullptr);
     }
     foldLivePatternIntoState();   // fold drum grid + roll sequences in (they are not parameters)
     if (auto xml = apvts.copyState().createXml())
@@ -3548,10 +3589,12 @@ void DigilordAudioProcessor::setStateInformation (const void* data, int sizeInBy
             auto pa = juce::StringArray::fromTokens (t.getProperty ("pat").toString(),   ",", "");
             auto ba = juce::StringArray::fromTokens (t.getProperty ("bars").toString(),  ",", "");
             auto ti = juce::StringArray::fromTokens (t.getProperty ("times").toString(), ",", "");
+            auto nm = juce::StringArray::fromTokens (t.getProperty ("names").toString(), "\t", "");
             for (int i = 0; i < kSongBlocks; ++i)
             { if (i < pa.size()) songPat[i].store (juce::jlimit (0, 16, pa[i].getIntValue()));
               if (i < ba.size()) songBars[i].store (juce::jlimit (1, 8, ba[i].getIntValue()));
-              if (i < ti.size()) songTimes[i].store (juce::jlimit (0, 8, ti[i].getIntValue())); }
+              if (i < ti.size()) songTimes[i].store (juce::jlimit (0, 8, ti[i].getIntValue()));
+              songName[i] = (i < nm.size()) ? nm[i] : juce::String(); }
         }
         applyBreakdownGrids (apvts.state.getChildWithName ("liveGrids"));   // restore drum grid + roll sequences
         sendChangeMessage();                 // let an open editor refresh custom-kit slots

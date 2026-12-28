@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.373  2026-12-27"
+#define DL_BUILD "v10.374  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -4355,11 +4355,30 @@ void DigilordAudioProcessorEditor::drawSongGrid (juce::Graphics& g)
         g.setColour (ink.withAlpha (0.7f));
         g.setFont (juce::Font (11.0f));
         g.drawText (juce::String (i + 1), cell.getX() + 4, cell.getY() + 2, 24, 13, juce::Justification::left);
-        // big pattern value (or dash) centred in the upper portion
-        g.setColour (ink);
-        g.setFont (juce::Font (30.0f, juce::Font::bold));
-        g.drawText (filled ? juce::String (pat) : juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94")),
-                    cell.withTrimmedBottom (cell.getHeight() * 2 / 5), juce::Justification::centred);
+        // saved-pattern NAME (or dash) centred in the upper portion; a tiny caret marks the dropdown
+        auto nameArea = cell.withTrimmedBottom (cell.getHeight() * 2 / 5).reduced (6, 2);
+        if (filled)
+        {
+            juce::String nm = proc.songName[i];
+            if (nm.isEmpty()) nm = "PATTERN " + juce::String (pat);   // fallback for legacy numbered blocks
+            float fh = 17.0f;
+            juce::Font nf (fh, juce::Font::bold);
+            while (fh > 9.0f && nf.getStringWidthFloat (nm) > (float) nameArea.getWidth())
+            { fh -= 0.5f; nf = juce::Font (fh, juce::Font::bold); }
+            g.setColour (ink);
+            g.setFont (nf);
+            g.drawFittedText (nm, nameArea, juce::Justification::centred, 2, 0.9f);
+        }
+        else
+        {
+            g.setColour (ink.withAlpha (0.8f));
+            g.setFont (juce::Font (28.0f, juce::Font::bold));
+            g.drawText (juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94")), nameArea, juce::Justification::centred);
+        }
+        // dropdown caret, top-right
+        { juce::Path car; auto cr = cell.getRight() - 12; auto cyr = cell.getY() + 6;
+          car.addTriangle ((float) cr, (float) cyr, (float) cr + 7, (float) cyr, (float) cr + 3.5f, (float) cyr + 5);
+          g.setColour (ink.withAlpha (0.5f)); g.fillPath (car); }
         // BARS / TIMES stacked along the bottom - font maximised so "TIMES + double digit" fits one line
         if (filled)
         {
@@ -4662,9 +4681,10 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                 const int pat = proc.songPat[i].load();
                 const float fy = (float) (p.y - songCellRect (i).getY()) / (float) juce::jmax (1, songCellRect (i).getHeight());
                 int field = (fy < 0.44f) ? 0 : (fy < 0.72f ? 1 : 2);
-                if (pat < 1) field = 0;                       // empty block: only the pattern is editable
-                songDragCell = i; songDragField = field; songDragY0 = (float) p.y;
-                songDragV0 = (field == 0) ? pat : (field == 1 ? proc.songBars[i].load() : proc.songTimes[i].load());
+                if (pat < 1) field = 0;                       // empty block: only the pattern is assignable
+                if (field == 0) { showSongBlockMenu (i); return; }   // top: pick a saved pattern by name
+                songDragCell = i; songDragField = field; songDragY0 = (float) p.y;   // mid/bottom: drag BARS / TIMES
+                songDragV0 = (field == 1 ? proc.songBars[i].load() : proc.songTimes[i].load());
                 return;
             }
         return;
@@ -5276,5 +5296,47 @@ void DigilordAudioProcessorEditor::showPresetMenu (int v)
             else if (r == 3) loadPresetDialog (v);
             else if (r == 4) voicePresetsDir (v).revealToUser();
             else if (fileMap->count (r)) applyPresetFile (v, fileMap->at (r));
+        });
+}
+
+// SONG MODE: pick a saved whole-device STATE preset (by name) for an arrangement block. The chosen
+// file is parsed once into the block's in-memory song slot so bar-line switching stays instant.
+void DigilordAudioProcessorEditor::showSongBlockMenu (int block)
+{
+    const juce::String wild = "*." + juce::String (dlPresetExt (kStatePreset));
+    auto dir = voicePresetsDir (kStatePreset);
+    const juce::String cur = proc.songName[block];
+    juce::PopupMenu m;
+    auto fileMap = std::make_shared<std::map<int, juce::File>> ();
+    int id = 100;
+    for (auto& f : dir.findChildFiles (juce::File::findFiles, false, wild))
+    { m.addItem (id, f.getFileNameWithoutExtension(), true, f.getFileNameWithoutExtension() == cur); (*fileMap)[id++] = f; }
+    for (auto& sub : dir.findChildFiles (juce::File::findDirectories, false))
+    {
+        auto files = sub.findChildFiles (juce::File::findFiles, false, wild);
+        if (files.isEmpty()) continue;
+        juce::PopupMenu sm;
+        for (auto& f : files) { sm.addItem (id, f.getFileNameWithoutExtension(), true, f.getFileNameWithoutExtension() == cur); (*fileMap)[id++] = f; }
+        m.addSubMenu (sub.getFileName(), sm);
+    }
+    if (fileMap->empty()) m.addItem (1, "(no saved patterns \xe2\x80\x94 save a STATE preset first)", false);
+    m.addSeparator();
+    m.addItem (2, "Clear block", proc.songPat[block].load() >= 1);
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (songCellRect (block))),
+        [this, block, fileMap] (int r)
+        {
+            if (r == 2) { proc.songPat[block].store (0); proc.songName[block].clear(); repaintDesign (rRoll); return; }
+            auto it = fileMap->find (r);
+            if (it == fileMap->end()) return;
+            auto f = it->second;
+            if (proc.loadStatePresetIntoSongSlot (block + 1, f.loadFileAsString()))
+            {
+                proc.songPat[block].store (block + 1);
+                if (proc.songBars [block].load() < 1) proc.songBars [block].store (1);
+                if (proc.songTimes[block].load() < 1) proc.songTimes[block].store (1);
+                proc.songName[block] = f.getFileNameWithoutExtension();
+                repaintDesign (rRoll);
+            }
         });
 }

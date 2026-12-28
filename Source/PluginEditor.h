@@ -437,6 +437,7 @@ private:
     std::unique_ptr<juce::FileChooser> presetChooser;
     juce::File voicePresetsDir (int v);
     void showPresetMenu (int v);
+    void showSongBlockMenu (int block);              // SONG MODE: assign a saved pattern (by name) to a block
     void applyPresetFile (int v, const juce::File& f);
     void savePresetDialog (int v);
     void loadPresetDialog (int v);
