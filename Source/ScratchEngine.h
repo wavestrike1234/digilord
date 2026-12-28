@@ -41,6 +41,7 @@ namespace dlscratch
         float autoCentreSec = 0.18f; // RECENTER: where in the buffer the AUTO oscillation is centred (seconds behind live)
         float autoCentreSecSm = 0.18f; // smoothed RECENTER (ramped per-sample so moving it doesn't jump the centre -> click)
         float autoShape = 0.0f;      // LFO SHAPE: 0 = symmetric triangle, 1 = shark fin (slow rise, fast fall)
+        bool  autoSync  = false;     // SYNC: derive the LFO phase from the host beat so the swing locks to the metronome
         bool  gate16[16];            // crossfader on/off, one step per 16th across a bar (the "timing database")
         bool  snapshotMode = false;  // true = play a FROZEN copy of the tape buffer (no recording of our own)
 
@@ -228,8 +229,16 @@ namespace dlscratch
                             // Phase is ACCUMULATED (not beat*rate) so the depth-compensated rate can change
                             // smoothly - turning DEPTH re-rates the LFO without a phase jump/click.
                             autoRateSm += (autoRate - autoRateSm) * 0.0015f;   // SPEED glide (no velocity jump)
-                            autoPhase += (double) autoRateSm * beatsPerSample;
-                            autoPhase -= std::floor (autoPhase);
+                            if (autoSync)
+                            {   // phase-locked to the host beat: the swing restarts on the beat (metronome sync)
+                                const double ph = beat * (double) autoRate;
+                                autoPhase = ph - std::floor (ph);
+                            }
+                            else
+                            {   // free-running (HZ / stopped): accumulate so depth/rate changes don't jump the phase
+                                autoPhase += (double) autoRateSm * beatsPerSample;
+                                autoPhase -= std::floor (autoPhase);
+                            }
                             const double fr   = autoPhase;
                             // SHAPE skews the peak position: 0 = symmetric triangle, 1 = shark fin (a FAST rise
                             // then a long slow fall - the push is faster than the pull). Shape 0 = old triangle.

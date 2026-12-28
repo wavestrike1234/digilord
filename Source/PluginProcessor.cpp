@@ -3561,7 +3561,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // scratch clock: lock to the song beat when the transport plays, free-run otherwise, so the
         // automatic record motion and the crossfader gate land on the 16th-note grid
         if (seqRun && hasHostTransport) scratchBeat = ppqStart;
-        const double beatPos0 = scratchBeat;
+        // lock to the HOST beat position when the transport is running (so SYNC aligns to Ableton's
+        // metronome, not a free-running internal clock); fall back to the free clock when stopped/standalone
+        const double beatPos0 = (hasHostTransport && hostPlaying) ? ppqStart : scratchBeat;
         const float  handGate = uiScratchXfade.load();
         const bool   active   = uiScratchShown.load();          // only affect audio while the deck is slid in
         // AUTO record LFO (triangle) rate. SYNC: a tempo-locked division incl. triplets. HZ: a free rate in
@@ -3593,6 +3595,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         scratch.autoCentreSec = 0.1f + getParam ("scratch_recenter") * 9.0f;   // RECENTER: 0.1 .. ~9 s back in the buffer
         scratch.autoScrub = 0.5f + getParam ("scratch_lfo_depth") * 17.5f;     // DEPTH: at max the swing is ONE FULL record rotation (peak-to-peak 1.8 s)
         scratch.autoShape = getParam ("scratch_lfo_shape");                     // SHAPE: triangle -> shark fin
+        scratch.autoSync  = syncMode && hasHostTransport && hostPlaying;        // SYNC: phase-lock the LFO to the host beat
         // LINK: tie DEPTH to the LFO so pitch stays constant. pitch = slope = amplitude x rate, so a deeper
         // (bigger amplitude) swing must take proportionally LONGER - scale the rate by (min amplitude /
         // current), 1.0 at min depth down to ~1/36 at max, so the LFO slows as depth grows and the slope
