@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.377  2026-12-27"
+#define DL_BUILD "v10.378  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1806,14 +1806,14 @@ void DigilordAudioProcessorEditor::resized()
           putSel ("chords_vca_mode", bd.removeFromTop (bd.getHeight() / 2), "MODE");
           knob   ("chords_vca_level", bd, "LEVEL"); }
         // ENV: A D S R
-        { auto bd = panel ("ENV", 166);              // widened for the per-synth ANALOG dial (chords lives here, not the header)
-          const int aw = 54;                         // ANALOG column: wider so the label fits like the other voices
-          const int cw = (bd.getWidth() - aw) / 4;   // A / D / S / R
-          knob ("chords_attack",  { bd.getX(),          bd.getY(), cw, bd.getHeight() }, "A");
-          knob ("chords_decay",   { bd.getX() + cw,     bd.getY(), cw, bd.getHeight() }, "D");
-          knob ("chords_sustain", { bd.getX() + 2 * cw, bd.getY(), cw, bd.getHeight() }, "S");
-          knob ("chords_release", { bd.getX() + 3 * cw, bd.getY(), cw, bd.getHeight() }, "R");
-          knob ("chords_analog",  { bd.getX() + 4 * cw, bd.getY(), aw, bd.getHeight() }, "ANALOG"); }
+        { auto bd = panel ("ENV", 122);              // ADSR at their normal size, ANALOG dial in a row below
+          const int cw = bd.getWidth() / 4;
+          auto top = bd.removeFromTop (bd.getHeight() * 58 / 100);   // A / D / S / R
+          knob ("chords_attack",  { top.getX(),          top.getY(), cw, top.getHeight() }, "A");
+          knob ("chords_decay",   { top.getX() + cw,     top.getY(), cw, top.getHeight() }, "D");
+          knob ("chords_sustain", { top.getX() + 2 * cw, top.getY(), cw, top.getHeight() }, "S");
+          knob ("chords_release", { top.getX() + 3 * cw, top.getY(), cw, top.getHeight() }, "R");
+          knob ("chords_analog",  bd.withSizeKeepingCentre (54, juce::jmin (bd.getHeight(), 50)), "ANALOG"); }
         // CHORUS
         { auto bd = panel ("CHORUS", 56);
           putSel ("chords_chorus", bd.withSizeKeepingCentre (bd.getWidth(), juce::jmin (bd.getHeight(), 60)), ""); }
