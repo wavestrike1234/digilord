@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.391  2026-12-28"
+#define DL_BUILD "v10.392  2026-12-28"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -205,6 +205,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // and the XFADE crossfader morphs every parameter across the saved scenes.
     wireAction ("xfade_save", [this] {
         proc.saveDevicePreset ((int) std::round (proc.apvts.getRawParameterValue ("xfade_slot")->load())); });
+    // BREAKDOWN CLEAR: wipe all 4 saved scenes (sits under the XFADE encoder)
+    breakdownClearBtn.setLookAndFeel (&lnf);
+    breakdownClearBtn.getProperties().set ("strip", "clear");
+    breakdownClearBtn.onClick = [this] { proc.clearBreakdownScenes(); };
+    addAndMakeVisible (breakdownClearBtn);
     if (auto* xf = proc.apvts.getParameter ("xfade"))           // crossfader -> morph between scenes
         xfadeMorphAttach = std::make_unique<juce::ParameterAttachment> (*xf,
             [this] (float v) { proc.morphBreakdown (v); });
@@ -3174,6 +3179,9 @@ void DigilordAudioProcessorEditor::resized()
             const int saveY = leftCell.getY() + labH + 1 + bodyH + 5;
             save->button.setBounds (rightCell.getX() + 3, saveY, rightCell.getWidth() - 6,
                                     juce::jmin (22, saveRow.getBottom() - saveY));
+            // CLEAR under the XFADE encoder, mirroring SAVE under SLOT
+            breakdownClearBtn.setBounds (leftCell.getX() + 3, saveY, leftCell.getWidth() - 6,
+                                         juce::jmin (22, saveRow.getBottom() - saveY));
         }
         juce::ignoreUnused (saveRow);
     }

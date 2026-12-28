@@ -195,6 +195,7 @@ public:
     void         applyDefaultPresets();             // on fresh instance: load each voice/drums "Default.*" preset from disk
     static bool  paramBelongsToVoice (int v, const juce::String& id);
     void saveDevicePreset (int slot);           // BREAKDOWN SAVE: store every parameter into a slot (0..3)
+    void clearBreakdownScenes();                // BREAKDOWN CLEAR: wipe all saved scenes
     void loadDevicePreset (int slot);           // recall a saved device preset
     void morphBreakdown (float t);              // XFADE: morph all params between the 4 saved scenes (Max morphx)
     void applyBreakdownGrids (const juce::ValueTree& slot);   // switch drum/SMP grids + roll to a scene

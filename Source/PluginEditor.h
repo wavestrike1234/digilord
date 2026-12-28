@@ -287,6 +287,7 @@ private:
     juce::OwnedArray<Ctl> ctls;                 // parallel to dlp::PARAMS
 
     juce::Slider xfader;
+    juce::TextButton breakdownClearBtn { "CLEAR" };   // BREAKDOWN: wipe the 4 saved scenes (under XFADE)
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> xfadeAttach;
     std::unique_ptr<juce::ParameterAttachment> xfadeMorphAttach;   // XFADE crossfader -> morph between scenes
 

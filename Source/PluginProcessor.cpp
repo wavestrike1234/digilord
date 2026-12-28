@@ -589,6 +589,14 @@ bool DigilordAudioProcessor::importVoicePresetMapped (const juce::String& filePf
     return true;
 }
 
+// BREAKDOWN: wipe all 4 saved scenes so the crossfader has nothing to morph (fresh start).
+void DigilordAudioProcessor::clearBreakdownScenes()
+{
+    if (auto tree = apvts.state.getChildWithName ("devicePresets"); tree.isValid())
+        apvts.state.removeChild (tree, nullptr);
+    lastMorphScene = -1;
+}
+
 void DigilordAudioProcessor::saveDevicePreset (int slot)
 {
     auto tree = apvts.state.getOrCreateChildWithName ("devicePresets", nullptr);
