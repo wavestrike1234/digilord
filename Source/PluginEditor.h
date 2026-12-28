@@ -399,6 +399,10 @@ private:
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
     juce::TextButton smpMuteBtn { "M" }, smpSoloBtn { "S" };   // SMP-page M/S (mirror the mixer SMP channel)
     juce::TextButton rollMuteBtn { "M" }, rollSoloBtn { "S" }; // PIANO-ROLL M/S (mute/solo the viewed voice)
+    juce::TextButton synMuteAllBtn { "M" }, synSoloAllBtn { "S" }; // ALL-SYNTHS M/S (right-click M = dry mute, keeps FX)
+    bool synDryIntent { false };                       // next all-synth mute should be a DRY (purple) mute
+    void setAllSynthMute (bool on, bool dry);          // mute/dry-mute every synth voice at once
+    void setAllSynthSolo (bool on);                    // solo every synth voice at once (drums fall silent)
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> smpMuteAttach, smpSoloAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> smplrAttach;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> scratchXfadeAttach;
