@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.381  2026-12-27"
+#define DL_BUILD "v10.382  2026-12-27"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2887,24 +2887,23 @@ void DigilordAudioProcessorEditor::resized()
           if (proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f) layMel2TB (b);
           else                                                                    layMel2SH (b);
       } }
-    // MELODY 2: TB/SH engine selector, in the HEADER below the preset (visible only on this voice)
+    // MELODY 2: TB/SH engine selector, in the HEADER below the PRESET dropdown (visible only on this voice)
     if (mel2EngineSel)
     {
         const bool show = (activeVoice == 3);
         mel2EngineSel->setVisible (show);
-        if (show) mel2EngineSel->setBounds (rVoice.getX() + 14, rVoice.getY() + 92, 92, 24);
+        if (show) mel2EngineSel->setBounds (rVoice.getX() + 14, rVoice.getY() + 112, 92, 24);
     }
-    // MEL2 PRESET name button: a clear bar in the header column, directly under the SH/TB engine
-    // selector (click -> Save / Load / Save-as-Default menu, same as every other voice). It used to
-    // sit faint in the title bar overlapping a panel label, which read as "no save preset".
+    // MEL2 header stack (to match every other voice): PRESET dropdown directly under M/S, then the
+    // SH/TB engine selector, then the ANALOG dial.
     if (activeVoice == 3)
     {
-        synthCaps.push_back ({ { rVoice.getX() + 14, rVoice.getY() + 120, 92, 11 }, "PRESET" });
-        presetNameBtn[3].setBounds (rVoice.getX() + 14, rVoice.getY() + 132, 92, 22);
-        // per-synth ANALOG in the header, below the PRESET dropdown (clear space there), full knob size
+        synthCaps.push_back ({ { rVoice.getX() + 14, rVoice.getY() + 70, 92, 11 }, "PRESET" });
+        presetNameBtn[3].setBounds (rVoice.getX() + 14, rVoice.getY() + 82, 92, 22);
+        // per-synth ANALOG below the engine selector, full knob size
         for (int i = 0; i < ctls.size(); ++i)
             if (juce::String (dlp::PARAMS[ctls[i]->def].id) == "melody_2_analog")
-            { placeKnob (*ctls[i], { rVoice.getX() + 14 + 19, rVoice.getY() + 172, 54, 60 }, 36, 46, "ANALOG"); break; }
+            { placeKnob (*ctls[i], { rVoice.getX() + 14 + 19, rVoice.getY() + 150, 54, 60 }, 36, 46, "ANALOG"); break; }
     }
     rDJ = { 1164, top + 598, 124, 250 };
     layBox ("DJ FILTER", rDJ, group ("DJ"), 1);   // FILTER / RES / SOURCE knobs (SOURCE auto-laid as the 3rd)
