@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <vector>
 #include <cmath>
+#include "JunoChorus.h"
 
 //==============================================================================
 // Juno-60 flavoured poly synth engine.
@@ -202,7 +203,7 @@ namespace dljuno
     struct Engine
     {
         std::vector<Voice> voices;
-        juce::dsp::Chorus<float> chorus;
+        JunoChorus junoChorus;   // authentic Juno-60 BBD chorus (replaces the generic dsp::Chorus)
         double sr = 44100.0;
         float hpLp = 0.0f, hp1x = 0.0f, hp1y = 0.0f, hp2x = 0.0f, hp2y = 0.0f;  // output HPF state
         // global DCO/VCF LFO + smoothed filter frequencies (so sweeps are smooth, not stepped)
@@ -224,12 +225,8 @@ namespace dljuno
             hpf.prepare (spec);
             hpf.setType (juce::dsp::StateVariableTPTFilterType::highpass);
             hpf.reset();
-            chorus.prepare (spec);
-            chorus.setCentreDelay (7.0f);
-            chorus.setFeedback (0.0f);
-            chorus.setDepth (0.32f);
-            chorus.setRate (0.8f);
-            chorus.reset();
+            junoChorus.prepare (sampleRate);
+            junoChorus.setMix (0.5f);     // classic Juno dry/wet blend
         }
 
         // VOICES limit (1..6): cap active polyphony like an analog poly synth. Only the first
@@ -266,9 +263,11 @@ namespace dljuno
         void allOff() { for (auto& v : voices) v.stop(); }
 
         // renders into a stereo buffer (adds, does not clear); applies chorus
-        void renderBlock (juce::AudioBuffer<float>& stereo, const Params& p, float chorusMix)
+        void renderBlock (juce::AudioBuffer<float>& stereo, const Params& p, int chorusMode)
         {
             const int n = stereo.getNumSamples();
+            const bool chOn = chorusMode > 0;
+            if (chOn) junoChorus.setMode (chorusMode == 1 ? 0 : 2);   // UI 1 -> Juno I, 2 -> Juno II
             for (auto& v : voices) v.setBlockParams (p);
 
             auto* L = stereo.getWritePointer (0);
@@ -311,17 +310,14 @@ namespace dljuno
                 // ---- smooth resonant output HPF (per channel; the filter keeps separate state per ch) ----
                 hpfSm += (20.0f * std::pow (2.0f, juce::jlimit (0.0f, 3.0f, p.hpf) / 3.0f * 6.0f) - hpfSm) * hpCoef;  // 20..1280 Hz
                 hpf.setCutoffFrequency (juce::jlimit (20.0f, 1280.0f, hpfSm));
-                const float yL = hpf.processSample (0, sL);
-                const float yR = hpf.processSample (1, sR);
+                float yL = hpf.processSample (0, sL);
+                float yR = hpf.processSample (1, sR);
+
+                if (chOn) junoChorus.process (yL, yR);   // Juno BBD chorus as the final stage
 
                 L[i] = yL;
                 if (R != L) R[i] = yR;
             }
-
-            juce::dsp::AudioBlock<float> block (stereo);
-            juce::dsp::ProcessContextReplacing<float> ctx (block);
-            chorus.setMix (juce::jlimit (0.0f, 1.0f, chorusMix));
-            chorus.process (ctx);
         }
     };
 }

@@ -3193,7 +3193,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- synth voices into their stereo buffers ---
     junoBuf.setSize (2, numSamples, false, false, true);  junoBuf.clear();
-    juno.renderBlock (junoBuf, jp, getParam ("chords_chorus") > 0.5f ? 0.5f : 0.0f);
+    juno.renderBlock (junoBuf, jp, (int) std::lround (getParam ("chords_chorus")));   // 0 off, 1 Juno I, 2 Juno II
     sh101Buf.setSize (2, numSamples, false, false, true); sh101Buf.clear();
     sh101.renderBlock (sh101Buf, sp, 0.0f);
     tb303Buf.setSize (2, numSamples, false, false, true); tb303Buf.clear();
