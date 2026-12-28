@@ -39,7 +39,12 @@ namespace dlscratch
         float autoRate  = 1.0f;      // record back-and-forth cycles per beat (1 = per quarter note)
         float autoRateSm = 1.0f;     // smoothed SPEED (ramped per-sample so a division change glides the LFO rate)
         float autoCentreSec = 0.18f; // RECENTER: where in the buffer the AUTO oscillation is centred (seconds behind live)
-        float autoCentreSecSm = 0.18f; // smoothed RECENTER (ramped per-sample so moving it doesn't jump the centre -> click)
+        // RECENTER crossfade state: moving the centre blends old->new tap instead of sliding the read head,
+        // so a RECENTER change is a ~20 ms blend (no click from a jump, no pitch bloop from a ramp).
+        double ctrActive = -1.0;   // active centre, samples (-1 = uninitialised)
+        double ctrFrom = 0.0, ctrTo = 0.0;   // crossfade endpoints (samples)
+        double ctrXf = 1.0;        // crossfade progress 0..1 (1 = settled)
+        double swingPrev = 0.0;    // previous swing, for scratch-only read speed
         float autoShape = 0.0f;      // LFO SHAPE: 0 = symmetric triangle, 1 = shark fin (slow rise, fast fall)
         bool  autoSync  = false;     // SYNC: derive the LFO phase from the host beat so the swing locks to the metronome
         bool  gate16[16];            // crossfader on/off, one step per 16th across a bar (the "timing database")
@@ -200,6 +205,7 @@ namespace dlscratch
                     continue;
                 }
                 const bool engaged = manualGrab || autoScratch || autoGate;
+                float scrOutL = 0.0f, scrOutR = 0.0f; bool autoBlended = false;   // auto RECENTER crossfade feeds the output stage
 
                 // the crossfader is a MASTER cut (openness 0..1): it always attenuates the output, whether
                 // or not the record is being scratched. Smoothed so the fade is clean.
@@ -246,14 +252,36 @@ namespace dlscratch
                             const float  f    = (float) fr;
                             const float  tri  = (f < pk) ? (-1.0f + 2.0f * (f / pk))
                                                          : ( 1.0f - 2.0f * ((f - pk) / (1.0f - pk)));   // -1..+1
-                            // DEPTH + RECENTER ramp per-sample (~15 ms) so turning them glides the read head instead of jumping it
-                            autoScrubSm     += (autoScrub     - autoScrubSm)     * 0.0015f;
-                            autoCentreSecSm += (autoCentreSec - autoCentreSecSm) * 0.0015f;
-                            const double ampS   = sr * 0.05 * (double) autoScrubSm;
-                            const double centre = juce::jlimit (ampS + sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSecSm);   // keep the full swing off the live edge
-                            const double newLag = juce::jlimit (0.0, maxlag, centre - ampS * (double) tri);   // match the manual grab: CW platter -> forward, CCW -> reverse
-                            spdSm = (float) (-(newLag - lag));   // write head frozen -> read speed is just the LFO swing (symmetric fwd/rev)
-                            lag   = newLag;
+                            // DEPTH still ramps per-sample (that glide IS the scratch depth, so it's wanted).
+                            autoScrubSm += (autoScrub - autoScrubSm) * 0.0015f;
+                            const double ampS = sr * 0.05 * (double) autoScrubSm;
+                            // RECENTER: crossfade old->new centre rather than sliding. Both taps carry the SAME
+                            // swing (same pitch), so moving the centre is a ~20 ms blend, not a click or a bloop.
+                            const double cTarget = juce::jlimit (ampS + sr * 0.02, maxlag - ampS - 8.0, sr * (double) autoCentreSec);
+                            if (ctrActive < 0.0) { ctrActive = cTarget; ctrFrom = ctrTo = cTarget; ctrXf = 1.0; }
+                            if (ctrXf >= 1.0 && std::abs (cTarget - ctrActive) > 1.0) { ctrFrom = ctrActive; ctrTo = cTarget; ctrXf = 0.0; }
+                            const double swing = -ampS * (double) tri;             // scratch motion, identical for both taps
+                            if (ctrXf < 1.0)
+                            {   // blending between the old and new centre
+                                ctrXf += 1.0 / (sr * 0.020); if (ctrXf > 1.0) ctrXf = 1.0;   // 20 ms
+                                const double lagF = juce::jlimit (0.0, maxlag, ctrFrom + swing);
+                                const double lagT = juce::jlimit (0.0, maxlag, ctrTo   + swing);
+                                const float  g  = (float) ctrXf;
+                                const float  gF = std::cos (g * 1.5707963f), gT = std::sin (g * 1.5707963f);   // equal power
+                                scrOutL = readBehind (0, lagF) * gF + readBehind (0, lagT) * gT;
+                                scrOutR = readBehind (1, lagF) * gF + readBehind (1, lagT) * gT;
+                                ctrActive = ctrTo; lag = lagT;
+                            }
+                            else
+                            {   // settled: single tap
+                                const double lagN = juce::jlimit (0.0, maxlag, ctrActive + swing);
+                                scrOutL = readBehind (0, lagN);
+                                scrOutR = readBehind (1, lagN);
+                                lag = lagN;
+                            }
+                            autoBlended = true;
+                            spdSm = (float) (-(swing - swingPrev));   // read speed from the SWING only -> no centre-jump click
+                            swingPrev = swing;
                             autoPos = tri;                                                  // -> platter rock
                         }
                         else
@@ -284,13 +312,17 @@ namespace dlscratch
                         bPosSm += (xfPos - bPosSm) * 0.05f;
                         const float aG = 1.0f - bPosSm, bG = bPosSm;
                         const float mv = manualGrab ? moveSm : 1.0f;               // keep the manual move-gate on the A side
-                        L_[s] = readBehind (0, lag) * gateSm * kRecGain * mv * aG + inL * bG;
-                        R_[s] = readBehind (1, lag) * gateSm * kRecGain * mv * aG + inR * bG;
+                        const float oL = autoBlended ? scrOutL : readBehind (0, lag);
+                        const float oR = autoBlended ? scrOutR : readBehind (1, lag);
+                        L_[s] = oL * gateSm * kRecGain * mv * aG + inL * bG;
+                        R_[s] = oR * gateSm * kRecGain * mv * aG + inR * bG;
                     }
                     else
                     {
-                        L_[s] = readBehind (0, lag) * amp;
-                        R_[s] = readBehind (1, lag) * amp;
+                        const float oL = autoBlended ? scrOutL : readBehind (0, lag);
+                        const float oR = autoBlended ? scrOutR : readBehind (1, lag);
+                        L_[s] = oL * amp;
+                        R_[s] = oR * amp;
                     }
                 }
                 else

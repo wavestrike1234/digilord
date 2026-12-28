@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.395  2026-12-28"
+#define DL_BUILD "v10.396  2026-12-28"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -317,6 +317,11 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 for (auto* base : mixAll)
                     if (auto* p = proc.apvts.getParameter (juce::String ("mixer_") + base + "_" + suf))
                         p->setValueNotifyingHost (0.0f);
+                if (suf == "mute")   // ALSO clear every purple (send-only) right-click mute across all 14 channels
+                {
+                    for (int c = 0; c < 14; ++c) proc.chanDryMute[c].store (false);
+                    refreshMuteColours();
+                }
                 if (sb) { sb->setColour (juce::TextButton::buttonColourId, flash); sb->repaint(); }
                 juce::Timer::callAfterDelay (200, [sb]()
                     { if (sb) { sb->setColour (juce::TextButton::buttonColourId, juce::Colour (0xff303236)); sb->repaint(); } });
