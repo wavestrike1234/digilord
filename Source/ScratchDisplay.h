@@ -108,9 +108,10 @@ public:
 
             // platter centre/radius taken from the drawing (image fractions) for scratch hit-testing,
             // plus a thin spin marker on the label so movement is visible on the static artwork.
-            // record centre (image fractions) - measured to the groove/label centre so the mark pivots
-            // exactly on the record and rotates as part of it (not around an off-centre anchor)
-            float sx = iw * 0.499f, sy = ih * 0.542f;
+            // record centre (image fractions): measured directly from turntable.png - the spindle dot
+            // sits at (0.501, 0.566). The stripe pivots on THIS point and is mapped through the SAME
+            // transform (tf) as the artwork, so it is locked to the record and cannot drift off-centre.
+            float sx = iw * 0.5009f, sy = ih * 0.5663f;
             tf.transformPoint (sx, sy);
             centre = { sx, sy };
             radius = iw * 0.455f * s;                              // record radius (unchanged by rotation)
