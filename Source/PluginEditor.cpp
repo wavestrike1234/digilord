@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.394  2026-12-28"
+#define DL_BUILD "v10.395  2026-12-28"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -742,24 +742,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // shows on the mixer and vice-versa. Shown only on the SMP page (see resized()).
     smpMuteBtn.setClickingTogglesState (true); smpMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange); makeBacklit (smpMuteBtn, 0xffff9a3a); smpMuteBtn.getProperties().set ("strip", "mute"); addChildComponent (smpMuteBtn);
     smpSoloBtn.setClickingTogglesState (true); smpSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff)); makeBacklit (smpSoloBtn, 0xff4aa3ff); smpSoloBtn.getProperties().set ("strip", "solo"); addChildComponent (smpSoloBtn);  // SOLO = blue (sprite)
-    // PIANO-ROLL M/S: toggle the viewed voice's instrument mute/solo (re-targets on INST SEL change)
+    // PIANO-ROLL M/S: ONE M + ONE S that act on ALL synths together.
+    //   M  = mute every synth (left-click FULL/red, right-click DRY/purple = sends+FX only)
+    //   S  = solo every synth (solo bus: only soloed channels play, so synth-solo + drum-solo = both)
     for (auto* b : { &rollMuteBtn, &rollSoloBtn }) { b->setClickingTogglesState (true); makeBacklit (*b); }
     rollMuteBtn.setClickingTogglesState (false);   // M is driven entirely by mouseDown so a DRY (right-click) mute latches
     rollMuteBtn.getProperties().set ("strip", "mute"); rollMuteBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
     rollSoloBtn.getProperties().set ("strip", "solo"); rollSoloBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff));
-    // left-click = FULL (red) mute, right-click = DRY (purple) mute; each toggles and stays latched until clicked again.
-    // Both handled in mouseDown (below) - the button no longer self-toggles.
-    rollSoloBtn.onClick = [this] { if (auto* p = proc.apvts.getParameter (rollVoiceSolo())) p->setValueNotifyingHost (rollSoloBtn.getToggleState() ? 1.0f : 0.0f); };
+    rollSoloBtn.onClick = [this] { setAllSynthSolo (rollSoloBtn.getToggleState()); };
     rollMuteBtn.addMouseListener (this, false);
     addChildComponent (rollMuteBtn); addChildComponent (rollSoloBtn);
-    // ALL-SYNTHS M/S: one click mutes/solos every synth voice. Right-click M = DRY mute (keeps the FX tails).
-    for (auto* b : { &synMuteAllBtn, &synSoloAllBtn }) { b->setClickingTogglesState (true); makeBacklit (*b); }
-    synMuteAllBtn.setClickingTogglesState (false);   // driven by mouseDown so the DRY (right-click) mute latches
-    synMuteAllBtn.getProperties().set ("strip", "mute"); synMuteAllBtn.setColour (juce::TextButton::buttonOnColourId, dl::orange);
-    synSoloAllBtn.getProperties().set ("strip", "solo"); synSoloAllBtn.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3f8cff));
-    synSoloAllBtn.onClick = [this] { setAllSynthSolo (synSoloAllBtn.getToggleState()); };
-    synMuteAllBtn.addMouseListener (this, false);
-    addChildComponent (synMuteAllBtn); addChildComponent (synSoloAllBtn);
     smpMuteAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_mute", smpMuteBtn);
     smpSoloAttach = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (proc.apvts, "mixer_break_solo", smpSoloBtn);
     if (auto* vp = proc.apvts.getParameter ("roll_sample_view"))   // flip GRID/EDIT -> repaint the roll
@@ -2700,33 +2692,23 @@ void DigilordAudioProcessorEditor::resized()
           presetNameBtn[kRollPreset].setBounds (srow.getX(), srow.getY() + 1, bw, 22); }
         leftCol.removeFromTop (6);
 
-        // VOICE encoder row: M/S (mute/solo the viewed voice) on the LEFT, INST SEL encoder scooted
+        // VOICE encoder row: a single M/S (mute/solo ALL synths) on the LEFT, INST SEL encoder scooted
         // RIGHT, PENCIL/arrow tool at the far right.
         { auto row = leftCol.removeFromTop (62);
           auto body = row.withTrimmedTop (12);                        // 50 tall
-          // VOICE M/S (the INST-SEL voice) at the left edge; ALL-SYNTHS M/S just to its right
           const int msz = 23, msgap = 4;
           const int msTotH = msz * 2 + msgap;
           const int msy = body.getCentreY() - msTotH / 2;
-          rollMuteBtn.setBounds (body.getX(),            msy,                 msz, msz);
-          rollSoloBtn.setBounds (body.getX(),            msy + msz + msgap,   msz, msz);
+          rollMuteBtn.setBounds (body.getX(), msy,               msz, msz);
+          rollSoloBtn.setBounds (body.getX(), msy + msz + msgap, msz, msz);
           rollMuteBtn.setVisible (true); rollSoloBtn.setVisible (true);
-          if (auto* pm = proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[voiceMixIdx()] + "_mute")) rollMuteBtn.setToggleState (pm->load() > 0.5f, juce::dontSendNotification);
-          if (auto* ps = proc.apvts.getRawParameterValue (rollVoiceSolo())) rollSoloBtn.setToggleState (ps->load() > 0.5f, juce::dontSendNotification);
-          rollMuteBtn.getProperties().set ("strip", proc.chanDryMute[voiceMixIdx()].load() ? "mute_purple" : "mute");
-          // ALL-SYNTHS M/S (mute/solo every synth at once); "ALL" caption above
-          const int sx = body.getX() + msz + 6;
-          rollCaps.push_back ({ { sx - 2, msy - 11, msz + 6, 10 }, "ALL" });
-          synMuteAllBtn.setBounds (sx, msy,               msz, msz);
-          synSoloAllBtn.setBounds (sx, msy + msz + msgap, msz, msz);
-          synMuteAllBtn.setVisible (true); synSoloAllBtn.setVisible (true);
-          { const bool bm = proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[9] + "_mute")->load() > 0.5f;
-            synMuteAllBtn.setToggleState (bm, juce::dontSendNotification);
-            synMuteAllBtn.getProperties().set ("strip", proc.chanDryMute[9].load() ? "mute_purple" : "mute");
-            synSoloAllBtn.setToggleState (proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[9] + "_solo")->load() > 0.5f, juce::dontSendNotification); }
+          // reflect the ALL-SYNTHS state (bass channel as the group's representative)
+          rollMuteBtn.setToggleState (proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[9] + "_mute")->load() > 0.5f, juce::dontSendNotification);
+          rollSoloBtn.setToggleState (proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[9] + "_solo")->load() > 0.5f, juce::dontSendNotification);
+          rollMuteBtn.getProperties().set ("strip", proc.chanDryMute[9].load() ? "mute_purple" : "mute");
           // INST SEL encoder + pencil in the remaining width, pushed to the right
           const int knobW = 72, pencW = 26, gp = 6;
-          const int leftLimit = sx + msz + 8;
+          const int leftLimit = body.getX() + msz + 10;
           const int grpX = juce::jmax (leftLimit, body.getRight() - (knobW + gp + pencW));
           voiceKnobCap.setBounds (grpX, row.getY(), knobW, 11);       // INST SEL caption centred over the knob
           voiceKnob.setBounds (grpX, body.getY(), knobW, body.getHeight());
@@ -4565,8 +4547,7 @@ void DigilordAudioProcessorEditor::refreshMuteColours()
     }
     // drums-group M (reflects the drum channels) + piano-roll M (reflects the viewed voice's channel)
     if (int di = ctlIndex ("drums_mute"); di >= 0) setStrip (&ctls[di]->button, 0);
-    setStrip (&rollMuteBtn, voiceMixIdx());
-    setStrip (&synMuteAllBtn, 9);                       // ALL-synths M: purple when the synths are DRY-muted
+    setStrip (&rollMuteBtn, 9);                         // piano-roll M = ALL synths: purple when DRY-muted
 }
 
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
@@ -4575,27 +4556,16 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     // button stays latched (down) until clicked again - the button itself no longer self-toggles, so there is
     // nothing to undo the state on mouse-up. Clicking the other kind switches straight to it.
     const bool rc = e.mods.isRightButtonDown();
-    if (e.eventComponent == &synMuteAllBtn)
-    {
-        // state read from the bass channel as the group's representative
-        const bool muted = proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[9] + "_mute")->load() > 0.5f;
-        const bool dry   = proc.chanDryMute[9].load();
-        const bool sameKind = muted && (dry == rc);
-        const bool on = ! sameKind;
-        synDryIntent = on && rc;
-        synMuteAllBtn.setToggleState (on, juce::dontSendNotification);
-        setAllSynthMute (on, rc); return;
-    }
     if (e.eventComponent == &rollMuteBtn)
     {
-        const int ch = voiceMixIdx();
-        const bool muted = proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[ch] + "_mute")->load() > 0.5f;
-        const bool dry   = proc.chanDryMute[ch].load();
+        // ALL-SYNTHS mute. LEFT = FULL (red), RIGHT = DRY (purple, sends+FX only). Bass channel = group state.
+        const bool muted = proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[9] + "_mute")->load() > 0.5f;
+        const bool dry   = proc.chanDryMute[9].load();
         const bool sameKind = muted && (dry == rc);               // clicking the kind that is already on -> release
         const bool on = ! sameKind;
         rollDryIntent = on && rc;
         rollMuteBtn.setToggleState (on, juce::dontSendNotification);
-        setChanMute (ch, on, on && rc); refreshMuteColours(); return;
+        setAllSynthMute (on, rc); return;
     }
     if (int di = ctlIndex ("drums_mute"); di >= 0 && e.eventComponent == &ctls[di]->button)
     {
@@ -5210,13 +5180,13 @@ void DigilordAudioProcessorEditor::timerCallback()
     // RUN/PLAY can be engaged by SONG MODE (launch from a stopped transport) - mirror it on the button
     if (runButton.getToggleState() != proc.uiRun.load())
         runButton.setToggleState (proc.uiRun.load(), juce::dontSendNotification);
-    // ALL-SYNTHS M/S: lit only when EVERY synth channel is muted / soloed (tracks external mixer edits)
+    // piano-roll M/S (ALL synths): lit only when EVERY synth channel is muted / soloed (tracks mixer edits)
     { bool allM = true, allS = true;
       for (int ch : { 9, 10, 11, 12, 13 })
       { if (proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[ch] + "_mute")->load() < 0.5f) allM = false;
         if (proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[ch] + "_solo")->load() < 0.5f) allS = false; }
-      if (synMuteAllBtn.getToggleState() != allM) synMuteAllBtn.setToggleState (allM, juce::dontSendNotification);
-      if (synSoloAllBtn.getToggleState() != allS) synSoloAllBtn.setToggleState (allS, juce::dontSendNotification); }
+      if (rollMuteBtn.getToggleState() != allM) rollMuteBtn.setToggleState (allM, juce::dontSendNotification);
+      if (rollSoloBtn.getToggleState() != allS) rollSoloBtn.setToggleState (allS, juce::dontSendNotification); }
     // SONG MODE: keep the button lit, and repaint the grid when the playing block advances
     if (songModeBtn) songModeBtn->setToggleState (songView(), juce::dontSendNotification);
     { const int sp = proc.uiSongPtr.load();
