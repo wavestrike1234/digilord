@@ -2577,14 +2577,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 static const char* stId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
                 const int av = juce::jlimit (0, 4, activeVoice);
                 const int len = juce::jlimit (1, kRollSteps, (int) std::round (getParam (stId[av])));
-                // Quantize to the NEAREST 16th, not the current step: recPhaseCont is the block-start
-                // continuous step position (host- or free-run), refined by this event's sample offset.
-                // Flooring (seqAbs) dropped a note onto the previous step whenever it was played even a
-                // hair ahead of the beat, which read as "off / rushed". Rounding snaps to whichever step
-                // is closer, in every mode.
-                const double evPhase = recPhaseCont + (double) meta.samplePosition / juce::jmax (1.0, stepSamples);
-                const long   base    = (long) std::llround (evPhase);
-                const int rs = (int) (((base % len) + len) % len);
+                const int rs = (int) (((seqAbs % len) + len) % len);
                 const bool freeChords = (av == 0 && getParam ("chords_auto_chord") < 0.5f);
                 if (freeChords && voiceSeq[0][rs].load() >= 0 && voiceSeq[0][rs].load() != nn)
                 {
@@ -2602,7 +2595,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                     { const int ps = ((rs - d) % len + len) % len;
                       if (voiceSeq[av][ps].load() >= 0) { if (voiceLen[av][ps].load() > d) voiceLen[av][ps].store (d); break; } }
                     // remember the onset so note-off can write the held length (sustain)
-                    recOnsetStep[nn & 127] = rs; recOnsetVoice[nn & 127] = av; recOnsetAbs[nn & 127] = base;   // measure held length from the quantized onset
+                    recOnsetStep[nn & 127] = rs; recOnsetVoice[nn & 127] = av; recOnsetAbs[nn & 127] = seqAbs;
                 }
                 uiLastRecNote.store (nn);                           // let the editor scroll it into view
             }
@@ -3186,7 +3179,6 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             phaseCont = (double) seqAbs + frac;
         }
         uiSeqPhase.store ((float) phaseCont);
-        recPhaseCont = phaseCont;                 // remember for next block's round-to-nearest record quantize
         // SMP waveform cursor = bar phase (phaseCont runs 0..16 per measure in every time mode),
         // so the cursor sweeps the one-measure window once, at constant speed, whatever the
         // break_pitch / varispeed is doing to the audio read rate.
