@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.401  2026-12-29"
+#define DL_BUILD "v10.402  2026-12-29"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -871,7 +871,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("break_pitch_algo", { "AK", "MDRN" });     // SMP pitch engine: Akai-grainy vs modern-clean
     mkSel ("roll_sample_view", { "GRID", "" });        // SAMPLE voice: EDIT = single button + LED (caption says EDIT)
     if (auto& s = synthSel["roll_sample_view"]) s->setHideFirst (true);   // EDIT lights when on
-    mkSel ("chords_range",        { "16", "8", "4" }, true);   // low (16') at bottom, high (4') at top
+    mkSel ("chords_range",        { "2", "4", "8" }, true);    // label fix: 8' top, 4' middle, 2' bottom (audio mapping unchanged)
     mkSel ("chords_pwm_mode",     { "L", "M", "E" });                // LFO / Manual / Envelope PWM source
     mkSel ("chords_env_polarity", { "+", "-" });
     mkSel ("chords_vca_mode",     { "ENV", "GATE" });
