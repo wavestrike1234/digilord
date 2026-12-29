@@ -146,10 +146,14 @@ namespace dljuno
                        : (p.pwmMode == 2) ? 0.5 + 0.48 * p.pwm * envv
                                           : 0.5 + 0.48 * p.pwm;
             const double pw = juce::jlimit (0.02, 0.98, pwc);
-            float pulse = (phase < pw ? 1.0f : -1.0f);
-            pulse += polyBlep (phase, dt);
+            // Pulse polarity is flipped so its fundamental is IN PHASE with the saw. On a real
+            // Juno both waves reinforce; un-flipped they were anti-phase, so raising the pulse
+            // against a full saw cancelled the fundamental at mid-levels (it "disappeared" then
+            // returned). Flipping only changes how it sums with the saw, not the pulse-alone tone.
+            float pulse = (phase < pw ? -1.0f : 1.0f);
+            pulse -= polyBlep (phase, dt);
             double t2 = phase - pw; if (t2 < 0.0) t2 += 1.0;
-            pulse -= polyBlep (t2, dt);
+            pulse += polyBlep (t2, dt);
 
             phase += dt; if (phase >= 1.0) phase -= 1.0;
 
