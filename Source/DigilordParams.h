@@ -108,7 +108,7 @@ namespace dlp
         { "chords_sustain", "Chords Sustain", "Chords", "ENV", "SUSTAIN", Slider, 0.0f, 1.0f, 1.0f },
         { "chords_release", "Chords Release", "Chords", "ENV", "RELEASE", Slider, 0.0f, 1.0f, 0.2f },
         { "chords_porta_on", "Chords Porta On", "Chords", "ENV", "PORTA ON", Choice, 0.0f, 1.0f, 0.0f },
-        { "chords_range", "Chords Range", "Chords", "OSC", "RANGE", Choice, 0.0f, 2.0f, 1.0f },
+        { "chords_range", "Chords Range", "Chords", "OSC", "RANGE", Choice, 0.0f, 3.0f, 2.0f },
         { "chords_pwm_mode", "Chords PWM Mode", "Chords", "OSC", "PWM MODE", Choice, 0.0f, 2.0f, 0.0f },
         { "chords_pulse", "Chords Pulse", "Chords", "OSC", "PULSE", Knob, 0.0f, 1.0f, 0.0f },
         { "chords_saw", "Chords Saw", "Chords", "OSC", "SAW", Knob, 0.0f, 1.0f, 0.8f },
