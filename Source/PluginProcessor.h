@@ -266,6 +266,7 @@ private:
     bool seqRunPrev = false;                      // was the sequencer running last block (for stop-edge detection)
     bool m2EnginePrev = false;                     // Melody 2 engine last block (release both on a TB<->SH flip)
     long seqAbs = 0;                              // monotonic step counter (for per-lane polymeter)
+    double recPhaseCont = 0.0;                    // continuous step phase (block-start), for round-to-nearest MIDI record quantize
     dlsample::Params sampleParams() const;
     bool genPrev = false;                        // rising-edge latch for the GENERATE button
 
