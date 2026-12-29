@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.402  2026-12-29"
+#define DL_BUILD "v10.403  2026-12-29"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -719,29 +719,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     }
 
     // SHIFT: nudge the whole sequence one step left / right (momentary)
-    shiftL.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25C0));   // left triangle
-    shiftR.setButtonText (juce::String::charToString ((juce::juce_wchar) 0x25B6));   // right triangle
-    shiftL.getProperties().set ("strip", "nav_left");    // pre-rendered < key
-    shiftR.getProperties().set ("strip", "nav_right");   // pre-rendered > key
-    auto shiftRoll = [this] (int dir)
-    {
-        const int av = juce::jlimit (0, 4, activeVoice);
-        const int L = viewedVoiceLen();
-        std::vector<int> seq ((size_t) L), len ((size_t) L), acc ((size_t) L);
-        for (int s = 0; s < L; ++s) { seq[(size_t) s] = proc.voiceSeq[av][s].load(); len[(size_t) s] = proc.voiceLen[av][s].load(); acc[(size_t) s] = proc.voiceAcc[av][s].load(); }
-        for (int s = 0; s < L; ++s)
-        {
-            const int src = ((s - dir) % L + L) % L;              // rotate pitch, length AND accent together (stay aligned)
-            proc.voiceSeq[av][s].store (seq[(size_t) src]);
-            proc.voiceLen[av][s].store (juce::jmax (1, len[(size_t) src]));
-            proc.voiceAcc[av][s].store (acc[(size_t) src]);
-        }
-        repaint();
-    };
-    shiftL.onClick = [shiftRoll] { shiftRoll (-1); };
-    shiftR.onClick = [shiftRoll] { shiftRoll (1); };
-    addAndMakeVisible (shiftL);
-    addAndMakeVisible (shiftR);
+    // SHIFT (< >) buttons removed: selected notes are now nudged with the computer arrow keys
+    // (see keyPressed -> moveSelectedNotes). shiftL/shiftR are left unparented (not shown).
 
     // SMP-page MUTE / SOLO: control the mixer's SMP (break) channel, so a change here
     // shows on the mixer and vice-versa. Shown only on the SMP page (see resized()).
@@ -2730,35 +2709,29 @@ void DigilordAudioProcessorEditor::resized()
           putBtn (rid ("roll_paste"), { crow.getX() + 2 * cbw,   crow.getY(), cbw, crow.getHeight() }, "PASTE", "paste"); }
         leftCol.removeFromTop (5);
 
-        // SHIFT (arrows) + PAGE (1/2) — captions aligned on one row, controls below
-        { auto row = leftCol.removeFromTop (42);
-          auto sh = row.removeFromLeft (80);
-          auto pg = row;
-          const int aw = 25, ag = 4, ay = sh.getY() + 14;
-          const int ax = sh.getX() + 6;
-          shiftL.setBounds (ax,           ay, aw, 22);
-          shiftR.setBounds (ax + aw + ag, ay, aw, 22);
-          rollCaps.push_back ({ { ax, sh.getY(), aw * 2 + ag, 11 }, "SHIFT" });   // caption centred over the < > arrows
-          rollCaps.push_back ({ { pg.getX(), pg.getY(), pg.getWidth(), 11 }, "PAGE"  });
-          if (pageSel) pageSel->setBounds (pg.getX() + 2, ay, juce::jmin (pg.getWidth() - 4, 56), 24); }
-        leftCol.removeFromTop (2);
-
-        // Under SHIFT/PAGE: LENGTH encoder on the LEFT (under SHIFT), PAGE FOLLOW on the
-        // RIGHT (under PAGE 1/2). LENGTH = selected voice's STEPS (1..64). PAGE FOLLOW = a
-        // small square button + LED; on = view auto-follows the playhead, off = view holds
-        // the selected page (both pages still play) for easier sequence entry.
-        { auto row = leftCol.removeFromTop (52);
-          auto le = row.removeFromLeft (80);                 // LENGTH column (under SHIFT)
-          auto pf = row;                                      // PAGE FOLLOW column (under PAGE)
-          rollLenCap.setBounds (le.getX(), le.getY(), le.getWidth(), 11);
-          rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, 40, 40)
-                                   .withCentre ({ le.getCentreX(), le.getY() + 11 + 18 }));
+        // SHIFT buttons removed (the computer arrow keys nudge the selection now). The left column
+        // holds a LARGER LENGTH encoder spanning the freed space; PAGE (1/2) on the top-right and
+        // PAGE FOLLOW on the bottom-right. LENGTH = selected voice's STEPS (1..64). PAGE FOLLOW: on =
+        // view auto-follows the playhead, off = view holds the selected page for easier entry.
+        { auto row   = leftCol.removeFromTop (42 + 2 + 52);   // combined SHIFT + LENGTH area
+          auto le    = row.removeFromLeft (80);               // LENGTH column (enlarged knob)
+          auto right = row;                                   // PAGE (top) + PAGE FOLLOW (bottom)
+          rollLenCap.setBounds (le.getX(), le.getY() + 6, le.getWidth(), 12);
+          const int lk = 64;                                  // bigger than the old 40 px
+          rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, lk, lk)
+                                   .withCentre ({ le.getCentreX(), le.getY() + 6 + 12 + lk / 2 + 2 }));
+          auto pg = right.removeFromTop (42);                 // PAGE 1/2
+          const int ay = pg.getY() + 14;
+          rollCaps.push_back ({ { pg.getX(), pg.getY(), pg.getWidth(), 11 }, "PAGE" });
+          if (pageSel) pageSel->setBounds (pg.getX() + 2, ay, juce::jmin (pg.getWidth() - 4, 56), 24);
+          right.removeFromTop (2);
+          auto pf = right;                                    // PAGE FOLLOW
           rollCaps.push_back ({ { pf.getX(), pf.getY(), pf.getWidth(), 11 }, "PAGE FOLLOW" });
           if (pageFollowSel)
           {
               const int w = juce::jmin (pf.getWidth() - 4, pageFollowSel->contentWidth());
-              const int h = juce::jmin (pf.getHeight() - 16, 30);   // taller -> square enlarges like the rest
-              const int x = pf.getX() + juce::jmax (2, (pf.getWidth() - w) / 2);   // centred under the PAGE FOLLOW caption
+              const int h = juce::jmin (pf.getHeight() - 16, 30);
+              const int x = pf.getX() + juce::jmax (2, (pf.getWidth() - w) / 2);
               pageFollowSel->setBounds (x, pf.getY() + 15, w, h);
           } }
 
@@ -3873,8 +3846,10 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     if (el < 0 || el >= lanes) continue;
                     auto ec = juce::Rectangle<float> (rNotes.getX() + (float) s * sw,
                                                       rNotes.getY() + (float) el * lh, w, lh).reduced (2.0f);
-                    g.setColour (dl::orange.withAlpha (0.30f)); g.fillRoundedRectangle (ec.expanded (1.5f), 2.0f);
-                    g.setColour (dl::orangeLit);                g.fillRoundedRectangle (ec, 2.0f);
+                    const juce::Colour pGlow = selected ? juce::Colour (0xff8a3df0) : dl::orange;     // chord tones follow the step's selection
+                    const juce::Colour pBody = selected ? juce::Colour (0xffb06bff) : dl::orangeLit;
+                    g.setColour (pGlow.withAlpha (0.30f)); g.fillRoundedRectangle (ec.expanded (1.5f), 2.0f);
+                    g.setColour (pBody);                   g.fillRoundedRectangle (ec, 2.0f);
                 }
         }
         // dim steps beyond this voice's length on the shown page
@@ -4790,17 +4765,38 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     auto rn = rollNotesRect();
     if (! rn.isEmpty() && rn.contains (p))
     {
-        // Any click in the grid clears the purple selection. In ARROW mode a drag then rubber-bands
-        // a selection box instead of drawing.
         const bool hadSel = ! rollSel.empty();
-        rollSel.clear();
         if (! rollPencil)
         {
+            // ARROW / SELECT mode: click a note to select it (turns purple); Shift+click adds or
+            // toggles; clicking empty space clears; dragging from empty rubber-bands a box. Selection
+            // is by STEP, so a chord column (root + stacked notes) selects and moves as one.
+            const float sw = (float) rn.getWidth() / (float) kSteps;
+            const int   step = (int) ((p.x - rn.getX()) / sw);
+            const int   av   = juce::jlimit (0, 4, activeVoice);
+            const int   idx  = rollPageOffset() + step;
+            const bool  shift = e.mods.isShiftDown();
+            int onsetAt = -1;                                        // onset step of any note covering this column
+            if (step >= 0 && step < kSteps)
+                for (int kk = idx; kk >= juce::jmax (0, idx - DigilordAudioProcessor::kRollSteps + 1); --kk)
+                    if (proc.voiceSeq[av][kk].load() >= 0)
+                    { if (kk + juce::jmax (1, proc.voiceLen[av][kk].load()) > idx) onsetAt = kk; break; }
+            if (onsetAt >= 0)                                        // clicked a note -> select its step
+            {
+                if (! shift) rollSel.clear();
+                if (shift && rollSel.count (onsetAt)) rollSel.erase (onsetAt);   // Shift toggles off
+                else rollSel.insert (onsetAt);
+                grabKeyboardFocus();
+                repaintDesign (rRollGrid);
+                return;
+            }
+            if (! shift) rollSel.clear();                           // empty space -> clear (unless adding) + marquee
             rollMarquee = true; rollMarqA = p; rollMarqB = p;
             grabKeyboardFocus();
             repaintDesign (rRollGrid);
             return;
         }
+        rollSel.clear();
         if (hadSel) repaintDesign (rRollGrid);
         const float sw = (float) rn.getWidth() / (float) kSteps;
         const float lh = (float) rn.getHeight() / (float) kRollLanes;
@@ -4998,11 +4994,18 @@ void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
                 const int idx = off + s;
                 const int n = proc.voiceSeq[av][idx].load();
                 if (n < 0) continue;
-                const int lane = (kRollLanes - 1) - (n - rollViewBase[av]);
-                if (lane < 0 || lane >= kRollLanes) continue;
-                juce::Rectangle<int> cell ((int) (rn.getX() + s * sw), (int) (rn.getY() + lane * lh),
-                                           juce::jmax (1, (int) sw), juce::jmax (1, (int) lh));
-                if (box.intersects (cell)) rollSel.insert (idx);
+                auto cellOf = [&] (int note) -> juce::Rectangle<int>
+                {
+                    const int lane = (kRollLanes - 1) - (note - rollViewBase[av]);
+                    if (lane < 0 || lane >= kRollLanes) return {};
+                    return { (int) (rn.getX() + s * sw), (int) (rn.getY() + lane * lh),
+                             juce::jmax (1, (int) sw), juce::jmax (1, (int) lh) };
+                };
+                bool hit = box.intersects (cellOf (n));
+                if (! hit && av == 0)                                   // chords: box touching ANY stacked tone selects the column
+                    for (int k = 0; k < DigilordAudioProcessor::kChordPoly; ++k)
+                    { const int e = proc.chordPoly[idx][k].load(); if (e >= 0 && box.intersects (cellOf (e))) { hit = true; break; } }
+                if (hit) rollSel.insert (idx);
             }
         }
         repaintDesign (rRollGrid);
@@ -5040,9 +5043,11 @@ bool DigilordAudioProcessorEditor::keyPressed (const juce::KeyPress& k)
 void DigilordAudioProcessorEditor::deleteSelectedNotes()
 {
     const int av = juce::jlimit (0, 4, activeVoice);
+    const int kP = DigilordAudioProcessor::kChordPoly;
     for (int idx : rollSel)
         if (idx >= 0 && idx < DigilordAudioProcessor::kRollSteps)
-        { proc.voiceSeq[av][idx].store (-1); proc.voiceLen[av][idx].store (1); proc.voiceAcc[av][idx].store (0); }
+        { proc.voiceSeq[av][idx].store (-1); proc.voiceLen[av][idx].store (1); proc.voiceAcc[av][idx].store (0);
+          if (av == 0) for (int k = 0; k < kP; ++k) proc.chordPoly[idx][k].store (-1); }   // chords: clear the stacked tones too
     rollSel.clear();
     repaintDesign (rRollGrid);
 }
@@ -5051,25 +5056,37 @@ void DigilordAudioProcessorEditor::moveSelectedNotes (int dStep, int dPitch)
 {
     const int av = juce::jlimit (0, 4, activeVoice);
     const int R  = DigilordAudioProcessor::kRollSteps;
-    struct N { int idx, pitch, len, acc; };
+    const int kP = DigilordAudioProcessor::kChordPoly;
+    const bool chords = (av == 0);
+    struct N { int idx, pitch, len, acc; std::vector<int> poly; };   // poly = stacked chord tones at this step
     std::vector<N> notes;
     for (int idx : rollSel)
         if (idx >= 0 && idx < R && proc.voiceSeq[av][idx].load() >= 0)
-            notes.push_back ({ idx, proc.voiceSeq[av][idx].load(), proc.voiceLen[av][idx].load(), proc.voiceAcc[av][idx].load() });
+        {
+            N n { idx, proc.voiceSeq[av][idx].load(), proc.voiceLen[av][idx].load(), proc.voiceAcc[av][idx].load(), {} };
+            if (chords) for (int k = 0; k < kP; ++k) { const int e = proc.chordPoly[idx][k].load(); if (e >= 0) n.poly.push_back (e); }
+            notes.push_back (std::move (n));
+        }
     if (notes.empty()) return;
-    for (auto& nn : notes)                                   // block the whole move if any note would leave range
+    for (auto& nn : notes)                                   // block the WHOLE move if any note (root or chord tone) would leave range
     {
         const int ns = nn.idx + dStep, np = nn.pitch + dPitch;
         if (ns < 0 || ns >= R || np < 0 || np > 127) return;
+        for (int e : nn.poly) { const int ep = e + dPitch; if (ep < 0 || ep > 127) return; }
     }
-    for (auto& nn : notes) { proc.voiceSeq[av][nn.idx].store (-1); proc.voiceLen[av][nn.idx].store (1); proc.voiceAcc[av][nn.idx].store (0); }
+    for (auto& nn : notes)                                   // lift all old notes first
+    {
+        proc.voiceSeq[av][nn.idx].store (-1); proc.voiceLen[av][nn.idx].store (1); proc.voiceAcc[av][nn.idx].store (0);
+        if (chords) for (int k = 0; k < kP; ++k) proc.chordPoly[nn.idx][k].store (-1);
+    }
     std::set<int> moved;
-    for (auto& nn : notes)
+    for (auto& nn : notes)                                   // write them at the shifted position
     {
         const int ni = nn.idx + dStep;
         proc.voiceSeq[av][ni].store (nn.pitch + dPitch);
         proc.voiceLen[av][ni].store (nn.len);
         proc.voiceAcc[av][ni].store (nn.acc);
+        if (chords) { int k = 0; for (int e : nn.poly) if (k < kP) proc.chordPoly[ni][k++].store (e + dPitch); }
         moved.insert (ni);
     }
     rollSel.swap (moved);
