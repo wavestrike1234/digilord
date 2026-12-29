@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.398  2026-12-28"
+#define DL_BUILD "v10.399  2026-12-28"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -4561,6 +4561,30 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
     // button stays latched (down) until clicked again - the button itself no longer self-toggles, so there is
     // nothing to undo the state on mouse-up. Clicking the other kind switches straight to it.
     const bool rc = e.mods.isRightButtonDown();
+
+    // ---- ABOUT / credits: click the "DIGIPHEX ELECTRONICS" header (top-right) ----
+    if (e.eventComponent == this)
+    {
+        const float s = (float) getWidth() / (float) kDesignW;   // paint scales design->pixels by this
+        const juce::Rectangle<int> aboutHit ((int) ((kDesignW - 34 - 320) * s), (int) (10 * s),
+                                             (int) (310 * s), (int) (36 * s));
+        if (aboutHit.contains (e.getEventRelativeTo (this).getPosition()))
+        {
+            const juce::String cpy = juce::String (juce::CharPointer_UTF8 ("\xC2\xA9"));   // ©
+            const juce::String credits =
+                  juce::String ("DIGILORD  ") + DL_BUILD + "\n"
+                + cpy + " 2026 Digiphex Electronics\n\n"
+                + "Built with JUCE (JUCE 8 Starter licence).\n\n"
+                + "Juno-style chorus based on the Junologue Chorus,\n"
+                + cpy + " 2020 Peter Allwin, used under the MIT License.\n\n"
+                + "VST is a trademark of Steinberg Media Technologies GmbH,\n"
+                + "registered in Europe and other countries.";
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon,
+                                                    "About DIGILORD", credits);
+            return;
+        }
+    }
+
     if (e.eventComponent == &rollMuteBtn)
     {
         // ALL-SYNTHS mute. LEFT = FULL (red), RIGHT = DRY (purple, sends+FX only). Bass channel = group state.
