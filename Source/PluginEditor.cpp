@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.412  2026-12-29"
+#define DL_BUILD "v10.413  2026-12-29"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2374,10 +2374,10 @@ void DigilordAudioProcessorEditor::resized()
         auto inner = rDrums.reduced (8); inner.removeFromTop (16);
 
         const bool brk = (activeDrum == 8);     // SAMPLE row selected -> BREAK slicer page
-        // DRUM PAGE: a control column on the LEFT (M/S, PATTERN dropdown, GEN, CLEAR, UNDO, REDO); the
-        // grid + per-drum knobs push right. The SMP page keeps its original 6 columns on the right.
-        juce::Rectangle<int> drumLeftCol;
-        if (! brk) drumLeftCol = inner.removeFromLeft (98);
+        // LEFT control column on BOTH pages: the drum page fills it with M/S + PATTERN/GEN/CLEAR/UNDO/
+        // REDO; the SMP page uses only its top for M/S. Carving it on both pages (and dropping the old
+        // top M/S strip) keeps the grid + BD/CB lane buttons at the same height on every page.
+        auto drumLeftCol = inner.removeFromLeft (98);
         const int ncol = brk ? 6 : 5;
         auto colArea = inner.removeFromRight (brk ? 552 : 420);   // drum page: narrower knob block -> wider grid
         const int cw = colArea.getWidth() / ncol;
@@ -2520,20 +2520,18 @@ void DigilordAudioProcessorEditor::resized()
             brkStrip ("break_generate",     "gen");
         }
 
-        // top strip. On the drum page the M/S live in the left control column, so there is no
-        // top band here and the grid reclaims it (grows upward). On the SMP / sample / custom-kit
-        // pages the small M/S stay upper-left, like the mixer.
+        // M/S live at the top of the left control column on every page, so no strip is removed above
+        // the grid and the grid + BD/CB lane buttons sit at the same height on the drum and SMP pages.
         const bool smp = onSmpPage();                     // SMP page -> its own M/S (the mixer SMP channel)
-        if (brk)
+        if (brk)   // SMP / sample / custom-kit pages place M/S at the top of the (otherwise empty) left column
         {
-            auto topStrip = inner.removeFromTop (30);
-            auto ms = topStrip.removeFromLeft (64);        // wider -> M/S match the mixer size
-            auto mcell = ms.removeFromLeft (32);
-            // the drum-group M/S hide on the SMP page; the SMP channel M/S take their place
-            if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "mute"); ctls[i]->button.setBounds (mcell.reduced (2, 1)); ctls[i]->button.setVisible (! smp); }
-            if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "solo"); ctls[i]->button.setBounds (ms.reduced (2, 1));    ctls[i]->button.setVisible (! smp); }
-            smpMuteBtn.setBounds (mcell.reduced (2, 1)); smpMuteBtn.setVisible (smp);
-            smpSoloBtn.setBounds (ms.reduced (2, 1));    smpSoloBtn.setVisible (smp);
+            const int mw = 32;
+            auto msRow = drumLeftCol.reduced (3, 0).removeFromTop (24);
+            smpMuteBtn.setBounds (msRow.getX(),          msRow.getY(), mw, 22); smpMuteBtn.setVisible (smp);
+            smpSoloBtn.setBounds (msRow.getX() + mw + 2, msRow.getY(), mw, 22); smpSoloBtn.setVisible (smp);
+            // the drum-group M/S show on the sample / custom-kit pages, hidden on the SMP page
+            if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "mute"); ctls[i]->button.setBounds (msRow.getX(),          msRow.getY(), mw, 22); ctls[i]->button.setVisible (! smp); }
+            if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "solo"); ctls[i]->button.setBounds (msRow.getX() + mw + 2, msRow.getY(), mw, 22); ctls[i]->button.setVisible (! smp); }
         }
         else { smpMuteBtn.setVisible (false); smpSoloBtn.setVisible (false); }   // drum page: M/S are in the left column
 
