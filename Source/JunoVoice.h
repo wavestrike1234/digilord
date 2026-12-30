@@ -31,7 +31,7 @@ namespace dljuno
               atk = 0.005f, dec = 0.18f, sus = 0.6f, rel = 0.22f;
         float analogAmt = 0.0f;   // ANALOG: per-note random detune scale (0..1 -> +/-110 cents)
         float analogDrift = 0.0f; // ANALOG: shared slow pitch drift in cents (set per block)
-        int   range = 2;          // DCO RANGE switch (chords labels 0/2/4/8): 0 = -2 oct, 1 = -1, 2 = 0, 3 = +1
+        int   range = 1;          // DCO RANGE: value 0=-1 oct, 1=0 (default), 2=+1, 3=-2 (extra low). See kRangeOct.
         float glide = 0.0f;       // PORTAMENTO time (0..1)
         bool  porta = false;      // PORTA ON: glide between notes
         float saw = 0.8f;         // DCO SAW level (0..1)
@@ -125,10 +125,13 @@ namespace dljuno
             const float glideCoef = (! p.porta || p.glide < 0.0001f) ? 1.0f
                                     : 1.0f - std::exp (-1.0f / std::max (1.0f, p.glide * p.glide * (float) sr * 3.0f));
             glFreq += (freq - glFreq) * glideCoef;
-            // DCO RANGE adds an octave offset (range-2, so 0..3 -> -2..+1 oct); DCO LFO adds vibrato (+/-50c)
+            // DCO RANGE octave offset via lookup so each value keeps its octave when a new one is added:
+            // 0=-1, 1=0, 2=+1, 3=-2 (extra octave below). DCO LFO adds vibrato (+/-50c at full depth).
+            static constexpr int kRangeOct[4] = { -1, 0, 1, -2 };
+            const int rr = p.range < 0 ? 0 : (p.range > 3 ? 3 : p.range);
             const double f  = glFreq * std::pow (2.0, (detune + drift * 1.5 + anNoteCents + p.analogDrift
                                                        + p.dcoLfo * lfoVal * 50.0) / 1200.0
-                                                      + (double) (p.range - 2));
+                                                      + (double) kRangeOct[rr]);
             const double dt = f / sr;
 
             // exponential ADSR: attack to 1, decay toward sustain, release toward 0 (analog shape)

@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "DigilordLookAndFeel.h"
+#include <vector>
 
 //==============================================================================
 // Virus-style multi-press selector: a press button beside a vertical list of
@@ -36,6 +37,11 @@ public:
     // draw the LED list bottom-to-top (lowest option at the bottom), e.g. an
     // octave selector where low notes belong at the bottom and high at the top
     void setReversed (bool b) { reversed = b; repaint(); }
+
+    // Optional custom display order: order[valueIndex] = visual row (0 = top). Lets a value
+    // sit anywhere in the list without changing its stored value (so adding a new option need
+    // not renumber the others). Overrides setReversed when non-empty.
+    void setOrder (std::vector<int> o) { order = std::move (o); repaint(); }
 
     // when set, the first option is an "off" state with no LED row; the LED list
     // shows options[1..] and lights one only when the current index > 0
@@ -123,7 +129,9 @@ public:
                            : juce::Font (juce::FontOptions().withHeight (9.5f * kS)).boldened());
         for (int i = first; i < n; ++i)
         {
-            const int vis = reversed ? (rows - 1 - (i - first)) : (i - first);
+            const int vis = (! order.empty() && (i - first) < (int) order.size())
+                              ? order[i - first]
+                              : (reversed ? (rows - 1 - (i - first)) : (i - first));
             const float cyr = ly + rowH * ((float) vis + 0.5f);
             const bool on = (i == index);
             if (classic)
@@ -158,6 +166,7 @@ private:
     int index { 0 };
     bool reversed { false };
     bool hideFirst { false };
+    std::vector<int> order;                 // optional value -> visual-row map
     std::unique_ptr<juce::ParameterAttachment> attachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LedSelector)
