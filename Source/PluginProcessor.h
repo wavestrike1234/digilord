@@ -368,6 +368,9 @@ private:
         float  ratchetFade = 1.0f;   // per sub-hit velocity multiplier (1.0 = even; <1 = fading roll)
         bool   silent = false;       // forced silence (e.g. empty CUSTOM lane) - no render, no ratchet/bounce re-hits
         double startDelay = 0.0;     // ANALOG humanize: samples to wait before the hit sounds (0 = on-grid)
+        float  lastOut = 0.0f;       // last output sample (for the retrigger de-click)
+        float  declick = 0.0f;       // residual of the previous hit, bled out so a retrigger doesn't cut abruptly
+        float  declickCoef = 0.0f;   // one-pole fade coefficient for the residual
     };
     DrumVoice drums[8];
     DrumVoice drumsCustom[8];   // CUSTOM-KIT layer: dropped samples play IN ADDITION to the built-in kit
@@ -393,7 +396,8 @@ private:
     void triggerDrum (int lane, float accent, double startDelay = 0.0);
     double analogDelay (double stepSamples, bool first, bool last);   // ANALOG humanize: signed timing nudge as a non-negative start-delay
     void triggerCustom (int lane, float velocity);   // fire the CUSTOM-KIT layer voice (dropped sample) for a lane
-    float renderDrum (DrumVoice& d);
+    float renderDrum (DrumVoice& d);         // wrapper: renders the voice + bleeds the de-click residual
+    float renderDrumCore (DrumVoice& d);     // the raw voice render
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DigilordAudioProcessor)
 };

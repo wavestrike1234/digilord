@@ -265,6 +265,10 @@ double DigilordAudioProcessor::analogDelay (double stepSamples, bool first, bool
 void DigilordAudioProcessor::triggerDrum (int lane, float velocity, double startDelay)
 {
     auto& d = drums[juce::jlimit (0, 7, lane)];
+    // DE-CLICK: carry the voice's current output into a fast-fading residual so resetting it below
+    // (which zeroes the oscillators/sample) doesn't cut the still-ringing previous hit abruptly.
+    d.declick = d.lastOut;
+    d.declickCoef = (float) std::exp (-1.0 / (juce::jmax (1.0, sampleRate) * 0.0025));   // ~2.5 ms fade
     d.lane = lane; d.t = 0.0; d.phase = 0.0; d.phase2 = 0.0; d.active = true; d.silent = false;
     d.startDelay = juce::jmax (0.0, startDelay);     // ANALOG humanize: hold the voice silent for this many samples
     d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
@@ -375,11 +379,24 @@ void DigilordAudioProcessor::triggerCustom (int lane, float velocity)
     cd.decRate = 1000.0f / tauMs;
 }
 
+// Wrapper: renders the voice, then bleeds the previous hit's residual out over a couple of ms so a
+// retrigger (which resets the oscillators/sample to zero) never cuts the prior decaying hit abruptly.
+// This removes the clicking heard when ANALOG / ROLL pack hits close together, especially on the
+// toms and kick, which have a long decay still ringing when the next hit lands.
 float DigilordAudioProcessor::renderDrum (DrumVoice& d)
+{
+    const float out = renderDrumCore (d) + d.declick;   // add the fading residual of the cut hit
+    d.declick *= d.declickCoef;                          // one-pole fade toward 0
+    if (std::abs (d.declick) < 1.0e-5f) d.declick = 0.0f;
+    d.lastOut = out;                                     // remember for the next retrigger's de-click
+    return out;
+}
+
+float DigilordAudioProcessor::renderDrumCore (DrumVoice& d)
 {
     const double sr = sampleRate;
     if (d.silent) { d.ratchetLeft = 0; d.bounceCount = d.bounceIdx = 0; d.active = false; return 0.0f; }   // empty CUSTOM lane: truly silent
-    // ANALOG humanize: hold the voice (and its ratchet/bounce) silent until the shifted start time
+    // ANALOG humanize: hold the voice silent until the shifted start time (the residual still bleeds in the wrapper)
     if (d.startDelay > 0.0) { d.startDelay -= 1.0; return 0.0f; }
     // RATCHET: re-strike at even gaps across the step (equal velocity), independent of BOUNCE
     if (d.ratchetLeft > 0)
