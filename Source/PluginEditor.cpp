@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.409  2026-12-29"
+#define DL_BUILD "v10.410  2026-12-29"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -3372,18 +3372,11 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText (dl::classicCase ("GROOVEBOX"), hx + w1 + gap, logo.getY() + 4, 320, 52,
                 hdrClassic ? juce::Justification::left : juce::Justification::centredLeft);
     // build stamp — version only (date dropped), green, under "A Digital Effects Company" (drawn below)
-    g.setColour (dl::green);
+    g.setColour (dl::red);
     g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
     g.drawText (juce::String (DL_BUILD).upToFirstOccurrenceOf (" ", false, false),
                 kDesignW - woodW - 320, 45, 310, 13, juce::Justification::right);
-    // live tempo readout — shows the host tempo the sequencer is locked to (SYNC when host-linked)
-    {
-        const bool sync = proc.uiHostSync.load() != 0;
-        g.setColour (sync ? dl::green : dl::phos.withAlpha (0.7f));
-        g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
-        g.drawText (juce::String (proc.uiTempo.load(), 1) + (sync ? " BPM SYNC" : " BPM"),
-                    logo.getRight() - 150, logo.getY() + 48, 140, 13, juce::Justification::right);
-    }
+    // (top-bar BPM / SYNC readout removed)
 
     // SONG MODE pattern/state box outline + caption (controls themselves are child components)
     if (! rSongPatTop.isEmpty())
