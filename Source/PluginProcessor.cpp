@@ -2390,6 +2390,9 @@ void DigilordAudioProcessor::triggerStep (int s)
         const int len = juce::jmin (patLen, juce::jlimit (1, kSteps, (int) std::round (getParam (laneLen[lane]))));
         const int ls  = (int) (((seqAbs % len) + len) % len);
         const bool laneEnabled = getParam (laneOn[lane]) >= 0.5f;
+        // ROLL is exclusive on the snare lane: while it is held, the normal sequencer snare triggers
+        // (and any snare ratchet already running) are muted so there are no overlaps or double hits.
+        if (lane == 1 && uiSnareRoll.load()) { drums[1].ratchetLeft = 0; continue; }
         // ACCENT: flat BASEVEL at 0 -> 127/100/75/50 across the beat at full accent
         const float v   = baseVel + accent * (scheme[ls % 4] - baseVel);
         const float vel = juce::jlimit (0.0f, 1.0f, v / 127.0f);
@@ -3076,15 +3079,16 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (! hasHostTransport) stepCounter -= 1.0;
         }
         // SNARE ROLL fill: a continuously-running 16th-note-triplet clock (6 hits per beat = 1.5 per 16th).
-        // While the ROLL button is held it fires the snare (lane 1) with a 3-step galloping velocity:
-        // 100% / 75% / 50% (every 2nd hit 25% quieter, every 3rd another 25% quieter) for a galloping feel.
+        // While the ROLL button is held it fires the snare (lane 1) with a 3-step galloping velocity
+        // (-20% overall): 80% / 60% / 40% (every 2nd hit 25% quieter, every 3rd another 25% quieter).
+        // While it is held the normal sequencer snares are muted, so the ROLL is the only snare source.
         snareRollTimer -= 1.0;
         if (snareRollTimer <= 0.0)
         {
             snareRollTimer += juce::jmax (1.0, stepSamples * 2.0 / 3.0);   // 16th-note triplet spacing
             if (uiSnareRoll.load())
             {
-                static const float gal[3] = { 1.0f, 0.75f, 0.5f };
+                static const float gal[3] = { 0.8f, 0.6f, 0.4f };         // ROLL volume reduced 20%
                 curTrigOffset = i;
                 triggerDrum (1, gal[snareRollIdx % 3]);
             }
