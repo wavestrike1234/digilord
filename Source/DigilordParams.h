@@ -410,6 +410,7 @@ namespace dlp
         { "drum_kit", "Drum Kit", "Drum", "MISC", "KIT", Choice, 0.0f, 3.0f, 0.0f },
         { "drum_drive", "Drum Drive", "Drum", "ENV", "DRIVE", Knob, 0.0f, 10.0f, 2.0f },
         { "drum_accent", "Drum Accent", "Drum", "ENV", "ACCENT", Knob, 0.0f, 10.0f, 2.5f },
+        { "drums_analog", "Drum Analog", "Drum", "ENV", "ANALOG", Knob, 0.0f, 10.0f, 0.0f },   // timing humanize amount
         { "kick_bounce", "Kick Bounce", "Kick", "MISC", "BOUNCE", Button, 0.0f, 1.0f, 0.0f },
         { "kick_bounce_time", "Kick Bounce Time", "Kick", "MISC", "BOUNCE TIME", Knob, 0.0f, 1.0f, 0.4f },
         { "kick_bounce_sync", "Kick Bounce Sync", "Kick", "ENV", "BOUNCE SYNC", Button, 0.0f, 1.0f, 0.0f },

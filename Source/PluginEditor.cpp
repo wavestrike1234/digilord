@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.413  2026-12-29"
+#define DL_BUILD "v10.414  2026-12-30"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2432,8 +2432,10 @@ void DigilordAudioProcessorEditor::resized()
               placeCtl (bid ("_bounce_time"), c4, "TIME");               // bottom = TIME knob
               // ACCENT in col 2, bottom row - in line with POLYMETER (col 1, row 3)
               placeCtl (byId ("drum_accent"), slot (C[1], 2, 3));
-              // ROLL: momentary snare-roll button directly right of ACCENT (col 3 bottom row is free)
-              { auto rc = slot (C[2], 2, 3);
+              // ANALOG knob directly RIGHT of ACCENT (timing humanize amount)
+              placeCtl (byId ("drums_analog"), slot (C[2], 2, 3), "ANALOG");
+              // ROLL: momentary snare-roll button moved to the right, below R.PITCH
+              { auto rc = slot (C[4], 1, 2);
                 snareRollBtn.setBounds (rc.reduced (4, 2).withSizeKeepingCentre (
                     juce::jmin (rc.getWidth() - 6, 76), juce::jlimit (18, 24, rc.getHeight() - 4))); } }
             // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)

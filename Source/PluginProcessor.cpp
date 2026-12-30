@@ -248,10 +248,11 @@ bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 
 //==============================================================================
 // lane: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
-void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
+void DigilordAudioProcessor::triggerDrum (int lane, float velocity, double startDelay)
 {
     auto& d = drums[juce::jlimit (0, 7, lane)];
     d.lane = lane; d.t = 0.0; d.phase = 0.0; d.phase2 = 0.0; d.active = true; d.silent = false;
+    d.startDelay = juce::jmax (0.0, startDelay);     // ANALOG humanize: hold the voice silent for this many samples
     d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
     const float laneGain = (lane == 1) ? 1.2f : 1.0f;                // SNARE (lane 1) 20% louder
     d.amp = juce::jlimit (0.0f, 1.5f, velocity * laneGain);          // velocity 0..1 -> amplitude (snare has headroom)
@@ -364,6 +365,8 @@ float DigilordAudioProcessor::renderDrum (DrumVoice& d)
 {
     const double sr = sampleRate;
     if (d.silent) { d.ratchetLeft = 0; d.bounceCount = d.bounceIdx = 0; d.active = false; return 0.0f; }   // empty CUSTOM lane: truly silent
+    // ANALOG humanize: hold the voice (and its ratchet/bounce) silent until the shifted start time
+    if (d.startDelay > 0.0) { d.startDelay -= 1.0; return 0.0f; }
     // RATCHET: re-strike at even gaps across the step (equal velocity), independent of BOUNCE
     if (d.ratchetLeft > 0)
     {
@@ -2403,7 +2406,24 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (! laneEnabled) continue;
         const int raw   = drumRatchet[lane][ls].load();
         const bool ghost = (raw == kGhostRatchet);                    // 1st right-click: single quiet hit
-        triggerDrum (lane, ghost ? vel * 0.45f : vel);                // GHOST NOTE = one hit at 45% velocity (10% quieter)
+        // ANALOG humanize: nudge the hit left/right of the grid. Implemented as a small positive
+        // start-delay with a base = maxShift, so a "left" hit lands earlier than a "right" one.
+        // First step of the lane can only move RIGHT (or stay), the last step only LEFT (or stay),
+        // each 50/50; every other step is 1/3 stay, 1/3 left, 1/3 right.
+        double startDelay = 0.0;
+        if (const float analog = getParam ("drums_analog"); analog > 0.01f)
+        {
+            const double maxShift = (analog * 0.1) * 0.07 * stepSamples;   // up to ~7% of a 16th at full
+            const bool   first = (ls == 0), last = (ls == len - 1);
+            const double r = rng.nextDouble();
+            double off;                                                     // signed offset in [-maxShift, +maxShift]
+            if      (first) off = (r < 0.5) ?  rng.nextDouble() * maxShift : 0.0;   // RIGHT or stay
+            else if (last)  off = (r < 0.5) ? -rng.nextDouble() * maxShift : 0.0;   // LEFT or stay
+            else            off = (r < 1.0 / 3.0) ? -rng.nextDouble() * maxShift
+                                : (r < 2.0 / 3.0) ?  rng.nextDouble() * maxShift : 0.0;
+            startDelay = maxShift + off;                                   // base keeps the delay non-negative
+        }
+        triggerDrum (lane, ghost ? vel * 0.45f : vel, startDelay);    // GHOST NOTE = one hit at 45% velocity (10% quieter)
         // RATCHET: a step right-clicked once = GHOST (above). A value >= 100 encodes a FADING ROLL: 8
         // thirty-second notes across 4 steps / one beat, decaying. (Even N sub-hits still supported.)
         {

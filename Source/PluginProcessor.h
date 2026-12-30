@@ -367,6 +367,7 @@ private:
         int    ratchetLeft = 0; double ratchetTimer = 0.0, ratchetGap = 0.0; float ratchetVel = 0.0f;  // RATCHET: N even sub-hits within a step
         float  ratchetFade = 1.0f;   // per sub-hit velocity multiplier (1.0 = even; <1 = fading roll)
         bool   silent = false;       // forced silence (e.g. empty CUSTOM lane) - no render, no ratchet/bounce re-hits
+        double startDelay = 0.0;     // ANALOG humanize: samples to wait before the hit sounds (0 = on-grid)
     };
     DrumVoice drums[8];
     DrumVoice drumsCustom[8];   // CUSTOM-KIT layer: dropped samples play IN ADDITION to the built-in kit
@@ -389,7 +390,7 @@ private:
     void reloadCustomKit();                                            // reload all lanes from saved paths
     void loadKits();
 
-    void triggerDrum (int lane, float accent);
+    void triggerDrum (int lane, float accent, double startDelay = 0.0);
     void triggerCustom (int lane, float velocity);   // fire the CUSTOM-KIT layer voice (dropped sample) for a lane
     float renderDrum (DrumVoice& d);
 
