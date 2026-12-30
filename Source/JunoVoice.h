@@ -251,7 +251,18 @@ namespace dljuno
         {
             const int lim = juce::jlimit (1, (int) voices.size(), maxVoices);
             Voice* best = nullptr;
+            // 1) a free (idle) voice
             for (int i = 0; i < lim; ++i) if (! voices[(size_t) i].active) { best = &voices[(size_t) i]; break; }
+            // 2) else steal the oldest RELEASED voice (key already up, only a decaying tail). HELD keys
+            //    are never stolen while any released tail is still ringing, so keys you are holding stay
+            //    down as long as the number of HELD notes does not exceed the voice count.
+            if (best == nullptr)
+            {
+                double maxAge = -1.0;
+                for (int i = 0; i < lim; ++i) if (! voices[(size_t) i].held && voices[(size_t) i].age > maxAge)
+                    { maxAge = voices[(size_t) i].age; best = &voices[(size_t) i]; }
+            }
+            // 3) else every voice is held (true over-polyphony) -> steal the oldest held voice
             if (best == nullptr)
             {
                 double maxAge = -1.0;
