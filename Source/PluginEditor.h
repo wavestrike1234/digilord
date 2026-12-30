@@ -296,6 +296,7 @@ private:
     juce::Label  voiceKnobCap;                       // "VOICE" caption over the encoder
     juce::OwnedArray<juce::TextButton> drumSel;     // KICK / RIM / ... / COWB
     juce::TextButton runButton { "RUN" };
+    juce::TextButton snareRollBtn { "ROLL" };       // momentary (hold): 32nd-triplet galloping snare roll
     juce::TextButton mutesOffBtn { "MUTES OFF" };   // momentary: clears every mixer MUTE (flashes red)
     juce::TextButton solosOffBtn { "SOLOS OFF" };   // momentary: clears every mixer SOLO (flashes blue)
     juce::TextButton revOffBtn { "REV OFF" };       // momentary: zeroes every mixer REVERB send

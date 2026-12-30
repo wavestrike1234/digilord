@@ -97,6 +97,7 @@ public:
     std::atomic<int>   uiTransposeIdx { 0 };    // active TRANSPOSE bar (0..3) for the panel LEDs
     std::atomic<int>   uiDrumPatLen { 32 };     // global drum/sequence length (grid handle), 1..32
     std::atomic<bool>  uiRecord { false };      // RECORD armed: live MIDI writes into the note sequence
+    std::atomic<bool>  uiSnareRoll { false };   // ROLL button held: continuous 32nd-triplet galloping snare roll
     std::atomic<int>   uiLastRecNote { -1 };    // last live-recorded pitch, for the editor to scroll into view
     // KEY/SCALE auto-detection from the entered notes (Max-style readout; drives generate + lock)
     std::atomic<int>   detectedKey   { -1 };    // -1 = not enough notes, fall back to the master knobs
@@ -374,6 +375,7 @@ private:
     std::deque<std::array<int, 8 * kSteps>> customRedo; //   with drumUndo/drumRedo so UNDO covers both
     juce::MidiBuffer drumMidiBuf;                 // drum hits emitted as MIDI (GM notes)
     int curTrigOffset = 0;                         // sample offset of the step being triggered
+    double snareRollTimer = 0.0; int snareRollIdx = 0;   // continuous 32nd-triplet clock for the snare ROLL fill
     double curStepSamples = 2756.0;                // samples per 16th-note (for bounce sync)
     juce::Random rng;
 

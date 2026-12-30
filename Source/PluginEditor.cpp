@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.406  2026-12-29"
+#define DL_BUILD "v10.407  2026-12-29"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -299,6 +299,12 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     makeBacklit (runButton, 0xff6ad16a);              // PLAY glows green
     runButton.getProperties().set ("strip", "tl_play");   // pre-rendered large PLAY key (lit green while running)
     addAndMakeVisible (runButton);
+
+    snareRollBtn.setButtonText ("ROLL");
+    snareRollBtn.setClickingTogglesState (false);         // momentary: held = rolling (driven by mouseDown/mouseUp)
+    makeBacklit (snareRollBtn, 0xffff3326);               // glows red while held
+    snareRollBtn.addMouseListener (this, false);
+    addAndMakeVisible (snareRollBtn);
 
     // MIXER global clears: momentary buttons that turn ALL mutes / ALL solos off and
     // flash (red for mutes, blue for solos), matching the mixer M/S button look.
@@ -2377,6 +2383,7 @@ void DigilordAudioProcessorEditor::resized()
         breakPatternBox.setVisible (false);   // PATTERN dropdown removed from the SMP page
         drumsPatternBox.setVisible (false);              // numbered PATTERN dropdown removed - named save replaces it
         presetNameBtn[kDrumPreset].setVisible (! brk);   // drum pattern name shows on the drum page only
+        snareRollBtn.setVisible (! brk);                 // ROLL button only on the drum page
         rBreakName = {};
         if (! brk)
         {
@@ -2421,7 +2428,11 @@ void DigilordAudioProcessorEditor::resized()
               placeTall (bid ("_bounce_rev"),  { btns.getX(), btns.getY() + 2 * bh, btns.getWidth(), bh }, "REV", "rev");
               placeCtl (bid ("_bounce_time"), c4, "TIME");               // bottom = TIME knob
               // ACCENT in col 2, bottom row - in line with POLYMETER (col 1, row 3)
-              placeCtl (byId ("drum_accent"), slot (C[1], 2, 3)); }
+              placeCtl (byId ("drum_accent"), slot (C[1], 2, 3));
+              // ROLL: momentary snare-roll button directly right of ACCENT (col 3 bottom row is free)
+              { auto rc = slot (C[2], 2, 3);
+                snareRollBtn.setBounds (rc.reduced (4, 2).withSizeKeepingCentre (
+                    juce::jmin (rc.getWidth() - 6, 76), juce::jlimit (18, 24, rc.getHeight() - 4))); } }
             // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)
             placeCtl (drumP ("RANDOM PITCH"), slot (C[4], 0, 2), "R.PITCH");
             // col 6: named PATTERN save/load (TAL-style) / CLEAR GRID / UNDO|REDO / GENERATE
@@ -4532,6 +4543,10 @@ void DigilordAudioProcessorEditor::refreshMuteColours()
 
 void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
 {
+    // ROLL: momentary snare-roll fill - held down = rolling, released = stop.
+    if (e.eventComponent == &snareRollBtn)
+    { proc.uiSnareRoll.store (true); snareRollBtn.setToggleState (true, juce::dontSendNotification); return; }
+
     // M buttons: LEFT = FULL (red) mute, RIGHT = DRY (purple) mute. Each click TOGGLES its own kind and the
     // button stays latched (down) until clicked again - the button itself no longer self-toggles, so there is
     // nothing to undo the state on mouse-up. Clicking the other kind switches straight to it.
@@ -4977,6 +4992,10 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
 
 void DigilordAudioProcessorEditor::mouseUp (const juce::MouseEvent&)
 {
+    // ROLL released (anywhere) stops the snare-roll fill.
+    if (proc.uiSnareRoll.load())
+    { proc.uiSnareRoll.store (false); snareRollBtn.setToggleState (false, juce::dontSendNotification); }
+
     // ARROW marquee released: select every note whose onset cell falls inside the box (purple).
     if (rollMarquee)
     {

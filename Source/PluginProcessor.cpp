@@ -3073,6 +3073,21 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             }
             if (! hasHostTransport) stepCounter -= 1.0;
         }
+        // SNARE ROLL fill: a continuously-running 32nd-triplet clock (3 hits per 16th). While the ROLL
+        // button is held it fires the snare (lane 1) with a 3-step galloping velocity: 100% / 75% / 50%
+        // (every 2nd hit 25% quieter, every 3rd another 25% quieter) for a galloping feel.
+        snareRollTimer -= 1.0;
+        if (snareRollTimer <= 0.0)
+        {
+            snareRollTimer += juce::jmax (1.0, stepSamples / 3.0);
+            if (uiSnareRoll.load())
+            {
+                static const float gal[3] = { 1.0f, 0.75f, 0.5f };
+                curTrigOffset = i;
+                triggerDrum (1, gal[snareRollIdx % 3]);
+            }
+            ++snareRollIdx;
+        }
         // advance the smoothed mixer gains toward their block targets (per-sample -> no mute/morph pops)
         for (int ch = 0; ch < 14; ++ch)
         {
