@@ -158,6 +158,7 @@ public:
     // CHORDS (voice 0) polyphony for FREE mode: extra notes stacked on the step's primary note
     // in voiceSeq[0] (so you can mouse/record real chords). -1 = empty.
     static constexpr int kChordPoly = 7;
+    static constexpr int kGhostRatchet = 50;   // drumRatchet code: single hit at 50% velocity (ghost note)
     std::atomic<int> chordPoly[kRollSteps][kChordPoly];
     std::atomic<int> sampleChordPoly[kRollSteps][kChordPoly] {};  // SAMPLE auto-chord DB/stacked extra notes
     static constexpr int kSmpSlices = 16;       // SMP grid rows (one per slice) - DIV up to 16

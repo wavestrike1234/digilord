@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.407  2026-12-29"
+#define DL_BUILD "v10.408  2026-12-29"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1677,14 +1677,14 @@ void DigilordAudioProcessorEditor::resized()
         // whole-device STATE name button (TAL-style: Save/Load/Show Folder + browse .digistate)
         rSongStateCap = { sx, sy - 11, 150, 10 };
         presetNameBtn[kStatePreset].setBounds (sx, sy, 150, 26);
-        // Piano-roll transport lives here now, right of the SAVE STATE dropdown (frees the roll's right panel)
-        { const int tbX = sx + 150 + 14, tbw = 44, tgap = 6;
-          runButton.setBounds (tbX, sy, tbw, 26);                                   // PLAY
+        // Piano-roll transport, right of the SAVE STATE dropdown (33% larger than before)
+        { const int tbX = sx + 150 + 14, tbw = 58, th = 34, ty = sy - 4, tgap = 8;
+          runButton.setBounds (tbX, ty, tbw, th);                                   // PLAY
           if (auto* rc = findCtl ("record"))
-          { rc->button.setBounds (tbX + tbw + tgap, sy, tbw, 26);
+          { rc->button.setBounds (tbX + tbw + tgap, ty, tbw, th);
             rc->button.getProperties().set ("strip", "tl_record"); } }              // REC
-        // MODERN / CLASSIC skin button moved far right, beside DIGIPHEX ELECTRONICS
-        skinBtn.setBounds (kDesignW - 34 - 320 - 84, sy, 74, 26);
+        // MODERN / CLASSIC skin button over by DIGIPHEX ELECTRONICS (left edge of that header block)
+        skinBtn.setBounds (kDesignW - 34 - 320 + 6, sy - 2, 76, 28);
         // the old momentary SAVE is superseded by the state button; park it off-screen + hidden
         if (auto* ss = findCtl ("song_save")) { if (ss->isButton) ss->button.setBounds (-100, -100, 10, 10); }
     }
@@ -3372,10 +3372,11 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.setFont (sub);
     g.drawText (dl::classicCase ("GROOVEBOX"), hx + w1 + gap, logo.getY() + 4, 320, 52,
                 hdrClassic ? juce::Justification::left : juce::Justification::centredLeft);
-    // build stamp — confirm the loaded build
-    g.setColour (dl::orange);
-    g.setFont (juce::Font (juce::FontOptions().withHeight (11.0f)).boldened());
-    g.drawText (DL_BUILD, logo.getRight() - 150, logo.getY() + 34, 140, 14, juce::Justification::right);
+    // build stamp — version only (date dropped), green, under "A Digital Effects Company" (drawn below)
+    g.setColour (dl::green);
+    g.setFont (juce::Font (juce::FontOptions().withHeight (10.0f)).boldened());
+    g.drawText (juce::String (DL_BUILD).upToFirstOccurrenceOf (" ", false, false),
+                kDesignW - woodW - 320, 45, 310, 13, juce::Justification::right);
     // live tempo readout — shows the host tempo the sequencer is locked to (SYNC when host-linked)
     {
         const bool sync = proc.uiHostSync.load() != 0;
@@ -3981,10 +3982,11 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     // RATCHET: a step split into N even sub-hits draws as N divided pieces. A FADING roll
                     // (value >= 100) draws as a single hit here and is overlaid across 4 cells below.
                     const int rraw = (lane < 8) ? proc.drumRatchet[lane][s].load() : 1;
-                    const int rN = (rraw >= 100) ? 1 : juce::jlimit (1, 8, rraw);
+                    const bool ghost = (rraw == DigilordAudioProcessor::kGhostRatchet);   // single quiet hit -> dim
+                    const int rN = (rraw >= 100 || ghost) ? 1 : juce::jlimit (1, 8, rraw);
                     if (classic)
                     {
-                        g.setColour (juce::Colours::black);          // solid black hit (or N divided pieces)
+                        g.setColour (ghost ? juce::Colours::black.withAlpha (0.42f) : juce::Colours::black);   // ghost = faint
                         auto cr = cell.toFloat().reduced (1.0f);
                         if (rN <= 1) g.fillRect (cr);
                         else { const float gap = 1.6f; const float pw = (cr.getWidth() - gap * (rN - 1)) / (float) rN;
@@ -3994,9 +3996,9 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
                     {
                         // glow expands only vertically + to the right/inside, never past the left column edge
                         auto glow = cell.toFloat().expanded (0.0f, 1.5f);
-                        g.setColour (dl::orange.withAlpha (0.30f));
+                        g.setColour (dl::orange.withAlpha (ghost ? 0.12f : 0.30f));
                         g.fillRoundedRectangle (glow, 2.0f);
-                        g.setColour (dl::orangeLit);
+                        g.setColour (ghost ? dl::orangeLit.withAlpha (0.45f) : dl::orangeLit);   // ghost note = dim hit
                         auto cr = cell.toFloat();
                         if (rN <= 1) g.fillRoundedRectangle (cr, 1.0f);
                         else { const float gap = 1.6f; const float pw = (cr.getWidth() - gap * (rN - 1)) / (float) rN;
@@ -4716,13 +4718,13 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         {
             auto* d = editRowData (lane);
             const bool ratchetable = (lane < 8);   // CUSTOM shares the grid, so ratchet works for it too
-            // RIGHT-CLICK cycles the step: single -> 50% (2 even hits: one on the step, one at the half) ->
+            // RIGHT-CLICK cycles the step: single -> GHOST (one hit at 50% velocity) ->
             // 32nd fading roll (encoded >=100) -> single.
             if (e.mods.isRightButtonDown() && ratchetable)
             {
                 proc.pushDrumUndo();
                 const int cur = proc.drumRatchet[lane][step].load();
-                const int next = (cur >= 100) ? 1 : (cur >= 2 ? 108 : 2);   // single -> 50% -> fade roll -> single
+                const int next = (cur >= 100) ? 1 : (cur >= 2) ? 108 : DigilordAudioProcessor::kGhostRatchet;   // single -> ghost -> roll -> single
                 d[step].store (1);                                          // ensure the step is on
                 proc.drumRatchet[lane][step].store (next);
                 repaintDesign (rDrums);

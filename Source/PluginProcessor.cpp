@@ -614,7 +614,7 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
     // the programmed pattern too: drum grid, custom-kit grid, SMP grid, roll sequences, chord poly
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
-    { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) { const int rv = drumRatchet[l][st].load(); r += (rv >= 100 ? juce::String ("A") : juce::String (juce::jlimit (1, 8, rv))); }
+    { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) { const int rv = drumRatchet[l][st].load(); r += (rv == kGhostRatchet ? juce::String ("G") : rv >= 100 ? juce::String ("A") : juce::String (juce::jlimit (1, 8, rv))); }
       s.setProperty ("drumRatchet", r, nullptr); }
     { juce::String d; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) d += customGrid[l][st].load() ? '1' : '0';
       s.setProperty ("customGrid", d, nullptr); }
@@ -646,7 +646,7 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
       if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
     { const juce::String r = s.getProperty ("drumRatchet").toString();   // per-step ratchet (absent in old saves -> single)
       for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st)
-          { const auto rc = (r.length() >= 8 * kSteps) ? r[l * kSteps + st] : (juce::juce_wchar) '1'; drumRatchet[l][st].store (rc >= 'A' ? 106 : juce::jlimit (1, 8, (int) rc - '0')); } }
+          { const auto rc = (r.length() >= 8 * kSteps) ? r[l * kSteps + st] : (juce::juce_wchar) '1'; drumRatchet[l][st].store (rc == 'G' ? kGhostRatchet : rc >= 'A' ? 106 : juce::jlimit (1, 8, (int) rc - '0')); } }
     { const juce::String d = s.getProperty ("customGrid").toString();   // CUSTOM-KIT layer (absent in old saves -> cleared)
       for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) customGrid[l][st].store (d.length() >= 8 * kSteps && d[l * kSteps + st] == '1' ? 1 : 0); }
     if (s.hasProperty ("smpGrid"))
@@ -711,7 +711,7 @@ void DigilordAudioProcessor::foldLivePatternIntoState()
       s.setProperty ("presetNames", nm, nullptr); }
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
-    { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) { const int rv = drumRatchet[l][st].load(); r += (rv >= 100 ? juce::String ("A") : juce::String (juce::jlimit (1, 8, rv))); }
+    { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) { const int rv = drumRatchet[l][st].load(); r += (rv == kGhostRatchet ? juce::String ("G") : rv >= 100 ? juce::String ("A") : juce::String (juce::jlimit (1, 8, rv))); }
       s.setProperty ("drumRatchet", r, nullptr); }
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
       s.setProperty ("smpGrid", d, nullptr); }
@@ -1141,7 +1141,7 @@ void DigilordAudioProcessor::writeSongSnapshot (juce::ValueTree s)
     // drum grid
     { juce::String d; for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) d += drumGrid[l][st].load() ? '1' : '0';
       s.setProperty ("drumGrid", d, nullptr); }
-    { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) { const int rv = drumRatchet[l][st].load(); r += (rv >= 100 ? juce::String ("A") : juce::String (juce::jlimit (1, 8, rv))); }
+    { juce::String r; for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st) { const int rv = drumRatchet[l][st].load(); r += (rv == kGhostRatchet ? juce::String ("G") : rv >= 100 ? juce::String ("A") : juce::String (juce::jlimit (1, 8, rv))); }
       s.setProperty ("drumRatchet", r, nullptr); }
     // SMP grid (slice index per step, comma-separated; -1 = empty)
     { juce::String d; for (int r = 0; r < kSmpSlices; ++r) for (int st = 0; st < kSteps; ++st) d += smpCell[r][st].load() ? '1' : '0';
@@ -1186,7 +1186,7 @@ void DigilordAudioProcessor::readSongSnapshot (juce::ValueTree s)
       if (d.length() >= 9 * kSteps) for (int l = 0; l < 9; ++l) for (int st = 0; st < kSteps; ++st) drumGrid[l][st].store (d[l * kSteps + st] == '1' ? 1 : 0); }
     { const juce::String r = s.getProperty ("drumRatchet").toString();   // per-step ratchet (absent in old saves -> single)
       for (int l = 0; l < 8; ++l) for (int st = 0; st < kSteps; ++st)
-          { const auto rc = (r.length() >= 8 * kSteps) ? r[l * kSteps + st] : (juce::juce_wchar) '1'; drumRatchet[l][st].store (rc >= 'A' ? 106 : juce::jlimit (1, 8, (int) rc - '0')); } }
+          { const auto rc = (r.length() >= 8 * kSteps) ? r[l * kSteps + st] : (juce::juce_wchar) '1'; drumRatchet[l][st].store (rc == 'G' ? kGhostRatchet : rc >= 'A' ? 106 : juce::jlimit (1, 8, (int) rc - '0')); } }
     if (s.hasProperty ("smpGrid"))
     { const juce::String d = s.getProperty ("smpGrid").toString();
       if (d.length() >= kSmpSlices * kSteps)
@@ -2397,11 +2397,12 @@ void DigilordAudioProcessor::triggerStep (int s)
         // separate purple layer, so the same sequence drives every kit.
         if (! drumGrid[lane][ls].load()) continue;
         if (! laneEnabled) continue;
-        triggerDrum (lane, vel);
-        // RATCHET: a step right-clicked fires N even sub-hits across the step (triplet = 3). A value >= 100
-        // encodes a FADING ROLL: 8 thirty-second notes (half-step spacing) across 4 steps / one beat, decaying.
+        const int raw   = drumRatchet[lane][ls].load();
+        const bool ghost = (raw == kGhostRatchet);                    // 1st right-click: single quiet hit
+        triggerDrum (lane, ghost ? vel * 0.5f : vel);                 // GHOST NOTE = one hit at 50% velocity
+        // RATCHET: a step right-clicked once = GHOST (above). A value >= 100 encodes a FADING ROLL: 8
+        // thirty-second notes across 4 steps / one beat, decaying. (Even N sub-hits still supported.)
         {
-            const int raw  = drumRatchet[lane][ls].load();
             const bool fade = raw >= 100;
             auto& dv = drums[lane];
             if (fade && curStepSamples > 1.0)
@@ -2412,7 +2413,7 @@ void DigilordAudioProcessor::triggerStep (int s)
                 dv.ratchetVel   = vel;
                 dv.ratchetFade  = 0.72f;                          // decays to ~10% by the 8th hit
             }
-            else
+            else if (! ghost)
             {
                 const int rN = juce::jlimit (1, 8, raw);
                 if (rN > 1 && curStepSamples > 1.0)
@@ -2425,6 +2426,7 @@ void DigilordAudioProcessor::triggerStep (int s)
                 }
                 else { dv.ratchetLeft = 0; }
             }
+            else { dv.ratchetLeft = 0; }                          // ghost: single hit, no sub-division
         }
         if (midiOut)
         {
@@ -3073,13 +3075,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             }
             if (! hasHostTransport) stepCounter -= 1.0;
         }
-        // SNARE ROLL fill: a continuously-running 32nd-triplet clock (3 hits per 16th). While the ROLL
-        // button is held it fires the snare (lane 1) with a 3-step galloping velocity: 100% / 75% / 50%
-        // (every 2nd hit 25% quieter, every 3rd another 25% quieter) for a galloping feel.
+        // SNARE ROLL fill: a continuously-running 16th-note-triplet clock (6 hits per beat = 1.5 per 16th).
+        // While the ROLL button is held it fires the snare (lane 1) with a 3-step galloping velocity:
+        // 100% / 75% / 50% (every 2nd hit 25% quieter, every 3rd another 25% quieter) for a galloping feel.
         snareRollTimer -= 1.0;
         if (snareRollTimer <= 0.0)
         {
-            snareRollTimer += juce::jmax (1.0, stepSamples / 3.0);
+            snareRollTimer += juce::jmax (1.0, stepSamples * 2.0 / 3.0);   // 16th-note triplet spacing
             if (uiSnareRoll.load())
             {
                 static const float gal[3] = { 1.0f, 0.75f, 0.5f };
