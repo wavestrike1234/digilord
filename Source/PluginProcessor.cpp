@@ -2989,6 +2989,18 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     struct Strip { float gL = 1.0f, gR = 1.0f, sL = 1.0f, sR = 1.0f; };
     auto chanIdx = [&] (const char* base) -> int {
         for (int i = 0; i < 14; ++i) if (juce::String (mixBase[i]) == base) return i; return -1; };
+    // UNIFIED SOLO across the two systems (per-channel mixer solos + panel-header GROUP solos). A
+    // channel is heard if nothing is soloed anywhere, OR its mixer channel is soloed, OR its GROUP is
+    // soloed. (Previously the systems multiplied, so a mixer solo was killed by another group's solo.)
+    const bool gsD = getParam ("drums_solo") > 0.5f, gsC = getParam ("chords_solo") > 0.5f,
+               gsB = getParam ("bass_solo")  > 0.5f, gsM = getParam ("melody_solo") > 0.5f,
+               gsM2 = getParam ("melody_2_solo") > 0.5f, gsS = getParam ("sample_solo") > 0.5f;
+    const bool globalSolo = anySolo || gsD || gsC || gsB || gsM || gsM2 || gsS;
+    auto groupSoloOf = [&] (const char* base) -> bool {
+        const int idx = chanIdx (base);
+        if (idx >= 0 && idx <= 8) return gsD;          // 0-7 drums + 8 break
+        if (idx == 9)  return gsB;  if (idx == 10) return gsC;  if (idx == 11) return gsM;
+        if (idx == 12) return gsM2; if (idx == 13) return gsS;  return false; };
     auto strip = [&] (const char* base) -> Strip
     {
         const juce::String pre = juce::String ("mixer_") + base + "_";
@@ -3000,7 +3012,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         float pan = getParam ((pre + "pan").toRawUTF8());
         const float a = (pan * 0.5f + 0.5f) * juce::MathConstants<float>::halfPi;
         const float baseL = v * std::cos (a) * 1.4142f, baseR = v * std::sin (a) * 1.4142f;
-        const bool suppressed = anySolo && ! solo;
+        const bool suppressed = globalSolo && ! solo && ! groupSoloOf (base);
         const bool dryOff  = suppressed || mute;                    // dry silenced on any mute
         const bool sendOff = suppressed || (mute && ! dryMute);     // sends silenced only on a FULL mute
         return { dryOff ? 0.0f : baseL,  dryOff ? 0.0f : baseR,
@@ -3131,24 +3143,35 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             }
             if (! hasHostTransport) stepCounter -= 1.0;
         }
-        // ROLL fill: a continuously-running 16th-note-triplet clock (6 hits per beat = 1.5 per 16th).
-        // While the ROLL button is held it rolls the CURRENTLY SELECTED drum lane with a 3-step
-        // galloping velocity (-20% overall): 80% / 60% / 40%. The normal sequencer triggers for that
-        // lane are muted (ROLL is exclusive on it), and each roll hit gets the ANALOG timing humanize.
-        snareRollTimer -= 1.0;
-        if (snareRollTimer <= 0.0)
+        // ROLL fill: a GRID-LOCKED clock anchored to the bar, so hits land exactly where sequencer
+        // steps would. Hits per beat: 16 = 4 (straight 16ths), 16T = 6 (16th triplets), 32 = 8 (32nds).
+        //  - 16 and 32 are dead straight: constant velocity, no galloping. Lands on the grid.
+        //  - 16T keeps the 3-step galloping feel (80% / 60% / 40%).
+        // ANALOG still applies to every subdivision: when ANALOG is 0 the delay is 0 (perfectly on the
+        // grid); turn ANALOG up and the same humanize nudges the roll hits. Exclusive-muted on its lane.
         {
-            const int  rdiv = (int) std::round (getParam ("drums_roll_div"));          // 0=16, 1=16T, 2=32
-            const double rmult = (rdiv == 0) ? 1.0 : (rdiv == 2) ? 0.5 : (2.0 / 3.0);  // spacing in 16ths
-            snareRollTimer += juce::jmax (1.0, stepSamples * rmult);
-            if (uiSnareRoll.load())
+            const int    rdiv = (int) std::round (getParam ("drums_roll_div"));   // 0=16, 1=16T, 2=32
+            const double cps  = (rdiv == 0) ? 4.0 : (rdiv == 2) ? 8.0 : 6.0;      // hits per beat
+            rollBeatAcc += ppqPerSample;                                          // internal beat clock (host-stopped fallback)
+            const double beat = (hasHostTransport && hostPlaying) ? (ppqStart + ppqPerSample * (double) i) : rollBeatAcc;
+            const long   idx  = (long) std::floor (beat * cps);
+            if (idx != snareRollIdx)
             {
-                static const float gal[3] = { 0.8f, 0.6f, 0.4f };         // ROLL volume reduced 20%
-                const int rollLane = juce::jlimit (0, 7, uiActiveDrum.load());
-                curTrigOffset = i;
-                triggerDrum (rollLane, gal[snareRollIdx % 3], analogDelay (stepSamples, false, false));
+                snareRollIdx = idx;
+                if (uiSnareRoll.load())
+                {
+                    const int rollLane = juce::jlimit (0, 7, uiActiveDrum.load());
+                    curTrigOffset = i;
+                    const double hum = analogDelay (stepSamples, false, false);   // 0 when ANALOG is 0
+                    if (rdiv == 1)                                                // 16T: galloping feel
+                    {
+                        static const float gal[3] = { 0.8f, 0.6f, 0.4f };
+                        triggerDrum (rollLane, gal[(int) (((idx % 3) + 3) % 3)], hum);
+                    }
+                    else                                                         // 16 / 32: straight, constant velocity
+                        triggerDrum (rollLane, 0.8f, hum);
+                }
             }
-            ++snareRollIdx;
         }
         // advance the smoothed mixer gains toward their block targets (per-sample -> no mute/morph pops)
         for (int ch = 0; ch < 14; ++ch)
@@ -3398,10 +3421,14 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     const bool mM = getParam ("melody_mute")  > 0.5f, mS  = getParam ("melody_solo")  > 0.5f;
     const bool m2M= getParam ("melody_2_mute")> 0.5f, m2S = getParam ("melody_2_solo")> 0.5f;
     const bool spM= getParam ("sample_mute")  > 0.5f, spS = getParam ("sample_solo")  > 0.5f;
-    const bool anyGrpSolo = dS || cS || bS || mS || m2S || spS;
-    auto grp = [anyGrpSolo] (bool mute, bool solo) { return (mute || (anyGrpSolo && ! solo)) ? 0.0f : 1.0f; };
-    const float gGrpD  = grp (dM, dS),  gGrpC = grp (cM, cS), gGrpB = grp (bM, bS),
-                gGrpM  = grp (mM, mS),  gGrpM2 = grp (m2M, m2S), gGrpS = grp (spM, spS);
+    // a GROUP is heard if nothing is soloed anywhere, OR the group is soloed, OR one of its mixer
+    // channels is soloed (so a mixer solo lifts a group that another group's solo would have muted).
+    auto mixSoloP = [&] (const char* b) { return getParam ((juce::String ("mixer_") + b + "_solo").toRawUTF8()) > 0.5f; };
+    bool drumsMixSolo = false; for (int k = 0; k <= 8; ++k) drumsMixSolo = drumsMixSolo || mixSoloP (mixBase[k]);
+    auto grp = [globalSolo] (bool mute, bool effSolo) { return (mute || (globalSolo && ! effSolo)) ? 0.0f : 1.0f; };
+    const float gGrpD  = grp (dM, dS  || drumsMixSolo),           gGrpC  = grp (cM, cS  || mixSoloP ("chords")),
+                gGrpB  = grp (bM, bS  || mixSoloP ("bass")),      gGrpM  = grp (mM, mS  || mixSoloP ("melody")),
+                gGrpM2 = grp (m2M, m2S || mixSoloP ("melody_2")), gGrpS  = grp (spM, spS || mixSoloP ("sample"));
 
     // --- sidechain duck --- kick trigger -> A/R envelope (instant attack, RELEASE recovery) -> volume
     const float scDepth01 = juce::jlimit (0.0f, 1.0f, getParam ("sidechain_depth")   * 0.1f);   // 0..10 -> 0..1 duck depth

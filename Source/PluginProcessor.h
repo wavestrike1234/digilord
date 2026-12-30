@@ -380,7 +380,7 @@ private:
     std::deque<std::array<int, 8 * kSteps>> customRedo; //   with drumUndo/drumRedo so UNDO covers both
     juce::MidiBuffer drumMidiBuf;                 // drum hits emitted as MIDI (GM notes)
     int curTrigOffset = 0;                         // sample offset of the step being triggered
-    double snareRollTimer = 0.0; int snareRollIdx = 0;   // continuous 32nd-triplet clock for the snare ROLL fill
+    double rollBeatAcc = 0.0; long snareRollIdx = -1;    // grid-locked ROLL clock: beat accumulator + last fired grid index
     double curStepSamples = 2756.0;                // samples per 16th-note (for bounce sync)
     juce::Random rng;
 

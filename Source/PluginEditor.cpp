@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.419  2026-12-30"
+#define DL_BUILD "v10.420  2026-12-30"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2458,12 +2458,13 @@ void DigilordAudioProcessorEditor::resized()
               // ROLL: momentary snare-roll button (below R.PITCH) with its 16/16T/32 subdivision
               // selector directly underneath.
               { auto rc = slot (C[4], 1, 2);
-                auto rollRect = rc.removeFromTop (juce::jmin (rc.getHeight() * 40 / 100, 34));
-                snareRollBtn.setBounds (rollRect.reduced (4, 2).withSizeKeepingCentre (
-                    juce::jmin (rollRect.getWidth() - 6, 76), juce::jlimit (18, 24, rollRect.getHeight() - 2)));
+                auto selRect = rc.removeFromBottom (juce::jmin (rc.getHeight() * 62 / 100, 62));   // selector in the lower part
+                // ROLL button sits at the BOTTOM of the remaining top space, right above the selector
+                const int rw = juce::jmin (rc.getWidth() - 6, 76), rh = juce::jlimit (18, 24, rc.getHeight() - 2);
+                snareRollBtn.setBounds (rc.getCentreX() - rw / 2, rc.getBottom() - rh, rw, rh);
                 if (auto& s = synthSel["drums_roll_div"])
-                    s->setBounds (rc.reduced (3, 2).withSizeKeepingCentre (
-                        juce::jmin (rc.getWidth() - 4, 74), juce::jmin (rc.getHeight() - 4, 56))); } }
+                    s->setBounds (selRect.reduced (3, 1).withSizeKeepingCentre (
+                        juce::jmin (selRect.getWidth() - 4, 74), juce::jmin (selRect.getHeight() - 2, 56))); } }
             // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)
             placeCtl (drumP ("RANDOM PITCH"), slot (C[4], 0, 2), "R.PITCH");
             // LEFT COLUMN: M/S (mixer-sized) on top, then PATTERN dropdown / GEN / CLEAR / UNDO / REDO
