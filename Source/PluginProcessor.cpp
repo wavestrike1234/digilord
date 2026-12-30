@@ -743,6 +743,8 @@ void DigilordAudioProcessor::foldLivePatternIntoState()
     }
     { juce::String cp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
       s.setProperty ("cpoly", cp, nullptr); }
+    { juce::String sp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) sp += ','; sp += juce::String (sampleChordPoly[st][k].load()); }
+      s.setProperty ("scpoly", sp, nullptr); }   // SAMPLE voice chord tones (were lost from whole-device saves)
     // Embed the loaded CUSTOM-KIT audio so the whole-state save is SELF-CONTAINED. The customKit tree
     // only holds file PATHS, and those are empty when the kit came from a Default preset's embedded
     // audio (and files can move/vanish), which is why a saved default lost its kit on reload.
@@ -1004,9 +1006,11 @@ juce::String DigilordAudioProcessor::exportRollPattern() const
         xml.setAttribute ("len" + juce::String (v), ln);
         xml.setAttribute ("acc" + juce::String (v), ac);
     }
-    juce::String cp;
+    juce::String cp, sp;
     for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
+    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) sp += ','; sp += juce::String (sampleChordPoly[st][k].load()); }
     xml.setAttribute ("cpoly", cp);
+    xml.setAttribute ("scpoly", sp);
     return xml.toString();
 }
 
@@ -1032,6 +1036,10 @@ bool DigilordAudioProcessor::importRollPattern (const juce::String& text)
     if (xml->hasAttribute ("cpoly"))
     { auto a = juce::StringArray::fromTokens (xml->getStringAttribute ("cpoly"), ",", "");
       int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); ++i; } }
+    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[st][k].store (-1);
+    if (xml->hasAttribute ("scpoly"))
+    { auto a = juce::StringArray::fromTokens (xml->getStringAttribute ("scpoly"), ",", "");
+      int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (i < a.size()) sampleChordPoly[st][k].store (a[i].getIntValue()); ++i; } }
     return true;
 }
 
@@ -1177,6 +1185,9 @@ void DigilordAudioProcessor::writeSongSnapshot (juce::ValueTree s)
     { juce::String cp;
       for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
       s.setProperty ("cpoly", cp, nullptr); }
+    { juce::String sp;   // SAMPLE voice polyphonic stack
+      for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) sp += ','; sp += juce::String (sampleChordPoly[st][k].load()); }
+      s.setProperty ("scpoly", sp, nullptr); }
     s.setProperty ("patLen", uiDrumPatLen.load(), nullptr);
 }
 
@@ -1228,6 +1239,11 @@ void DigilordAudioProcessor::readSongSnapshot (juce::ValueTree s)
     { auto a = juce::StringArray::fromTokens (s.getProperty ("cpoly").toString(), ",", "");
       int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i)
           if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
+    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[st][k].store (-1);
+    if (s.hasProperty ("scpoly"))
+    { auto a = juce::StringArray::fromTokens (s.getProperty ("scpoly").toString(), ",", "");
+      int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i)
+          if (i < a.size()) sampleChordPoly[st][k].store (a[i].getIntValue()); }
     if (s.hasProperty ("patLen")) uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) s.getProperty ("patLen")));
 }
 
@@ -1266,7 +1282,7 @@ bool DigilordAudioProcessor::loadStatePresetIntoSongSlot (int slot, const juce::
     // 2) grids + note sequences: the preset's liveGrids child uses the identical property names/formats
     if (auto lg = st.getChildWithName ("liveGrids"); lg.isValid())
     {
-        static const char* keys[] = { "drumGrid", "drumRatchet", "smpGrid", "cpoly",
+        static const char* keys[] = { "drumGrid", "drumRatchet", "smpGrid", "cpoly", "scpoly",
             "seq0","len0","acc0", "seq1","len1","acc1", "seq2","len2","acc2",
             "seq3","len3","acc3", "seq4","len4","acc4" };
         for (auto* k : keys) if (lg.hasProperty (k)) s.setProperty (k, lg.getProperty (k), nullptr);
