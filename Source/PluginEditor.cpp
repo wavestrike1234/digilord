@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.418  2026-12-30"
+#define DL_BUILD "v10.419  2026-12-30"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -668,6 +668,24 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
                 for (auto* id : ms) if (auto* p = proc.apvts.getParameter (id)) p->setValueNotifyingHost (on ? 1.0f : 0.0f);
             }, nullptr);
 
+    // SYNTH GROUP SOLO -> the matching mixer channel solo, mirroring the drum cascade above. Without
+    // this, soloing a synth group couldn't "join" a solo that the drum cascade had already started on
+    // the mixer, so you heard only the drums. Now soloing drums + chords leaves BOTH audible.
+    {
+        static const std::pair<const char*, const char*> grpToMix[5] = {
+            { "chords_solo",   "mixer_chords_solo"   }, { "bass_solo",   "mixer_bass_solo"   },
+            { "melody_solo",   "mixer_melody_solo"   }, { "melody_2_solo", "mixer_melody_2_solo" },
+            { "sample_solo",   "mixer_sample_solo"   } };
+        for (auto& gm : grpToMix)
+            if (auto* sp = proc.apvts.getParameter (gm.first))
+            {
+                const char* mixId = gm.second;
+                grpSoloLinks.push_back (std::make_unique<juce::ParameterAttachment> (*sp,
+                    [this, mixId] (float v) { if (auto* p = proc.apvts.getParameter (mixId)) p->setValueNotifyingHost (v > 0.5f ? 1.0f : 0.0f); },
+                    nullptr));
+            }
+    }
+
     // FX GATE: PATTERN dial reads out clock divisions (Max gsub {4,2,4,4,4,3,6,6,6}),
     // and the ON button is momentary — the gate runs only while the button is held.
     for (auto* c : ctls)
@@ -856,6 +874,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkSel ("break_pitch_algo", { "AK", "MDRN" });     // SMP pitch engine: Akai-grainy vs modern-clean
     mkSel ("roll_sample_view", { "GRID", "" });        // SAMPLE voice: EDIT = single button + LED (caption says EDIT)
     if (auto& s = synthSel["roll_sample_view"]) s->setHideFirst (true);   // EDIT lights when on
+    mkSel ("drums_roll_div", { "16", "16T", "32" });   // ROLL subdivision selector (under the ROLL button)
     // Values keep their octaves (0=-1, 1=0 default, 2=+1); value 3 is the NEW extra-low "0" (-2 oct).
     // Custom display order puts them 8/4/2/0 top-to-bottom without renumbering the existing values,
     // so patches saved earlier are unchanged and generation stays at the same octave.
@@ -1571,6 +1590,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
                                 || (activeVoice == 3 && (m2tb ? m2tbEng : (m2 && ! m2tbEng)))   // only the active engine's
                                 || (activeVoice == kSampleVoice && kv.first.startsWith ("sample_"))
                                 || (activeVoice == kSampleVoice && kv.first == "roll_sample_view")
+                                || (activeDrum != 8 && kv.first == "drums_roll_div")     // ROLL subdivision: drum pages only
                                 || (activeDrum == 8 && kv.first.startsWith ("break_")));
         }
     for (auto& kv : synthToggle)
@@ -2387,6 +2407,7 @@ void DigilordAudioProcessorEditor::resized()
         drumsPatternBox.setVisible (false);              // numbered PATTERN dropdown removed - named save replaces it
         presetNameBtn[kDrumPreset].setVisible (! brk);   // drum pattern name shows on the drum page only
         snareRollBtn.setVisible (! brk);                 // ROLL button only on the drum page
+        if (auto& s = synthSel["drums_roll_div"]) s->setVisible (! brk);   // its 16/16T/32 selector too
         rBreakName = {};
         if (! brk)
         {
@@ -2434,10 +2455,15 @@ void DigilordAudioProcessorEditor::resized()
               placeCtl (byId ("drum_accent"), slot (C[1], 2, 3));
               // ANALOG knob directly RIGHT of ACCENT (timing humanize amount)
               placeCtl (byId ("drums_analog"), slot (C[2], 2, 3), "ANALOG");
-              // ROLL: momentary snare-roll button moved to the right, below R.PITCH
+              // ROLL: momentary snare-roll button (below R.PITCH) with its 16/16T/32 subdivision
+              // selector directly underneath.
               { auto rc = slot (C[4], 1, 2);
-                snareRollBtn.setBounds (rc.reduced (4, 2).withSizeKeepingCentre (
-                    juce::jmin (rc.getWidth() - 6, 76), juce::jlimit (18, 24, rc.getHeight() - 4))); } }
+                auto rollRect = rc.removeFromTop (juce::jmin (rc.getHeight() * 40 / 100, 34));
+                snareRollBtn.setBounds (rollRect.reduced (4, 2).withSizeKeepingCentre (
+                    juce::jmin (rollRect.getWidth() - 6, 76), juce::jlimit (18, 24, rollRect.getHeight() - 2)));
+                if (auto& s = synthSel["drums_roll_div"])
+                    s->setBounds (rc.reduced (3, 2).withSizeKeepingCentre (
+                        juce::jmin (rc.getWidth() - 4, 74), juce::jmin (rc.getHeight() - 4, 56))); } }
             // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)
             placeCtl (drumP ("RANDOM PITCH"), slot (C[4], 0, 2), "R.PITCH");
             // LEFT COLUMN: M/S (mixer-sized) on top, then PATTERN dropdown / GEN / CLEAR / UNDO / REDO

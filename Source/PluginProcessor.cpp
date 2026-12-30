@@ -3138,7 +3138,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         snareRollTimer -= 1.0;
         if (snareRollTimer <= 0.0)
         {
-            snareRollTimer += juce::jmax (1.0, stepSamples * 2.0 / 3.0);   // 16th-note triplet spacing
+            const int  rdiv = (int) std::round (getParam ("drums_roll_div"));          // 0=16, 1=16T, 2=32
+            const double rmult = (rdiv == 0) ? 1.0 : (rdiv == 2) ? 0.5 : (2.0 / 3.0);  // spacing in 16ths
+            snareRollTimer += juce::jmax (1.0, stepSamples * rmult);
             if (uiSnareRoll.load())
             {
                 static const float gal[3] = { 0.8f, 0.6f, 0.4f };         // ROLL volume reduced 20%

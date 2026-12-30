@@ -398,6 +398,7 @@ private:
     std::unique_ptr<LedSelector> mel2EngineSel;    // MELODY 2: TB / SH engine select (one button, two LEDs)
     std::unique_ptr<juce::ParameterAttachment> mel2EngineAttach;   // relayout when the engine flips
     std::unique_ptr<juce::ParameterAttachment> drumsSoloLink;    // drum group solo -> mixer drum solos
+    std::vector<std::unique_ptr<juce::ParameterAttachment>> grpSoloLinks;   // synth group solos -> their mixer channel solo
     juce::TextButton shiftL, shiftR;                 // SHIFT sequence left / right arrows
     juce::TextButton smpMuteBtn { "M" }, smpSoloBtn { "S" };   // SMP-page M/S (mirror the mixer SMP channel)
     juce::TextButton rollMuteBtn { "M" }, rollSoloBtn { "S" }; // PIANO-ROLL M/S (mute/solo the viewed voice)
