@@ -570,6 +570,7 @@ public:
         if (s == "s_off")   return "S OFF";
         if (s == "mute" || s == "mute_purple") return "M";
         if (s == "solo")    return "S";
+        if (s == "roll")    return "ROLL";
         if (s == "rev_off") return "REV OFF";
         if (s == "del_off") return "DEL OFF";
         if (s == "arp_on" || s == "on_blue") return "ON";

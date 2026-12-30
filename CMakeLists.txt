@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(DIGILORD VERSION 10.420.0 LANGUAGES C CXX)
+project(DIGILORD VERSION 10.421.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -193,7 +193,8 @@ juce_add_binary_data(DigilordSamples SOURCES
   Source/btn2/triplet_off.png Source/btn2/triplet_on.png
   Source/btn2/undo_off.png Source/btn2/undo_on.png
   Source/btn2/vinyl_off.png Source/btn2/vinyl_on.png
-  Source/btn2/vinyl_tape_switch_off.png Source/btn2/vinyl_tape_switch_on.png)
+  Source/btn2/vinyl_tape_switch_off.png Source/btn2/vinyl_tape_switch_on.png
+  Source/btn2/roll_off.png Source/btn2/roll_on.png)
 set_target_properties(DigilordSamples PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 target_sources(DIGILORD PRIVATE

@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.420  2026-12-30"
+#define DL_BUILD "v10.421  2026-12-30"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -302,7 +302,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
 
     snareRollBtn.setButtonText ("ROLL");
     snareRollBtn.setClickingTogglesState (false);         // momentary: held = rolling (driven by mouseDown/mouseUp)
-    makeBacklit (snareRollBtn, 0xffff3326);               // glows red while held
+    snareRollBtn.getProperties().set ("strip2", "roll");  // supplied Matched-Selector sprite: white OFF / red ON
     snareRollBtn.addMouseListener (this, false);
     addAndMakeVisible (snareRollBtn);
 
@@ -2459,8 +2459,10 @@ void DigilordAudioProcessorEditor::resized()
               // selector directly underneath.
               { auto rc = slot (C[4], 1, 2);
                 auto selRect = rc.removeFromBottom (juce::jmin (rc.getHeight() * 62 / 100, 62));   // selector in the lower part
-                // ROLL button sits at the BOTTOM of the remaining top space, right above the selector
-                const int rw = juce::jmin (rc.getWidth() - 6, 76), rh = juce::jlimit (18, 24, rc.getHeight() - 2);
+                // ROLL button sits at the BOTTOM of the remaining top space, right above the selector.
+                // Size it to the supplied sprite's aspect (360x168) so the art fills it cleanly.
+                const int rh = juce::jlimit (20, 30, rc.getHeight() - 2);
+                const int rw = juce::jmin (rc.getWidth() - 4, (int) std::round (rh * 360.0 / 168.0));
                 snareRollBtn.setBounds (rc.getCentreX() - rw / 2, rc.getBottom() - rh, rw, rh);
                 if (auto& s = synthSel["drums_roll_div"])
                     s->setBounds (selRect.reduced (3, 1).withSizeKeepingCentre (
