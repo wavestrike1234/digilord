@@ -391,6 +391,7 @@ private:
     void loadKits();
 
     void triggerDrum (int lane, float accent, double startDelay = 0.0);
+    double analogDelay (double stepSamples, bool first, bool last);   // ANALOG humanize: signed timing nudge as a non-negative start-delay
     void triggerCustom (int lane, float velocity);   // fire the CUSTOM-KIT layer voice (dropped sample) for a lane
     float renderDrum (DrumVoice& d);
 

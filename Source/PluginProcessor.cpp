@@ -248,6 +248,20 @@ bool DigilordAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 
 //==============================================================================
 // lane: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
+double DigilordAudioProcessor::analogDelay (double stepSamples, bool first, bool last)
+{
+    const float analog = getParam ("drums_analog");
+    if (analog <= 0.01f) return 0.0;
+    const double maxShift = (analog * 0.1) * 0.14 * stepSamples;   // up to ~14% of a 16th at full (2x the original)
+    const double r = rng.nextDouble();
+    double off;                                                     // signed offset in [-maxShift, +maxShift]
+    if      (first) off = (r < 0.5) ?  rng.nextDouble() * maxShift : 0.0;   // first step: RIGHT or stay
+    else if (last)  off = (r < 0.5) ? -rng.nextDouble() * maxShift : 0.0;   // last step: LEFT or stay
+    else            off = (r < 1.0 / 3.0) ? -rng.nextDouble() * maxShift
+                        : (r < 2.0 / 3.0) ?  rng.nextDouble() * maxShift : 0.0;
+    return maxShift + off;                                          // base keeps the start-delay non-negative
+}
+
 void DigilordAudioProcessor::triggerDrum (int lane, float velocity, double startDelay)
 {
     auto& d = drums[juce::jlimit (0, 7, lane)];
@@ -2396,7 +2410,7 @@ void DigilordAudioProcessor::triggerStep (int s)
         const bool laneEnabled = getParam (laneOn[lane]) >= 0.5f;
         // ROLL is exclusive on the snare lane: while it is held, the normal sequencer snare triggers
         // (and any snare ratchet already running) are muted so there are no overlaps or double hits.
-        if (lane == 1 && uiSnareRoll.load()) { drums[1].ratchetLeft = 0; continue; }
+        if (uiSnareRoll.load() && lane == juce::jlimit (0, 7, uiActiveDrum.load())) { drums[lane].ratchetLeft = 0; continue; }
         // ACCENT: flat BASEVEL at 0 -> 127/100/75/50 across the beat at full accent
         const float v   = baseVel + accent * (scheme[ls % 4] - baseVel);
         const float vel = juce::jlimit (0.0f, 1.0f, v / 127.0f);
@@ -2406,23 +2420,8 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (! laneEnabled) continue;
         const int raw   = drumRatchet[lane][ls].load();
         const bool ghost = (raw == kGhostRatchet);                    // 1st right-click: single quiet hit
-        // ANALOG humanize: nudge the hit left/right of the grid. Implemented as a small positive
-        // start-delay with a base = maxShift, so a "left" hit lands earlier than a "right" one.
-        // First step of the lane can only move RIGHT (or stay), the last step only LEFT (or stay),
-        // each 50/50; every other step is 1/3 stay, 1/3 left, 1/3 right.
-        double startDelay = 0.0;
-        if (const float analog = getParam ("drums_analog"); analog > 0.01f)
-        {
-            const double maxShift = (analog * 0.1) * 0.07 * stepSamples;   // up to ~7% of a 16th at full
-            const bool   first = (ls == 0), last = (ls == len - 1);
-            const double r = rng.nextDouble();
-            double off;                                                     // signed offset in [-maxShift, +maxShift]
-            if      (first) off = (r < 0.5) ?  rng.nextDouble() * maxShift : 0.0;   // RIGHT or stay
-            else if (last)  off = (r < 0.5) ? -rng.nextDouble() * maxShift : 0.0;   // LEFT or stay
-            else            off = (r < 1.0 / 3.0) ? -rng.nextDouble() * maxShift
-                                : (r < 2.0 / 3.0) ?  rng.nextDouble() * maxShift : 0.0;
-            startDelay = maxShift + off;                                   // base keeps the delay non-negative
-        }
+        // ANALOG humanize: nudge the hit left/right of the grid (first step only right, last only left).
+        const double startDelay = analogDelay (stepSamples, ls == 0, ls == len - 1);
         triggerDrum (lane, ghost ? vel * 0.45f : vel, startDelay);    // GHOST NOTE = one hit at 45% velocity (10% quieter)
         // RATCHET: a step right-clicked once = GHOST (above). A value >= 100 encodes a FADING ROLL: 8
         // thirty-second notes across 4 steps / one beat, decaying. (Even N sub-hits still supported.)
@@ -3099,10 +3098,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             }
             if (! hasHostTransport) stepCounter -= 1.0;
         }
-        // SNARE ROLL fill: a continuously-running 16th-note-triplet clock (6 hits per beat = 1.5 per 16th).
-        // While the ROLL button is held it fires the snare (lane 1) with a 3-step galloping velocity
-        // (-20% overall): 80% / 60% / 40% (every 2nd hit 25% quieter, every 3rd another 25% quieter).
-        // While it is held the normal sequencer snares are muted, so the ROLL is the only snare source.
+        // ROLL fill: a continuously-running 16th-note-triplet clock (6 hits per beat = 1.5 per 16th).
+        // While the ROLL button is held it rolls the CURRENTLY SELECTED drum lane with a 3-step
+        // galloping velocity (-20% overall): 80% / 60% / 40%. The normal sequencer triggers for that
+        // lane are muted (ROLL is exclusive on it), and each roll hit gets the ANALOG timing humanize.
         snareRollTimer -= 1.0;
         if (snareRollTimer <= 0.0)
         {
@@ -3110,8 +3109,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (uiSnareRoll.load())
             {
                 static const float gal[3] = { 0.8f, 0.6f, 0.4f };         // ROLL volume reduced 20%
+                const int rollLane = juce::jlimit (0, 7, uiActiveDrum.load());
                 curTrigOffset = i;
-                triggerDrum (1, gal[snareRollIdx % 3]);
+                triggerDrum (rollLane, gal[snareRollIdx % 3], analogDelay (stepSamples, false, false));
             }
             ++snareRollIdx;
         }
