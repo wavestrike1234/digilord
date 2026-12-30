@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.405  2026-12-29"
+#define DL_BUILD "v10.406  2026-12-29"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -1671,7 +1671,14 @@ void DigilordAudioProcessorEditor::resized()
         // whole-device STATE name button (TAL-style: Save/Load/Show Folder + browse .digistate)
         rSongStateCap = { sx, sy - 11, 150, 10 };
         presetNameBtn[kStatePreset].setBounds (sx, sy, 150, 26);
-        skinBtn.setBounds (sx + 150 + 14, sy, 74, 26);   // top-bar skin selector
+        // Piano-roll transport lives here now, right of the SAVE STATE dropdown (frees the roll's right panel)
+        { const int tbX = sx + 150 + 14, tbw = 44, tgap = 6;
+          runButton.setBounds (tbX, sy, tbw, 26);                                   // PLAY
+          if (auto* rc = findCtl ("record"))
+          { rc->button.setBounds (tbX + tbw + tgap, sy, tbw, 26);
+            rc->button.getProperties().set ("strip", "tl_record"); } }              // REC
+        // MODERN / CLASSIC skin button moved far right, beside DIGIPHEX ELECTRONICS
+        skinBtn.setBounds (kDesignW - 34 - 320 - 84, sy, 74, 26);
         // the old momentary SAVE is superseded by the state button; park it off-screen + hidden
         if (auto* ss = findCtl ("song_save")) { if (ss->isButton) ss->button.setBounds (-100, -100, 10, 10); }
     }
@@ -2796,19 +2803,8 @@ void DigilordAudioProcessorEditor::resized()
               const int rw = 56, rh = 24;              // larger square readout (FREE/AUTO/DB), like the knob value boxes
               rChordMode = { full.getCentreX() - rw / 2, full.getY() + 10 + sz + 6, rw, rh };
           } }
-        // PLAY (left) / REC (right) below the CHORD MODE control - larger rectangular backlit keys with
-        // the transport symbol on each; no separate LED, the key itself lights up (green PLAY / red REC).
-        { const int rowY = gL.getY();
-          gL.removeFromTop (54); gR.removeFromTop (54);                     // consume the row from both columns
-          const int cx = (gL.getX() + gR.getRight()) / 2;                  // panel midline
-          const int bh = 36;
-          const int bw = juce::jmin (76, (gR.getRight() - gL.getX()) / 2 - 12);
-          const int gap = 8;                                               // small gap -> PLAY/REC sit close together
-          const int y  = rowY + (54 - bh) / 2;
-          runButton.setBounds (juce::Rectangle<int> (cx - gap / 2 - bw, y, bw, bh).reduced (2));   // PLAY (reduced(2) to match REC via putBtn)
-          const int ri = rid ("record");
-          putBtn (ri, { cx + gap / 2, y, bw, bh }, "");                    // REC just right of centre
-          if (ri >= 0) ctls[ri]->button.getProperties().set ("strip", "tl_record"); }
+        // PLAY / REC transport moved to the top bar (right of the SAVE STATE dropdown), which frees
+        // this space on the right of the piano roll for the GENERATE controls.
     }
     // ===== FX: REVERB / DELAY / GATE (three stacked sections) =====
     rFX = { 1110, top + 308, 450, 282 };
@@ -4705,12 +4701,13 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
         {
             auto* d = editRowData (lane);
             const bool ratchetable = (lane < 8);   // CUSTOM shares the grid, so ratchet works for it too
-            // RIGHT-CLICK cycles the step: single -> triplet (3) -> 6-hit fading roll (encoded 106) -> single
+            // RIGHT-CLICK cycles the step: single -> 50% (2 even hits: one on the step, one at the half) ->
+            // 32nd fading roll (encoded >=100) -> single.
             if (e.mods.isRightButtonDown() && ratchetable)
             {
                 proc.pushDrumUndo();
                 const int cur = proc.drumRatchet[lane][step].load();
-                const int next = (cur >= 100) ? 1 : 108;   // toggle: single <-> 8-note fade roll
+                const int next = (cur >= 100) ? 1 : (cur >= 2 ? 108 : 2);   // single -> 50% -> fade roll -> single
                 d[step].store (1);                                          // ensure the step is on
                 proc.drumRatchet[lane][step].store (next);
                 repaintDesign (rDrums);
