@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.411  2026-12-29"
+#define DL_BUILD "v10.412  2026-12-29"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2451,7 +2451,9 @@ void DigilordAudioProcessorEditor::resized()
               const int y0 = col.getY(), x = col.getX(), w = col.getWidth();
               auto rowRect = [&] (int i) { return juce::Rectangle<int> (x, y0 + i * pitch, w, bh); };
               auto setBtn  = [&] (const char* id, juce::Rectangle<int> r, const char* lbl, const char* strip = nullptr)
-                  { const int bi = byId (id); if (bi < 0) return; auto& c = *ctls[bi]; c.button.setButtonText (lbl); c.button.setBounds (r);
+                  { const int bi = byId (id); if (bi < 0) return; auto& c = *ctls[bi]; c.button.setButtonText (lbl);
+                    c.button.setBounds (r.withSizeKeepingCentre (juce::roundToInt (r.getWidth() * 0.85f),      // GEN/CLEAR/UNDO/REDO 15% smaller
+                                                                 juce::roundToInt (r.getHeight() * 0.85f)));
                     if (strip) c.button.getProperties().set ("strip", strip); };
               presetNameBtn[kDrumPreset].setBounds (rowRect (0));
               setBtn ("drums_generate",    rowRect (1), "GENERATE",   "gen");
@@ -2535,8 +2537,8 @@ void DigilordAudioProcessorEditor::resized()
         }
         else { smpMuteBtn.setVisible (false); smpSoloBtn.setVisible (false); }   // drum page: M/S are in the left column
 
-        // grid + selector buttons (left remainder). Wider lane buttons on the drum page.
-        auto selCol = inner.removeFromRight (brk ? 58 : 66);
+        // grid + selector buttons (left remainder). Wider lane buttons on both the drum and SMP pages.
+        auto selCol = inner.removeFromRight (66);
         // KIT DS / 9 / 8 / 7 buttons directly above the grid display
         auto kitRow = inner.removeFromTop (30);
         // fixed width, just wider than the longest label ("CUSTOM" / "KIT DS"), all equal,
@@ -2735,10 +2737,10 @@ void DigilordAudioProcessorEditor::resized()
           rollLenKnob.setBounds (l.getCentreX() - knobW / 2, l.getY() + 8 + capH + 3, knobW, knobW); }
 
         // LEFT sub-column: CLEAR / COPY / PASTE stacked, then PAGE (1/2) and PAGE FOLLOW.
-        { const int bh = 24, bg = 4;
+        { const int bh = 32, bg = 4;                               // larger CLEAR / COPY / PASTE
           auto b1 = Lsub.removeFromTop (bh); putBtn (rid ("roll_clear"), { b1.getX(), b1.getY(), b1.getWidth(), bh }, "CLEAR", "clear"); Lsub.removeFromTop (bg);
           auto b2 = Lsub.removeFromTop (bh); putBtn (rid ("roll_copy"),  { b2.getX(), b2.getY(), b2.getWidth(), bh }, "COPY",  "copy");  Lsub.removeFromTop (bg);
-          auto b3 = Lsub.removeFromTop (bh); putBtn (rid ("roll_paste"), { b3.getX(), b3.getY(), b3.getWidth(), bh }, "PASTE", "paste"); Lsub.removeFromTop (12);
+          auto b3 = Lsub.removeFromTop (bh); putBtn (rid ("roll_paste"), { b3.getX(), b3.getY(), b3.getWidth(), bh }, "PASTE", "paste"); Lsub.removeFromTop (28);   // extra space -> PAGE / PAGE FOLLOW pushed down
           auto pg = Lsub.removeFromTop (40);
           rollCaps.push_back ({ { pg.getX(), pg.getY(), pg.getWidth(), 11 }, "PAGE" });
           if (pageSel) pageSel->setBounds (pg.getX() + 2, pg.getY() + 14, juce::jmin (pg.getWidth() - 4, 56), 24);

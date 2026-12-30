@@ -253,7 +253,8 @@ void DigilordAudioProcessor::triggerDrum (int lane, float velocity)
     auto& d = drums[juce::jlimit (0, 7, lane)];
     d.lane = lane; d.t = 0.0; d.phase = 0.0; d.phase2 = 0.0; d.active = true; d.silent = false;
     d.hp = d.lp = 0.0f; d.burst = 0; d.burstT = 0.0;
-    d.amp = juce::jlimit (0.0f, 1.0f, velocity);     // velocity 0..1 -> amplitude
+    const float laneGain = (lane == 1) ? 1.2f : 1.0f;                // SNARE (lane 1) 20% louder
+    d.amp = juce::jlimit (0.0f, 1.5f, velocity * laneGain);          // velocity 0..1 -> amplitude (snare has headroom)
     d.useSample = false; d.sPos = 0.0; d.sRate = 1.0f; d.sBuf = nullptr;
     // BOUNCE: per-track retrigger (each lane has its own on/time/sync/rev, like the Max)
     static const char* bchan[8] = { "kick","snare","midtom","rim","clap","chat","ohat","cowbell" };
@@ -2402,7 +2403,7 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (! laneEnabled) continue;
         const int raw   = drumRatchet[lane][ls].load();
         const bool ghost = (raw == kGhostRatchet);                    // 1st right-click: single quiet hit
-        triggerDrum (lane, ghost ? vel * 0.5f : vel);                 // GHOST NOTE = one hit at 50% velocity
+        triggerDrum (lane, ghost ? vel * 0.45f : vel);                // GHOST NOTE = one hit at 45% velocity (10% quieter)
         // RATCHET: a step right-clicked once = GHOST (above). A value >= 100 encodes a FADING ROLL: 8
         // thirty-second notes across 4 steps / one beat, decaying. (Even N sub-hits still supported.)
         {
