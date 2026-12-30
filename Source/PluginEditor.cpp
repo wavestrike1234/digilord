@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.408  2026-12-29"
+#define DL_BUILD "v10.409  2026-12-29"
 
 namespace {
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
@@ -2373,13 +2373,16 @@ void DigilordAudioProcessorEditor::resized()
 
         auto inner = rDrums.reduced (8); inner.removeFromTop (16);
 
-        // six control columns on the right
-        auto colArea = inner.removeFromRight (552);
-        const int cw = colArea.getWidth() / 6;
-        juce::Rectangle<int> C[6];
-        for (int i = 0; i < 6; ++i) C[i] = colArea.removeFromLeft (i < 5 ? cw : colArea.getWidth());
-
         const bool brk = (activeDrum == 8);     // SAMPLE row selected -> BREAK slicer page
+        // DRUM PAGE: a control column on the LEFT (M/S, PATTERN dropdown, GEN, CLEAR, UNDO, REDO); the
+        // grid + per-drum knobs push right. The SMP page keeps its original 6 columns on the right.
+        juce::Rectangle<int> drumLeftCol;
+        if (! brk) drumLeftCol = inner.removeFromLeft (98);
+        const int ncol = brk ? 6 : 5;
+        auto colArea = inner.removeFromRight (brk ? 552 : 420);   // drum page: narrower knob block -> wider grid
+        const int cw = colArea.getWidth() / ncol;
+        juce::Rectangle<int> C[6];
+        for (int i = 0; i < ncol; ++i) C[i] = colArea.removeFromLeft (i < ncol - 1 ? cw : colArea.getWidth());
         breakPatternBox.setVisible (false);   // PATTERN dropdown removed from the SMP page
         drumsPatternBox.setVisible (false);              // numbered PATTERN dropdown removed - named save replaces it
         presetNameBtn[kDrumPreset].setVisible (! brk);   // drum pattern name shows on the drum page only
@@ -2435,20 +2438,24 @@ void DigilordAudioProcessorEditor::resized()
                     juce::jmin (rc.getWidth() - 6, 76), juce::jlimit (18, 24, rc.getHeight() - 4))); } }
             // col 5: RANDOM PITCH (active drum lane, so it drives the per-lane detune)
             placeCtl (drumP ("RANDOM PITCH"), slot (C[4], 0, 2), "R.PITCH");
-            // col 6: named PATTERN save/load (TAL-style) / CLEAR GRID / UNDO|REDO / GENERATE
-            // (numbered PATTERN dropdown removed) - evenly spaced, pulled toward the top
-            { auto col = C[5].reduced (3, 0);
-              const int rows = 5;                                 // preset + CLEAR / GEN / UNDO / REDO (uniform column)
-              const int bh = juce::jlimit (20, 30, (col.getHeight() * 92 / 100) / rows - 4);
-              const int pitch = (col.getHeight() * 92 / 100 - bh) / (rows - 1);
-              const int y0 = col.getY() + 4, x = col.getX(), w = col.getWidth();
+            // LEFT COLUMN: M/S (mixer-sized) on top, then PATTERN dropdown / GEN / CLEAR / UNDO / REDO
+            { auto col = drumLeftCol.reduced (3, 0);
+              auto msRow = col.removeFromTop (24);                // M/S row, small squares like the mixer
+              const int mw = 32;
+              if (int i = byId ("drums_mute"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "mute"); ctls[i]->button.setBounds (msRow.getX(),          msRow.getY(), mw, 24); ctls[i]->button.setVisible (true); }
+              if (int i = byId ("drums_solo"); i >= 0) { ctls[i]->button.getProperties().set ("strip", "solo"); ctls[i]->button.setBounds (msRow.getX() + mw + 2, msRow.getY(), mw, 24); ctls[i]->button.setVisible (true); }
+              col.removeFromTop (8);
+              const int rows = 5;                                 // dropdown + GEN / CLEAR / UNDO / REDO
+              const int bh = juce::jlimit (20, 30, col.getHeight() / rows - 4);
+              const int pitch = (col.getHeight() - bh) / (rows - 1);
+              const int y0 = col.getY(), x = col.getX(), w = col.getWidth();
               auto rowRect = [&] (int i) { return juce::Rectangle<int> (x, y0 + i * pitch, w, bh); };
               auto setBtn  = [&] (const char* id, juce::Rectangle<int> r, const char* lbl, const char* strip = nullptr)
                   { const int bi = byId (id); if (bi < 0) return; auto& c = *ctls[bi]; c.button.setButtonText (lbl); c.button.setBounds (r);
                     if (strip) c.button.getProperties().set ("strip", strip); };
               presetNameBtn[kDrumPreset].setBounds (rowRect (0));
-              setBtn ("drums_clear_grid",  rowRect (1), "CLEAR GRID", "clear");  // all four buttons: same width/height, stacked
-              setBtn ("drums_generate",    rowRect (2), "GENERATE",   "gen");
+              setBtn ("drums_generate",    rowRect (1), "GENERATE",   "gen");
+              setBtn ("drums_clear_grid",  rowRect (2), "CLEAR GRID", "clear");
               setBtn ("drums_clear_edits", rowRect (3), "UNDO",       "undo");
               setBtn ("drums_redo",        rowRect (4), "REDO",       "redo"); }
             capScale = 1.0f;             // end drum-heading scale
@@ -2511,11 +2518,13 @@ void DigilordAudioProcessorEditor::resized()
             brkStrip ("break_generate",     "gen");
         }
 
-        // top strip: just small M/S (upper-left, like the mixer). The SAMPLE row is
-        // selected by the SMP lane button on the right, so no large SAMPLE button.
-        auto topStrip = inner.removeFromTop (30);
+        // top strip. On the drum page the M/S live in the left control column, so there is no
+        // top band here and the grid reclaims it (grows upward). On the SMP / sample / custom-kit
+        // pages the small M/S stay upper-left, like the mixer.
+        const bool smp = onSmpPage();                     // SMP page -> its own M/S (the mixer SMP channel)
+        if (brk)
         {
-            const bool smp = onSmpPage();                 // SMP page -> its own M/S (the mixer SMP channel)
+            auto topStrip = inner.removeFromTop (30);
             auto ms = topStrip.removeFromLeft (64);        // wider -> M/S match the mixer size
             auto mcell = ms.removeFromLeft (32);
             // the drum-group M/S hide on the SMP page; the SMP channel M/S take their place
@@ -2524,9 +2533,10 @@ void DigilordAudioProcessorEditor::resized()
             smpMuteBtn.setBounds (mcell.reduced (2, 1)); smpMuteBtn.setVisible (smp);
             smpSoloBtn.setBounds (ms.reduced (2, 1));    smpSoloBtn.setVisible (smp);
         }
+        else { smpMuteBtn.setVisible (false); smpSoloBtn.setVisible (false); }   // drum page: M/S are in the left column
 
-        // grid + selector buttons (left remainder)
-        auto selCol = inner.removeFromRight (58);
+        // grid + selector buttons (left remainder). Wider lane buttons on the drum page.
+        auto selCol = inner.removeFromRight (brk ? 58 : 66);
         // KIT DS / 9 / 8 / 7 buttons directly above the grid display
         auto kitRow = inner.removeFromTop (30);
         // fixed width, just wider than the longest label ("CUSTOM" / "KIT DS"), all equal,
@@ -2548,7 +2558,7 @@ void DigilordAudioProcessorEditor::resized()
         {
             const int y0 = rGrid.getY() + (int) std::round ((float) i       * laneHf);
             const int y1 = rGrid.getY() + (int) std::round ((float) (i + 1) * laneHf);
-            drumSel[i]->setBounds (selCol.getX() + 2, y0 + 1, 54, (y1 - y0) - 2);
+            drumSel[i]->setBounds (selCol.getX() + 2, y0 + 1, selCol.getWidth() - 4, (y1 - y0) - 2);
         }
         sampleSlots.setBounds (rGrid);                 // sample slots occupy the grid area
         sampleSlots.setVisible ((customKit && customKitEdit) || sampleMode);
@@ -2692,62 +2702,48 @@ void DigilordAudioProcessorEditor::resized()
         auto leftCol = inner.removeFromLeft (168);
         inner.removeFromLeft (8);
 
-        // SAVE/LOAD pattern control moved to the TOP of the column (no "ROLL PATTERN" caption)
-        { auto srow = leftCol.removeFromTop (24);
-          const int bw = juce::jmin (srow.getWidth(), 150);
-          presetNameBtn[kRollPreset].setBounds (srow.getX(), srow.getY() + 1, bw, 22); }
-        leftCol.removeFromTop (6);
-
-        // VOICE encoder row: a single M/S (mute/solo ALL synths) on the LEFT, INST SEL encoder scooted
-        // RIGHT, PENCIL/arrow tool at the far right.
-        { auto row = leftCol.removeFromTop (62);
-          auto body = row.withTrimmedTop (12);                        // 50 tall
-          const int msz = 23, msgap = 4;
-          const int msTotH = msz * 2 + msgap;
-          const int msy = body.getCentreY() - msTotH / 2;
-          rollMuteBtn.setBounds (body.getX(), msy,               msz, msz);
-          rollSoloBtn.setBounds (body.getX(), msy + msz + msgap, msz, msz);
+        // TOP: M/S squares on the left, the pattern dropdown filling the rest (like the drums panel).
+        { auto top = leftCol.removeFromTop (24);
+          const int ms = 22;
+          rollMuteBtn.setBounds (top.getX(),          top.getY() + 1, ms, ms);
+          rollSoloBtn.setBounds (top.getX() + ms + 3, top.getY() + 1, ms, ms);
           rollMuteBtn.setVisible (true); rollSoloBtn.setVisible (true);
-          // reflect the ALL-SYNTHS state (bass channel as the group's representative)
           rollMuteBtn.setToggleState (proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[9] + "_mute")->load() > 0.5f, juce::dontSendNotification);
           rollSoloBtn.setToggleState (proc.apvts.getRawParameterValue (juce::String ("mixer_") + kEdMixBase[9] + "_solo")->load() > 0.5f, juce::dontSendNotification);
           rollMuteBtn.getProperties().set ("strip", proc.chanDryMute[9].load() ? "mute_purple" : "mute");
-          // INST SEL encoder + pencil in the remaining width, pushed to the right
-          const int knobW = 72, pencW = 26, gp = 6;
-          const int leftLimit = body.getX() + msz + 10;
-          const int grpX = juce::jmax (leftLimit, body.getRight() - (knobW + gp + pencW));
-          voiceKnobCap.setBounds (grpX, row.getY(), knobW, 11);       // INST SEL caption centred over the knob
-          voiceKnob.setBounds (grpX, body.getY(), knobW, body.getHeight());
-          pencilBtn.setBounds (grpX + knobW + gp, body.getCentreY() - pencW / 2, pencW, pencW);
+          auto dd = top.withTrimmedLeft (ms * 2 + 11);
+          presetNameBtn[kRollPreset].setBounds (dd.getX(), dd.getY() + 1, dd.getWidth(), 22); }
+        leftCol.removeFromTop (8);
+
+        // Two sub-columns. LEFT = CLEAR/COPY/PASTE then PAGE / PAGE FOLLOW; RIGHT = INST SEL + LENGTH knobs.
+        auto Lsub = leftCol.removeFromLeft (82);
+        leftCol.removeFromLeft (4);
+        auto Rsub = leftCol;
+
+        // RIGHT sub-column: INST SEL encoder (pencil at its top-right) over the LENGTH encoder.
+        // Equal knob + caption sizes, spread evenly over the two halves (more space between rows).
+        { const int knobW = 60, pencW = 22, capH = 12;
+          const int half = Rsub.getHeight() / 2;
+          auto r = Rsub.removeFromTop (half);
+          auto l = Rsub;
+          voiceKnobCap.setBounds (r.getX(), r.getY() + 8, r.getWidth(), capH);
+          voiceKnob.setBounds (r.getCentreX() - knobW / 2, r.getY() + 8 + capH + 3, knobW, knobW);
+          juce::ignoreUnused (pencW);   // pencil moved to the GENERATE column (above the "1" button)
           voiceKnob.setValue ((double) activeVoice, juce::dontSendNotification);
-          voiceKnob.updateText(); }
-        leftCol.removeFromTop (5);
+          voiceKnob.updateText();
+          rollLenCap.setBounds (l.getX(), l.getY() + 8, l.getWidth(), capH);
+          rollLenKnob.setBounds (l.getCentreX() - knobW / 2, l.getY() + 8 + capH + 3, knobW, knobW); }
 
-        // CLEAR / COPY / PASTE
-        { auto crow = leftCol.removeFromTop (26);
-          const int cbw = crow.getWidth() / 3;
-          putBtn (rid ("roll_clear"), { crow.getX(),             crow.getY(), cbw, crow.getHeight() }, "CLEAR", "clear");
-          putBtn (rid ("roll_copy"),  { crow.getX() + cbw,       crow.getY(), cbw, crow.getHeight() }, "COPY",  "copy");
-          putBtn (rid ("roll_paste"), { crow.getX() + 2 * cbw,   crow.getY(), cbw, crow.getHeight() }, "PASTE", "paste"); }
-        leftCol.removeFromTop (5);
-
-        // SHIFT buttons removed (the computer arrow keys nudge the selection now). The left column
-        // holds a LARGER LENGTH encoder spanning the freed space; PAGE (1/2) on the top-right and
-        // PAGE FOLLOW on the bottom-right. LENGTH = selected voice's STEPS (1..64). PAGE FOLLOW: on =
-        // view auto-follows the playhead, off = view holds the selected page for easier entry.
-        { auto row   = leftCol.removeFromTop (42 + 2 + 52);   // combined SHIFT + LENGTH area
-          auto le    = row.removeFromLeft (80);               // LENGTH column (enlarged knob)
-          auto right = row;                                   // PAGE (top) + PAGE FOLLOW (bottom)
-          rollLenCap.setBounds (le.getX(), le.getY() + 6, le.getWidth(), 12);
-          const int lk = 64;                                  // bigger than the old 40 px
-          rollLenKnob.setBounds (juce::Rectangle<int> (0, 0, lk, lk)
-                                   .withCentre ({ le.getCentreX(), le.getY() + 6 + 12 + lk / 2 + 2 }));
-          auto pg = right.removeFromTop (42);                 // PAGE 1/2
-          const int ay = pg.getY() + 14;
+        // LEFT sub-column: CLEAR / COPY / PASTE stacked, then PAGE (1/2) and PAGE FOLLOW.
+        { const int bh = 24, bg = 4;
+          auto b1 = Lsub.removeFromTop (bh); putBtn (rid ("roll_clear"), { b1.getX(), b1.getY(), b1.getWidth(), bh }, "CLEAR", "clear"); Lsub.removeFromTop (bg);
+          auto b2 = Lsub.removeFromTop (bh); putBtn (rid ("roll_copy"),  { b2.getX(), b2.getY(), b2.getWidth(), bh }, "COPY",  "copy");  Lsub.removeFromTop (bg);
+          auto b3 = Lsub.removeFromTop (bh); putBtn (rid ("roll_paste"), { b3.getX(), b3.getY(), b3.getWidth(), bh }, "PASTE", "paste"); Lsub.removeFromTop (12);
+          auto pg = Lsub.removeFromTop (40);
           rollCaps.push_back ({ { pg.getX(), pg.getY(), pg.getWidth(), 11 }, "PAGE" });
-          if (pageSel) pageSel->setBounds (pg.getX() + 2, ay, juce::jmin (pg.getWidth() - 4, 56), 24);
-          right.removeFromTop (2);
-          auto pf = right;                                    // PAGE FOLLOW
+          if (pageSel) pageSel->setBounds (pg.getX() + 2, pg.getY() + 14, juce::jmin (pg.getWidth() - 4, 56), 24);
+          Lsub.removeFromTop (4);
+          auto pf = Lsub.removeFromTop (40);
           rollCaps.push_back ({ { pf.getX(), pf.getY(), pf.getWidth(), 11 }, "PAGE FOLLOW" });
           if (pageFollowSel)
           {
@@ -2775,9 +2771,10 @@ void DigilordAudioProcessorEditor::resized()
         // two columns: left = ACID / DENSITY / PLAY, right = 1·inf / NOTES / RECORD
         auto gL = gcol.removeFromLeft (gcol.getWidth() / 2);
         auto gR = gcol;
-        auto squareIn = [] (juce::Rectangle<int> r) {        // fixed-size square, centred
-            const int sq = juce::jmin (46, juce::jmin (r.getWidth() - 6, r.getHeight() - 6));
-            return juce::Rectangle<int> (0, 0, sq, sq).withCentre (r.getCentre()); };
+        // PENCIL / arrow tool: above the "1" button (top-left of GENERATE).
+        { auto pr = gL.removeFromTop (24); gR.removeFromTop (24);
+          const int pencW = 24;
+          pencilBtn.setBounds (pr.getX() + 8, pr.getY() + 1, pencW, pencW); }
         // left column: 1 / infinity, DENSITY
         { auto ir = gL.removeFromTop (40).reduced (8, 8); const int bw2 = (ir.getWidth() - 6) / 2;
           const int bh2 = ir.getHeight();
@@ -2787,19 +2784,21 @@ void DigilordAudioProcessorEditor::resized()
           genLoopInf.setBounds (r2.withSizeKeepingCentre (bw2 * 11 / 10, bh2 * 11 / 10)); }
         // right column row 1: NORMAL/ACID
         if (genModeSel) genModeSel->setBounds (gR.removeFromTop (40).reduced (6, 4));
-        // row 2 spans the full width: DENS on/off selector | DENSITY knob | NOTES knob
-        { auto rowL = gL.removeFromTop (70); gR.removeFromTop (70);
-          juce::Rectangle<int> row (gL.getX(), rowL.getY(), gR.getRight() - gL.getX(), 70);
+        // space, then DENS / DENSITY / NOTES moved down (headings aligned along the row top)
+        gL.removeFromTop (12); gR.removeFromTop (12);
+        { auto rowL = gL.removeFromTop (66); gR.removeFromTop (66);
+          juce::Rectangle<int> row (gL.getX(), rowL.getY(), gR.getRight() - gL.getX(), 66);
           auto densCell = row.removeFromLeft (74);                         // DENS 2-LED selector (caption above)
-          rDensCap = { densCell.getX(), densCell.getY() + 6, densCell.getWidth(), 11 };
+          rDensCap = { densCell.getX(), densCell.getY(), densCell.getWidth(), 11 };   // aligned with DENSITY / NOTES
           if (genDensSel) genDensSel->setBounds (densCell.withTrimmedTop (16).reduced (6, 6));
           auto densKnob = row.removeFromLeft (row.getWidth() / 2);
           encBox (rid ("generate_dens"),  densKnob, "DENSITY");
           encBox (rid ("generate_notes"), row,      "NOTES"); }
-        // CHORD MODE knob (same knob size as DENSITY/NOTES) centred across both columns, with a
-        // FREE/AUTO/DB readout drawn in paint() below it (narrow, centred box)
-        { auto acRow = gL.removeFromTop (74); gR.removeFromTop (74);   // taller -> bigger readout, pushes PLAY/REC down
-          juce::Rectangle<int> full (gL.getX(), acRow.getY(), gR.getRight() - gL.getX(), 74);
+        // space above, then CHORD MODE knob moved down. Same knob size as DENSITY/NOTES, centred
+        // across both columns, with a FREE/AUTO/DB readout drawn in paint() below it.
+        gL.removeFromTop (16); gR.removeFromTop (16);
+        { auto acRow = gL; gR.removeFromTop (gR.getHeight());
+          juce::Rectangle<int> full (gL.getX(), acRow.getY(), gR.getRight() - gL.getX(), acRow.getHeight());
           const int cmi = rid ("chords_auto_chord");
           if (cmi >= 0)
           {
