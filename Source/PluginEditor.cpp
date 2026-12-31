@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.436  2026-12-31"
+#define DL_BUILD "v10.437  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -260,6 +260,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
             {
                 const int idx = juce::jlimit (0, 2, synthTypeBox.getSelectedId() - 1);
                 p->setValueNotifyingHost (p->convertTo0to1 ((float) idx));
+                refreshSynthPresetName (activeVoice);   // tab name follows the chosen synth's last patch
                 updateVisibility(); resized(); repaint();
             }
     };
@@ -293,7 +294,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         auto* b = new juce::TextButton (kVoiceLabel[i]);
         b->setClickingTogglesState (false);
         b->setColour (juce::TextButton::buttonColourId, dl::blue);
-        b->onClick = [this, i] { activeVoice = i; proc.uiActiveVoice.store (i); bindRollLenKnob(); updateVisibility(); resized(); repaint(); };
+        b->onClick = [this, i] { activeVoice = i; proc.uiActiveVoice.store (i); bindRollLenKnob(); refreshSynthPresetName (i); updateVisibility(); resized(); repaint(); };
         addChildComponent (b);               // legacy buttons kept for colour logic, no longer shown
         voiceSel.add (b);
     }
@@ -308,7 +309,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     voiceKnob.onValueChange = [this] {
         const int i = juce::jlimit (0, kNumVoices - 1, (int) std::round (voiceKnob.getValue()));
         if (i == activeVoice) return;
-        activeVoice = i; proc.uiActiveVoice.store (i); bindRollLenKnob(); updateVisibility(); resized(); repaint(); };
+        activeVoice = i; proc.uiActiveVoice.store (i); bindRollLenKnob(); refreshSynthPresetName (i); updateVisibility(); resized(); repaint(); };
     addAndMakeVisible (voiceKnob);
     voiceKnobCap.setText ("INST SEL", juce::dontSendNotification);
     voiceKnobCap.setJustificationType (juce::Justification::centred);
@@ -940,6 +941,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     {
         auto& b = presetNameBtn[v];
         if (v < 7) presetCurName[v] = proc.uiPresetName[v];   // pick up names from a state loaded before the editor opened
+        if (v >= 0 && v <= 3) presetNamePerSynth[v][proc.partSynthType (v)] = presetCurName[v];   // seed per-synth memory
         b.setButtonText (presetCurName[v]);
         b.setColour (juce::TextButton::buttonColourId, dl::blue.withAlpha (0.30f));
         b.setColour (juce::TextButton::textColourOffId, dl::ink.brighter (0.4f));
@@ -5520,6 +5522,17 @@ juce::File DigilordAudioProcessorEditor::voicePresetsDir (int v)
     return dir;
 }
 
+// Show the patch name for a part's CURRENTLY selected synth on the tab (parts 0-3), remembering
+// each synth's last patch so cycling synths back and forth restores the right name.
+void DigilordAudioProcessorEditor::refreshSynthPresetName (int v)
+{
+    if (v < 0 || v > 3) return;
+    const int ty = proc.partSynthType (v);
+    presetCurName[v] = presetNamePerSynth[v][ty];
+    presetNameBtn[v].setButtonText (presetCurName[v]);
+    proc.uiPresetName[v] = presetCurName[v];
+}
+
 void DigilordAudioProcessorEditor::applyPresetFile (int v, const juce::File& f)
 {
     if (! f.existsAsFile()) return;
@@ -5527,6 +5540,7 @@ void DigilordAudioProcessorEditor::applyPresetFile (int v, const juce::File& f)
     {
         presetCurName[v] = f.getFileNameWithoutExtension();
         presetNameBtn[v].setButtonText (presetCurName[v]);
+        if (v >= 0 && v <= 3) presetNamePerSynth[v][proc.partSynthType (v)] = presetCurName[v];   // remember per synth
         if (v < 7) proc.uiPresetName[v] = presetCurName[v];   // mirror to the processor so it rides in the save state
         if (v == kDrumPreset || v == kRollPreset || v == kStatePreset)
         { updateVisibility(); resized(); repaint(); }   // a whole-state load can change everything
@@ -5548,6 +5562,7 @@ void DigilordAudioProcessorEditor::savePresetDialog (int v)
             f.replaceWithText (dlExportFor (proc, v));
             presetCurName[v] = f.getFileNameWithoutExtension();
             presetNameBtn[v].setButtonText (presetCurName[v]);
+            if (v >= 0 && v <= 3) presetNamePerSynth[v][proc.partSynthType (v)] = presetCurName[v];   // remember per synth
             if (v < 7) proc.uiPresetName[v] = presetCurName[v];
         });
 }

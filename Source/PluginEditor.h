@@ -439,6 +439,12 @@ private:
     static constexpr int kStatePreset = 7;   // whole-device save state (.digistate)
     juce::TextButton presetNameBtn[8];
     juce::String     presetCurName[8] = { "Init", "Init", "Init", "Init", "Init", "Init", "Init", "Init" };
+    // Per-(part, engine type) preset-name memory, so the tab name follows the selected synth and
+    // remembers each synth's last patch when you cycle back (parts 0-3 x POLY/MONO/TRANSISTOR).
+    juce::String     presetNamePerSynth[4][3] = {
+        { "Init", "Init", "Init" }, { "Init", "Init", "Init" },
+        { "Init", "Init", "Init" }, { "Init", "Init", "Init" } };
+    void refreshSynthPresetName (int v);   // show the current (part,type) patch name on the tab
     std::unique_ptr<juce::FileChooser> presetChooser;
     juce::File voicePresetsDir (int v);
     void showPresetMenu (int v);
