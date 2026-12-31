@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.430  2026-12-30"
+#define DL_BUILD "v10.431  2026-12-30"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -22,7 +22,9 @@ namespace {
     {
         if (part == 0) return ty == 0 ? "chords_" : ty == 1 ? "chords_mono_" : "chords_tr_";
         if (part == 1) return ty == 2 ? "bass_"   : ty == 0 ? "bass_poly_"   : "bass_mono_";
-        return                 ty == 1 ? "melody_" : ty == 0 ? "melody_poly_" : "melody_tr_";
+        if (part == 2) return ty == 1 ? "melody_" : ty == 0 ? "melody_poly_" : "melody_tr_";
+        // MELODY 2: native MONO = melody_2_, TRANSISTOR = melody_2_tb_, POLY = melody_2_poly_
+        return                 ty == 1 ? "melody_2_" : ty == 0 ? "melody_2_poly_" : "melody_2_tb_";
     }
     // Each SYNTH TYPE shares ONE preset pool, seeded by the part that natively used it:
     //   POLY -> Chords pool, MONO -> Melody pool, TRANSISTOR -> Bass pool. So a POLY patch saved
@@ -262,8 +264,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addChildComponent (synthTypeBox);
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
     if (auto* e = std::getenv ("DL_SYNTH")) {   // render harness: set the active part's engine type
-        static const char* sidt[3] = { "chords_synth", "bass_synth", "melody_synth" };
-        const int av = juce::jlimit (0, 2, activeVoice);
+        static const char* sidt[4] = { "chords_synth", "bass_synth", "melody_synth", "melody_2_synth" };
+        const int av = juce::jlimit (0, 3, activeVoice);
         if (auto* p = proc.apvts.getParameter (sidt[av])) p->setValueNotifyingHost (p->convertTo0to1 ((float) juce::jlimit (0, 2, atoi (e)))); }
     if (auto* e = std::getenv ("DL_DRUM"))  { activeDrum = juce::jlimit (0, 8, atoi (e)); proc.uiActiveDrum.store (activeDrum); }  // render harness helper
     if (auto* e = std::getenv ("DL_SMPSCROLL")) smpRowScroll = atoi (e);
@@ -653,18 +655,8 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         addAndMakeVisible (*delaySyncSel);
     }
 
-    // MELODY 2 engine select: one button, two LEDs (SH like Melody / TB like Bass)
-    if (auto* ep = proc.apvts.getParameter ("melody_2_engine"))
-    {
-        mel2EngineSel = std::make_unique<LedSelector> (*ep, juce::StringArray { "SH", "TB" });
-        addAndMakeVisible (*mel2EngineSel);
-        // Swap the panel when the engine flips. A click relays synchronously via onChange (the bare
-        // ParameterAttachment callback is async and does not reliably relayout); the attachment still
-        // covers host-automation / preset-driven changes.
-        mel2EngineSel->onChange = [this] (int) { updateVisibility(); resized(); repaint(); };
-        mel2EngineAttach = std::make_unique<juce::ParameterAttachment> (*ep,
-            [this] (float) { updateVisibility(); resized(); repaint(); }, nullptr);
-    }
+    // (MELODY 2's old SH/TB engine switch is gone - it now uses the POLY/MONO/TRANSISTOR dropdown
+    //  on the raised tab, exactly like the other three parts.)
 
 
     // BOUNCE TIME encoders (per drum + the SMP break): re-label the TIME readout when
@@ -1021,6 +1013,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     mkMonoSel ("chords_mono_"); mkTrSel   ("chords_tr_");
     mkPolySel ("bass_poly_");   mkMonoSel ("bass_mono_");
     mkPolySel ("melody_poly_"); mkTrSel   ("melody_tr_");
+    mkPolySel ("melody_2_poly_");   // Melody 2 as POLY
 
     // MELODY 2 selectors - mirror BASS (TB engine) and MELODY (SH engine) so the panels reuse
     mkSel ("melody_2_tb_wave", { "SAW", "SQUARE" });
@@ -1665,12 +1658,16 @@ void DigilordAudioProcessorEditor::updateVisibility()
         // at their stale positions when swapping. (LENGTH box is common to both, leave it alone.)
         // MUTE / SOLO / ENGINE / VOICE belong to the voice, not to either engine, so they stay
         // visible in both engines (both layouts place them under the SH-side ids).
+        // MELODY 2 follows its POLY/MONO/TRANSISTOR dropdown: melody_2_poly_* = POLY, melody_2_tb_* =
+        // TRANSISTOR, the rest of melody_2_* = MONO (SH). Show only the selected engine's controls.
         if (activeVoice == 3 && cid.startsWith ("melody_2_") && ! cid.endsWith ("_steps")
             && cid != "melody_2_mute" && cid != "melody_2_solo"
-            && cid != "melody_2_engine" && cid != "melody_2_voice")
+            && cid != "melody_2_engine" && cid != "melody_2_voice" && cid != "melody_2_synth")
         {
-            const bool tbEng = proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f;
-            vis = vis && (cid.startsWith ("melody_2_tb_") ? tbEng : ! tbEng);
+            const int m2s = juce::jlimit (0, 2, (int) std::round (proc.getParam ("melody_2_synth")));
+            const int ns  = cid.startsWith ("melody_2_poly_") ? 0 : cid.startsWith ("melody_2_tb_") ? 2 : 1;
+            vis = vis && (ns == m2s);
+            if (vis && cid.startsWith ("melody_2_poly_") && synthSel.find (cid) != synthSel.end()) vis = false;   // drawn as a selector
         }
         // --- per-part selectable synth gating ---
         { int cpart, cty;
@@ -1689,20 +1686,21 @@ void DigilordAudioProcessorEditor::updateVisibility()
         c->button.setVisible (vis && c->isButton);
     }
     if (euclidSel) euclidSel->setVisible (activeDrum < 8);   // NORMAL/EUC belongs to the drum pages, not SMP
-    const bool m2tbEng = proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f;   // Melody 2 TB engine
+    const int m2s = juce::jlimit (0, 2, (int) std::round (proc.getParam ("melody_2_synth")));   // Melody 2 engine
     for (auto& kv : synthSel)
         if (kv.second)
         {
             const bool m2    = kv.first.startsWith ("melody_2_");
-            const bool m2tb  = kv.first.startsWith ("melody_2_tb_");
             int cpart, cty, np, nty; bool show;
             if (crossNs (kv.first, cpart, cty))
                 show = (activeVoice == cpart && selTypeFor (cpart) == cty);          // cross selectors
             else if (nativeNs (kv.first, np, nty) && ! m2)
                 show = (activeVoice == np && selTypeFor (np) == nty);                // native selectors: only on native engine
+            else if (m2)   // Melody 2: poly_ = POLY(0), tb_ = TRANSISTOR(2), else MONO(1)
+                show = (activeVoice == 3
+                        && m2s == (kv.first.startsWith ("melody_2_poly_") ? 0 : kv.first.startsWith ("melody_2_tb_") ? 2 : 1));
             else
-                show = (activeVoice == 3 && (m2tb ? m2tbEng : (m2 && ! m2tbEng)))   // Melody 2 (unchanged)
-                    || (activeVoice == kSampleVoice && kv.first.startsWith ("sample_"))
+                show = (activeVoice == kSampleVoice && kv.first.startsWith ("sample_"))
                     || (activeVoice == kSampleVoice && kv.first == "roll_sample_view")
                     || (activeDrum != 8 && kv.first == "drums_roll_div")             // ROLL subdivision: drum pages only
                     || (activeDrum == 8 && kv.first.startsWith ("break_"));
@@ -1866,7 +1864,7 @@ void DigilordAudioProcessorEditor::resized()
     {
         auto E = [pf]      (const char* s) { return pf + s; };
         auto P = [partPfx] (const char* s) { return partPfx + s; };
-        const juce::String levelId = (pv == 0 ? "chords_vca_level" : pv == 1 ? "bass_volume" : "melody_level");
+        const juce::String levelId = (pv == 0 ? "chords_vca_level" : pv == 1 ? "bass_volume" : pv == 2 ? "melody_level" : "melody_2_level");
         synthCaps.clear();
         auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
             auto r = band.removeFromLeft (w);
@@ -1978,7 +1976,7 @@ void DigilordAudioProcessorEditor::resized()
     {
         auto E = [pf]      (const char* s) { return pf + s; };
         auto P = [partPfx] (const char* s) { return partPfx + s; };
-        const juce::String levelId = (pv == 0 ? "chords_vca_level" : pv == 1 ? "bass_volume" : "melody_level");
+        const juce::String levelId = (pv == 0 ? "chords_vca_level" : pv == 1 ? "bass_volume" : pv == 2 ? "melody_level" : "melody_2_level");
         synthCaps.clear();
         auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
             auto r = band.removeFromLeft (w);
@@ -3062,18 +3060,13 @@ void DigilordAudioProcessorEditor::resized()
       }
       else if (activeVoice == kSampleVoice)
           laySample (b);                      // SAMPLE = sample player as a poly SH-101 voice
-      else   // MELODY 2: reuse the BASS panel (TB engine) or the MELODY panel (SH engine)
+      else   // MELODY 2 follows the dropdown too: POLY = generic Juno panel; MONO = its SH panel; TRANSISTOR = its TB panel
       {
-          if (proc.apvts.getRawParameterValue ("melody_2_engine")->load() > 0.5f) layMel2TB (b);
-          else                                                                    layMel2SH (b);
+          const int m2ty = juce::jlimit (0, 2, (int) std::round (proc.getParam ("melody_2_synth")));
+          if      (m2ty == 0) layChordsJuno (b, "melody_2_poly_", "melody_2_", 3);   // POLY
+          else if (m2ty == 2) layMel2TB (b);                                         // TRANSISTOR (its own TB panel)
+          else                layMel2SH (b);                                         // MONO (its own SH panel)
       } }
-    // MELODY 2: TB/SH engine selector, in the HEADER below the PRESET dropdown (visible only on this voice)
-    if (mel2EngineSel)
-    {
-        const bool show = (activeVoice == 3);
-        mel2EngineSel->setVisible (show);
-        if (show) mel2EngineSel->setBounds (rVoice.getX() + 14, rVoice.getY() + 112, 92, 24);
-    }
     // MEL2 header stack (to match every other voice): PRESET dropdown directly under M/S, then the
     // SH/TB engine selector, then the ANALOG dial.
     if (activeVoice == 3)
@@ -5490,13 +5483,9 @@ static juce::String dlExportFor (DigilordAudioProcessor& proc, int v)
     if (v == 5) return proc.exportDrumPatternFile();
     if (v == 6) return proc.exportRollPattern();
     if (v == 7) return proc.exportDeviceState();
-    // MELODY 2 writes into the pool of the engine it is running (TB -> Bass, SH -> Melody)
-    if (v == 3) return (proc.getParam ("melody_2_engine") > 0.5f)
-                     ? proc.exportVoicePresetMapped ("melody_2_tb_", "bass_")
-                     : proc.exportVoicePresetMapped ("melody_2_", "melody_");
-    // CHORDS / BASS / MELODY: write into the SELECTED synth's shared pool, mapping this part's
-    // (part,type) namespace onto the pool's prefix (identity map when the part is on its native synth)
-    if (v >= 0 && v <= 2)
+    // CHORDS / BASS / MELODY / MELODY 2: write into the SELECTED synth's shared pool, mapping this
+    // part's (part,type) namespace onto the pool's prefix (identity map on the part's native synth)
+    if (v >= 0 && v <= 3)
     { const int ty = proc.partSynthType (v); return proc.exportVoicePresetMapped (enginePrefix (v, ty), poolPrefixFor (ty)); }
     return proc.exportVoicePreset (v);
 }
@@ -5505,24 +5494,18 @@ static bool dlImportFor (DigilordAudioProcessor& proc, int v, const juce::String
     if (v == 5) return proc.importDrumPatternFile (t);
     if (v == 6) return proc.importRollPattern (t);
     if (v == 7) return proc.importDeviceState (t);
-    // MELODY 2 loads from the pool of the engine it is running, remapping the prefix onto its params
-    if (v == 3) return (proc.getParam ("melody_2_engine") > 0.5f)
-                     ? proc.importVoicePresetMapped ("bass_", "melody_2_tb_", t)
-                     : proc.importVoicePresetMapped ("melody_", "melody_2_", t);
-    // CHORDS / BASS / MELODY: load from the SELECTED synth's shared pool, mapping the pool's prefix
-    // onto this part's (part,type) namespace (identity map when the part is on its native synth)
-    if (v >= 0 && v <= 2)
+    // CHORDS / BASS / MELODY / MELODY 2: load from the SELECTED synth's shared pool, mapping the pool's
+    // prefix onto this part's (part,type) namespace (identity map on the part's native synth)
+    if (v >= 0 && v <= 3)
     { const int ty = proc.partSynthType (v); return proc.importVoicePresetMapped (poolPrefixFor (ty), enginePrefix (v, ty), t); }
     return proc.importVoicePreset (v, t);
 }
 
 juce::File DigilordAudioProcessorEditor::voicePresetsDir (int v)
 {
-    // MELODY 2 shares the preset pool of whichever engine it is running: TB -> Bass, SH -> Melody
-    if (v == 3) v = (proc.getParam ("melody_2_engine") > 0.5f) ? 1 : 2;
-    // CHORDS / BASS / MELODY browse the SELECTED synth's shared pool (POLY->Chords, MONO->Melody,
-    // TRANSISTOR->Bass), so the always-visible preset dropdown shows that synth's presets.
-    else if (v >= 0 && v <= 2) v = poolDirFor (proc.partSynthType (v));
+    // CHORDS / BASS / MELODY / MELODY 2 browse the SELECTED synth's shared pool (POLY->Chords,
+    // MONO->Melody, TRANSISTOR->Bass), so the always-visible preset dropdown shows that synth's presets.
+    if (v >= 0 && v <= 3) v = poolDirFor (proc.partSynthType (v));
     static const char* vn[8] = { "Chords", "Bass", "Melody", "Melody2", "Sample", "Drums", "Roll", "States" };
     auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                  .getChildFile ("DIGILORD").getChildFile ("Presets").getChildFile (vn[juce::jlimit (0, 7, v)]);

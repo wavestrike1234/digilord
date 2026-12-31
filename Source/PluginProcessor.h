@@ -272,7 +272,7 @@ private:
     void partNoteOn  (int part, int n, bool accent, bool slide, bool sustain, float gate);
     void partNoteOff (int part, int n);
     void partAllOff  (int part);            // silence every engine class for this part
-    int  partSynthPrev[3] { 0, 2, 1 };      // last-seen type per part (native defaults), for engine-switch panics
+    int  partSynthPrev[4] { 0, 2, 1, 1 };   // last-seen type per part (native defaults), for engine-switch panics
     int  lastAuditionNote = -1;             // audio-thread: note currently held by the audition
     long lastAbsStep = -1;                        // host-synced 16th-note index last fired
     bool seqRunPrev = false;                      // was the sequencer running last block (for stop-edge detection)
@@ -359,6 +359,7 @@ private:
     dlsh101::Engine c_sh;  dltb303::Engine c_tb;   // CHORDS part as MONO / TRANSISTOR
     dljuno::Engine  b_ju;  dlsh101::Engine b_sh;   // BASS part as POLY / MONO
     dljuno::Engine  m_ju;  dltb303::Engine m_tb;   // MELODY part as POLY / TRANSISTOR
+    dljuno::Engine  m2_ju;                         // MELODY 2 part as POLY (MONO=juno2, TRANSISTOR=tb303b)
     dlsample::Engine sampler;                   // SAMPLE voice (poly sample player)
     BreakSlicer       breakSlicer;              // SMP page slice player (own sample, independent)
     // SMP BOUNCE: per-slice retrigger series (Max bgaps()), mirrors the drum-lane BOUNCE

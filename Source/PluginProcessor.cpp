@@ -192,6 +192,7 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     c_sh.prepare (sr, samplesPerBlock); c_tb.prepare (sr, samplesPerBlock);
     b_ju.prepare (sr, samplesPerBlock); b_sh.prepare (sr, samplesPerBlock);
     m_ju.prepare (sr, samplesPerBlock); m_tb.prepare (sr, samplesPerBlock);
+    m2_ju.prepare (sr, samplesPerBlock);
     sampler.prepare (sr, samplesPerBlock);
     breakSlicer.prepare (sr);
     samplerBuf.setSize (2, samplesPerBlock);
@@ -600,6 +601,7 @@ juce::String DigilordAudioProcessor::exportVoicePresetMapped (const juce::String
         if (pfx == "chords_") return id.startsWith ("chords_mono_") || id.startsWith ("chords_tr_");
         if (pfx == "bass_")   return id.startsWith ("bass_poly_")   || id.startsWith ("bass_mono_");
         if (pfx == "melody_")  return id.startsWith ("melody_poly_") || id.startsWith ("melody_tr_") || id.startsWith ("melody_2_");
+        if (pfx == "melody_2_") return id.startsWith ("melody_2_tb_") || id.startsWith ("melody_2_poly_");
         return false; };
     for (const auto& d : dlp::PARAMS)
     {
@@ -625,6 +627,7 @@ bool DigilordAudioProcessor::importVoicePresetMapped (const juce::String& filePf
         if (pfx == "chords_") return id.startsWith ("chords_mono_") || id.startsWith ("chords_tr_");
         if (pfx == "bass_")   return id.startsWith ("bass_poly_")   || id.startsWith ("bass_mono_");
         if (pfx == "melody_")  return id.startsWith ("melody_poly_") || id.startsWith ("melody_tr_") || id.startsWith ("melody_2_");
+        if (pfx == "melody_2_") return id.startsWith ("melody_2_tb_") || id.startsWith ("melody_2_poly_");
         return false; };
     for (int i = 0; i < xml->getNumAttributes(); ++i)
     {
@@ -1567,7 +1570,7 @@ void DigilordAudioProcessor::generateNotes()
     // MELODY 2 generates exactly like MELODY: NORMAL -> the melody-corpus phrase mosaic, ACID -> the
     // 303 acid-melody, both driven by the global NORMAL/ACID. It keeps its OWN register (gbase[3]).
     // The TB engine still gives it the 303 sound + slides (via tbPass), the SH engine a clean line.
-    const bool mel2TB = (gv == 3 && getParam ("melody_2_engine") > 0.5f);
+    const bool mel2TB = (gv == 3 && partSynthType (3) == 2);   // TRANSISTOR engine generates the 303 line
     const bool useAcid = acid;
     // TB generation pass (slides + accents, Max tbgen): BASS is always a 303; MELODY only in TB MODE;
     // MELODY 2 on the TB engine or with its TB MODE on. Otherwise the line is clean - no overlaps/accents.
@@ -2166,7 +2169,8 @@ void DigilordAudioProcessor::advanceStep()
 
 int DigilordAudioProcessor::partSynthType (int part) const
 {
-    const char* id = part == 0 ? "chords_synth" : part == 1 ? "bass_synth" : "melody_synth";
+    const char* id = part == 0 ? "chords_synth" : part == 1 ? "bass_synth"
+                   : part == 2 ? "melody_synth" : "melody_2_synth";
     return juce::jlimit (0, 2, (int) std::round (getParam (id)));
 }
 
@@ -2189,6 +2193,9 @@ void DigilordAudioProcessor::partNoteOn (int part, int n, bool accent, bool slid
         case 2: if (ty == 1) sh101.noteOn (n, gate);
                 else if (ty == 0) m_ju.noteOn (n);
                 else m_tb.noteOn (n, accent, slide, sustain, gate); break;
+        case 3: if (ty == 1) juno2.noteOn (n);                    // MONO = Melody 2's SH engine
+                else if (ty == 0) m2_ju.noteOn (n);               // POLY = Melody 2's Juno
+                else tb303b.noteOn (n, accent, slide, sustain, gate); break;   // TRANSISTOR = Melody 2's TB
         default: break;
     }
 }
@@ -2201,6 +2208,7 @@ void DigilordAudioProcessor::partNoteOff (int part, int n)
         case 0: if (ty == 0) juno.noteOff (n); else if (ty == 1) c_sh.noteOff (n); else c_tb.noteOff (n); break;
         case 1: if (ty == 2) tb303.noteOff (n); else if (ty == 0) b_ju.noteOff (n); else b_sh.noteOff (n); break;
         case 2: if (ty == 1) sh101.noteOff (n); else if (ty == 0) m_ju.noteOff (n); else m_tb.noteOff (n); break;
+        case 3: if (ty == 1) juno2.noteOff (n); else if (ty == 0) m2_ju.noteOff (n); else tb303b.noteOff (n); break;
         default: break;
     }
 }
@@ -2212,6 +2220,7 @@ void DigilordAudioProcessor::partAllOff (int part)
         case 0: juno.allOff(); c_sh.allOff(); c_tb.allOff(); break;
         case 1: tb303.allOff(); b_ju.allOff(); b_sh.allOff(); break;
         case 2: sh101.allOff(); m_ju.allOff(); m_tb.allOff(); break;
+        case 3: juno2.allOff(); m2_ju.allOff(); tb303b.allOff(); break;
         default: break;
     }
 }
@@ -2223,19 +2232,16 @@ void DigilordAudioProcessor::serviceAudition()
     const int an = uiAuditionNote.load();
     if (an == lastAuditionNote) return;
     const int v   = juce::jlimit (0, 4, uiActiveVoice.load());
-    const bool m2tb = getParam ("melody_2_engine") > 0.5f;
     auto nOff = [&] (int nn)
     {
         if (nn < 0) return;
-        switch (v) { case 0: case 1: case 2: partNoteOff (v, nn); break;
-                     case 3: if (m2tb) tb303b.noteOff (nn); else juno2.noteOff (nn); break;
+        switch (v) { case 0: case 1: case 2: case 3: partNoteOff (v, nn); break;
                      case 4: sampler.noteOff (nn); break; }
     };
     auto nOn = [&] (int nn)
     {
         if (nn < 0) return;
-        switch (v) { case 0: case 1: case 2: partNoteOn (v, nn, false, false, true, 0.0f); break;   // sustain -> hold while key down
-                     case 3: if (m2tb) tb303b.noteOn (nn, false, false, true, 0.0f); else juno2.noteOn (nn); break;
+        switch (v) { case 0: case 1: case 2: case 3: partNoteOn (v, nn, false, false, true, 0.0f); break;   // sustain -> hold while key down
                      case 4: sampler.noteOn (nn, sampleParams()); break; }
     };
     nOff (lastAuditionNote);
@@ -2292,10 +2298,11 @@ void DigilordAudioProcessor::triggerStep (int s)
     juno.setMaxVoices ((int) std::round (getParam ("chords_voices_ui")));       // VOICES: analog-style polyphony cap (steals oldest)
     b_ju.setMaxVoices ((int) std::round (getParam ("bass_poly_voices_ui")));    // Bass-as-POLY has its own voice cap
     m_ju.setMaxVoices ((int) std::round (getParam ("melody_poly_voices_ui")));  // Melody-as-POLY has its own voice cap
+    m2_ju.setMaxVoices ((int) std::round (getParam ("melody_2_poly_voices_ui")));
     // Engine-switch guard: when a part's selected synth changes, release every engine for that
     // part so a note held on the old engine can't ring forever (the sequencer's note-off would
     // otherwise target the new engine, which never received the note-on).
-    for (int pp = 0; pp < 3; ++pp)
+    for (int pp = 0; pp < 4; ++pp)
     { const int ty = partSynthType (pp); if (ty != partSynthPrev[pp]) { partAllOff (pp); partSynthPrev[pp] = ty; } }
     // Polyphony and the arpeggiator are POLY-only features. On a monophonic synth (MONO/TRANSISTOR)
     // the chords part still generates the same progression, but the synth plays only the ROOT note
@@ -2479,11 +2486,13 @@ void DigilordAudioProcessor::triggerStep (int s)
         }
         else partNoteOn (2, n, false, false, false, 0.0f);
     }, [&] (int n) { partNoteOff (2, n); }, melExtra, melNoSlide);
-    const bool m2tb = getParam ("melody_2_engine") > 0.5f;   // Melody 2: TB-303 (1) vs SH-101 (0)
-    // Melody 2 on the SH engine (TB MODE off) is monophonic + no auto-slide, exactly like MELODY.
-    const bool mel2NoSlide = ! m2tb && getParam ("melody_2_tb_mode") < 0.5f;
-    playVoice (3, [&] (int n, bool slide, bool accent) { if (m2tb) tb303b.noteOn (n, accent, slide, false); else juno2.noteOn (n); },
-                  [&] (int n) { if (m2tb) tb303b.noteOff (n); else juno2.noteOff (n); }, 0, mel2NoSlide);
+    // Melody 2 now uses the POLY/MONO/TRANSISTOR dropdown (melody_2_synth): only TRANSISTOR auto-slides;
+    // MONO (SH) slides only in its TB MODE; POLY never slides (slides are a TRANSISTOR feature).
+    const int  m2ty = partSynthType (3);
+    const bool mel2NoSlide = (m2ty == 2) ? false
+                           : (m2ty == 1) ? (getParam ("melody_2_tb_mode") < 0.5f) : true;
+    playVoice (3, [&] (int n, bool slide, bool accent) { partNoteOn (3, n, accent, slide, false, 0.0f); },
+                  [&] (int n) { partNoteOff (3, n); }, 0, mel2NoSlide);
     // SAMPLE voice (4): FREE = single note (normal path); AUTO/DB = play a chord from each root, held
     // for the note's length. Uses its OWN sample_auto_chord mode, never the chord synth's.
     const int sacMode = (int) std::round (getParam ("sample_auto_chord"));
@@ -2754,7 +2763,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             switch (activeVoice) { case 0: partNoteOn (0, ln, false, false, false, 0.0f); break;
                                    case 1: partNoteOn (1, ln, false, false, false, 0.0f); break;
                                    case 2: partNoteOn (2, ln + mTrans, false, false, false, 0.0f); break;
-                                   case 3: if (getParam ("melody_2_engine") > 0.5f) tb303b.noteOn (ln); else juno2.noteOn (ln); break;
+                                   case 3: partNoteOn (3, ln, false, false, false, 0.0f); break;
                                    case 4: sampler.noteOn (nn, smp); break; }
         }
         else if (m.isNoteOff())
@@ -2786,7 +2795,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             const int mTrans = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;   // match the transposed note-on
             switch (activeVoice) { case 0: partNoteOff (0, ln); break; case 1: partNoteOff (1, ln); break;
                                    case 2: partNoteOff (2, ln + mTrans); break;
-                                   case 3: if (getParam ("melody_2_engine") > 0.5f) tb303b.noteOff (ln); else juno2.noteOff (ln); break;
+                                   case 3: partNoteOff (3, ln); break;
                                    case 4: sampler.noteOff (nn); break; }
         }
     }
@@ -2834,7 +2843,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                         arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; break;
                 case 1: partAllOff (1);  break;
                 case 2: partAllOff (2);  break;
-                case 3: juno2.allOff(); tb303b.allOff(); break;   // release both Melody 2 engines
+                case 3: partAllOff (3); break;   // release every Melody 2 engine
                 case 4: sampler.allOff(); break;
             }
             seqNoteV[v] = -1; seqHoldV[v] = 0;
@@ -2924,17 +2933,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // open (its sequencer note-off already fired, so seqNoteV is -1 and a plain noteOff
         // wouldn't close a sustained gate). allOff() overrides sustain and starts the release.
         // Done only on the stop EDGE so live MIDI play-through still works while stopped.
-        partAllOff (0); partAllOff (1); partAllOff (2);   juno2.allOff();   tb303b.allOff();   sampler.allOff();
+        partAllOff (0); partAllOff (1); partAllOff (2); partAllOff (3);   sampler.allOff();
         seqChord0.clear(); seqChordNotes.clear();
         arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0;
         for (int v = 0; v < 5; ++v) { seqNoteV[v] = -1; seqHoldV[v] = 0; }
     }
     seqRunPrev = seqRun;
-
-    // Melody 2 engine flip (TB<->SH): release notes on BOTH engines so none hang on the old one
-    const bool m2eng = getParam ("melody_2_engine") > 0.5f;
-    if (m2eng != m2EnginePrev) { juno2.allOff(); tb303b.allOff(); seqNoteV[3] = -1; seqHoldV[3] = 0; }
-    m2EnginePrev = m2eng;
+    // (Melody 2 engine switches are handled by the unified per-part panic above.)
 
     // --- ANALOG: amount dial + a slow shared pitch drift (random walk) applied to all synths.
     // Max: ancents = analog * wander * 45 (shared drift); per-note random is done in each engine.
@@ -3455,7 +3460,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         }
     }
     juno2Buf.setSize (2, numSamples, false, false, true); juno2Buf.clear();
-    if (getParam ("melody_2_engine") > 0.5f)
+    const int m2rty = partSynthType (3);   // 0 POLY, 1 MONO (SH), 2 TRANSISTOR (TB)
+    if (m2rty == 2)
     {
         // MELODY 2 = TB-303 (a 2nd Bass): build its own params from melody_2_tb_* and render
         dltb303::Params bp2;
@@ -3512,8 +3518,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             }
         }
     }
-    else
+    else if (m2rty == 1)
         juno2.renderBlock (juno2Buf, jp2, getParam ("melody_2_tb_mode") > 0.5f ? 0.4f : 0.0f);
+    else   // POLY: Melody 2's Juno engine, from its own melody_2_poly_ namespace
+        m2_ju.renderBlock (juno2Buf, fillJuno ("melody_2_poly_"), (int) std::lround (getParam ("melody_2_poly_chorus")));
     samplerBuf.setSize (2, numSamples, false, false, true); samplerBuf.clear();
     sampler.renderBlock (samplerBuf, smp);
     samplerBuf.applyGain (1.2f);                  // SAMPLE voice runs 20% hotter than the other synths (dry + FX sends)
