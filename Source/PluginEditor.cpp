@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.431  2026-12-30"
+#define DL_BUILD "v10.432  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -1006,10 +1006,12 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         mkSel ((pf + "vca").toRawUTF8(),      { "ENV", "GATE" }); };
     auto mkTrSel = [&] (juce::String pf) {
         mkSel ((pf + "wave").toRawUTF8(),       { "SAW", "SQUARE" });
+        mkSel ((pf + "sustain").toRawUTF8(),    { "OFF", "ON" }); if (auto& s = synthSel[pf + "sustain"]) s->setHideFirst (true);
         mkSel ((pf + "rr").toRawUTF8(),         { "OFF", "ON" }); if (auto& s = synthSel[pf + "rr"]) s->setHideFirst (true);
         mkSel ((pf + "mod").toRawUTF8(),        { "OFF", "" });   if (auto& s = synthSel[pf + "mod"]) s->setHideFirst (true);
         mkSel ((pf + "osc").toRawUTF8(),        { "OFF", "" });   if (auto& s = synthSel[pf + "osc"]) s->setHideFirst (true);
-        mkSel ((pf + "lfo1_sandh").toRawUTF8(), { "SINE", "S&H" }); };
+        mkSel ((pf + "lfo1_sandh").toRawUTF8(), { "SINE", "S&H" });
+        mkSel ((pf + "oct_jump").toRawUTF8(),   { "OFF", "1", "2" }); if (auto& s = synthSel[pf + "oct_jump"]) s->setHideFirst (true); };
     mkMonoSel ("chords_mono_"); mkTrSel   ("chords_tr_");
     mkPolySel ("bass_poly_");   mkMonoSel ("bass_mono_");
     mkPolySel ("melody_poly_"); mkTrSel   ("melody_tr_");
@@ -2030,11 +2032,11 @@ void DigilordAudioProcessorEditor::resized()
           // right area: OCT JUMP + EVERY + PAN on top; SUSTAIN + EVERY + RR below
           int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 3;
-          putSel (P ("oct_jump"),       { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "OCT JUMP");
-          knob   (P ("oct_jump_every"), { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "EVERY");
+          putSel (E ("oct_jump"),       { r1.getX(),          r1.getY(), cw, r1.getHeight() }, "OCT JUMP");
+          knob   (E ("oct_jump_every"), { r1.getX() + cw,     r1.getY(), cw, r1.getHeight() }, "EVERY");
           knob   (E ("pano"),           { r1.getX() + 2 * cw, r1.getY(), cw, r1.getHeight() }, "PAN");
-          putSel (P ("sustain"),        { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "SUSTAIN");
-          knob   (P ("sustain_every"),  { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "EVERY");
+          putSel (E ("sustain"),        { r2.getX(),          r2.getY(), cw, r2.getHeight() }, "SUSTAIN");
+          knob   (E ("sustain_every"),  { r2.getX() + cw,     r2.getY(), cw, r2.getHeight() }, "EVERY");
           putSel (E ("rr"),             { r2.getX() + 2 * cw, r2.getY(), cw, r2.getHeight() }, "RR"); }
         // VCF: aligned 3-col grid — CUTOFF + MOD on top; RESO / ENV MOD / DRIVE below
         { auto bd = panel ("VCF", 170); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
