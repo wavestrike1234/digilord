@@ -2105,6 +2105,9 @@ dlsample::Params DigilordAudioProcessor::sampleParams() const
     p.lfoAmt    = getParam ("sample_lfo_amt");
     p.lfoVcf    = getParam ("sample_lfo_vcf");
     p.lfoWave   = (int) std::round (getParam ("sample_lfo_wave"));
+    // ANALOG: the SAMPLE voice's own dial plus the MASTER analog amount, like every other voice.
+    // Drives per-note random detune + slow drift inside the sampler (SamplePoly).
+    p.analogAmt = juce::jlimit (0.0f, 1.0f, getParam ("master_analog") + getParam ("sample_analog"));
     return p;
 }
 
@@ -3737,7 +3740,6 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     mp.wow       = getParam ("tape_wow");
     mp.flutter   = getParam ("tape_flutter");
     mp.hiss      = getParam ("tape_hiss");
-    mp.analog    = juce::jlimit (0.0f, 1.0f, analogAmt + getParam ("sample_analog"));   // SAMPLE voice: own dial + MASTER
     mp.stretch   = getParam ("tape_stretch");
     mp.tapeStop  = uiTapeStopped.load() || getParam ("tape_stop") > 0.5f;        // merge mouse + host-mappable params
     mp.tapeRev   = uiTapeRev.load()     || getParam ("tape_reverse") > 0.5f;

@@ -27,6 +27,8 @@ namespace dlsample
         float vol = 0.8f, overdrive = 0.0f, pan = 0.0f;
         bool  poly = true;                // false = mono
         float lfoRate = 0.5f, lfoAmt = 0.0f, lfoVcf = 0.0f; int lfoWave = 0;   // lfoAmt->pitch, lfoVcf->cutoff
+        float analogAmt = 0.0f;    // ANALOG: per-note random detune scale (0..1 -> +/-110 cents)
+        float analogDrift = 0.0f;  // ANALOG: shared slow pitch drift in cents (set per block)
     };
 
     class Engine
@@ -128,7 +130,8 @@ namespace dlsample
                 v.targetRate = tgt;
                 if (! (p.porta && wasHeld)) v.rate = tgt;   // held + porta -> keep current rate and glide
                 // a fresh press (or retriggering a releasing voice) restarts the cursor at the sample start
-                if (! (p.porta && wasHeld)) { v.pos = startPos (p); v.inLoop = false; }
+                if (! (p.porta && wasHeld)) { v.pos = startPos (p); v.inLoop = false;
+                    v.anCents = p.analogAmt * (rng.nextFloat() * 2.0f - 1.0f) * 110.0f; }   // ANALOG: fresh per-note detune
                 return;
             }
             // poly: find a free (or quietest) voice
@@ -143,6 +146,7 @@ namespace dlsample
             v.targetRate = tgt;
             v.rate = seed;                               // porta: glide in from prev note (poly too)
             v.pos = startPos (p);
+            v.anCents = p.analogAmt * (rng.nextFloat() * 2.0f - 1.0f) * 110.0f;   // ANALOG: fresh per-note detune
         }
 
         void noteOff (int midi)
@@ -200,7 +204,17 @@ namespace dlsample
                     v.targetRate = rateFor (v.note, p);
                     if (p.porta) v.rate += (v.targetRate - v.rate) * (float) glideCoef;
                     else         v.rate = v.targetRate;
-                    const float rate = v.rate * srRatio * pitchMod;
+                    // ANALOG: per-note random detune + a slow wandering drift, converted cents->rate.
+                    // Fully inert at analog 0 (no rng advance, anMul exactly 1 -> bit-identical to before).
+                    float anMul = 1.0f;
+                    if (p.analogAmt > 0.0f)
+                    {
+                        if (--v.driftCount <= 0) { v.driftTarget = rng.nextFloat() * 2.0f - 1.0f; v.driftCount = (int) (sampleRate * 0.09); }
+                        v.drift += (v.driftTarget - v.drift) * 0.0008f;
+                        const float anCents = v.anCents + p.analogDrift + v.drift * p.analogAmt * 4.0f;
+                        anMul = std::pow (2.0f, anCents / 1200.0f);
+                    }
+                    const float rate = v.rate * srRatio * pitchMod * anMul;
 
                     // read with linear interpolation
                     double rp = v.pos;
@@ -263,6 +277,7 @@ namespace dlsample
         enum Stage { Attack, Decay, Release };
         struct Voice { bool active=false; int note=60; double pos=0.0; float rate=1.0f, targetRate=1.0f;
                        float envVal=0.0f; Stage env=Attack; float lp1=0.0f, lp2=0.0f;
+                       float anCents=0.0f, drift=0.0f, driftTarget=0.0f; int driftCount=0;   // ANALOG per-note detune + slow drift
                        bool inLoop=false; };   // false = initial start->end playthrough, true = sustaining the loop
         static constexpr int kMax = 16;
 
