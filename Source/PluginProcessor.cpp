@@ -2275,8 +2275,9 @@ void DigilordAudioProcessor::triggerStep (int s)
     // --- CHORDS (voice 0): arpeggiator when held notes exist, else its sequence line ---
     // The chords voice is polyphonic: each programmed root is baked into a diatonic
     // triad (chordTones), and a note sustains for its length (voiceLen) before release.
-    { const int mv = (int) std::round (getParam ("chords_voices_ui"));   // VOICES: analog-style polyphony cap (steals oldest)
-      juno.setMaxVoices (mv); b_ju.setMaxVoices (mv); m_ju.setMaxVoices (mv); }   // keep alt POLY instances in step
+    juno.setMaxVoices ((int) std::round (getParam ("chords_voices_ui")));       // VOICES: analog-style polyphony cap (steals oldest)
+    b_ju.setMaxVoices ((int) std::round (getParam ("bass_poly_voices_ui")));    // Bass-as-POLY has its own voice cap
+    m_ju.setMaxVoices ((int) std::round (getParam ("melody_poly_voices_ui")));  // Melody-as-POLY has its own voice cap
     // Engine-switch guard: when a part's selected synth changes, release every engine for that
     // part so a note held on the old engine can't ring forever (the sequencer's note-off would
     // otherwise target the new engine, which never received the note-on).
@@ -3367,24 +3368,25 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     // --- synth voices into their stereo buffers ---
     // Each musical part renders its SELECTED engine (POLY/MONO/TRANSISTOR) into its OWN bus,
-    // so the downstream mixer/solo/FX path is unchanged. Native selections are byte-identical
-    // to before. (v1: per-type shared params - jp from chords_, sp from melody_, bp from bass_.)
-    const int chChorus = (int) std::lround (getParam ("chords_chorus"));   // 0 off, 1 Juno I, 2 Juno II
+    // so the downstream mixer/solo/FX path is unchanged. Each (part,type) reads its OWN param
+    // namespace, so parts are fully independent (Bass-as-POLY != Chords-as-POLY). Native
+    // selections reuse the original prefix and are byte-identical to before.
+    auto chorusOf = [&] (const char* id) { return (int) std::lround (getParam (id)); };
     junoBuf.setSize (2, numSamples, false, false, true);  junoBuf.clear();
     { const int ty = partSynthType (0);
-      if      (ty == 0) juno.renderBlock (junoBuf, jp, chChorus);
-      else if (ty == 1) c_sh.renderBlock (junoBuf, sp, 0.0f);
-      else              c_tb.renderBlock (junoBuf, bp); }
+      if      (ty == 0) juno.renderBlock (junoBuf, jp, chorusOf ("chords_chorus"));
+      else if (ty == 1) c_sh.renderBlock (junoBuf, fillSH ("chords_mono_"), 0.0f);
+      else              c_tb.renderBlock (junoBuf, fillTB ("chords_tr_")); }
     sh101Buf.setSize (2, numSamples, false, false, true); sh101Buf.clear();
     { const int ty = partSynthType (2);
       if      (ty == 1) sh101.renderBlock (sh101Buf, sp, 0.0f);
-      else if (ty == 0) m_ju.renderBlock (sh101Buf, jp, chChorus);
-      else              m_tb.renderBlock (sh101Buf, bp); }
+      else if (ty == 0) m_ju.renderBlock (sh101Buf, fillJuno ("melody_poly_"), chorusOf ("melody_poly_chorus"));
+      else              m_tb.renderBlock (sh101Buf, fillTB ("melody_tr_")); }
     tb303Buf.setSize (2, numSamples, false, false, true); tb303Buf.clear();
     const int bassTy = partSynthType (1);
     if      (bassTy == 2) tb303.renderBlock (tb303Buf, bp);
-    else if (bassTy == 0) b_ju.renderBlock (tb303Buf, jp, chChorus);
-    else                  b_sh.renderBlock (tb303Buf, sp, 0.0f);
+    else if (bassTy == 0) b_ju.renderBlock (tb303Buf, fillJuno ("bass_poly_"), chorusOf ("bass_poly_chorus"));
+    else                  b_sh.renderBlock (tb303Buf, fillSH ("bass_mono_"), 0.0f);
 
     // --- Bass DJ-filter HIGHPASS (verbatim Max gen~: TPT SVF HP, resonance, LFO on
     //     cutoff, and a makeup gain so sweeping the HP up doesn't drop the level) ---
