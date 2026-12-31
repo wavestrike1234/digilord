@@ -223,6 +223,27 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     addAndMakeVisible (scTargetBox);
     scTargetAttach = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
         proc.apvts, "sidechain_target", scTargetBox);
+
+    // PER-PART SYNTH selector on the raised VOICE tab: POLY / MONO / TRANSISTOR. The selected part
+    // (activeVoice) still comes from the INST selector; this picks the engine that plays that part.
+    synthTypeBox.addItem ("POLY", 1); synthTypeBox.addItem ("MONO", 2); synthTypeBox.addItem ("TRANSISTOR", 3);
+    synthTypeBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.55f));
+    synthTypeBox.setColour (juce::ComboBox::textColourId,    dl::ink);
+    synthTypeBox.setColour (juce::ComboBox::outlineColourId, dl::phos.withAlpha (0.6f));
+    synthTypeBox.setColour (juce::ComboBox::arrowColourId,   dl::phos);
+    synthTypeBox.setJustificationType (juce::Justification::centred);
+    synthTypeBox.onChange = [this]
+    {
+        static const char* sp[4] = { "chords_synth", "bass_synth", "melody_synth", "melody_2_synth" };
+        if (activeVoice >= 0 && activeVoice < 4)
+            if (auto* p = proc.apvts.getParameter (sp[activeVoice]))
+            {
+                const int idx = juce::jlimit (0, 2, synthTypeBox.getSelectedId() - 1);
+                p->setValueNotifyingHost (p->convertTo0to1 ((float) idx));
+                updateVisibility(); resized(); repaint();
+            }
+    };
+    addChildComponent (synthTypeBox);
     if (auto* e = std::getenv ("DL_VOICE")) activeVoice = juce::jlimit (0, 4, atoi (e));  // render harness helper
     if (auto* e = std::getenv ("DL_DRUM"))  { activeDrum = juce::jlimit (0, 8, atoi (e)); proc.uiActiveDrum.store (activeDrum); }  // render harness helper
     if (auto* e = std::getenv ("DL_SMPSCROLL")) smpRowScroll = atoi (e);
@@ -2909,7 +2930,20 @@ void DigilordAudioProcessorEditor::resized()
 
     // ===== ROW 3: VOICE (one wide strip) | DJ FILTER | TRANSPOSE / TIME =====
     rVoice = { 40, top + 598, 1120, 250 };
-    gPanels.push_back ({ rVoice, juce::String (kVoiceLabel[activeVoice]) + " SYNTH" });
+    // SYNTH parts (chords/bass/melody/melody 2) show the POLY/MONO/TRANSISTOR dropdown on the raised
+    // tab in place of the label; SAMPLE keeps its text title.
+    const bool isSynthPart = (activeVoice >= 0 && activeVoice < 4);
+    gPanels.push_back ({ rVoice, isSynthPart ? juce::String()
+                                             : juce::String (kVoiceLabel[activeVoice]) + " SYNTH" });
+    if (isSynthPart)
+    {
+        static const char* sp[4] = { "chords_synth", "bass_synth", "melody_synth", "melody_2_synth" };
+        const int t = juce::jlimit (0, 2, (int) std::round (proc.getParam (sp[activeVoice])));
+        synthTypeBox.setSelectedId (t + 1, juce::dontSendNotification);
+        synthTypeBox.setBounds (rVoice.getX() + 6, rVoice.getY() - 14, 158, 21);   // sits on the raised tab
+        synthTypeBox.setVisible (true);
+    }
+    else synthTypeBox.setVisible (false);
     synthCaps.clear(); rSourceMixer = {};
     { auto b = rVoice.reduced (6); b.removeFromTop (16);
       if (activeVoice == 0)

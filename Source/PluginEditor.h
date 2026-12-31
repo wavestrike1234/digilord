@@ -455,6 +455,7 @@ private:
     juce::ComboBox breakPatternBox;                  // BREAK page PATTERN dropdown
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> breakPatternAttach;
     juce::ComboBox scTargetBox;                      // SIDECHAIN target dropdown
+    juce::ComboBox synthTypeBox;                     // PER-PART SYNTH selector (POLY/MONO/TRANSISTOR) on the raised tab
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> scTargetAttach;
     juce::Rectangle<int> rBreakName;                 // "BREAK" sample-name display (paint)
     void updateKitButtons();
