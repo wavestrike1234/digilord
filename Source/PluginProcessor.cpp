@@ -2402,7 +2402,17 @@ void DigilordAudioProcessor::triggerStep (int s)
                     if (coj > 0 && (chordsOctCount % cev) == 0) octExtra = 12 * coj;
                 }
                 const int n = seqChordNotes[0] + tOff + keyTrans + octExtra;
-                partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); seqChord0.push_back (n);
+                // POLY/MONO sustain the note for its length; TRANSISTOR plays it like a real TB-303:
+                // a 16th-note (length 1) gets a short percussive gate (~58% of the step), while a note
+                // written longer than a 16th is held like a TB tied note.
+                bool  susN  = true;
+                float gateN = 0.0f;
+                if (partSynthType (0) == 2)
+                {
+                    susN  = false;
+                    gateN = (seqHoldV[0] <= 1) ? 0.5833f * (float) stepSamples : 0.0f;   // 3.5/6 pulses
+                }
+                partNoteOn (0, n, false, false, susN, gateN); emitMidi (2, n, true); seqChord0.push_back (n);
             }
         }
         else if (seqChordNotes.empty() && ! seqChord0.empty())
