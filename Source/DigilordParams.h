@@ -287,7 +287,7 @@ namespace dlp
         { "arp_repeat_7", "Arp Repeat 7", "Arp", "ENV", "REPEAT 7", Slider, 1.0f, 4.0f, 1.0f },
         { "arp_step_8", "Arp Step 8", "Arp", "ENV", "STEP 8", Button, 0.0f, 1.0f, 1.0f },
         { "arp_repeat_8", "Arp Repeat 8", "Arp", "ENV", "REPEAT 8", Slider, 1.0f, 4.0f, 1.0f },
-        { "master_key", "Master Key", "Master", "MISC", "KEY", Number, 0.0f, 11.0f, 9.0f },
+        { "master_key", "Master Key", "Master", "MISC", "KEY", Number, -12.0f, 12.0f, 0.0f },  // signed transpose: C centred, +/- one octave
         { "master_scale", "Master Scale", "Master", "ENV", "SCALE", Number, 0.0f, 4.0f, 1.0f },
         { "master_lock", "Master Key Lock", "Master", "MISC", "LOCK", Button, 0.0f, 1.0f, 1.0f },  // snap all notes to key/scale
         { "master_drive", "Master Drive", "Master", "ENV", "DRIVE", Knob, 0.0f, 1.0f, 0.0f },

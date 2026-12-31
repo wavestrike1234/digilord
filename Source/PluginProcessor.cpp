@@ -2244,9 +2244,10 @@ void DigilordAudioProcessor::triggerStep (int s)
     // effective (master, when locked) key, and lockToScale keeps them in the master scale. The old
     // code transposed the whole sequence by (master_key - live detectedKey); because detectedKey is
     // re-derived from the MELODY every block, regenerating the melody changed it and silently shifted
-    // EVERY voice (so the bass drifted key when you regenerated a melody, and each new melody came out
-    // in a different key). The notes are already in key, so this stays 0.
-    const int keyTrans = 0;
+    // EVERY voice. Now the MASTER KEY knob is an explicit, user-controlled transpose (C-centred, +/-1
+    // octave): generation roots at C and this adds the knob's transpose live, so turning KEY is heard
+    // transposing the whole instrument up/down while every voice stays in the chosen scale.
+    const int keyTrans = keyTranspose();
 
     // every voice plays its OWN line at its OWN length (selectors only change the view)
     static const char* stepsId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
@@ -2381,7 +2382,7 @@ void DigilordAudioProcessor::triggerStep (int s)
             // melodic voices snap to key FIRST, then the TRANSPOSE adds a raw chromatic
             // semitone shift on top (so a +5 transpose really moves up 5, not snapped away);
             // `extra` is a per-voice chromatic offset (MELODY transpose + octave jump)
-            const int nn = ((v == 4) ? (raw + tOff) : (lockToScale (raw) + tOff + keyTrans)) + extra;
+            const int nn = ((v == 4) ? (raw + tOff + keyTrans) : (lockToScale (raw) + tOff + keyTrans)) + extra;
             // SLIDE: an earlier note whose length reaches over this step overlaps it -> legato glide.
             // Hold the previous note open (no noteOff) so the slide is heard (like the Max roll).
             bool slide = false;

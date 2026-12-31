@@ -103,10 +103,17 @@ public:
     std::atomic<int>   detectedKey   { -1 };    // -1 = not enough notes, fall back to the master knobs
     std::atomic<int>   detectedScale { -1 };
     void updateKeyDetection();
-    // LOCK on -> the chosen MASTER key/scale drives generate / lock / readout. LOCK off -> the key/scale
-    // detected from the notes (falling back to master when there are too few to tell).
-    int  effectiveKey()   const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return (int) std::round (apvts.getRawParameterValue ("master_key")->load());
-                                  int d = detectedKey.load();   return d >= 0 ? d : (int) std::round (apvts.getRawParameterValue ("master_key")->load()); }
+    // The MASTER KEY knob is a signed master TRANSPOSE (-12..+12 semitones, C at centre), not a key
+    // selector. So generation + scale-locking always root at C; the knob's transpose is added LIVE at
+    // playback (keyTranspose below), which is why turning it is heard immediately and the scale shape
+    // is preserved (C minor -> C# minor -> D minor ...). LOCK off -> the key detected from the notes.
+    int  effectiveKey()   const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return 0;   // locked: generate in C, transpose live
+                                  int d = detectedKey.load();   return d >= 0 ? d : 0; }
+    // live master transpose in semitones, added to every melodic note at playback (0 when unlocked -
+    // the detected key is already baked into generation via effectiveKey()).
+    int  keyTranspose()   const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f)
+                                      return juce::jlimit (-12, 12, (int) std::round (apvts.getRawParameterValue ("master_key")->load()));
+                                  return 0; }
     int  effectiveScale() const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load()));
                                   int d = detectedScale.load(); return d >= 0 ? d : juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load())); }
     // live-record note tracking (to capture sustained length on note-off)

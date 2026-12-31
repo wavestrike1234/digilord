@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.444  2026-12-31"
+#define DL_BUILD "v10.445  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -748,9 +748,16 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         }
         else if (id == "master_key")
         {
+            // signed transpose: C at centre (0), up to +/- one octave. Note name + octave marker.
             c->slider.textFromValueFunction = [] (double v) -> juce::String {
                 static const char* note[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
-                return note[juce::jlimit (0, 11, (int) std::round (v))];
+                const int t  = juce::jlimit (-12, 12, (int) std::round (v));
+                const int pc = ((t % 12) + 12) % 12;
+                const int oc = (int) std::floor (t / 12.0);
+                juce::String s = note[pc];
+                if (oc > 0) s += " +" + juce::String (oc);
+                else if (oc < 0) s += " " + juce::String (oc);
+                return s;
             };
             c->slider.updateText();
         }
@@ -3784,7 +3791,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
         static const char* kS[5]  = { "PENTA","PHRYG","DORIAN","MAJOR","MINOR" };
         // LOCK on: show the chosen MASTER key/scale (the lock target). LOCK off: show what was DETECTED.
         const bool locked = proc.apvts.getRawParameterValue ("master_lock")->load() > 0.5f;
-        const int kk = locked ? juce::jlimit (0, 11, (int) std::round (proc.apvts.getRawParameterValue ("master_key")->load()))
+        const int kk = locked ? ((((int) std::round (proc.apvts.getRawParameterValue ("master_key")->load())) % 12) + 12) % 12
                               : juce::jlimit (0, 11, proc.effectiveKey());
         const int ks = locked ? juce::jlimit (0, 4,  (int) std::round (proc.apvts.getRawParameterValue ("master_scale")->load()))
                               : juce::jlimit (0, 4,  proc.effectiveScale());
