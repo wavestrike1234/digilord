@@ -188,6 +188,10 @@ void DigilordAudioProcessor::prepareToPlay (double sr, int samplesPerBlock)
     juno2.prepare (sr, samplesPerBlock);
     juno2.mono = true;                      // MELODY 2 SH is monophonic, exactly like MELODY
     juno2Buf.setSize (2, samplesPerBlock);
+    // per-part alternate (non-native) synth engines
+    c_sh.prepare (sr, samplesPerBlock); c_tb.prepare (sr, samplesPerBlock);
+    b_ju.prepare (sr, samplesPerBlock); b_sh.prepare (sr, samplesPerBlock);
+    m_ju.prepare (sr, samplesPerBlock); m_tb.prepare (sr, samplesPerBlock);
     sampler.prepare (sr, samplesPerBlock);
     breakSlicer.prepare (sr);
     samplerBuf.setSize (2, samplesPerBlock);
@@ -2146,6 +2150,58 @@ void DigilordAudioProcessor::advanceStep()
     triggerStep (step);
 }
 
+int DigilordAudioProcessor::partSynthType (int part) const
+{
+    const char* id = part == 0 ? "chords_synth" : part == 1 ? "bass_synth" : "melody_synth";
+    return juce::jlimit (0, 2, (int) std::round (getParam (id)));
+}
+
+// Route one part's note to its currently-selected engine. Engines ignore what they can't
+// use (POLY ignores accent/slide; MONO ignores accent/slide) - the part still generates the
+// same notes, only the sound source changes. Bus mapping is preserved: whichever engine a
+// part selects renders into that part's existing bus (chords->junoBuf, bass->tb303Buf,
+// melody->sh101Buf), so the downstream mixer/solo/FX path is unchanged.
+void DigilordAudioProcessor::partNoteOn (int part, int n, bool accent, bool slide, bool sustain, float gate)
+{
+    const int ty = partSynthType (part);
+    switch (part)
+    {
+        case 0: if (ty == 0) juno.noteOn (n);
+                else if (ty == 1) c_sh.noteOn (n, gate);
+                else c_tb.noteOn (n, accent, slide, sustain, gate); break;
+        case 1: if (ty == 2) tb303.noteOn (n, accent, slide, sustain, gate);
+                else if (ty == 0) b_ju.noteOn (n);
+                else b_sh.noteOn (n, gate); break;
+        case 2: if (ty == 1) sh101.noteOn (n, gate);
+                else if (ty == 0) m_ju.noteOn (n);
+                else m_tb.noteOn (n, accent, slide, sustain, gate); break;
+        default: break;
+    }
+}
+
+void DigilordAudioProcessor::partNoteOff (int part, int n)
+{
+    const int ty = partSynthType (part);
+    switch (part)
+    {
+        case 0: if (ty == 0) juno.noteOff (n); else if (ty == 1) c_sh.noteOff (n); else c_tb.noteOff (n); break;
+        case 1: if (ty == 2) tb303.noteOff (n); else if (ty == 0) b_ju.noteOff (n); else b_sh.noteOff (n); break;
+        case 2: if (ty == 1) sh101.noteOff (n); else if (ty == 0) m_ju.noteOff (n); else m_tb.noteOff (n); break;
+        default: break;
+    }
+}
+
+void DigilordAudioProcessor::partAllOff (int part)
+{
+    switch (part)
+    {
+        case 0: juno.allOff(); c_sh.allOff(); c_tb.allOff(); break;
+        case 1: tb303.allOff(); b_ju.allOff(); b_sh.allOff(); break;
+        case 2: sh101.allOff(); m_ju.allOff(); m_tb.allOff(); break;
+        default: break;
+    }
+}
+
 void DigilordAudioProcessor::serviceAudition()
 {
     // Clicking a piano key sets uiAuditionNote to that note (-1 on release). Trigger the ACTIVE
@@ -2157,17 +2213,14 @@ void DigilordAudioProcessor::serviceAudition()
     auto nOff = [&] (int nn)
     {
         if (nn < 0) return;
-        switch (v) { case 0: juno.noteOff (nn); break; case 1: tb303.noteOff (nn); break;
-                     case 2: sh101.noteOff (nn); break;
+        switch (v) { case 0: case 1: case 2: partNoteOff (v, nn); break;
                      case 3: if (m2tb) tb303b.noteOff (nn); else juno2.noteOff (nn); break;
                      case 4: sampler.noteOff (nn); break; }
     };
     auto nOn = [&] (int nn)
     {
         if (nn < 0) return;
-        switch (v) { case 0: juno.noteOn (nn); break;
-                     case 1: tb303.noteOn (nn, false, false, true, 0.0f); break;   // sustain -> hold while key down
-                     case 2: sh101.noteOn (nn, 0.0f); break;                        // gateSamples 0 -> hold
+        switch (v) { case 0: case 1: case 2: partNoteOn (v, nn, false, false, true, 0.0f); break;   // sustain -> hold while key down
                      case 3: if (m2tb) tb303b.noteOn (nn, false, false, true, 0.0f); else juno2.noteOn (nn); break;
                      case 4: sampler.noteOn (nn, sampleParams()); break; }
     };
@@ -2222,7 +2275,13 @@ void DigilordAudioProcessor::triggerStep (int s)
     // --- CHORDS (voice 0): arpeggiator when held notes exist, else its sequence line ---
     // The chords voice is polyphonic: each programmed root is baked into a diatonic
     // triad (chordTones), and a note sustains for its length (voiceLen) before release.
-    juno.setMaxVoices ((int) std::round (getParam ("chords_voices_ui")));   // VOICES: analog-style polyphony cap (steals oldest)
+    { const int mv = (int) std::round (getParam ("chords_voices_ui"));   // VOICES: analog-style polyphony cap (steals oldest)
+      juno.setMaxVoices (mv); b_ju.setMaxVoices (mv); m_ju.setMaxVoices (mv); }   // keep alt POLY instances in step
+    // Engine-switch guard: when a part's selected synth changes, release every engine for that
+    // part so a note held on the old engine can't ring forever (the sequencer's note-off would
+    // otherwise target the new engine, which never received the note-on).
+    for (int pp = 0; pp < 3; ++pp)
+    { const int ty = partSynthType (pp); if (ty != partSynthPrev[pp]) { partAllOff (pp); partSynthPrev[pp] = ty; } }
     const bool arpOn = getParam ("chords_arp") > 0.5f;
     // Track the chord currently programmed in the sequence (triad + any stacked/DB notes), with its
     // hold length. This is both what plays directly (ARP off) and what the ARP arpeggiates (ARP on).
@@ -2246,11 +2305,11 @@ void DigilordAudioProcessor::triggerStep (int s)
     if (arpOn)
     {
         // ARP on: don't sustain the chord as a block - arpeggiate it one note at a time.
-        for (int h : seqChord0) juno.noteOff (h); seqChord0.clear();
+        for (int h : seqChord0) partNoteOff (0, h); seqChord0.clear();
         // source notes: live held MIDI takes priority, otherwise the sequenced chord
         const std::vector<int>& src = ! arpHeld.empty() ? arpHeld : seqChordNotes;
         if (src.empty())
-        { for (int h : arpSounding) juno.noteOff (h); arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
+        { for (int h : arpSounding) partNoteOff (0, h); arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
         else
         {
             // rate as a number of 16th-steps (slow -> fast): 1/2, 1/4, 1/4T, 1/8, 1/8T, 1/16
@@ -2265,7 +2324,7 @@ void DigilordAudioProcessor::triggerStep (int s)
             if (chordJustTriggered) arpIndex = 0;
             if (boundary || chordJustTriggered)
             {
-                for (int h : arpSounding) { juno.noteOff (h); emitMidi (2, h, false); }   // release the previous arp note(s)
+                for (int h : arpSounding) { partNoteOff (0, h); emitMidi (2, h, false); }   // release the previous arp note(s)
                 arpSounding.clear();
 
                 std::vector<int> seq = src; std::sort (seq.begin(), seq.end());
@@ -2274,14 +2333,14 @@ void DigilordAudioProcessor::triggerStep (int s)
                 else if (pat == 2) { auto up = seq; for (int k = (int) seq.size() - 2; k > 0; --k) up.push_back (seq[k]); seq = up; } // UP/DN
 
                 if (pat == 4)                                                    // CHORD: strike all notes together
-                    for (int h : seq) { const int n = lockToScale (h) + tOff + keyTrans; juno.noteOn (n); emitMidi (2, n, true); arpSounding.push_back (n); }
+                    for (int h : seq) { const int n = lockToScale (h) + tOff + keyTrans; partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); arpSounding.push_back (n); }
                 else
                 {
                     const int sz = (int) seq.size();
                     const int pick = (pat == 3) ? rng.nextInt (sz)               // RANDOM
                                                 : (arpIndex % sz);               // UP / DOWN / UP-DN
                     const int n = lockToScale (seq[pick]) + tOff + keyTrans;
-                    juno.noteOn (n); emitMidi (2, n, true); arpSounding.push_back (n); arpLastNote = n; ++arpIndex;
+                    partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); arpSounding.push_back (n); arpLastNote = n; ++arpIndex;
                 }
             }
         }
@@ -2289,14 +2348,14 @@ void DigilordAudioProcessor::triggerStep (int s)
     else
     {
         // ARP off: play the chord as a sustained block (release any lingering arp notes first)
-        if (! arpSounding.empty()) { for (int h : arpSounding) { juno.noteOff (h); emitMidi (2, h, false); } arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
+        if (! arpSounding.empty()) { for (int h : arpSounding) { partNoteOff (0, h); emitMidi (2, h, false); } arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
         if (chordJustTriggered)
         {
-            for (int h : seqChord0) { juno.noteOff (h); emitMidi (2, h, false); } seqChord0.clear();
-            for (int ctn : seqChordNotes) { const int n = ctn + tOff + keyTrans; juno.noteOn (n); emitMidi (2, n, true); seqChord0.push_back (n); }
+            for (int h : seqChord0) { partNoteOff (0, h); emitMidi (2, h, false); } seqChord0.clear();
+            for (int ctn : seqChordNotes) { const int n = ctn + tOff + keyTrans; partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); seqChord0.push_back (n); }
         }
         else if (seqChordNotes.empty() && ! seqChord0.empty())
-        { for (int h : seqChord0) { juno.noteOff (h); emitMidi (2, h, false); } seqChord0.clear(); }
+        { for (int h : seqChord0) { partNoteOff (0, h); emitMidi (2, h, false); } seqChord0.clear(); }
     }
     // --- BASS / MELODY / MELODY2 / SAMPLE (voices 1..4): each plays its own line,
     //     holding a note for its length before release (long notes drawn in the roll) ---
@@ -2355,8 +2414,8 @@ void DigilordAudioProcessor::triggerStep (int s)
         int d = 1; for (; st + d < kRollSteps; ++d) if (voiceSeq[1][st + d].load() >= 0) break;
         const bool slidFrom = (st + d < kRollSteps) && (len > d);     // length overlaps the next note -> tie/slide
         const float gateSamples = (slidFrom || bassSustain) ? 0.0f : ((float) len - 0.5f) * (float) stepSamples;
-        tb303.noteOn (n, accent, slide, bassSustain, gateSamples);
-    }, [&] (int n) { tb303.noteOff (n); }, bassExtra);
+        partNoteOn (1, n, accent, slide, bassSustain, gateSamples);
+    }, [&] (int n) { partNoteOff (1, n); }, bassExtra);
     // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (randomly +/-1 or +/-2 oct every N)
     int melExtra = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;
     {
@@ -2384,10 +2443,10 @@ void DigilordAudioProcessor::triggerStep (int s)
             int d = 1; for (; st + d < kRollSteps; ++d) if (voiceSeq[2][st + d].load() >= 0) break;
             const bool slidFrom = (st + d < kRollSteps) && (len > d);
             const float gateSamples = slidFrom ? 0.0f : ((float) len - 0.5f) * (float) stepSamples;
-            sh101.noteOn (n, gateSamples);
+            partNoteOn (2, n, false, false, false, gateSamples);
         }
-        else sh101.noteOn (n);
-    }, [&] (int n) { sh101.noteOff (n); }, melExtra, melNoSlide);
+        else partNoteOn (2, n, false, false, false, 0.0f);
+    }, [&] (int n) { partNoteOff (2, n); }, melExtra, melNoSlide);
     const bool m2tb = getParam ("melody_2_engine") > 0.5f;   // Melody 2: TB-303 (1) vs SH-101 (0)
     // Melody 2 on the SH engine (TB MODE off) is monophonic + no auto-slide, exactly like MELODY.
     const bool mel2NoSlide = ! m2tb && getParam ("melody_2_tb_mode") < 0.5f;
@@ -2660,8 +2719,9 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (activeVoice == 0 && arpOn) { arpHeld.push_back (nn); continue; }   // captured by the arp
             const int ln = lockToScale (nn);   // live melodic play snaps to key/scale
             const int mTrans = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;   // MELODY TRANSPOSE (+/-1 oct), live too
-            switch (activeVoice) { case 0: juno.noteOn (ln); break; case 1: tb303.noteOn (ln); break;
-                                   case 2: sh101.noteOn (ln + mTrans); break;
+            switch (activeVoice) { case 0: partNoteOn (0, ln, false, false, false, 0.0f); break;
+                                   case 1: partNoteOn (1, ln, false, false, false, 0.0f); break;
+                                   case 2: partNoteOn (2, ln + mTrans, false, false, false, 0.0f); break;
                                    case 3: if (getParam ("melody_2_engine") > 0.5f) tb303b.noteOn (ln); else juno2.noteOn (ln); break;
                                    case 4: sampler.noteOn (nn, smp); break; }
         }
@@ -2687,13 +2747,13 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             if (activeVoice == 0 && arpOn)
             {
                 arpHeld.erase (std::remove (arpHeld.begin(), arpHeld.end(), nn), arpHeld.end());
-                if (arpHeld.empty()) { for (int h : arpSounding) juno.noteOff (h); arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
+                if (arpHeld.empty()) { for (int h : arpSounding) partNoteOff (0, h); arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; }
                 continue;
             }
             const int ln = lockToScale (nn);   // match the locked note used on note-on
             const int mTrans = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;   // match the transposed note-on
-            switch (activeVoice) { case 0: juno.noteOff (ln); break; case 1: tb303.noteOff (ln); break;
-                                   case 2: sh101.noteOff (ln + mTrans); break;
+            switch (activeVoice) { case 0: partNoteOff (0, ln); break; case 1: partNoteOff (1, ln); break;
+                                   case 2: partNoteOff (2, ln + mTrans); break;
                                    case 3: if (getParam ("melody_2_engine") > 0.5f) tb303b.noteOff (ln); else juno2.noteOff (ln); break;
                                    case 4: sampler.noteOff (nn); break; }
         }
@@ -2738,10 +2798,10 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         {
             switch (v)
             {
-                case 0: juno.allOff(); seqChord0.clear(); seqChordNotes.clear();
+                case 0: partAllOff (0); seqChord0.clear(); seqChordNotes.clear();
                         arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0; break;
-                case 1: tb303.allOff();  break;
-                case 2: sh101.allOff();  break;
+                case 1: partAllOff (1);  break;
+                case 2: partAllOff (2);  break;
                 case 3: juno2.allOff(); tb303b.allOff(); break;   // release both Melody 2 engines
                 case 4: sampler.allOff(); break;
             }
@@ -2832,7 +2892,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         // open (its sequencer note-off already fired, so seqNoteV is -1 and a plain noteOff
         // wouldn't close a sustained gate). allOff() overrides sustain and starts the release.
         // Done only on the stop EDGE so live MIDI play-through still works while stopped.
-        juno.allOff();   tb303.allOff();   sh101.allOff();   juno2.allOff();   tb303b.allOff();   sampler.allOff();
+        partAllOff (0); partAllOff (1); partAllOff (2);   juno2.allOff();   tb303b.allOff();   sampler.allOff();
         seqChord0.clear(); seqChordNotes.clear();
         arpSounding.clear(); arpLastNote = -1; arpStepAccum = 0.0;
         for (int v = 0; v < 5; ++v) { seqNoteV[v] = -1; seqHoldV[v] = 0; }
@@ -3306,15 +3366,31 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     serviceAudition();   // piano-key audition on the active voice (play/stop before rendering)
 
     // --- synth voices into their stereo buffers ---
+    // Each musical part renders its SELECTED engine (POLY/MONO/TRANSISTOR) into its OWN bus,
+    // so the downstream mixer/solo/FX path is unchanged. Native selections are byte-identical
+    // to before. (v1: per-type shared params - jp from chords_, sp from melody_, bp from bass_.)
+    const int chChorus = (int) std::lround (getParam ("chords_chorus"));   // 0 off, 1 Juno I, 2 Juno II
     junoBuf.setSize (2, numSamples, false, false, true);  junoBuf.clear();
-    juno.renderBlock (junoBuf, jp, (int) std::lround (getParam ("chords_chorus")));   // 0 off, 1 Juno I, 2 Juno II
+    { const int ty = partSynthType (0);
+      if      (ty == 0) juno.renderBlock (junoBuf, jp, chChorus);
+      else if (ty == 1) c_sh.renderBlock (junoBuf, sp, 0.0f);
+      else              c_tb.renderBlock (junoBuf, bp); }
     sh101Buf.setSize (2, numSamples, false, false, true); sh101Buf.clear();
-    sh101.renderBlock (sh101Buf, sp, 0.0f);
+    { const int ty = partSynthType (2);
+      if      (ty == 1) sh101.renderBlock (sh101Buf, sp, 0.0f);
+      else if (ty == 0) m_ju.renderBlock (sh101Buf, jp, chChorus);
+      else              m_tb.renderBlock (sh101Buf, bp); }
     tb303Buf.setSize (2, numSamples, false, false, true); tb303Buf.clear();
-    tb303.renderBlock (tb303Buf, bp);
+    const int bassTy = partSynthType (1);
+    if      (bassTy == 2) tb303.renderBlock (tb303Buf, bp);
+    else if (bassTy == 0) b_ju.renderBlock (tb303Buf, jp, chChorus);
+    else                  b_sh.renderBlock (tb303Buf, sp, 0.0f);
 
     // --- Bass DJ-filter HIGHPASS (verbatim Max gen~: TPT SVF HP, resonance, LFO on
     //     cutoff, and a makeup gain so sweeping the HP up doesn't drop the level) ---
+    //     Only when the BASS part is on its native TRANSISTOR engine (the HP is part of the
+    //     bass-synth voice; a POLY/MONO voice on the bass bus is passed through dry).
+    if (bassTy == 2)
     {
         const float hpf   = juce::jlimit (0.0f, 1.0f, getParam ("bass_hpf"));
         const float hpres = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_res"));

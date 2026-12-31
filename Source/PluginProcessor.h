@@ -263,6 +263,13 @@ private:
     void advanceStep();
     void triggerStep (int s);
     void serviceAudition();                 // play/stop the piano-key audition note on the active voice
+
+    // --- per-part selectable synth routing (parts 0 chords / 1 bass / 2 melody) ---
+    int  partSynthType (int part) const;    // 0 POLY (Juno), 1 MONO (SH-101), 2 TRANSISTOR (TB-303)
+    void partNoteOn  (int part, int n, bool accent, bool slide, bool sustain, float gate);
+    void partNoteOff (int part, int n);
+    void partAllOff  (int part);            // silence every engine class for this part
+    int  partSynthPrev[3] { 0, 2, 1 };      // last-seen type per part (native defaults), for engine-switch panics
     int  lastAuditionNote = -1;             // audio-thread: note currently held by the audition
     long lastAbsStep = -1;                        // host-synced 16th-note index last fired
     bool seqRunPrev = false;                      // was the sequencer running last block (for stop-edge detection)
@@ -341,6 +348,14 @@ private:
     float bGatePhase = 0.0f, bGateEnv = 0.0f;
     dlsh101poly::Engine juno2;                  // MELODY 2 voice (polyphonic SH-101)
     juce::AudioBuffer<float> juno2Buf;
+    // --- Per-part selectable synth: each musical part can be driven by a POLY (Juno),
+    //     MONO (SH-101) or TRANSISTOR (TB-303) engine. The part's native engine above is
+    //     reused for its default type; these are the alternate (non-native) instances, so
+    //     every part has an independent voice of each engine class (no cross-part collisions).
+    //     Bus mapping is unchanged: chords->junoBuf, bass->tb303Buf, melody->sh101Buf.
+    dlsh101::Engine c_sh;  dltb303::Engine c_tb;   // CHORDS part as MONO / TRANSISTOR
+    dljuno::Engine  b_ju;  dlsh101::Engine b_sh;   // BASS part as POLY / MONO
+    dljuno::Engine  m_ju;  dltb303::Engine m_tb;   // MELODY part as POLY / TRANSISTOR
     dlsample::Engine sampler;                   // SAMPLE voice (poly sample player)
     BreakSlicer       breakSlicer;              // SMP page slice player (own sample, independent)
     // SMP BOUNCE: per-slice retrigger series (Max bgaps()), mirrors the drum-lane BOUNCE
