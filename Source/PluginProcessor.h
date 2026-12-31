@@ -68,6 +68,7 @@ public:
     std::atomic<bool> uiRun       { false };   // RUN button on the panel
     std::atomic<int>  uiRollShift { 0 };       // SHIFT arrows: +1 / -1 step nudges
     std::atomic<int>  uiActiveVoice { 0 };     // selected voice: 0 CHORDS(Juno) 1 BASS 2 MELODY(SH-101)
+    std::atomic<int>  uiEditorW { 0 }, uiEditorH { 0 };   // last editor size (0 = default), kept so reopening the window doesn't reset it
     std::atomic<int>  uiSkin { 0 };            // UI skin: 0 MODERN, 1 CLASSIC (persisted in state)
     std::atomic<bool> uiVoiceKill[5] { };      // set by generateNotes() -> audio thread stops hanging notes on that voice
     std::atomic<int>  uiActiveDrum  { 0 };     // selected drum lane (for per-track EUC)
