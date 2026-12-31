@@ -3984,8 +3984,6 @@ void DigilordAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
           pa += juce::String (songPat[i].load()); ba += juce::String (songBars[i].load()); ti += juce::String (songTimes[i].load()); nm += songName[i]; }
         t.setProperty ("pat", pa, nullptr); t.setProperty ("bars", ba, nullptr); t.setProperty ("times", ti, nullptr); t.setProperty ("names", nm, nullptr);
     }
-    { auto t = apvts.state.getOrCreateChildWithName ("editorWin", nullptr);   // remember window size with the project
-      t.setProperty ("w", uiEditorW.load(), nullptr); t.setProperty ("h", uiEditorH.load(), nullptr); }
     foldLivePatternIntoState();   // fold drum grid + roll sequences in (they are not parameters)
     if (auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destData);
@@ -3997,8 +3995,6 @@ void DigilordAudioProcessor::setStateInformation (const void* data, int sizeInBy
     {
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
         reloadCustomKit();                   // re-read dropped custom-kit samples from saved paths
-        if (auto t = apvts.state.getChildWithName ("editorWin"); t.isValid())
-        { uiEditorW.store ((int) t.getProperty ("w", 0)); uiEditorH.store ((int) t.getProperty ("h", 0)); }
         // restore the SONG arrangement
         if (auto t = apvts.state.getChildWithName ("songArrange"); t.isValid())
         {

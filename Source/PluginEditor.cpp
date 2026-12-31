@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.438  2026-12-31"
+#define DL_BUILD "v10.437  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -1196,12 +1196,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     tapeDisplay.reelPhaseSource = [this] { return proc.uiReelPhase.load(); };
 
     setOpaque (true);   // editor fills its bounds -> JUCE skips compositing anything beneath it
-    // Reopen at the size the user last left (kept in the processor, which outlives the editor), so
-    // switching tracks and coming back doesn't reset the window - a size change is what makes some
-    // hosts (e.g. Ableton) re-centre the window.
-    { const int w = proc.uiEditorW.load(), h = proc.uiEditorH.load();
-      if (w >= kDesignW / 2 && h >= kDesignH / 2) setSize (w, h);
-      else setSize ((int) (kDesignW * 0.75), (int) (kDesignH * 0.75)); }
+    setSize ((int) (kDesignW * 0.75), (int) (kDesignH * 0.75));
     updateVisibility();
     startTimerHz (30);
 
@@ -1804,8 +1799,6 @@ void DigilordAudioProcessorEditor::layoutGroup (const std::vector<int>& idx,
 
 void DigilordAudioProcessorEditor::resized()
 {
-    proc.uiEditorW.store (getWidth());   // remember the user's window size across editor open/close
-    proc.uiEditorH.store (getHeight());
     gPanels.clear();
     const int top = 66;
 
