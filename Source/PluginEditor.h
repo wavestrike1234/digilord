@@ -268,7 +268,7 @@ private:
                     const char* label = nullptr, int forcedLabH = -1);
 
     // layout helpers
-    void panelBox (juce::Graphics&, juce::Rectangle<int>, const juce::String&, int tabW = 0);
+    void panelBox (juce::Graphics&, juce::Rectangle<int>, const juce::String&, int tabW = 0, int leftOpen = 0);
     void layoutGroup (const std::vector<int>& idx, juce::Rectangle<int> area, int cols);
     std::vector<int> group (const char* section, const char* grp = nullptr) const;
     juce::Rectangle<int> cellRect (int row, int col) const;

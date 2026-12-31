@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.439  2026-12-31"
+#define DL_BUILD "v10.440  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -77,7 +77,7 @@ namespace {
     }
 
     // panels painted behind the controls (filled during resized)
-    struct PanelRect { juce::Rectangle<int> r; juce::String title; int tabW = 0; };
+    struct PanelRect { juce::Rectangle<int> r; juce::String title; int tabW = 0; int leftOpen = 0; };
     std::vector<PanelRect> gPanels;
 }
 
@@ -1874,7 +1874,7 @@ void DigilordAudioProcessorEditor::resized()
         synthCaps.clear();
         auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
             auto r = band.removeFromLeft (w);
-            gPanels.push_back ({ r.reduced (1), title });
+            gPanels.push_back ({ r.reduced (1), title, 0, (title && title[0] == 0) ? 7 : 0 });
             auto bd = r.reduced (4); bd.removeFromTop (12);
             return bd; };
         auto knob = [this] (const juce::String& id, juce::Rectangle<int> cell, const char* lov) {
@@ -1986,7 +1986,7 @@ void DigilordAudioProcessorEditor::resized()
         synthCaps.clear();
         auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
             auto r = band.removeFromLeft (w);
-            gPanels.push_back ({ r.reduced (1), title });
+            gPanels.push_back ({ r.reduced (1), title, 0, (title && title[0] == 0) ? 7 : 0 });
             auto bd = r.reduced (4); bd.removeFromTop (12);
             return bd; };
         auto knob = [this] (const juce::String& id, juce::Rectangle<int> cell, const char* lov) {
@@ -2089,7 +2089,7 @@ void DigilordAudioProcessorEditor::resized()
         synthCaps.clear();
         auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
             auto r = band.removeFromLeft (w);
-            gPanels.push_back ({ r.reduced (1), title });
+            gPanels.push_back ({ r.reduced (1), title, 0, (title && title[0] == 0) ? 7 : 0 });
             auto bd = r.reduced (4); bd.removeFromTop (12);
             return bd; };
         auto knob = [this] (const juce::String& id, juce::Rectangle<int> cell, const char* lov) {
@@ -2193,7 +2193,7 @@ void DigilordAudioProcessorEditor::resized()
         synthCaps.clear();
         auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
             auto r = band.removeFromLeft (w);
-            gPanels.push_back ({ r.reduced (1), title });
+            gPanels.push_back ({ r.reduced (1), title, 0, (title && title[0] == 0) ? 7 : 0 });
             auto bd = r.reduced (4); bd.removeFromTop (12);
             return bd; };
         auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
@@ -2290,7 +2290,7 @@ void DigilordAudioProcessorEditor::resized()
         synthCaps.clear();
         auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
             auto r = band.removeFromLeft (w);
-            gPanels.push_back ({ r.reduced (1), title });
+            gPanels.push_back ({ r.reduced (1), title, 0, (title && title[0] == 0) ? 7 : 0 });
             auto bd = r.reduced (4); bd.removeFromTop (12);
             return bd; };
         auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
@@ -2390,7 +2390,7 @@ void DigilordAudioProcessorEditor::resized()
         synthCaps.clear();
         auto panel = [this, &band] (const char* title, int w) -> juce::Rectangle<int> {
             auto r = band.removeFromLeft (w);
-            gPanels.push_back ({ r.reduced (1), title });
+            gPanels.push_back ({ r.reduced (1), title, 0, (title && title[0] == 0) ? 7 : 0 });
             auto bd = r.reduced (4); bd.removeFromTop (12);
             return bd; };
         auto knob = [this] (const char* id, juce::Rectangle<int> cell, const char* lov) {
@@ -3365,10 +3365,20 @@ void DigilordAudioProcessorEditor::resized()
 
 //==============================================================================
 void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<int> r,
-                                             const juce::String& title, int tabW)
+                                             const juce::String& title, int tabW, int leftOpen)
 {
     if (dl::skin == dl::Classic)
     {
+        if (leftOpen > 0)   // header sub-panel flush to the section's left spine: no own left edge
+        {
+            auto rr = r; rr.setLeft (r.getX() - leftOpen);
+            g.setColour (dl::cream); g.fillRect (rr);
+            g.setColour (juce::Colours::black);
+            g.drawHorizontalLine (rr.getY(), (float) rr.getX(), (float) rr.getRight());       // top
+            g.drawHorizontalLine (rr.getBottom() - 1, (float) rr.getX(), (float) rr.getRight()); // bottom
+            g.drawVerticalLine (rr.getRight() - 1, (float) rr.getY(), (float) rr.getBottom()); // right
+            return;
+        }
         // "low" sunken tab panel: light from upper-left -> dark top/left, light bottom/right
         g.setColour (dl::cream);
         g.fillRect (r);
@@ -3387,6 +3397,23 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
         return;
     }
     auto rf = r.toFloat();
+    if (leftOpen > 0)   // header sub-panel sits flush to the section's left spine: no own left edge,
+    {                   // its top/bottom extend left to the spine so there is a single line, not a double
+        const float rrc = 7.0f;
+        const float bx0 = rf.getX() - (float) leftOpen, bx2 = rf.getRight(), by1 = rf.getY(), by2 = rf.getBottom();
+        g.setColour (dl::cream);
+        g.fillRect (juce::Rectangle<float> (bx0, by1, bx2 - bx0, by2 - by1));
+        juce::Path q;
+        q.startNewSubPath (bx0, by1);
+        q.lineTo (bx2 - rrc, by1);
+        q.quadraticTo (bx2, by1, bx2, by1 + rrc);
+        q.lineTo (bx2, by2 - rrc);
+        q.quadraticTo (bx2, by2, bx2 - rrc, by2);
+        q.lineTo (bx0, by2);
+        g.setColour (dl::border.withAlpha (0.92f));
+        g.strokePath (q, juce::PathStrokeType (1.8f));
+        return;
+    }
 #if DL_VIRUS
     // Access Virus: the section name sits in a folder-tab that is part of the
     // outline and protrudes up into the space above, so panels interlock
@@ -3579,7 +3606,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("A Digital Effects Company", kDesignW - woodW - 320, 30, 310, 14,
                 juce::Justification::right);
 
-    for (auto& p : gPanels) panelBox (g, p.r, p.title, p.tabW);
+    for (auto& p : gPanels) panelBox (g, p.r, p.title, p.tabW, p.leftOpen);
 
     // SIDECHAIN meter across the top of the cassette: label + segmented pump meter
     // (sidechain meter now lives on the cassette OLED — see TapeDisplay)
