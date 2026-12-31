@@ -2174,6 +2174,17 @@ int DigilordAudioProcessor::partSynthType (int part) const
     return juce::jlimit (0, 2, (int) std::round (getParam (id)));
 }
 
+// Param-namespace prefix for a part's CURRENTLY selected engine (so note-generation reads the
+// right OCT JUMP / SUSTAIN etc. for whichever synth is on the end). Mirrors the editor's map.
+juce::String DigilordAudioProcessor::partEnginePrefix (int part) const
+{
+    const int ty = partSynthType (part);
+    if (part == 0) return ty == 0 ? "chords_" : ty == 1 ? "chords_mono_" : "chords_tr_";
+    if (part == 1) return ty == 2 ? "bass_"   : ty == 0 ? "bass_poly_"   : "bass_mono_";
+    if (part == 2) return ty == 1 ? "melody_" : ty == 0 ? "melody_poly_" : "melody_tr_";
+    return                 ty == 1 ? "melody_2_" : ty == 0 ? "melody_2_poly_" : "melody_2_tb_";
+}
+
 // Route one part's note to its currently-selected engine. Engines ignore what they can't
 // use (POLY ignores accent/slide; MONO ignores accent/slide) - the part still generates the
 // same notes, only the sound source changes. Bus mapping is preserved: whichever engine a
@@ -2380,8 +2391,19 @@ void DigilordAudioProcessor::triggerStep (int s)
             for (int h : seqChord0) { partNoteOff (0, h); emitMidi (2, h, false); } seqChord0.clear();
             if (chordsPoly)
                 for (int ctn : seqChordNotes) { const int n = ctn + tOff + keyTrans; partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); seqChord0.push_back (n); }
-            else if (! seqChordNotes.empty())   // monophonic synth: ROOT note only
-            { const int n = seqChordNotes[0] + tOff + keyTrans; partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); seqChord0.push_back (n); }
+            else if (! seqChordNotes.empty())   // monophonic synth: ROOT note only (+ OCT JUMP on TRANSISTOR)
+            {
+                int octExtra = 0;
+                if (partSynthType (0) == 2)   // OCT JUMP is a TRANSISTOR feature
+                {
+                    const int coj = (int) std::round (getParam ("chords_tr_oct_jump"));
+                    const int cev = juce::jmax (1, (int) std::round (getParam ("chords_tr_oct_jump_every")));
+                    ++chordsOctCount;
+                    if (coj > 0 && (chordsOctCount % cev) == 0) octExtra = 12 * coj;
+                }
+                const int n = seqChordNotes[0] + tOff + keyTrans + octExtra;
+                partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); seqChord0.push_back (n);
+            }
         }
         else if (seqChordNotes.empty() && ! seqChord0.empty())
         { for (int h : seqChord0) { partNoteOff (0, h); emitMidi (2, h, false); } seqChord0.clear(); }
@@ -2427,10 +2449,11 @@ void DigilordAudioProcessor::triggerStep (int s)
         const int  bassEng    = partSynthType (1);                   // 0 POLY, 1 MONO, 2 TRANSISTOR
         const bool hasOctJump = (bassEng != 0);                      // POLY has no OCT JUMP
         const bool hasSustain = (bassEng == 2);                      // only TRANSISTOR sustains
-        const int boj      = (int) std::round (getParam ("bass_oct_jump"));                      // 0 off, 1, 2
-        const int bojEvery = juce::jmax (1, (int) std::round (getParam ("bass_oct_jump_every")));
-        const int bsEvery  = juce::jmax (1, (int) std::round (getParam ("bass_sustain_every")));
-        const bool bsOn    = getParam ("bass_sustain") > 0.5f;
+        const juce::String bp = partEnginePrefix (1);                // read from the selected engine's namespace
+        const int boj      = (int) std::round (getParam ((bp + "oct_jump").toRawUTF8()));         // 0 off, 1, 2
+        const int bojEvery = juce::jmax (1, (int) std::round (getParam ((bp + "oct_jump_every").toRawUTF8())));
+        const int bsEvery  = juce::jmax (1, (int) std::round (getParam ((bp + "sustain_every").toRawUTF8())));
+        const bool bsOn    = getParam ((bp + "sustain").toRawUTF8()) > 0.5f;
         if (voiceSeq[1][rollStepFor (1)].load() >= 0)                                            // a bass note triggers this step
         {
             ++bassOctCount;
@@ -2456,15 +2479,22 @@ void DigilordAudioProcessor::triggerStep (int s)
     // happens when the melody is on a synth that has it. TRANSPOSE is a plain pitch offset and
     // always applies.
     int melExtra = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;
+    bool melSustain = false;
     {
-        const bool hasOctJump = (partSynthType (2) != 0);                        // POLY has no OCT JUMP
-        const int moj = (int) std::round (getParam ("melody_oct_jump"));          // 0 off, 1 (+/-1), 2 (+/-2)
-        const int every = juce::jmax (1, (int) std::round (getParam ("melody_oct_jump_every")));
+        const int  melEng     = partSynthType (2);
+        const bool hasOctJump = (melEng != 0);                                   // POLY has no OCT JUMP
+        const bool hasSustain = (melEng == 2);                                   // only TRANSISTOR sustains
+        const juce::String mp = partEnginePrefix (2);
+        const int moj = (int) std::round (getParam ((mp + "oct_jump").toRawUTF8()));          // 0 off, 1 (+/-1), 2 (+/-2)
+        const int every = juce::jmax (1, (int) std::round (getParam ((mp + "oct_jump_every").toRawUTF8())));
+        const int sEvery = juce::jmax (1, (int) std::round (getParam ((mp + "sustain_every").toRawUTF8())));
+        const bool sOn   = getParam ((mp + "sustain").toRawUTF8()) > 0.5f;
         if (voiceSeq[2][rollStepFor (2)].load() >= 0)                             // a melody note triggers this step
         {
             ++melOctCount;
             if (hasOctJump && moj > 0 && (melOctCount % every) == 0)
                 melExtra += 12 * moj * (rng.nextBool() ? 1 : -1);                 // random jump up OR down
+            if (hasSustain && sOn && (melOctCount % sEvery) == 0) melSustain = true;
         }
     }
     // MELODY is an SH-101 synth: in SH mode (TB MODE off) it never auto-slides - different overlapping
@@ -2481,18 +2511,34 @@ void DigilordAudioProcessor::triggerStep (int s)
             const int len = juce::jmax (1, voiceLen[2][st].load());
             int d = 1; for (; st + d < kRollSteps; ++d) if (voiceSeq[2][st + d].load() >= 0) break;
             const bool slidFrom = (st + d < kRollSteps) && (len > d);
-            const float gateSamples = slidFrom ? 0.0f : ((float) len - 0.5f) * (float) stepSamples;
-            partNoteOn (2, n, false, false, false, gateSamples);
+            const float gateSamples = (slidFrom || melSustain) ? 0.0f : ((float) len - 0.5f) * (float) stepSamples;
+            partNoteOn (2, n, false, false, melSustain, gateSamples);
         }
-        else partNoteOn (2, n, false, false, false, 0.0f);
+        else partNoteOn (2, n, false, false, melSustain, 0.0f);
     }, [&] (int n) { partNoteOff (2, n); }, melExtra, melNoSlide);
     // Melody 2 now uses the POLY/MONO/TRANSISTOR dropdown (melody_2_synth): only TRANSISTOR auto-slides;
     // MONO (SH) slides only in its TB MODE; POLY never slides (slides are a TRANSISTOR feature).
     const int  m2ty = partSynthType (3);
     const bool mel2NoSlide = (m2ty == 2) ? false
                            : (m2ty == 1) ? (getParam ("melody_2_tb_mode") < 0.5f) : true;
-    playVoice (3, [&] (int n, bool slide, bool accent) { partNoteOn (3, n, accent, slide, false, 0.0f); },
-                  [&] (int n) { partNoteOff (3, n); }, 0, mel2NoSlide);
+    // OCT JUMP (MONO + TRANSISTOR) and SUSTAIN (TRANSISTOR) from Melody 2's selected engine namespace
+    int  m2Extra = 0; bool m2Sustain = false;
+    {
+        const juce::String m2p = partEnginePrefix (3);
+        const int  moj    = (int) std::round (getParam ((m2p + "oct_jump").toRawUTF8()));
+        const int  every  = juce::jmax (1, (int) std::round (getParam ((m2p + "oct_jump_every").toRawUTF8())));
+        const int  sEvery = juce::jmax (1, (int) std::round (getParam ((m2p + "sustain_every").toRawUTF8())));
+        const bool sOn    = getParam ((m2p + "sustain").toRawUTF8()) > 0.5f;
+        if (voiceSeq[3][rollStepFor (3)].load() >= 0)
+        {
+            ++mel2OctCount;
+            if (m2ty != 0 && moj > 0 && (mel2OctCount % every) == 0)
+                m2Extra += 12 * moj * (rng.nextBool() ? 1 : -1);
+            if (m2ty == 2 && sOn && (mel2OctCount % sEvery) == 0) m2Sustain = true;
+        }
+    }
+    playVoice (3, [&] (int n, bool slide, bool accent) { partNoteOn (3, n, accent, slide, m2Sustain, 0.0f); },
+                  [&] (int n) { partNoteOff (3, n); }, m2Extra, mel2NoSlide);
     // SAMPLE voice (4): FREE = single note (normal path); AUTO/DB = play a chord from each root, held
     // for the note's length. Uses its OWN sample_auto_chord mode, never the chord synth's.
     const int sacMode = (int) std::round (getParam ("sample_auto_chord"));
@@ -3424,23 +3470,23 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     else if (bassTy == 0) b_ju.renderBlock (tb303Buf, fillJuno ("bass_poly_"), chorusOf ("bass_poly_chorus"));
     else                  b_sh.renderBlock (tb303Buf, fillSH ("bass_mono_"), 0.0f);
 
-    // --- Bass DJ-filter HIGHPASS (verbatim Max gen~: TPT SVF HP, resonance, LFO on
-    //     cutoff, and a makeup gain so sweeping the HP up doesn't drop the level) ---
-    //     Only when the BASS part is on its native TRANSISTOR engine (the HP is part of the
-    //     bass-synth voice; a POLY/MONO voice on the bass bus is passed through dry).
-    if (bassTy == 2)
+    // --- TB-303 DJ-filter HIGHPASS (verbatim Max gen~: TPT SVF HP, resonance, LFO on cutoff,
+    //     makeup gain). The HP is part of the TRANSISTOR voice, so it runs on ANY part that is on
+    //     TRANSISTOR, reading that part's own hpf params and keeping its own filter state. ---
+    auto applyDjHp = [&] (juce::AudioBuffer<float>& buf, const char* pfx, DjHpState& st)
     {
-        const float hpf   = juce::jlimit (0.0f, 1.0f, getParam ("bass_hpf"));
-        const float hpres = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_res"));
-        const float hplfo = juce::jlimit (0.1f, 10.0f, getParam ("bass_hp_lfo"));   // LFO rate in Hz (0.1..10)
-        const float hpdep = juce::jlimit (0.0f, 1.0f, getParam ("bass_hp_depth"));
+        const juce::String P (pfx);
+        const float hpf   = juce::jlimit (0.0f, 1.0f, getParam ((P + "hpf").toRawUTF8()));
+        const float hpres = juce::jlimit (0.0f, 1.0f, getParam ((P + "hp_res").toRawUTF8()));
+        const float hplfo = juce::jlimit (0.1f, 10.0f, getParam ((P + "hp_lfo").toRawUTF8()));   // LFO rate in Hz
+        const float hpdep = juce::jlimit (0.0f, 1.0f, getParam ((P + "hp_depth").toRawUTF8()));
         const double sr = sampleRate;
-        float* bl = tb303Buf.getWritePointer (0);
-        float* br = tb303Buf.getWritePointer (1);
+        float* bl = buf.getWritePointer (0);
+        float* br = buf.getWritePointer (1);
         for (int i = 0; i < numSamples; ++i)
         {
-            bHpLph = std::fmod (bHpLph + (float) (hplfo / sr), 1.0f);   // LFO frequency = hplfo Hz
-            const float hppos = juce::jlimit (0.0f, 1.0f, hpf + std::sin (juce::MathConstants<float>::twoPi * bHpLph) * hpdep * 0.5f * (hplfo > 0.001f ? 1.0f : 0.0f));
+            st.lph = std::fmod (st.lph + (float) (hplfo / sr), 1.0f);
+            const float hppos = juce::jlimit (0.0f, 1.0f, hpf + std::sin (juce::MathConstants<float>::twoPi * st.lph) * hpdep * 0.5f * (hplfo > 0.001f ? 1.0f : 0.0f));
             const float hpamt = juce::jlimit (0.0f, 1.0f, (hppos - 0.02f) * 25.0f);
             const float hpfc  = 20.0f * std::pow (500.0f, hppos);
             const float hpg   = std::tan (juce::MathConstants<float>::pi * juce::jlimit (20.0f, (float) (sr * 0.45), hpfc) / (float) sr);
@@ -3448,17 +3494,20 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             const float hpa1  = 1.0f / (1.0f + hpg * (hpg + hpk));
             const float hpa2  = hpg * hpa1, hpa3 = hpg * hpa2;
             float xl = bl[i];
-            { const float v3 = xl - bHpZ2L; const float v1 = hpa1 * bHpZ1L + hpa2 * v3; const float v2 = bHpZ2L + hpa2 * bHpZ1L + hpa3 * v3;
-              bHpZ1L = 2.0f * v1 - bHpZ1L; bHpZ2L = 2.0f * v2 - bHpZ2L;
+            { const float v3 = xl - st.z2L; const float v1 = hpa1 * st.z1L + hpa2 * v3; const float v2 = st.z2L + hpa2 * st.z1L + hpa3 * v3;
+              st.z1L = 2.0f * v1 - st.z1L; st.z2L = 2.0f * v2 - st.z2L;
               const float hp = xl - hpk * v1 - v2; xl = xl + (hp - xl) * hpamt; }
             float xr = br[i];
-            { const float v3 = xr - bHpZ2R; const float v1 = hpa1 * bHpZ1R + hpa2 * v3; const float v2 = bHpZ2R + hpa2 * bHpZ1R + hpa3 * v3;
-              bHpZ1R = 2.0f * v1 - bHpZ1R; bHpZ2R = 2.0f * v2 - bHpZ2R;
+            { const float v3 = xr - st.z2R; const float v1 = hpa1 * st.z1R + hpa2 * v3; const float v2 = st.z2R + hpa2 * st.z1R + hpa3 * v3;
+              st.z1R = 2.0f * v1 - st.z1R; st.z2R = 2.0f * v2 - st.z2R;
               const float hp = xr - hpk * v1 - v2; xr = xr + (hp - xr) * hpamt; }
             const float hpmk = 1.0f + hpamt * (hppos * 1.55f);     // makeup gain (volume compensation)
             bl[i] = xl * hpmk; br[i] = xr * hpmk;
         }
-    }
+    };
+    if (partSynthType (0) == 2) applyDjHp (junoBuf,  "chords_tr_", djHp[0]);   // Chords on TRANSISTOR
+    if (bassTy == 2)            applyDjHp (tb303Buf, "bass_",      djHp[1]);   // Bass (native)
+    if (partSynthType (2) == 2) applyDjHp (sh101Buf, "melody_tr_", djHp[2]);   // Melody on TRANSISTOR
     juno2Buf.setSize (2, numSamples, false, false, true); juno2Buf.clear();
     const int m2rty = partSynthType (3);   // 0 POLY, 1 MONO (SH), 2 TRANSISTOR (TB)
     if (m2rty == 2)

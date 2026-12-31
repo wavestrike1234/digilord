@@ -262,6 +262,7 @@ public:
     // 0 POLY (Juno), 1 MONO (SH-101), 2 TRANSISTOR (TB-303) - the synth a part (0 chords / 1 bass /
     // 2 melody) is currently set to. Public so the editor can route preset pools by selected synth.
     int  partSynthType (int part) const;
+    juce::String partEnginePrefix (int part) const;   // namespace prefix for a part's selected engine
 
 private:
     void advanceStep();
@@ -318,6 +319,8 @@ private:
     int    seqNoteV[5] { -1, -1, -1, -1, -1 };   // per-voice held note for note-off
     int    melOctCount = 0;                       // MELODY OCT JUMP: trigger counter
     int    bassOctCount = 0;                      // BASS OCT JUMP / SUSTAIN: trigger counter
+    int    mel2OctCount = 0;                      // MELODY 2 OCT JUMP / SUSTAIN: trigger counter
+    int    chordsOctCount = 0;                    // CHORDS-on-TRANSISTOR OCT JUMP: trigger counter
     // ANALOG: slow shared pitch-drift random walk (per-note random lives in each engine)
     juce::Random analogRng;
     float  analogWander = 0.0f, analogWanderTarget = 0.0f;
@@ -344,7 +347,8 @@ private:
     dltb303::Engine tb303;                      // BASS voice (TB-303)
     juce::AudioBuffer<float> tb303Buf;
     // Max bass DJ-filter HP (TPT SVF highpass + resonance + makeup gain + LFO) state
-    float bHpZ1L = 0.0f, bHpZ2L = 0.0f, bHpZ1R = 0.0f, bHpZ2R = 0.0f, bHpLph = 0.0f;
+    struct DjHpState { float z1L = 0, z2L = 0, z1R = 0, z2R = 0, lph = 0; };
+    DjHpState djHp[4];   // TB-303 DJ-HP filter state, one per part bus (chords/bass/melody/melody2)
     dltb303::Engine tb303b;                     // MELODY 2 alt engine: 2nd TB-303 (TB mode)
     float b2HpZ1L = 0.0f, b2HpZ2L = 0.0f, b2HpZ1R = 0.0f, b2HpZ2R = 0.0f, b2HpLph = 0.0f;   // Melody 2 TB HP filter state
     // SMP/break rhythmic GATE (tempo-synced tremolo gate) state
