@@ -2706,6 +2706,21 @@ void DigilordAudioProcessor::triggerStep (int s)
             breakSlicer.playSlice (rng.nextInt (div), div, 1.0f, rev, 1.0f, smpMeasureSamples);
         }
     }
+
+    // LOOP mode + SWING (not random): a continuous loop can't shuffle, so when SWING is up we chop
+    // the sample onto the grid instead - play each slice IN ORDER at its slice boundary. Because the
+    // step clock itself is swung, the offbeat slices arrive late and you hear the sample swing.
+    if (breakSlicer.hasSample() && getParam ("break_loop_mode") < 0.5f && getParam ("break_random") <= 0.5f
+        && getParam ("master_swing") > 0.001f)
+    {
+        const int div   = juce::jmax (1, (int) std::round (getParam ("break_divisions")));
+        const int every = juce::jmax (1, 16 / div);
+        if ((s % every) == 0)
+        {
+            const bool rev = getParam ("break_reverse") > 0.5f;
+            breakSlicer.playSlice ((s / every) % div, div, 1.0f, rev, 1.0f, smpMeasureSamples);
+        }
+    }
 }
 
 //==============================================================================
@@ -2768,9 +2783,12 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                                    getParam ("break_pitch"), getParam ("break_reverse") > 0.5f, 1.0f);
         // LOOP mode loops the whole sample while running; SEQ mode uses the grid
         const bool loopMode = getParam ("break_loop_mode") < 0.5f;   // LOOP mode: continuous loop
-        // RANDOM in LOOP mode plays random slices (triggered per step below) instead of a straight loop
+        // RANDOM in LOOP mode plays random slices (triggered per step below) instead of a straight loop;
+        // SWING likewise chops to the grid (triggered per step above), so the continuous loop only runs
+        // when it's a plain, un-swung loop.
         const bool loopRandom = loopMode && getParam ("break_random") > 0.5f;
-        if (loopMode && ! loopRandom && running.load()) breakSlicer.startLoop (getParam ("break_pitch"), getParam ("break_reverse") > 0.5f);
+        const bool loopSwing  = loopMode && getParam ("master_swing") > 0.001f;
+        if (loopMode && ! loopRandom && ! loopSwing && running.load()) breakSlicer.startLoop (getParam ("break_pitch"), getParam ("break_reverse") > 0.5f);
         else                                            breakSlicer.stopLoop();
     }
     // (SMP waveform cursor is set from the bar phase below, not the sample read position, so
