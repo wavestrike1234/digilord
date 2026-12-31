@@ -193,11 +193,15 @@ public:
         {
             if (tabStyle)   // dropdown that lives in a folder-tab: blend into the cream tab, black text + chevron
             {
+                g.setColour (juce::Colours::black);
+                g.setFont (dl::classicFont (14.6f));   // same face/size as the Classic section tabs
+                g.drawText (dl::classicCase (box.getText()), juce::Rectangle<int> (6, 0, width - 18, height),
+                            juce::Justification::centredLeft, false);
+                box.setColour (juce::ComboBox::textColourId, juce::Colours::transparentBlack);
                 const float cx = (float) width - 10.0f, cy = (float) height * 0.5f;
                 juce::Path tri;
                 tri.addTriangle (cx - 4.0f, cy - 2.0f, cx + 4.0f, cy - 2.0f, cx, cy + 3.0f);
                 g.setColour (juce::Colours::black); g.fillPath (tri);
-                box.setColour (juce::ComboBox::textColourId, juce::Colours::black);
                 return;
             }
             auto r = juce::Rectangle<int> (0, 0, width, height);
@@ -216,9 +220,18 @@ public:
         }
         // Tab-style dropdown: reads as a section-tab heading (no field/outline), white bold text +
         // a small white chevron, so the synth selector matches the folder-tabs it sits in.
-        if ((bool) box.getProperties().getWithDefault ("tabStyle", false))
+        if (tabStyle)
         {
             juce::ignoreUnused (buttonX, buttonY, buttonW, buttonH, isButtonDown);
+            // Draw the heading text here with the SAME font as the section folder-tabs (panelBox),
+            // so it matches exactly; the ComboBox's own Label is made transparent so it doesn't
+            // re-draw it in a lighter weight.
+            juce::Font tf (juce::FontOptions().withHeight (13.0f)); tf = tf.boldened();
+            g.setColour (juce::Colours::white);
+            g.setFont (tf);
+            g.drawText (box.getText(), juce::Rectangle<int> (3, 0, width - 14, height),
+                        juce::Justification::centredLeft, false);
+            box.setColour (juce::ComboBox::textColourId, juce::Colours::transparentBlack);
             const float cx = (float) width - 9.0f, cy = (float) height * 0.5f + 0.5f;
             juce::Path tri;
             tri.startNewSubPath (cx - 3.5f, cy - 2.0f);
@@ -226,7 +239,6 @@ public:
             tri.lineTo (cx + 3.5f, cy - 2.0f);
             g.setColour (juce::Colours::white.withAlpha (0.8f));
             g.strokePath (tri, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-            box.setColour (juce::ComboBox::textColourId, juce::Colours::white);
             return;
         }
         // MODERN: one unified dropdown style for every ComboBox - the SIDECHAIN look
@@ -267,7 +279,9 @@ public:
         {
             label.setBounds (2, 0, box.getWidth() - 14, box.getHeight());   // fill, leave room for the chevron
             label.setJustificationType (juce::Justification::centredLeft);
-            label.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
+            juce::Font tf (juce::FontOptions().withHeight (13.0f)); tf = tf.boldened();   // match panelBox section tabs
+            label.setFont (tf);
+            label.setMinimumHorizontalScale (1.0f);
             return;
         }
         juce::LookAndFeel_V4::positionComboBoxText (box, label);
@@ -279,7 +293,7 @@ public:
             return dl::classicFont ((bool) box.getProperties().getWithDefault ("tabStyle", false)
                                         ? 14.6f : juce::jmin (15.0f, (float) box.getHeight() * 0.70f));
         if ((bool) box.getProperties().getWithDefault ("tabStyle", false))
-            return juce::Font (juce::FontOptions().withHeight (13.0f)).boldened();   // match the folder-tab headings
+        { juce::Font tf (juce::FontOptions().withHeight (13.0f)); tf = tf.boldened(); return tf; }   // match the folder-tab headings
         return juce::LookAndFeel_V4::getComboBoxFont (box);
     }
 
