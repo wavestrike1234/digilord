@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.445  2026-12-31"
+#define DL_BUILD "v10.446  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -311,7 +311,7 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
         if (i == activeVoice) return;
         activeVoice = i; proc.uiActiveVoice.store (i); bindRollLenKnob(); refreshSynthPresetName (i); updateVisibility(); resized(); repaint(); };
     addAndMakeVisible (voiceKnob);
-    voiceKnobCap.setText ("INST SEL", juce::dontSendNotification);
+    voiceKnobCap.setText ("GEN MODE", juce::dontSendNotification);
     voiceKnobCap.setJustificationType (juce::Justification::centred);
     voiceKnobCap.setColour (juce::Label::textColourId, dl::ink);
     voiceKnobCap.setInterceptsMouseClicks (false, false);

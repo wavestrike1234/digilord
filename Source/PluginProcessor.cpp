@@ -2723,6 +2723,36 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     //  it sweeps the window once per measure regardless of pitch - like the Max device)
     dlsample::Params smp = sampleParams();
 
+    // --- RECORD quantization timing: snap each recorded note to the NEAREST 16th at its true play
+    //     time. The old code floored to seqAbs as it stood at the TOP of the block (before this block's
+    //     clock had advanced), so a note played on/just-before the beat landed a 16th EARLY. We instead
+    //     read the playhead here and use each event's sample offset to round to the closest grid line. ---
+    double qPpq = 0.0; bool qHasHost = false; double qTempo = 120.0;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+        { qHasHost = true;
+          if (auto bpm = pos->getBpm()) qTempo = *bpm;
+          if (auto ppq = pos->getPpqPosition()) qPpq = *ppq; }
+    const int    qTimeMode = (int) std::round (getParam ("time_mode"));
+    const double qPer      = (qTimeMode == 1) ? 6.0 : (qTimeMode == 2) ? 2.0 : 4.0;   // steps per beat
+    const double qPpqPerSample = (qTempo / 60.0) / sampleRate;
+    const double qStepSamples  = sampleRate * 60.0 / juce::jlimit (40.0, 220.0, qTempo) / qPer;
+    // nearest-step index for a MIDI event at sample offset `off` within this block
+    auto quantStep = [&] (int off) -> long
+    {
+        if (qHasHost)
+        {
+            const double ppqNow = qPpq + qPpqPerSample * (double) off;
+            if (qTimeMode == 1)                                   // TRIPLET: match the clock's step mapping
+            { const long b = (long) std::llround (ppqNow * 3.0); const long c = (long) std::floor ((double) b / 3.0);
+              return c * 4 + (b - c * 3); }
+            return (long) std::llround (ppqNow * qPer);           // STRAIGHT / HALF: round to the closest step
+        }
+        // internal clock: stepCounter = samples left in the current step at block start; round by phase
+        const double into = qStepSamples - (stepCounter - (double) off);   // samples elapsed into the step
+        return seqAbs + (into >= qStepSamples * 0.5 ? 1 : 0);              // past halfway -> the next step
+    };
+
     // --- live MIDI into the selected voice's engine ---
     const int activeVoice = uiActiveVoice.load();
     for (const auto meta : midi)
@@ -2737,7 +2767,8 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                 static const char* stId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
                 const int av = juce::jlimit (0, 4, activeVoice);
                 const int len = juce::jlimit (1, kRollSteps, (int) std::round (getParam (stId[av])));
-                const int rs = (int) (((seqAbs % len) + len) % len);
+                const long qs = quantStep (meta.samplePosition);          // NEAREST 16th at the note's play time
+                const int rs = (int) (((qs % len) + len) % len);
                 const bool freeChords = (av == 0 && getParam ("chords_auto_chord") < 0.5f);
                 if (freeChords && voiceSeq[0][rs].load() >= 0 && voiceSeq[0][rs].load() != nn)
                 {
@@ -2755,7 +2786,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                     { const int ps = ((rs - d) % len + len) % len;
                       if (voiceSeq[av][ps].load() >= 0) { if (voiceLen[av][ps].load() > d) voiceLen[av][ps].store (d); break; } }
                     // remember the onset so note-off can write the held length (sustain)
-                    recOnsetStep[nn & 127] = rs; recOnsetVoice[nn & 127] = av; recOnsetAbs[nn & 127] = seqAbs;
+                    recOnsetStep[nn & 127] = rs; recOnsetVoice[nn & 127] = av; recOnsetAbs[nn & 127] = qs;
                 }
                 uiLastRecNote.store (nn);                           // let the editor scroll it into view
             }
