@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.433  2026-12-31"
+#define DL_BUILD "v10.434  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -77,7 +77,7 @@ namespace {
     }
 
     // panels painted behind the controls (filled during resized)
-    struct PanelRect { juce::Rectangle<int> r; juce::String title; };
+    struct PanelRect { juce::Rectangle<int> r; juce::String title; int tabW = 0; };
     std::vector<PanelRect> gPanels;
 }
 
@@ -245,11 +245,13 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     // PER-PART SYNTH selector on the raised VOICE tab: POLY / MONO / TRANSISTOR. The selected part
     // (activeVoice) still comes from the INST selector; this picks the engine that plays that part.
     synthTypeBox.addItem ("POLY", 1); synthTypeBox.addItem ("MONO", 2); synthTypeBox.addItem ("TRANSISTOR", 3);
-    synthTypeBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::black.withAlpha (0.55f));
-    synthTypeBox.setColour (juce::ComboBox::textColourId,    dl::ink);
-    synthTypeBox.setColour (juce::ComboBox::outlineColourId, dl::phos.withAlpha (0.6f));
-    synthTypeBox.setColour (juce::ComboBox::arrowColourId,   dl::phos);
-    synthTypeBox.setJustificationType (juce::Justification::centred);
+    // Styled to read as a section-tab heading: white bold text on the cream tab, no box outline
+    synthTypeBox.setColour (juce::ComboBox::backgroundColourId, juce::Colours::transparentBlack);
+    synthTypeBox.setColour (juce::ComboBox::textColourId,    juce::Colours::white);
+    synthTypeBox.setColour (juce::ComboBox::outlineColourId, juce::Colours::transparentBlack);
+    synthTypeBox.setColour (juce::ComboBox::arrowColourId,   juce::Colours::white.withAlpha (0.75f));
+    synthTypeBox.setJustificationType (juce::Justification::centredLeft);
+    synthTypeBox.getProperties().set ("tabStyle", true);   // draw as a section-tab heading, not a boxed dropdown
     synthTypeBox.onChange = [this]
     {
         static const char* sp[4] = { "chords_synth", "bass_synth", "melody_synth", "melody_2_synth" };
@@ -2884,14 +2886,14 @@ void DigilordAudioProcessorEditor::resized()
           juce::ignoreUnused (pencW);   // pencil moved to the GENERATE column (above the "1" button)
           voiceKnob.setValue ((double) activeVoice, juce::dontSendNotification);
           voiceKnob.updateText();
-          rollLenCap.setBounds (l.getX(), l.getY() + 8, l.getWidth(), capH);
-          rollLenKnob.setBounds (l.getCentreX() - knobW / 2, l.getY() + 8 + capH + 3, knobW, knobW); }
+          rollLenCap.setBounds (l.getX(), l.getY() - 4, l.getWidth(), capH);   // raised to clear the synth tab
+          rollLenKnob.setBounds (l.getCentreX() - knobW / 2, l.getY() - 4 + capH + 3, knobW, knobW); }
 
         // LEFT sub-column: CLEAR / COPY / PASTE stacked, then PAGE (1/2) and PAGE FOLLOW.
         { const int bh = 32, bg = 4;                               // larger CLEAR / COPY / PASTE
           auto b1 = Lsub.removeFromTop (bh); putBtn (rid ("roll_clear"), { b1.getX(), b1.getY(), b1.getWidth(), bh }, "CLEAR", "clear"); Lsub.removeFromTop (bg);
           auto b2 = Lsub.removeFromTop (bh); putBtn (rid ("roll_copy"),  { b2.getX(), b2.getY(), b2.getWidth(), bh }, "COPY",  "copy");  Lsub.removeFromTop (bg);
-          auto b3 = Lsub.removeFromTop (bh); putBtn (rid ("roll_paste"), { b3.getX(), b3.getY(), b3.getWidth(), bh }, "PASTE", "paste"); Lsub.removeFromTop (28);   // extra space -> PAGE / PAGE FOLLOW pushed down
+          auto b3 = Lsub.removeFromTop (bh); putBtn (rid ("roll_paste"), { b3.getX(), b3.getY(), b3.getWidth(), bh }, "PASTE", "paste"); Lsub.removeFromTop (8);   // raised PAGE / PAGE FOLLOW to clear the synth tab below
           auto pg = Lsub.removeFromTop (40);
           rollCaps.push_back ({ { pg.getX(), pg.getY(), pg.getWidth(), 11 }, "PAGE" });
           if (pageSel) pageSel->setBounds (pg.getX() + 2, pg.getY() + 14, juce::jmin (pg.getWidth() - 4, 56), 24);
@@ -3034,14 +3036,17 @@ void DigilordAudioProcessorEditor::resized()
     // SYNTH parts (chords/bass/melody/melody 2) show the POLY/MONO/TRANSISTOR dropdown on the raised
     // tab in place of the label; SAMPLE keeps its text title.
     const bool isSynthPart = (activeVoice >= 0 && activeVoice < 4);
+    const int  synthTabW = 132;                        // folder-tab width that hosts the synth dropdown
     gPanels.push_back ({ rVoice, isSynthPart ? juce::String()
-                                             : juce::String (kVoiceLabel[activeVoice]) + " SYNTH" });
+                                             : juce::String (kVoiceLabel[activeVoice]) + " SYNTH",
+                         isSynthPart ? synthTabW : 0 });
     if (isSynthPart)
     {
         static const char* sp[4] = { "chords_synth", "bass_synth", "melody_synth", "melody_2_synth" };
         const int t = juce::jlimit (0, 2, (int) std::round (proc.getParam (sp[activeVoice])));
         synthTypeBox.setSelectedId (t + 1, juce::dontSendNotification);
-        synthTypeBox.setBounds (rVoice.getX() + 6, rVoice.getY() - 14, 158, 21);   // sits on the raised tab
+        // sit inside the folder-tab (20px tall), inset a touch from the left spine, clear of the angled edge
+        synthTypeBox.setBounds (rVoice.getX() + 9, rVoice.getY() - 19, synthTabW - 20, 17);
         synthTypeBox.setVisible (true);
     }
     else synthTypeBox.setVisible (false);
@@ -3358,7 +3363,7 @@ void DigilordAudioProcessorEditor::resized()
 
 //==============================================================================
 void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<int> r,
-                                             const juce::String& title)
+                                             const juce::String& title, int tabW)
 {
     if (dl::skin == dl::Classic)
     {
@@ -3366,16 +3371,16 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
         g.setColour (dl::cream);
         g.fillRect (r);
         DigilordLookAndFeel::classicBevel (g, r, true);
-        if (title.isNotEmpty())
+        if (title.isNotEmpty() || tabW > 0)
         {
             const juce::String tt = dl::classicCase (title);
             juce::Font f = dl::classicFont (14.6f);                            // 33% larger section titles
-            const int tw = f.getStringWidth (tt) + 18;
+            const int tw = tabW > 0 ? tabW : f.getStringWidth (tt) + 18;
             juce::Rectangle<int> tab (r.getX() + 6, r.getY() - 9, tw, 20);     // raised title tab on the top edge
             g.setColour (dl::cream); g.fillRect (tab);
             DigilordLookAndFeel::classicBevel (g, tab, false);
-            g.setColour (juce::Colours::black); g.setFont (f);
-            g.drawText (tt, tab, juce::Justification::centred);
+            if (title.isNotEmpty())   // tabW-only tabs host a dropdown instead of text
+            { g.setColour (juce::Colours::black); g.setFont (f); g.drawText (tt, tab, juce::Justification::centred); }
         }
         return;
     }
@@ -3387,11 +3392,11 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     const float rr = 7.0f;
     const float bx1 = rf.getX(), by1 = rf.getY(), bx2 = rf.getRight(), by2 = rf.getBottom();
     juce::Font f (juce::FontOptions().withHeight (13.0f)); f = f.boldened();
-    const bool hasTab = title.isNotEmpty();
-    const float tw   = hasTab ? (float) title.length() * 8.4f + 22.0f : 0.0f;
+    const bool hasTab = title.isNotEmpty() || tabW > 0;     // tabW > 0 = a tab that hosts a dropdown (no text)
+    const float tw   = tabW > 0 ? (float) tabW : (hasTab ? (float) title.length() * 8.4f + 22.0f : 0.0f);
     const float tr   = 4.0f;                            // tab corner radius
     const float bxt  = bx1 + tw;                        // tab right (tab starts at the left edge)
-    const float prot = 14.0f;                           // protrusion height (taller tab)
+    const float prot = (tabW > 0 ? 20.0f : 14.0f);      // dropdown tabs are taller so the box reads as a tab
     const float slant = prot;                           // angled right edge (like the Virus)
     const float tTop = by1 - prot;
 
@@ -3437,7 +3442,7 @@ void DigilordAudioProcessorEditor::panelBox (juce::Graphics& g, juce::Rectangle<
     g.strokePath (p, juce::PathStrokeType (1.8f));
     // thicker spine up the left side + tab
     g.drawLine (bx1, by2 - rr, bx1, tTop + tr, 3.2f);
-    if (hasTab)
+    if (hasTab && title.isNotEmpty())                   // tabW-only tabs host a dropdown instead of text
     {
         g.setColour (juce::Colours::white);             // section headings bright white
         g.setFont (f);
@@ -3572,7 +3577,7 @@ void DigilordAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("A Digital Effects Company", kDesignW - woodW - 320, 30, 310, 14,
                 juce::Justification::right);
 
-    for (auto& p : gPanels) panelBox (g, p.r, p.title);
+    for (auto& p : gPanels) panelBox (g, p.r, p.title, p.tabW);
 
     // SIDECHAIN meter across the top of the cassette: label + segmented pump meter
     // (sidechain meter now lives on the cassette OLED — see TapeDisplay)

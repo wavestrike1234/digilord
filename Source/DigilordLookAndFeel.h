@@ -188,8 +188,18 @@ public:
     void drawComboBox (juce::Graphics& g, int width, int height, bool isButtonDown,
                        int buttonX, int buttonY, int buttonW, int buttonH, juce::ComboBox& box) override
     {
+        const bool tabStyle = (bool) box.getProperties().getWithDefault ("tabStyle", false);
         if (dl::skin == dl::Classic)
         {
+            if (tabStyle)   // dropdown that lives in a folder-tab: blend into the cream tab, black text + chevron
+            {
+                const float cx = (float) width - 10.0f, cy = (float) height * 0.5f;
+                juce::Path tri;
+                tri.addTriangle (cx - 4.0f, cy - 2.0f, cx + 4.0f, cy - 2.0f, cx, cy + 3.0f);
+                g.setColour (juce::Colours::black); g.fillPath (tri);
+                box.setColour (juce::ComboBox::textColourId, juce::Colours::black);
+                return;
+            }
             auto r = juce::Rectangle<int> (0, 0, width, height);
             const int aw = juce::jlimit (16, 22, height);
             auto arrB = r.removeFromRight (aw);
@@ -202,6 +212,21 @@ public:
             juce::Path tri;
             tri.addTriangle (af.getX(), af.getY(), af.getRight(), af.getY(), af.getCentreX(), af.getBottom());
             g.fillPath (tri);
+            return;
+        }
+        // Tab-style dropdown: reads as a section-tab heading (no field/outline), white bold text +
+        // a small white chevron, so the synth selector matches the folder-tabs it sits in.
+        if ((bool) box.getProperties().getWithDefault ("tabStyle", false))
+        {
+            juce::ignoreUnused (buttonX, buttonY, buttonW, buttonH, isButtonDown);
+            const float cx = (float) width - 9.0f, cy = (float) height * 0.5f + 0.5f;
+            juce::Path tri;
+            tri.startNewSubPath (cx - 3.5f, cy - 2.0f);
+            tri.lineTo (cx,        cy + 2.5f);
+            tri.lineTo (cx + 3.5f, cy - 2.0f);
+            g.setColour (juce::Colours::white.withAlpha (0.8f));
+            g.strokePath (tri, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            box.setColour (juce::ComboBox::textColourId, juce::Colours::white);
             return;
         }
         // MODERN: one unified dropdown style for every ComboBox - the SIDECHAIN look
@@ -226,9 +251,23 @@ public:
     {
         if (dl::skin == dl::Classic)
         {
+            if ((bool) box.getProperties().getWithDefault ("tabStyle", false))
+            {
+                label.setBounds (6, 0, box.getWidth() - 16, box.getHeight());
+                label.setJustificationType (juce::Justification::centredLeft);
+                label.setFont (dl::classicFont (14.6f));
+                return;
+            }
             const int aw = juce::jlimit (16, 22, box.getHeight());
             label.setBounds (1, 1, box.getWidth() - aw - 2, box.getHeight() - 2);
             label.setFont (dl::classicFont (juce::jmin (15.0f, (float) box.getHeight() * 0.70f)));
+            return;
+        }
+        if ((bool) box.getProperties().getWithDefault ("tabStyle", false))
+        {
+            label.setBounds (2, 0, box.getWidth() - 14, box.getHeight());   // fill, leave room for the chevron
+            label.setJustificationType (juce::Justification::centredLeft);
+            label.setFont (juce::Font (juce::FontOptions().withHeight (13.0f)).boldened());
             return;
         }
         juce::LookAndFeel_V4::positionComboBoxText (box, label);
@@ -236,7 +275,11 @@ public:
 
     juce::Font getComboBoxFont (juce::ComboBox& box) override
     {
-        if (dl::skin == dl::Classic) return dl::classicFont (juce::jmin (15.0f, (float) box.getHeight() * 0.70f));
+        if (dl::skin == dl::Classic)
+            return dl::classicFont ((bool) box.getProperties().getWithDefault ("tabStyle", false)
+                                        ? 14.6f : juce::jmin (15.0f, (float) box.getHeight() * 0.70f));
+        if ((bool) box.getProperties().getWithDefault ("tabStyle", false))
+            return juce::Font (juce::FontOptions().withHeight (13.0f)).boldened();   // match the folder-tab headings
         return juce::LookAndFeel_V4::getComboBoxFont (box);
     }
 
