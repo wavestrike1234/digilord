@@ -2399,7 +2399,7 @@ void DigilordAudioProcessor::triggerStep (int s)
                     const int coj = (int) std::round (getParam ("chords_tr_oct_jump"));
                     const int cev = juce::jmax (1, (int) std::round (getParam ("chords_tr_oct_jump_every")));
                     ++chordsOctCount;
-                    if (coj > 0 && (chordsOctCount % cev) == 0) octExtra = 12 * coj;
+                    if (coj > 0 && (chordsOctCount % cev) == 0) octExtra = 12 * coj * (rng.nextBool() ? 1 : -1);   // random up OR down
                 }
                 const int n = seqChordNotes[0] + tOff + keyTrans + octExtra;
                 // POLY/MONO sustain the note for its length; TRANSISTOR plays it like a real TB-303:
@@ -2467,7 +2467,7 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (voiceSeq[1][rollStepFor (1)].load() >= 0)                                            // a bass note triggers this step
         {
             ++bassOctCount;
-            if (hasOctJump && boj > 0 && (bassOctCount % bojEvery) == 0) bassExtra += 12 * boj;
+            if (hasOctJump && boj > 0 && (bassOctCount % bojEvery) == 0) bassExtra += 12 * boj * (rng.nextBool() ? 1 : -1);   // random up OR down
             if (hasSustain && bsOn    && (bassOctCount % bsEvery)  == 0) bassSustain = true;
         }
     }
