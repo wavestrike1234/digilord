@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.428  2026-12-30"
+#define DL_BUILD "v10.429  2026-12-30"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -4730,8 +4730,8 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
                 + "Built with JUCE (JUCE 8 Starter licence).\n\n"
                 + "Juno-style chorus based on the Junologue Chorus,\n"
                 + cpy + " 2020 Peter Allwin, used under the MIT License.\n\n"
-                + "Time stretching and pitch shifting powered by Signalsmith Audio.\n"
-                + "Licensed under the MIT License.\n\n"
+                + "Modern (MDRN) time-stretching and pitch-shifting powered by\n"
+                + "Signalsmith Audio. Licensed under the MIT License.\n\n"
                 + "VST is a trademark of Steinberg Media Technologies GmbH,\n"
                 + "registered in Europe and other countries.";
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon,
