@@ -259,13 +259,16 @@ public:
         return 0.0f;
     }
 
+    // 0 POLY (Juno), 1 MONO (SH-101), 2 TRANSISTOR (TB-303) - the synth a part (0 chords / 1 bass /
+    // 2 melody) is currently set to. Public so the editor can route preset pools by selected synth.
+    int  partSynthType (int part) const;
+
 private:
     void advanceStep();
     void triggerStep (int s);
     void serviceAudition();                 // play/stop the piano-key audition note on the active voice
 
     // --- per-part selectable synth routing (parts 0 chords / 1 bass / 2 melody) ---
-    int  partSynthType (int part) const;    // 0 POLY (Juno), 1 MONO (SH-101), 2 TRANSISTOR (TB-303)
     void partNoteOn  (int part, int n, bool accent, bool slide, bool sustain, float gate);
     void partNoteOff (int part, int n);
     void partAllOff  (int part);            // silence every engine class for this part

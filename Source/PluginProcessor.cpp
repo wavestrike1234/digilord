@@ -594,14 +594,22 @@ bool DigilordAudioProcessor::importVoicePreset (int v, const juce::String& text)
 juce::String DigilordAudioProcessor::exportVoicePresetMapped (const juce::String& fromPfx, const juce::String& asPfx) const
 {
     juce::XmlElement xml ("DigilordVoicePreset");
+    // A short native prefix nests the per-part cross-engine namespaces (e.g. "chords_" contains
+    // "chords_mono_" / "chords_tr_"); a pool export of one synth must not pull those in.
+    auto nested = [] (const juce::String& id, const juce::String& pfx) {
+        if (pfx == "chords_") return id.startsWith ("chords_mono_") || id.startsWith ("chords_tr_");
+        if (pfx == "bass_")   return id.startsWith ("bass_poly_")   || id.startsWith ("bass_mono_");
+        if (pfx == "melody_")  return id.startsWith ("melody_poly_") || id.startsWith ("melody_tr_") || id.startsWith ("melody_2_");
+        return false; };
     for (const auto& d : dlp::PARAMS)
     {
         const juce::String id (d.id);
         if (! id.startsWith (fromPfx)) continue;
+        if (nested (id, fromPfx)) continue;
         // SH export (fromPfx "melody_2_") must not pull in the TB-303 synth params
         if (fromPfx == "melody_2_" && id.startsWith ("melody_2_tb_")) continue;
         if (id.endsWith ("_preset") || id.endsWith ("_preset_store") || id.endsWith ("_steps")
-            || id.endsWith ("_mute") || id.endsWith ("_solo")
+            || id.endsWith ("_mute") || id.endsWith ("_solo") || id.endsWith ("_synth")
             || id == "melody_2_engine" || id == "melody_2_voice") continue;   // plumbing, not sound
         const juce::String outId = asPfx + id.substring (fromPfx.length());
         if (auto* rv = apvts.getRawParameterValue (id)) xml.setAttribute (outId, (double) rv->load());
@@ -613,11 +621,17 @@ bool DigilordAudioProcessor::importVoicePresetMapped (const juce::String& filePf
 {
     auto xml = juce::parseXML (text);
     if (xml == nullptr || ! xml->hasTagName ("DigilordVoicePreset")) return false;
+    auto nested = [] (const juce::String& id, const juce::String& pfx) {
+        if (pfx == "chords_") return id.startsWith ("chords_mono_") || id.startsWith ("chords_tr_");
+        if (pfx == "bass_")   return id.startsWith ("bass_poly_")   || id.startsWith ("bass_mono_");
+        if (pfx == "melody_")  return id.startsWith ("melody_poly_") || id.startsWith ("melody_tr_") || id.startsWith ("melody_2_");
+        return false; };
     for (int i = 0; i < xml->getNumAttributes(); ++i)
     {
         const juce::String id = xml->getAttributeName (i);
         if (! id.startsWith (filePfx)) continue;
-        if (id.endsWith ("_mute") || id.endsWith ("_solo")) continue;
+        if (nested (id, filePfx)) continue;
+        if (id.endsWith ("_mute") || id.endsWith ("_solo") || id.endsWith ("_synth")) continue;
         const juce::String dst = toPfx + id.substring (filePfx.length());
         if (auto* p = apvts.getParameter (dst))
         {

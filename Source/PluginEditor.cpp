@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.429  2026-12-30"
+#define DL_BUILD "v10.430  2026-12-30"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -24,6 +24,13 @@ namespace {
         if (part == 1) return ty == 2 ? "bass_"   : ty == 0 ? "bass_poly_"   : "bass_mono_";
         return                 ty == 1 ? "melody_" : ty == 0 ? "melody_poly_" : "melody_tr_";
     }
+    // Each SYNTH TYPE shares ONE preset pool, seeded by the part that natively used it:
+    //   POLY -> Chords pool, MONO -> Melody pool, TRANSISTOR -> Bass pool. So a POLY patch saved
+    //   on any part lands in the Chords pool and can be loaded onto any POLY part (the prefixes are
+    //   remapped onto that part's own namespace). Swapping a part's synth just changes which pool
+    //   its always-visible preset dropdown browses.
+    inline int         poolDirFor    (int ty) { return ty == 0 ? 0 : ty == 1 ? 2 : 1; }           // Chords/Melody/Bass dir index
+    inline juce::String poolPrefixFor (int ty) { return ty == 0 ? "chords_" : ty == 1 ? "melody_" : "bass_"; }
     // piano-roll selector order (matches the Max device): CHORDS / BASS / MELODY / MEL 2
     const char* kVoiceSection[5] = { "Chords", "Bass", "Melody", "Melody 2", "Sample" };
     const char* kVoiceLabel  [5] = { "CHORDS", "BASS", "MELODY", "MEL 2", "SAMPLE" };
@@ -1857,7 +1864,6 @@ void DigilordAudioProcessorEditor::resized()
     // sub-panels, with switch params shown as Virus-style LED selectors.
     auto layChordsJuno = [this] (juce::Rectangle<int> band, juce::String pf, juce::String partPfx, int pv)
     {
-        const bool nativePart = (pf == partPfx);
         auto E = [pf]      (const char* s) { return pf + s; };
         auto P = [partPfx] (const char* s) { return partPfx + s; };
         const juce::String levelId = (pv == 0 ? "chords_vca_level" : pv == 1 ? "bass_volume" : "melody_level");
@@ -1902,7 +1908,7 @@ void DigilordAudioProcessorEditor::resized()
           bd.removeFromTop (4);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); pbx.setBounds (pr);
-            presetNameBtn[pv].setBounds (nativePart ? pr : juce::Rectangle<int> (-200, -200, 10, 10)); }
+            presetNameBtn[pv].setBounds (pr); }
           bd.removeFromTop (4);
           { const int kh = juce::jmin (bd.getHeight() / 2, 56);
             knob (E ("voices_ui"), bd.removeFromTop (kh), "VOICES");
@@ -1970,7 +1976,6 @@ void DigilordAudioProcessorEditor::resized()
     // BASS laid out as a TB-303: HEADER / OSC / VCF / HPF / ENV / PATTERN / MOD / AMP
     auto layBassTB303 = [this] (juce::Rectangle<int> band, juce::String pf, juce::String partPfx, int pv)
     {
-        const bool nativePart = (pf == partPfx);
         auto E = [pf]      (const char* s) { return pf + s; };
         auto P = [partPfx] (const char* s) { return partPfx + s; };
         const juce::String levelId = (pv == 0 ? "chords_vca_level" : pv == 1 ? "bass_volume" : "melody_level");
@@ -2012,7 +2017,7 @@ void DigilordAudioProcessorEditor::resized()
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); pbx.setBounds (pr);
-            presetNameBtn[pv].setBounds (nativePart ? pr : juce::Rectangle<int> (-200, -200, 10, 10)); }
+            presetNameBtn[pv].setBounds (pr); }
           bd.removeFromTop (juce::jmax (14, (bd.getHeight() - 60) / 2));   // centre the dial, clear of the dropdown
           knob (E ("analog"), bd.removeFromTop (60).withSizeKeepingCentre (54, 60), "ANALOG"); }
         // OSC: WAVE (SAW/SQUARE) + OSC2 PITCH + OCT JUMP/SUSTAIN/RR pattern controls
@@ -2075,7 +2080,6 @@ void DigilordAudioProcessorEditor::resized()
     // MELODY laid out as a Juno-106: HEADER / LFO / DCO / VCF / ENV / VCA (first pass)
     auto layMelody = [this] (juce::Rectangle<int> band, juce::String pf, juce::String partPfx, int pv)
     {
-        const bool nativePart = (pf == partPfx);
         auto E = [pf]      (const char* s) { return pf + s; };        // engine param (this part+type namespace)
         auto P = [partPfx] (const char* s) { return partPfx + s; };   // part-level / note-generation param
         synthCaps.clear();
@@ -2114,7 +2118,7 @@ void DigilordAudioProcessorEditor::resized()
           bd.removeFromTop (6);
           bd.removeFromTop (11);   // (preset dropdown already shows the name)
           { auto pr = bd.removeFromTop (22).reduced (2, 0); pbx.setBounds (pr);
-            presetNameBtn[pv].setBounds (nativePart ? pr : juce::Rectangle<int> (-200, -200, 10, 10)); }
+            presetNameBtn[pv].setBounds (pr); }
           bd.removeFromTop (juce::jmax (14, (bd.getHeight() - 60) / 2));   // centre the dial, clear of the dropdown
           knob (E ("analog"), bd.removeFromTop (60).withSizeKeepingCentre (54, 60), "ANALOG"); }
         // TUNE: PORTA/TRANSP, OCT JUMP/EVERY and TB MODE stacked (oscillator OCTAVE now lives in VCO)
@@ -5490,6 +5494,10 @@ static juce::String dlExportFor (DigilordAudioProcessor& proc, int v)
     if (v == 3) return (proc.getParam ("melody_2_engine") > 0.5f)
                      ? proc.exportVoicePresetMapped ("melody_2_tb_", "bass_")
                      : proc.exportVoicePresetMapped ("melody_2_", "melody_");
+    // CHORDS / BASS / MELODY: write into the SELECTED synth's shared pool, mapping this part's
+    // (part,type) namespace onto the pool's prefix (identity map when the part is on its native synth)
+    if (v >= 0 && v <= 2)
+    { const int ty = proc.partSynthType (v); return proc.exportVoicePresetMapped (enginePrefix (v, ty), poolPrefixFor (ty)); }
     return proc.exportVoicePreset (v);
 }
 static bool dlImportFor (DigilordAudioProcessor& proc, int v, const juce::String& t)
@@ -5501,6 +5509,10 @@ static bool dlImportFor (DigilordAudioProcessor& proc, int v, const juce::String
     if (v == 3) return (proc.getParam ("melody_2_engine") > 0.5f)
                      ? proc.importVoicePresetMapped ("bass_", "melody_2_tb_", t)
                      : proc.importVoicePresetMapped ("melody_", "melody_2_", t);
+    // CHORDS / BASS / MELODY: load from the SELECTED synth's shared pool, mapping the pool's prefix
+    // onto this part's (part,type) namespace (identity map when the part is on its native synth)
+    if (v >= 0 && v <= 2)
+    { const int ty = proc.partSynthType (v); return proc.importVoicePresetMapped (poolPrefixFor (ty), enginePrefix (v, ty), t); }
     return proc.importVoicePreset (v, t);
 }
 
@@ -5508,6 +5520,9 @@ juce::File DigilordAudioProcessorEditor::voicePresetsDir (int v)
 {
     // MELODY 2 shares the preset pool of whichever engine it is running: TB -> Bass, SH -> Melody
     if (v == 3) v = (proc.getParam ("melody_2_engine") > 0.5f) ? 1 : 2;
+    // CHORDS / BASS / MELODY browse the SELECTED synth's shared pool (POLY->Chords, MONO->Melody,
+    // TRANSISTOR->Bass), so the always-visible preset dropdown shows that synth's presets.
+    else if (v >= 0 && v <= 2) v = poolDirFor (proc.partSynthType (v));
     static const char* vn[8] = { "Chords", "Bass", "Melody", "Melody2", "Sample", "Drums", "Roll", "States" };
     auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                  .getChildFile ("DIGILORD").getChildFile ("Presets").getChildFile (vn[juce::jlimit (0, 7, v)]);
