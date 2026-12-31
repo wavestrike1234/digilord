@@ -160,7 +160,6 @@ public:
     static constexpr int kChordPoly = 7;
     static constexpr int kGhostRatchet = 50;   // drumRatchet code: single hit at 50% velocity (ghost note)
     std::atomic<int> chordPoly[kRollSteps][kChordPoly];
-    std::atomic<int> sampleChordPoly[kRollSteps][kChordPoly] {};  // SAMPLE auto-chord DB/stacked extra notes
     static constexpr int kSmpSlices = 16;       // SMP grid rows (one per slice) - DIV up to 16
     std::atomic<int> smpCell[kSmpSlices][kSteps]; // SMP grid: 1 = slice r triggers at step s (polyphonic)
     std::atomic<int> drumGrid[9][kSteps];  // 9 lanes x 32 steps: 8 drums + a SAMPLE row
@@ -328,7 +327,6 @@ private:
     int    seqHoldV[5] { 0, 0, 0, 0, 0 };        // steps remaining before the held note is released
     std::vector<int> seqChord0;                  // CHORDS voice: all tones currently sounding (polyphonic)
     std::vector<int> seqChordNotes;              // CHORDS voice: the current chord's notes (arp source when no MIDI held)
-    std::vector<int> seqSampleChord;             // SAMPLE voice: tones currently sounding when auto-chord is on
     // piano-roll clipboard (message thread): one voice's line, copied for PASTE
     int    rollClipAcc[kRollSteps] = { 0 };
     int    rollClipSeq[kRollSteps];

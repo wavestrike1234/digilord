@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.442  2026-12-31"
+#define DL_BUILD "v10.443  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -1061,7 +1061,6 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto& s = synthSel["sample_loop"])     s->setHideFirst (true);
     mkSel ("sample_reverse",  { "OFF", "" });         // REV: single LED on/off
     if (auto& s = synthSel["sample_reverse"])  s->setHideFirst (true);
-    mkSel ("sample_auto_chord", { "FREE", "AUTO", "DB" });   // SAMPLE independent chord mode
     mkSel ("sample_env_trig", { "GATE + TRIG", "GATE", "LFO" });
 
     // SAMPLE instrument drop zone (piano roll)
@@ -1652,7 +1651,7 @@ void DigilordAudioProcessorEditor::updateVisibility()
         if (cid == "sample_porta" || cid == "sample_keytrack" || cid == "sample_lfo_wave"
             || cid == "sample_lfo_sync" || cid == "sample_lfo_trig" || cid == "sample_loop"
             || cid == "sample_reverse" || cid == "sample_env_trig"
-            || cid == "sample_poly" || cid == "sample_auto_chord") vis = false;
+            || cid == "sample_poly") vis = false;
         // MEL2 / SAMPLE slot presets replaced by the TAL-style preset NAME button
         if (cid == "melody_2_preset" || cid == "melody_2_preset_store"
             || cid == "sample_preset" || cid == "sample_preset_store") vis = false;
@@ -2468,8 +2467,7 @@ void DigilordAudioProcessorEditor::resized()
           knob   ("sample_reso",    c (r1, 1), "RESO");
           knob   ("sample_env_mod", c (r1, 2), "ENV");
           knob   ("sample_keyf",    c (r2, 0), "KEYF");
-          knob   ("sample_lfo_vcf", c (r2, 1), "LFO");
-          putSel ("sample_auto_chord", c (r2, 2), "CHORD"); }   // independent sample chord mode (FREE/AUTO/DB)
+          knob   ("sample_lfo_vcf", c (r2, 1), "LFO"); }
         // ENV: A D S R  +  TRIGGER
         { auto bd = panel ("ENV", 172); int h = half (bd); auto r1 = bd.removeFromTop (h); auto r2 = bd;
           const int cw = r1.getWidth() / 4;

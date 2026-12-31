@@ -686,8 +686,6 @@ void DigilordAudioProcessor::saveDevicePreset (int slot)
     }
     { juce::String cp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
       s.setProperty ("cpoly", cp, nullptr); }
-    { juce::String sp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) sp += ','; sp += juce::String (sampleChordPoly[st][k].load()); }
-      s.setProperty ("scpoly", sp, nullptr); }   // SAMPLE auto-chord DB layer
     lastMorphScene = -1;   // force the grids to re-apply on the next XFADE move
 }
 
@@ -725,10 +723,6 @@ void DigilordAudioProcessor::applyBreakdownGrids (const juce::ValueTree& s)
     if (s.hasProperty ("cpoly"))
     { auto a = juce::StringArray::fromTokens (s.getProperty ("cpoly").toString(), ",", "");
       int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i) if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
-    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[st][k].store (-1);
-    if (s.hasProperty ("scpoly"))
-    { auto a = juce::StringArray::fromTokens (s.getProperty ("scpoly").toString(), ",", "");
-      int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i) if (i < a.size()) sampleChordPoly[st][k].store (a[i].getIntValue()); }
     // restore the embedded CUSTOM-KIT audio (authoritative - runs after reloadCustomKit's path load),
     // so a saved default / project keeps its kit sounds even with no paths or missing files
     if (auto ck = s.getChildWithName ("customKitAudio"); ck.isValid())
@@ -781,8 +775,6 @@ void DigilordAudioProcessor::foldLivePatternIntoState()
     }
     { juce::String cp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
       s.setProperty ("cpoly", cp, nullptr); }
-    { juce::String sp; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) sp += ','; sp += juce::String (sampleChordPoly[st][k].load()); }
-      s.setProperty ("scpoly", sp, nullptr); }   // SAMPLE voice chord tones (were lost from whole-device saves)
     // Embed the loaded CUSTOM-KIT audio so the whole-state save is SELF-CONTAINED. The customKit tree
     // only holds file PATHS, and those are empty when the kit came from a Default preset's embedded
     // audio (and files can move/vanish), which is why a saved default lost its kit on reload.
@@ -1044,11 +1036,9 @@ juce::String DigilordAudioProcessor::exportRollPattern() const
         xml.setAttribute ("len" + juce::String (v), ln);
         xml.setAttribute ("acc" + juce::String (v), ac);
     }
-    juce::String cp, sp;
+    juce::String cp;
     for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
-    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) sp += ','; sp += juce::String (sampleChordPoly[st][k].load()); }
     xml.setAttribute ("cpoly", cp);
-    xml.setAttribute ("scpoly", sp);
     return xml.toString();
 }
 
@@ -1074,10 +1064,6 @@ bool DigilordAudioProcessor::importRollPattern (const juce::String& text)
     if (xml->hasAttribute ("cpoly"))
     { auto a = juce::StringArray::fromTokens (xml->getStringAttribute ("cpoly"), ",", "");
       int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); ++i; } }
-    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[st][k].store (-1);
-    if (xml->hasAttribute ("scpoly"))
-    { auto a = juce::StringArray::fromTokens (xml->getStringAttribute ("scpoly"), ",", "");
-      int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (i < a.size()) sampleChordPoly[st][k].store (a[i].getIntValue()); ++i; } }
     return true;
 }
 
@@ -1223,9 +1209,6 @@ void DigilordAudioProcessor::writeSongSnapshot (juce::ValueTree s)
     { juce::String cp;
       for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) cp += ','; cp += juce::String (chordPoly[st][k].load()); }
       s.setProperty ("cpoly", cp, nullptr); }
-    { juce::String sp;   // SAMPLE voice polyphonic stack
-      for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) { if (st || k) sp += ','; sp += juce::String (sampleChordPoly[st][k].load()); }
-      s.setProperty ("scpoly", sp, nullptr); }
     s.setProperty ("patLen", uiDrumPatLen.load(), nullptr);
 }
 
@@ -1277,11 +1260,6 @@ void DigilordAudioProcessor::readSongSnapshot (juce::ValueTree s)
     { auto a = juce::StringArray::fromTokens (s.getProperty ("cpoly").toString(), ",", "");
       int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i)
           if (i < a.size()) chordPoly[st][k].store (a[i].getIntValue()); }
-    for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[st][k].store (-1);
-    if (s.hasProperty ("scpoly"))
-    { auto a = juce::StringArray::fromTokens (s.getProperty ("scpoly").toString(), ",", "");
-      int i = 0; for (int st = 0; st < kRollSteps; ++st) for (int k = 0; k < kChordPoly; ++k, ++i)
-          if (i < a.size()) sampleChordPoly[st][k].store (a[i].getIntValue()); }
     if (s.hasProperty ("patLen")) uiDrumPatLen.store (juce::jlimit (1, kSteps, (int) s.getProperty ("patLen")));
 }
 
@@ -1320,7 +1298,7 @@ bool DigilordAudioProcessor::loadStatePresetIntoSongSlot (int slot, const juce::
     // 2) grids + note sequences: the preset's liveGrids child uses the identical property names/formats
     if (auto lg = st.getChildWithName ("liveGrids"); lg.isValid())
     {
-        static const char* keys[] = { "drumGrid", "drumRatchet", "smpGrid", "cpoly", "scpoly",
+        static const char* keys[] = { "drumGrid", "drumRatchet", "smpGrid", "cpoly",
             "seq0","len0","acc0", "seq1","len1","acc1", "seq2","len2","acc2",
             "seq3","len3","acc3", "seq4","len4","acc4" };
         for (auto* k : keys) if (lg.hasProperty (k)) s.setProperty (k, lg.getProperty (k), nullptr);
@@ -1677,34 +1655,6 @@ void DigilordAudioProcessor::generateNotes()
         }
         if (lastOnset >= 0) voiceLen[0][lastOnset].store (juce::jmax (1, vlen - lastOnset));
         applyNotesDensity (0);
-        return;
-    }
-
-    // SAMPLE auto-chord DATABASE mode: generate an INDEPENDENT progression for the SAMPLE voice,
-    // stored as root (voiceSeq[4]) + extra notes (sampleChordPoly). Never touches the chord synth.
-    if (gv == 4 && (int) std::round (getParam ("sample_auto_chord")) == 2 && ! dlchorddb::kProgs.empty())
-    {
-        for (int s = 0; s < kRollSteps; ++s)
-        { voiceSeq[4][s].store (-1); voiceLen[4][s].store (1); voiceAcc[4][s].store (0);
-          for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[s][k].store (-1); }
-        const auto prog = dlchordmarkov::generate (rng, vlen);
-        const int base = gbase[4] + key;
-        int lastOnset = -1;
-        for (const auto& ev : prog)
-        {
-            if (ev.pos < 0 || ev.pos >= vlen || ev.notes.empty()) continue;
-            std::vector<int> notes;
-            for (int off : ev.notes) notes.push_back (juce::jlimit (0, 127, lockToScale (base + off)));
-            std::sort (notes.begin(), notes.end());
-            notes.erase (std::unique (notes.begin(), notes.end()), notes.end());
-            voiceSeq[4][ev.pos].store (notes[0]);
-            voiceLen[4][ev.pos].store (1);
-            for (int k = 1; k < (int) notes.size() && k - 1 < kChordPoly; ++k) sampleChordPoly[ev.pos][k - 1].store (notes[k]);
-            if (lastOnset >= 0 && ev.pos > lastOnset) voiceLen[4][lastOnset].store (ev.pos - lastOnset);
-            lastOnset = ev.pos;
-        }
-        if (lastOnset >= 0) voiceLen[4][lastOnset].store (juce::jmax (1, vlen - lastOnset));
-        applyNotesDensity (4);
         return;
     }
 
@@ -2066,7 +2016,6 @@ void DigilordAudioProcessor::clearRollVoice (int v)
     v = juce::jlimit (0, 4, v);
     for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); voiceAcc[v][s].store (0); }
     if (v == 0) for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);
-    if (v == 4) for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) sampleChordPoly[s][k].store (-1);
 }
 
 // GENERATE (SMP): scatter random slice divisions across the SMP grid (SMP grid only)
@@ -2549,34 +2498,9 @@ void DigilordAudioProcessor::triggerStep (int s)
     }
     playVoice (3, [&] (int n, bool slide, bool accent) { partNoteOn (3, n, accent, slide, m2Sustain, 0.0f); },
                   [&] (int n) { partNoteOff (3, n); }, m2Extra, mel2NoSlide);
-    // SAMPLE voice (4): FREE = single note (normal path); AUTO/DB = play a chord from each root, held
-    // for the note's length. Uses its OWN sample_auto_chord mode, never the chord synth's.
-    const int sacMode = (int) std::round (getParam ("sample_auto_chord"));
-    if (sacMode == 0)
-    {
-        if (! seqSampleChord.empty()) { for (int h : seqSampleChord) sampler.noteOff (h); seqSampleChord.clear(); }   // leaving chord mode
-        playVoice (4, [&] (int n, bool, bool) { sampler.noteOn (n, sampleParams()); }, [&] (int n) { sampler.noteOff (n); }, 0, true);
-    }
-    else
-    {
-        if (seqNoteV[4] >= 0) { sampler.noteOff (seqNoteV[4]); seqNoteV[4] = -1; }   // release any FREE-mode note
-        const int st4  = rollStepFor (4);
-        const int root = voiceSeq[4][st4].load();
-        if (root >= 0)
-        {
-            std::vector<int> notes;
-            if (sacMode == 1)                                   // AUTO: diatonic triad on the scale-locked root
-                notes = diatonicTriad (lockToScale (root));
-            else                                                // DB: root + generated/stacked extra notes
-            { notes.push_back (juce::jlimit (0, 127, lockToScale (root)));
-              for (int k = 0; k < kChordPoly; ++k) { const int e = sampleChordPoly[st4][k].load(); if (e >= 0) notes.push_back (juce::jlimit (0, 127, lockToScale (e))); } }
-            for (int h : seqSampleChord) sampler.noteOff (h); seqSampleChord.clear();
-            for (int nn : notes) { const int p = juce::jlimit (0, 127, nn + tOff); sampler.noteOn (p, sampleParams()); seqSampleChord.push_back (p); }
-            seqHoldV[4] = juce::jmax (1, voiceLen[4][st4].load());
-        }
-        else if (! seqSampleChord.empty() && --seqHoldV[4] <= 0)
-        { for (int h : seqSampleChord) sampler.noteOff (h); seqSampleChord.clear(); }
-    }
+    // SAMPLE voice (4): a melodic, single-note instrument - it generates and plays exactly like the
+    // melody voice (no chord mode of its own).
+    playVoice (4, [&] (int n, bool, bool) { sampler.noteOn (n, sampleParams()); }, [&] (int n) { sampler.noteOff (n); }, 0, true);
 
     // all 8 drum lanes: 0 Kick 1 Snare 2 MidTom 3 Rim 4 Clap 5 C.Hat 6 O.Hat 7 Cowbell
     static const char* laneOn[8]  = { "kick_on","snare_on","midtom_on","rim_on","clap_on","chat_on","ohat_on","cowbell_on" };
