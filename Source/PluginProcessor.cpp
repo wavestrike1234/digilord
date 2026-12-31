@@ -2283,7 +2283,11 @@ void DigilordAudioProcessor::triggerStep (int s)
     // otherwise target the new engine, which never received the note-on).
     for (int pp = 0; pp < 3; ++pp)
     { const int ty = partSynthType (pp); if (ty != partSynthPrev[pp]) { partAllOff (pp); partSynthPrev[pp] = ty; } }
-    const bool arpOn = getParam ("chords_arp") > 0.5f;
+    // Polyphony and the arpeggiator are POLY-only features. On a monophonic synth (MONO/TRANSISTOR)
+    // the chords part still generates the same progression, but the synth plays only the ROOT note
+    // of each chord, and the arp is off (even if ARP is toggled on).
+    const bool chordsPoly = (partSynthType (0) == 0);
+    const bool arpOn = getParam ("chords_arp") > 0.5f && chordsPoly;
     // Track the chord currently programmed in the sequence (triad + any stacked/DB notes), with its
     // hold length. This is both what plays directly (ARP off) and what the ARP arpeggiates (ARP on).
     bool chordJustTriggered = false;
@@ -2353,7 +2357,10 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (chordJustTriggered)
         {
             for (int h : seqChord0) { partNoteOff (0, h); emitMidi (2, h, false); } seqChord0.clear();
-            for (int ctn : seqChordNotes) { const int n = ctn + tOff + keyTrans; partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); seqChord0.push_back (n); }
+            if (chordsPoly)
+                for (int ctn : seqChordNotes) { const int n = ctn + tOff + keyTrans; partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); seqChord0.push_back (n); }
+            else if (! seqChordNotes.empty())   // monophonic synth: ROOT note only
+            { const int n = seqChordNotes[0] + tOff + keyTrans; partNoteOn (0, n, false, false, true, 0.0f); emitMidi (2, n, true); seqChord0.push_back (n); }
         }
         else if (seqChordNotes.empty() && ! seqChord0.empty())
         { for (int h : seqChord0) { partNoteOff (0, h); emitMidi (2, h, false); } seqChord0.clear(); }
@@ -2696,7 +2703,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     for (const auto meta : midi)
     {
         const auto m = meta.getMessage();
-        const bool arpOn = getParam ("chords_arp") > 0.5f;
+        const bool arpOn = getParam ("chords_arp") > 0.5f && partSynthType (0) == 0;   // ARP is POLY-only
         if (m.isNoteOn())
         {
             const int nn = m.getNoteNumber();
