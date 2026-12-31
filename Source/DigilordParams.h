@@ -362,6 +362,12 @@ namespace dlp
         { "melody_2_level", "Melody 2 Level", "Melody 2", "AMP", "LEVEL", Slider, -70.0f, 6.0f, 0.0f },
         { "melody_2_voice", "Melody 2 Voice", "Melody 2", "MISC", "VOICE", Choice, 0.0f, 1.0f, 1.0f },
         { "melody_2_engine", "Melody 2 Engine", "Melody 2", "MISC", "ENGINE", Button, 0.0f, 1.0f, 0.0f },   // 0 = SH (like Melody), 1 = TB (like Bass)
+        // PER-PART SYNTH TYPE: which engine plays each part's generated notes. 0 = POLY (Juno), 1 = MONO
+        // (SH-101), 2 = TRANSISTOR (TB-303). Defaults to each part's native synth.
+        { "chords_synth",   "Chords Synth",   "Chords",   "MISC", "SYNTH", Choice, 0.0f, 2.0f, 0.0f },   // POLY
+        { "bass_synth",     "Bass Synth",     "Bass",     "MISC", "SYNTH", Choice, 0.0f, 2.0f, 2.0f },   // TRANSISTOR
+        { "melody_synth",   "Melody Synth",   "Melody",   "MISC", "SYNTH", Choice, 0.0f, 2.0f, 1.0f },   // MONO
+        { "melody_2_synth", "Melody 2 Synth", "Melody 2", "MISC", "SYNTH", Choice, 0.0f, 2.0f, 1.0f },   // MONO
         { "melody_2_tb_cutoff", "Melody 2 TB Cutoff", "Melody 2", "FILTER", "CUTOFF", Knob, 0.0f, 1.0f, 0.83f },
         { "melody_2_tb_reso", "Melody 2 TB Reso", "Melody 2", "FILTER", "RESO", Knob, 0.0f, 1.0f, 0.83f },
         { "melody_2_tb_env_mod", "Melody 2 TB Env Mod", "Melody 2", "FILTER", "ENV MOD", Knob, 0.0f, 1.0f, 0.5f },
