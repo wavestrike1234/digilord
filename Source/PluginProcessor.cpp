@@ -2856,95 +2856,109 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
     { amtOut = juce::jlimit (0.0f, 1.0f, analogAmt + getParam (id)); driftOut = amtOut * analogWander * 45.0f; };
 
     // --- CHORDS voice -> Juno engine ---
-    dljuno::Params jp;
-    voiceAnalog ("chords_analog", jp.analogAmt, jp.analogDrift);
-    jp.range  = (int) std::round (getParam ("chords_range"));          // DCO RANGE 16'/8'/4'
-    jp.glide  = getParam ("chords_portamento");                        // PORTAMENTO time
-    jp.porta  = getParam ("chords_porta_on") > 0.5f || getParam ("chords_portamento") > 0.001f;  // PORTA ON, or just turn the knob up
-    jp.cutoff = 30.0f + getParam ("chords_vcf_freq") * 12000.0f;
-    jp.reso   = getParam ("chords_vcf_res");
-    jp.sub    = getParam ("chords_sub");
-    jp.saw    = getParam ("chords_saw");                                // DCO SAW level (was ignored)
-    jp.pulse  = getParam ("chords_pulse");
-    jp.pwm    = getParam ("chords_pwm");
-    jp.pwmMode= (int) std::round (getParam ("chords_pwm_mode"));        // 0 LFO, 1 MAN, 2 ENV
-    jp.noise  = getParam ("chords_noise");
-    jp.autoPan= getParam ("chords_autopan") / 10.0f;   // AUTOPAN 0..10 -> 0..1 per-voice stereo spread
-    jp.hpf    = getParam ("chords_hpf");
-    jp.hpfRes = getParam ("chords_hpf_res");                            // smooth HPF resonance
-    jp.drive  = getParam ("master_drive");
-    // MOD LFO -> DCO pitch / VCF
-    jp.lfoRate= getParam ("chords_lfo_rate");
-    jp.lfoWave= (int) std::round (getParam ("chords_lfo_wave"));
-    jp.dcoLfo = getParam ("chords_dco_lfo");                            // DCO LFO -> vibrato
-    jp.vcfLfo = getParam ("chords_vcf_lfo");                            // LFO -> cutoff
-    jp.vcfEnv = getParam ("chords_vcf_env");                            // ENV -> cutoff
-    jp.vcfKybd= getParam ("chords_vcf_kybd");                           // keyboard tracking
-    jp.envPol = getParam ("chords_env_polarity") > 0.5f;               // ENV polarity
-    jp.vcaMode= (int) std::round (getParam ("chords_vca_mode"));       // 0 ENV, 1 GATE (organ)
-    // Exponential ADSR time CONSTANTS (seconds), calibrated to the reference notes:
-    // decay D=50% -> ~0.34s tau (1% ~1.5s); release R=78% -> ~3.9s tau (1% ~18s)
-    { const float ca = getParam ("chords_attack"), cd = getParam ("chords_decay"), cr = getParam ("chords_release");
-      jp.atk = 0.0006f + ca * ca * 0.4f;
-      jp.dec = 0.004f  + cd * cd * 1.35f;
-      jp.sus = getParam ("chords_sustain");
-      jp.rel = 0.004f  + cr * cr * 6.4f; }
+    // POLY (Juno-60) params built from ANY part's "<pf>" namespace, so any part can drive a Juno voice.
+    auto fillJuno = [&] (const juce::String& pf) -> dljuno::Params
+    {
+        dljuno::Params j;
+        voiceAnalog ((pf + "analog").toRawUTF8(), j.analogAmt, j.analogDrift);
+        j.range  = (int) std::round (getParam ((pf + "range").toRawUTF8()));          // DCO RANGE 16'/8'/4'
+        j.glide  = getParam ((pf + "portamento").toRawUTF8());                        // PORTAMENTO time
+        j.porta  = getParam ((pf + "porta_on").toRawUTF8()) > 0.5f || getParam ((pf + "portamento").toRawUTF8()) > 0.001f;
+        j.cutoff = 30.0f + getParam ((pf + "vcf_freq").toRawUTF8()) * 12000.0f;
+        j.reso   = getParam ((pf + "vcf_res").toRawUTF8());
+        j.sub    = getParam ((pf + "sub").toRawUTF8());
+        j.saw    = getParam ((pf + "saw").toRawUTF8());
+        j.pulse  = getParam ((pf + "pulse").toRawUTF8());
+        j.pwm    = getParam ((pf + "pwm").toRawUTF8());
+        j.pwmMode= (int) std::round (getParam ((pf + "pwm_mode").toRawUTF8()));
+        j.noise  = getParam ((pf + "noise").toRawUTF8());
+        j.autoPan= getParam ((pf + "autopan").toRawUTF8()) / 10.0f;
+        j.hpf    = getParam ((pf + "hpf").toRawUTF8());
+        j.hpfRes = getParam ((pf + "hpf_res").toRawUTF8());
+        j.drive  = getParam ("master_drive");
+        j.lfoRate= getParam ((pf + "lfo_rate").toRawUTF8());
+        j.lfoWave= (int) std::round (getParam ((pf + "lfo_wave").toRawUTF8()));
+        j.dcoLfo = getParam ((pf + "dco_lfo").toRawUTF8());
+        j.vcfLfo = getParam ((pf + "vcf_lfo").toRawUTF8());
+        j.vcfEnv = getParam ((pf + "vcf_env").toRawUTF8());
+        j.vcfKybd= getParam ((pf + "vcf_kybd").toRawUTF8());
+        j.envPol = getParam ((pf + "env_polarity").toRawUTF8()) > 0.5f;
+        j.vcaMode= (int) std::round (getParam ((pf + "vca_mode").toRawUTF8()));
+        { const float ca = getParam ((pf + "attack").toRawUTF8()), cd = getParam ((pf + "decay").toRawUTF8()), cr = getParam ((pf + "release").toRawUTF8());
+          j.atk = 0.0006f + ca * ca * 0.4f;
+          j.dec = 0.004f  + cd * cd * 1.35f;
+          j.sus = getParam ((pf + "sustain").toRawUTF8());
+          j.rel = 0.004f  + cr * cr * 6.4f; }
+        return j;
+    };
+    dljuno::Params jp = fillJuno ("chords_");
 
     // --- MELODY voice -> SH-101 engine ---
-    dlsh101::Params sp;
-    voiceAnalog ("melody_analog", sp.analogAmt, sp.analogDrift);
-    // CUTOFF: 0..1 encoder -> 30 Hz..16 kHz exponentially (SH-101-style sweep, not linear/too fast)
-    sp.cutoff  = juce::jlimit (30.0f, 16000.0f, 30.0f * std::pow (16000.0f / 30.0f, getParam ("melody_cutoff")));
-    sp.reso    = getParam ("melody_reso");
-    sp.envAmt  = getParam ("melody_env");
-    sp.keyf    = getParam ("melody_keyf");
-    sp.saw     = getParam ("melody_saw");
-    sp.pulse   = getParam ("melody_pls");
-    sp.sub     = getParam ("melody_sub");
-    sp.noise   = getParam ("melody_noi");
-    sp.pw      = getParam ("melody_pw");
-    sp.pwm     = getParam ("melody_pwm");
-    sp.pwmSrc  = (int) std::round (getParam ("melody_pwmsrc"));
-    sp.subOct  = (int) std::round (getParam ("melody_suboct"));
-    sp.range   = (int) std::round (getParam ("melody_range"));
-    sp.atk     = getParam ("melody_a");     // raw 0..1 (SH-101 env scales internally)
-    sp.dec     = getParam ("melody_d");
-    sp.sus     = getParam ("melody_s");
-    sp.rel     = getParam ("melody_r");
-    sp.glide   = getParam ("melody_glide");
-    sp.lfoRate = getParam ("melody_rate");
-    sp.lfoWave = (int) std::round (getParam ("melody_lfo_wave"));
-    sp.mod     = getParam ("melody_vib");           // VIB: LFO -> pitch
-    sp.lfoVcf  = getParam ("melody_vcf_mod");       // VCF MOD: LFO -> cutoff
-    sp.lfoRetrig = getParam ("melody_lfo_clock") > 0.5f;   // FREE/RET
-    sp.lfoSync = getParam ("melody_lfo_sync")  > 0.5f;     // HZ/SYNC
-    sp.tempo   = (float) uiTempo.load();
-    sp.vca     = (int) std::round (getParam ("melody_vca"));        // 0 ENV, 1 GATE
-    sp.envTrig = (int) std::round (getParam ("melody_env_trig"));   // 0 GATE+TRIG, 1 GATE, 2 LFO
-    sp.tbMode  = getParam ("melody_tb_mode") > 0.5f;   // TB MODE: 303-style envelope + slide replaces the SH env/portamento
+    // MONO (SH-101) params built from ANY part's "<pf>" namespace.
+    auto fillSH = [&] (const juce::String& pf) -> dlsh101::Params
+    {
+        dlsh101::Params s;
+        voiceAnalog ((pf + "analog").toRawUTF8(), s.analogAmt, s.analogDrift);
+        s.cutoff  = juce::jlimit (30.0f, 16000.0f, 30.0f * std::pow (16000.0f / 30.0f, getParam ((pf + "cutoff").toRawUTF8())));
+        s.reso    = getParam ((pf + "reso").toRawUTF8());
+        s.envAmt  = getParam ((pf + "env").toRawUTF8());
+        s.keyf    = getParam ((pf + "keyf").toRawUTF8());
+        s.saw     = getParam ((pf + "saw").toRawUTF8());
+        s.pulse   = getParam ((pf + "pls").toRawUTF8());
+        s.sub     = getParam ((pf + "sub").toRawUTF8());
+        s.noise   = getParam ((pf + "noi").toRawUTF8());
+        s.pw      = getParam ((pf + "pw").toRawUTF8());
+        s.pwm     = getParam ((pf + "pwm").toRawUTF8());
+        s.pwmSrc  = (int) std::round (getParam ((pf + "pwmsrc").toRawUTF8()));
+        s.subOct  = (int) std::round (getParam ((pf + "suboct").toRawUTF8()));
+        s.range   = (int) std::round (getParam ((pf + "range").toRawUTF8()));
+        s.atk     = getParam ((pf + "a").toRawUTF8());
+        s.dec     = getParam ((pf + "d").toRawUTF8());
+        s.sus     = getParam ((pf + "s").toRawUTF8());
+        s.rel     = getParam ((pf + "r").toRawUTF8());
+        s.glide   = getParam ((pf + "glide").toRawUTF8());
+        s.lfoRate = getParam ((pf + "rate").toRawUTF8());
+        s.lfoWave = (int) std::round (getParam ((pf + "lfo_wave").toRawUTF8()));
+        s.mod     = getParam ((pf + "vib").toRawUTF8());
+        s.lfoVcf  = getParam ((pf + "vcf_mod").toRawUTF8());
+        s.lfoRetrig = getParam ((pf + "lfo_clock").toRawUTF8()) > 0.5f;
+        s.lfoSync = getParam ((pf + "lfo_sync").toRawUTF8())  > 0.5f;
+        s.tempo   = (float) uiTempo.load();
+        s.vca     = (int) std::round (getParam ((pf + "vca").toRawUTF8()));
+        s.envTrig = (int) std::round (getParam ((pf + "env_trig").toRawUTF8()));
+        s.tbMode  = getParam ((pf + "tb_mode").toRawUTF8()) > 0.5f;
+        return s;
+    };
+    dlsh101::Params sp = fillSH ("melody_");
 
     // --- BASS voice -> TB-303 engine ---
-    dltb303::Params bp;
-    voiceAnalog ("bass_analog", bp.analogAmt, bp.analogDrift);
-    bp.cutoff = getParam ("bass_cutoff");
-    bp.reso   = getParam ("bass_reso");
-    bp.envMod = getParam ("bass_env_mod");
-    bp.decay  = getParam ("bass_decay");
-    bp.accent = getParam ("bass_accent");
-    bp.drive  = getParam ("bass_drive");
-    bp.slideMs= getParam ("bass_slide");
-    bp.wave   = (int) std::round (getParam ("bass_wave"));
-    bp.osc2   = getParam ("bass_osc2_pitch");
-    bp.osc2on = getParam ("bass_osc") > 0.5f;              // OSC2 enable
-    bp.pano   = getParam ("bass_pano");                     // PANO (osc1 L / osc2 R spread)
-    bp.rr     = getParam ("bass_rr") > 0.5f;               // RR round-robin stereo
-    bp.overdrive = getParam ("bass_overdrive");
-    bp.mod    = (int) std::round (getParam ("bass_mod"));   // 0 calibrated 303, 1 MOD
-    bp.lfo1Rate  = getParam ("bass_lfo1_rate");             // MOD LFO1 -> filter cutoff
-    bp.lfo1Amt   = getParam ("bass_lfo1_amt");
-    bp.lfo1Shape = (int) std::round (getParam ("bass_lfo1_sandh"));   // 0 sine / 1 S&H
-    bp.lfo2Rate  = getParam ("bass_lfo2_rate");             // MOD LFO2 -> resonance
-    bp.lfo2Amt   = getParam ("bass_lfo2_amt");
+    // TRANSISTOR (TB-303) params built from ANY part's "<pf>" namespace.
+    auto fillTB = [&] (const juce::String& pf) -> dltb303::Params
+    {
+        dltb303::Params b;
+        voiceAnalog ((pf + "analog").toRawUTF8(), b.analogAmt, b.analogDrift);
+        b.cutoff = getParam ((pf + "cutoff").toRawUTF8());
+        b.reso   = getParam ((pf + "reso").toRawUTF8());
+        b.envMod = getParam ((pf + "env_mod").toRawUTF8());
+        b.decay  = getParam ((pf + "decay").toRawUTF8());
+        b.accent = getParam ((pf + "accent").toRawUTF8());
+        b.drive  = getParam ((pf + "drive").toRawUTF8());
+        b.slideMs= getParam ((pf + "slide").toRawUTF8());
+        b.wave   = (int) std::round (getParam ((pf + "wave").toRawUTF8()));
+        b.osc2   = getParam ((pf + "osc2_pitch").toRawUTF8());
+        b.osc2on = getParam ((pf + "osc").toRawUTF8()) > 0.5f;
+        b.pano   = getParam ((pf + "pano").toRawUTF8());
+        b.rr     = getParam ((pf + "rr").toRawUTF8()) > 0.5f;
+        b.overdrive = getParam ((pf + "overdrive").toRawUTF8());
+        b.mod    = (int) std::round (getParam ((pf + "mod").toRawUTF8()));
+        b.lfo1Rate  = getParam ((pf + "lfo1_rate").toRawUTF8());
+        b.lfo1Amt   = getParam ((pf + "lfo1_amt").toRawUTF8());
+        b.lfo1Shape = (int) std::round (getParam ((pf + "lfo1_sandh").toRawUTF8()));
+        b.lfo2Rate  = getParam ((pf + "lfo2_rate").toRawUTF8());
+        b.lfo2Amt   = getParam ((pf + "lfo2_amt").toRawUTF8());
+        return b;
+    };
+    dltb303::Params bp = fillTB ("bass_");
 
     // --- MELODY 2 voice -> polyphonic SH-101 engine (same voice as MELODY, poly) ---
     dlsh101poly::Params jp2;
