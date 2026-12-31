@@ -2390,9 +2390,15 @@ void DigilordAudioProcessor::triggerStep (int s)
             offFn (seqNoteV[v]); emitMidi (v + 2, seqNoteV[v], false); seqNoteV[v] = -1;
         }
     };
-    // BASS: periodic OCT JUMP (+1/+2 oct every N triggers) + SUSTAIN steps (hold until next note)
+    // BASS: periodic OCT JUMP (+1/+2 oct every N triggers) + SUSTAIN steps (hold until next note).
+    // These are per-SYNTH features: OCT JUMP exists on MONO + TRANSISTOR, SUSTAIN only on
+    // TRANSISTOR. If the part is on a synth that doesn't have the feature, it doesn't happen -
+    // e.g. switch the bass to POLY and the octave jump / sustain simply stop.
     int  bassExtra = 0; bool bassSustain = false;
     {
+        const int  bassEng    = partSynthType (1);                   // 0 POLY, 1 MONO, 2 TRANSISTOR
+        const bool hasOctJump = (bassEng != 0);                      // POLY has no OCT JUMP
+        const bool hasSustain = (bassEng == 2);                      // only TRANSISTOR sustains
         const int boj      = (int) std::round (getParam ("bass_oct_jump"));                      // 0 off, 1, 2
         const int bojEvery = juce::jmax (1, (int) std::round (getParam ("bass_oct_jump_every")));
         const int bsEvery  = juce::jmax (1, (int) std::round (getParam ("bass_sustain_every")));
@@ -2400,8 +2406,8 @@ void DigilordAudioProcessor::triggerStep (int s)
         if (voiceSeq[1][rollStepFor (1)].load() >= 0)                                            // a bass note triggers this step
         {
             ++bassOctCount;
-            if (boj > 0 && (bassOctCount % bojEvery) == 0) bassExtra += 12 * boj;
-            if (bsOn        && (bassOctCount % bsEvery)  == 0) bassSustain = true;
+            if (hasOctJump && boj > 0 && (bassOctCount % bojEvery) == 0) bassExtra += 12 * boj;
+            if (hasSustain && bsOn    && (bassOctCount % bsEvery)  == 0) bassSustain = true;
         }
     }
     playVoice (1, [&] (int n, bool slide, bool accent)
@@ -2417,15 +2423,19 @@ void DigilordAudioProcessor::triggerStep (int s)
         const float gateSamples = (slidFrom || bassSustain) ? 0.0f : ((float) len - 0.5f) * (float) stepSamples;
         partNoteOn (1, n, accent, slide, bassSustain, gateSamples);
     }, [&] (int n) { partNoteOff (1, n); }, bassExtra);
-    // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (randomly +/-1 or +/-2 oct every N)
+    // MELODY: fixed TRANSPOSE (-12/0/+12) + periodic OCT JUMP (randomly +/-1 or +/-2 oct every N).
+    // OCT JUMP is a per-synth feature (MONO + TRANSISTOR have it, POLY does not), so it only
+    // happens when the melody is on a synth that has it. TRANSPOSE is a plain pitch offset and
+    // always applies.
     int melExtra = ((int) std::round (getParam ("melody_transpose")) - 1) * 12;
     {
+        const bool hasOctJump = (partSynthType (2) != 0);                        // POLY has no OCT JUMP
         const int moj = (int) std::round (getParam ("melody_oct_jump"));          // 0 off, 1 (+/-1), 2 (+/-2)
         const int every = juce::jmax (1, (int) std::round (getParam ("melody_oct_jump_every")));
         if (voiceSeq[2][rollStepFor (2)].load() >= 0)                             // a melody note triggers this step
         {
             ++melOctCount;
-            if (moj > 0 && (melOctCount % every) == 0)
+            if (hasOctJump && moj > 0 && (melOctCount % every) == 0)
                 melExtra += 12 * moj * (rng.nextBool() ? 1 : -1);                 // random jump up OR down
         }
     }
