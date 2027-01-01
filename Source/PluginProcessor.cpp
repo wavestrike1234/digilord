@@ -3007,6 +3007,7 @@ void DigilordAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
         j.hpfRes = getParam ((pf + "hpf_res").toRawUTF8());
         j.drive  = getParam ("master_drive");
         j.lfoRate= getParam ((pf + "lfo_rate").toRawUTF8());
+        j.lfoDelay= getParam ((pf + "lfo_delay").toRawUTF8());
         j.lfoWave= (int) std::round (getParam ((pf + "lfo_wave").toRawUTF8()));
         j.dcoLfo = getParam ((pf + "dco_lfo").toRawUTF8());
         j.vcfLfo = getParam ((pf + "vcf_lfo").toRawUTF8());

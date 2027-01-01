@@ -36,6 +36,7 @@ namespace dljuno
         bool  porta = false;      // PORTA ON: glide between notes
         float saw = 0.8f;         // DCO SAW level (0..1)
         float lfoRate = 0.5f;     // LFO RATE (0..1 -> ~0.1..9 Hz)
+        float lfoDelay = 0.0f;    // LFO DELAY: fade the LFO depth in over 0..~4 s after playing starts
         int   lfoWave = 0;        // LFO WAVE: 0 tri, 1 saw-down, 2 square, 3 S&H
         float dcoLfo = 0.0f;      // DCO LFO -> pitch (vibrato) depth
         int   pwmMode = 1;        // PWM MODE: 0 = LFO, 1 = MANUAL, 2 = ENV
@@ -215,6 +216,7 @@ namespace dljuno
         float hpLp = 0.0f, hp1x = 0.0f, hp1y = 0.0f, hp2x = 0.0f, hp2y = 0.0f;  // output HPF state
         // global DCO/VCF LFO + smoothed filter frequencies (so sweeps are smooth, not stepped)
         double lfoPhase = 0.0; float lfoSh = 0.0f;
+        double lfoEnvT = 1.0e9; bool lfoWasActive = false;   // LFO DELAY fade-in: time since playing (re)started
         float  cutSm = 1000.0f, hpfSm = 30.0f;
         juce::Random lfoRng;                            // S&H LFO source
         double engLastFreq = 0.0;                       // last-played pitch, for PORTAMENTO glide seeding
@@ -294,6 +296,12 @@ namespace dljuno
             // LFO rate (0..1 -> ~0.1..9 Hz); per-sample smoothing coefficients for the filters
             const float  lfoHz   = 0.1f + p.lfoRate * p.lfoRate * 9.0f;
             const double lfoInc  = (double) lfoHz / sr;
+            // LFO DELAY: restart a fade-in each time playing begins after silence, then ramp the LFO
+            // depth from 0 to full over lfoDelay^2 * 4 s (0 = instant / disabled).
+            const double lfoDelaySec = (double) p.lfoDelay * p.lfoDelay * 4.0;
+            { bool anyActive = false; for (auto& v : voices) if (v.active) { anyActive = true; break; }
+              if (anyActive && ! lfoWasActive) lfoEnvT = 0.0;     // phrase start -> begin the fade
+              lfoWasActive = anyActive; }
             const float  cutCoef = 1.0f - std::exp (-1.0f / (0.006f * (float) sr));   // ~6 ms VCF glide
             const float  hpCoef  = 1.0f - std::exp (-1.0f / (0.006f * (float) sr));   // ~6 ms HPF glide
             // smooth, resonant output HPF (continuous, not the old 4-position step)
@@ -309,6 +317,10 @@ namespace dljuno
                 else                     lv = 1.0f - 4.0f * std::abs ((float) lfoPhase - 0.5f);  // triangle
                 lfoPhase += lfoInc;
                 if (lfoPhase >= 1.0) { lfoPhase -= 1.0; lfoSh = lfoRng.nextFloat() * 2.0f - 1.0f; }
+
+                // LFO DELAY fade-in: scale the whole LFO depth by a 0->1 ramp (DCO, VCF and PWM follow)
+                if (lfoDelaySec > 1.0e-4)
+                { lv *= (float) juce::jlimit (0.0, 1.0, lfoEnvT / lfoDelaySec); lfoEnvT += 1.0 / sr; }
 
                 // ---- smoothed VCF base cutoff (+ VCF LFO, shared by all voices) ----
                 cutSm += (juce::jlimit (30.0f, 16000.0f, p.cutoff) - cutSm) * cutCoef;
