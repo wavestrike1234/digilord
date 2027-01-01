@@ -487,6 +487,7 @@ private:
     juce::Rectangle<int> rDjEqScreen;   // the OLED display sub-rect within the DJ EQ box
     int lastKeyScaleShown = -99999;    // repaint the readout only when the detected key/scale changes
     int lastChordMode = -1;            // repaint the CHORD MODE readout only on change
+    int lastDetKey = -999, lastDetScale = -999;   // move KEY/SCALE to the melody only when detection CHANGES
     int lastSampleEdit = -1;           // repaint the SAMPLE EDIT waveform markers only on change
     int lastSmpDiv = -1;               // repaint the SMP grid/pads when DIV (slice count) changes
     int lastChordsLfoSync = -1, lastDelaySync = -1;   // refresh rate readouts when SYNC toggles

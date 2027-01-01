@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.454  2027-01-01"
+#define DL_BUILD "v10.455  2027-01-01"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -4376,7 +4376,21 @@ void DigilordAudioProcessorEditor::filesDropped (const juce::StringArray& fs, in
     if ((fs[0].endsWithIgnoreCase (".mid") || fs[0].endsWithIgnoreCase (".midi"))
         && ! songView() && ! rRollGrid.isEmpty() && rRollGrid.contains (p))
     {
-        if (proc.loadMidiToVoice (juce::File (fs[0]), activeVoice)) { resized(); repaintDesign (rRollGrid); }
+        if (proc.loadMidiToVoice (juce::File (fs[0]), activeVoice))
+        {
+            // The dropped MIDI dictates the key: detect its key+scale and move the KEY (C-centred) and
+            // SCALE readouts to it. The dropped notes themselves are left verbatim; setting the knob to the
+            // detected key means the live transpose is 0, so they play exactly as dropped.
+            proc.updateKeyDetection();
+            const int dk = proc.detectedKey.load(), ds = proc.detectedScale.load();
+            if (dk >= 0 && ds >= 0)
+            {
+                const int signedK = (dk <= 6) ? dk : dk - 12;             // C-centred: B->-1, D->+2, F#->+6
+                if (auto* pk = proc.apvts.getParameter ("master_key"))   pk->setValueNotifyingHost (pk->convertTo0to1 ((float) signedK));
+                if (auto* ps = proc.apvts.getParameter ("master_scale")) ps->setValueNotifyingHost (ps->convertTo0to1 ((float) ds));
+            }
+            resized(); repaintDesign (rRollGrid);
+        }
         return;
     }
     // SAMPLE instrument: a drop ANYWHERE on the piano roll loads the player (no drop-zone strip)
@@ -5374,23 +5388,20 @@ void DigilordAudioProcessorEditor::timerCallback()
           base = juce::jlimit (0, 127 - kRollLanes, base);
           if (base != rollViewBase[av]) { rollViewBase[av] = base; repaintDesign (rRollGrid); }
       } }
-    // KEY DETECTION -> MASTER: the key is detected from the MELODY track (see updateKeyDetection).
-    // While key-lock is OFF, mirror that detected key+scale into the MASTER key/scale so the master
-    // section reads (e.g.) C MAJOR as you define the melody; then the user flips key-lock ON (freezing
-    // it) and GENERATE lays bass / chords / etc. to fit. Because detection follows only the melody,
-    // switching INST SEL to another instrument does NOT change the key.
-    if (proc.apvts.getRawParameterValue ("master_lock")->load() < 0.5f)
+    // KEY DETECTION -> MASTER: the key is detected from the MELODY track (see updateKeyDetection). When
+    // that detected key/scale CHANGES (you drew, recorded or dropped a new melody), move the KEY
+    // (C-centred) + SCALE readouts to it - in ANY lock state, so "the key and scale read out what I
+    // played in". It only follows on a CHANGE, so turning the KEY knob by hand is not fought (the detected
+    // key stays put, so the turn becomes a live transpose instead of snapping back).
     {
         const int dk = proc.detectedKey.load();
         const int ds = proc.detectedScale.load();
-        if (dk >= 0 && ds >= 0)
+        if (dk >= 0 && ds >= 0 && (dk != lastDetKey || ds != lastDetScale))
         {
-            if (auto* pk = proc.apvts.getParameter ("master_key"))
-                if ((int) std::round (proc.apvts.getRawParameterValue ("master_key")->load()) != dk)
-                    pk->setValueNotifyingHost (pk->convertTo0to1 ((float) dk));
-            if (auto* ps = proc.apvts.getParameter ("master_scale"))
-                if ((int) std::round (proc.apvts.getRawParameterValue ("master_scale")->load()) != ds)
-                    ps->setValueNotifyingHost (ps->convertTo0to1 ((float) ds));
+            lastDetKey = dk; lastDetScale = ds;
+            const int signedK = (dk <= 6) ? dk : dk - 12;               // C-centred signed key (B->-1, D->+2)
+            if (auto* pk = proc.apvts.getParameter ("master_key"))   pk->setValueNotifyingHost (pk->convertTo0to1 ((float) signedK));
+            if (auto* ps = proc.apvts.getParameter ("master_scale")) ps->setValueNotifyingHost (ps->convertTo0to1 ((float) ds));
         }
     }
     // keep the CHORD MODE readout live

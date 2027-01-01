@@ -103,17 +103,18 @@ public:
     std::atomic<int>   detectedKey   { -1 };    // -1 = not enough notes, fall back to the master knobs
     std::atomic<int>   detectedScale { -1 };
     void updateKeyDetection();
-    // The MASTER KEY knob is a signed master TRANSPOSE (-12..+12 semitones, C at centre), not a key
-    // selector. So generation + scale-locking always root at C; the knob's transpose is added LIVE at
-    // playback (keyTranspose below), which is why turning it is heard immediately and the scale shape
-    // is preserved (C minor -> C# minor -> D minor ...). LOCK off -> the key detected from the notes.
-    int  effectiveKey()   const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return 0;   // locked: generate in C, transpose live
-                                  int d = detectedKey.load();   return d >= 0 ? d : 0; }
-    // live master transpose in semitones, added to every melodic note at playback (0 when unlocked -
-    // the detected key is already baked into generation via effectiveKey()).
-    int  keyTranspose()   const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f)
-                                      return juce::jlimit (-12, 12, (int) std::round (apvts.getRawParameterValue ("master_key")->load()));
-                                  return 0; }
+    // KEY SYSTEM. The MELODY defines the key: it is detected from the played/dropped notes and shown on
+    // the KEY (C-centred) and SCALE readouts. Played notes are NEVER force-snapped - they are heard
+    // verbatim. Generated parts are GENERATED in that key (effectiveKey/effectiveScale are their root),
+    // so they conform without any playback snapping. The KEY knob also transposes: when it is turned away
+    // from the detected key, keyTranspose() is the (minimal, in-scale) amount every note is shifted live.
+    // The KEY knob value is a signed offset from C (0=C, -1=B, +2=D ...); its pitch class is the target key.
+    int  masterKeyRoot()  const { return ((((int) std::round (apvts.getRawParameterValue ("master_key")->load())) % 12) + 12) % 12; }
+    // the key the stored notes are actually in (the melody's detected key, else the manual KEY setting)
+    int  effectiveKey()   const { int d = detectedKey.load(); return d >= 0 ? d : masterKeyRoot(); }
+    // live transpose = how far the KEY knob is set from that native key; 0 when it sits on the detected
+    // key (the default after a drop/record), so notes play verbatim. Minimal direction (+/-6 semitones).
+    int  keyTranspose()   const { int t = ((masterKeyRoot() - effectiveKey()) % 12 + 12) % 12; return t > 6 ? t - 12 : t; }
     int  effectiveScale() const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load()));
                                   int d = detectedScale.load(); return d >= 0 ? d : juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load())); }
     // live-record note tracking (to capture sustained length on note-off)

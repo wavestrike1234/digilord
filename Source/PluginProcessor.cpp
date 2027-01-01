@@ -2382,7 +2382,10 @@ void DigilordAudioProcessor::triggerStep (int s)
             // melodic voices snap to key FIRST, then the TRANSPOSE adds a raw chromatic
             // semitone shift on top (so a +5 transpose really moves up 5, not snapped away);
             // `extra` is a per-voice chromatic offset (MELODY transpose + octave jump)
-            const int nn = ((v == 4) ? (raw + tOff + keyTrans) : (lockToScale (raw) + tOff + keyTrans)) + extra;
+            // The MELODY track (voice 2) is heard VERBATIM - it defines the key and is never forced. Every
+            // other track is force-snapped to the key/scale (lockToScale is a no-op when KEY LOCK is off,
+            // so with lock off nothing is forced). Then song transpose + live KEY transpose on top.
+            const int nn = ((v == 2) ? raw : lockToScale (raw)) + tOff + keyTrans + extra;
             // SLIDE: an earlier note whose length reaches over this step overlaps it -> legato glide.
             // Hold the previous note open (no noteOff) so the slide is heard (like the Max roll).
             bool slide = false;
