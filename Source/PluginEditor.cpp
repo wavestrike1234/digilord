@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.455  2027-01-01"
+#define DL_BUILD "v10.456  2027-01-01"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -5028,11 +5028,25 @@ void DigilordAudioProcessorEditor::mouseDown (const juce::MouseEvent& e)
             const int   av   = juce::jlimit (0, 4, activeVoice);
             const int   idx  = rollPageOffset() + step;
             const bool  shift = e.mods.isShiftDown();
-            int onsetAt = -1;                                        // onset step of any note covering this column
+            const int clickedPitch = rollNoteAtY (p.y);              // the pitch ROW the click landed on
+            int onsetAt = -1;                                        // onset step of a note actually under the cursor
             if (step >= 0 && step < kSteps)
                 for (int kk = idx; kk >= juce::jmax (0, idx - DigilordAudioProcessor::kRollSteps + 1); --kk)
                     if (proc.voiceSeq[av][kk].load() >= 0)
-                    { if (kk + juce::jmax (1, proc.voiceLen[av][kk].load()) > idx) onsetAt = kk; break; }
+                    {
+                        if (kk + juce::jmax (1, proc.voiceLen[av][kk].load()) > idx)   // a note's span covers this column
+                        {
+                            // Require the click to be ON the note's row (its pitch, or - for the chords
+                            // voice - a stacked chord tone). Clicking empty space above/below a note in
+                            // the same column must NOT select it; only a click on a note, or a marquee, does.
+                            bool onRow = (proc.voiceSeq[av][kk].load() == clickedPitch);
+                            if (! onRow && av == 0)
+                                for (int c = 0; c < DigilordAudioProcessor::kChordPoly; ++c)
+                                    if (proc.chordPoly[kk][c].load() == clickedPitch) { onRow = true; break; }
+                            if (onRow) onsetAt = kk;
+                        }
+                        break;
+                    }
             if (onsetAt >= 0)                                        // clicked a note -> select its step
             {
                 if (! shift) rollSel.clear();
