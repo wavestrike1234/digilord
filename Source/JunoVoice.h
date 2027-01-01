@@ -309,12 +309,12 @@ namespace dljuno
 
             for (int i = 0; i < n; ++i)
             {
-                // ---- global LFO (0 tri, 1 saw-down, 2 square, 3 S&H) ----
+                // ---- global LFO, matching the UI labels TRI / SQR / RND / NOI ----
                 float lv;
-                if      (p.lfoWave == 1) lv = 1.0f - 2.0f * (float) lfoPhase;              // saw down
-                else if (p.lfoWave == 2) lv = (lfoPhase < 0.5) ? 1.0f : -1.0f;             // square
-                else if (p.lfoWave == 3) lv = lfoSh;                                        // sample & hold
-                else                     lv = 1.0f - 4.0f * std::abs ((float) lfoPhase - 0.5f);  // triangle
+                if      (p.lfoWave == 1) lv = (lfoPhase < 0.5) ? 1.0f : -1.0f;             // SQR  square
+                else if (p.lfoWave == 2) lv = lfoSh;                                        // RND  stepped random (S&H at LFO rate)
+                else if (p.lfoWave == 3) lv = lfoRng.nextFloat() * 2.0f - 1.0f;             // NOI  per-sample white noise
+                else                     lv = 1.0f - 4.0f * std::abs ((float) lfoPhase - 0.5f);  // TRI triangle
                 lfoPhase += lfoInc;
                 if (lfoPhase >= 1.0) { lfoPhase -= 1.0; lfoSh = lfoRng.nextFloat() * 2.0f - 1.0f; }
 
