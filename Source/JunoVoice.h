@@ -216,7 +216,7 @@ namespace dljuno
         float hpLp = 0.0f, hp1x = 0.0f, hp1y = 0.0f, hp2x = 0.0f, hp2y = 0.0f;  // output HPF state
         // global DCO/VCF LFO + smoothed filter frequencies (so sweeps are smooth, not stepped)
         double lfoPhase = 0.0; float lfoSh = 0.0f;
-        double lfoEnvT = 1.0e9; bool lfoWasActive = false;   // LFO DELAY fade-in: time since playing (re)started
+        double lfoEnvT = 1.0e9; double lfoSilenceT = 1.0e9;   // LFO DELAY fade-in timer + time the synth has been silent
         float  cutSm = 1000.0f, hpfSm = 30.0f;
         juce::Random lfoRng;                            // S&H LFO source
         double engLastFreq = 0.0;                       // last-played pitch, for PORTAMENTO glide seeding
@@ -299,9 +299,14 @@ namespace dljuno
             // LFO DELAY: restart a fade-in each time playing begins after silence, then ramp the LFO
             // depth from 0 to full over lfoDelay^2 * 4 s (0 = instant / disabled).
             const double lfoDelaySec = (double) p.lfoDelay * p.lfoDelay * 4.0;
+            // Restart the fade only when a note begins after a REAL silence (a new phrase). During
+            // continuous playing the timer keeps accumulating through the brief gaps between chords, so
+            // the LFO can take the full delay time (up to ~4 s) to swell in - it no longer re-zeros every
+            // chord (which capped the delay at a fraction of a second).
             { bool anyActive = false; for (auto& v : voices) if (v.active) { anyActive = true; break; }
-              if (anyActive && ! lfoWasActive) lfoEnvT = 0.0;     // phrase start -> begin the fade
-              lfoWasActive = anyActive; }
+              const double blockSec = (double) n / sr;
+              if (anyActive) { if (lfoSilenceT > 0.3) lfoEnvT = 0.0; lfoSilenceT = 0.0; }
+              else            lfoSilenceT += blockSec; }
             const float  cutCoef = 1.0f - std::exp (-1.0f / (0.006f * (float) sr));   // ~6 ms VCF glide
             const float  hpCoef  = 1.0f - std::exp (-1.0f / (0.006f * (float) sr));   // ~6 ms HPF glide
             // smooth, resonant output HPF (continuous, not the old 4-position step)

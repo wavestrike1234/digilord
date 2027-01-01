@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.453  2027-01-01"
+#define DL_BUILD "v10.454  2027-01-01"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -1475,18 +1475,25 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
           return d[juce::jlimit (0, 13, (int) std::round (v))]; };
         c.slider.updateText();
     }
-    // CHORDS LFO RATE: clock division when SYNC is on, otherwise integer Hz
-    if (juce::String (dlp::PARAMS[c.def].id) == "chords_lfo_rate")
+    // POLY (Juno) LFO RATE: clock division when SYNC is on, otherwise Hz. The Hz readout MUST match the
+    // engine's mapping (0.1 + v^2*9, i.e. 0.1..9.1 Hz) and show decimals below 1 Hz - the old readout used
+    // a different curve AND rounded to whole Hz, so it printed "0 Hz" across the lower half of the knob.
     {
-        c.slider.textFromValueFunction = [this] (double v) -> juce::String
+        const juce::String rid = dlp::PARAMS[c.def].id;
+        if (rid == "chords_lfo_rate" || rid == "bass_poly_lfo_rate"
+            || rid == "melody_poly_lfo_rate" || rid == "melody_2_poly_lfo_rate")
         {
-            if (proc.getParam ("chords_lfo_sync") > 0.5f)
-            { static const char* d[6] = { "1/16","1/8","1/8.","1/4","1/2","1 bar" };
-              return d[juce::jlimit (0, 5, (int) std::round (v * 5.0))]; }
-            const int hz = juce::jlimit (0, 30, (int) std::round (0.1 * std::pow (300.0, v)));   // ~0..30 Hz
-            return juce::String (hz) + " Hz";
-        };
-        c.slider.updateText();
+            const juce::String syncId = rid.replace ("_lfo_rate", "_lfo_sync");
+            c.slider.textFromValueFunction = [this, syncId] (double v) -> juce::String
+            {
+                if (proc.getParam (syncId.toRawUTF8()) > 0.5f)
+                { static const char* d[6] = { "1/16","1/8","1/8.","1/4","1/2","1 bar" };
+                  return d[juce::jlimit (0, 5, (int) std::round (v * 5.0))]; }
+                const float hz = 0.1f + (float) v * (float) v * 9.0f;     // exactly the engine's LFO rate
+                return juce::String (hz, hz < 1.0f ? 2 : 1) + " Hz";
+            };
+            c.slider.updateText();
+        }
     }
     // BREAKDOWN: SAVE SELECT (xfade_slot) and XFADE (xfade) read 1-4 (the 4 scene memories)
     if (juce::String (dlp::PARAMS[c.def].id) == "xfade_slot")
