@@ -2,10 +2,10 @@
 #include <cstring>
 
 // ============================================================================
-// STYLE PROFILE  -  the "learn from submitted songs" model, baked into the plugin.
+// STYLE PROFILE  -  a compact, KEY-RELATIVE statistical style model baked into the plugin.
 //
-// A corpus of MIDI songs (supplied offline, never shipped as audio and never
-// replayed) is analysed into a compact, KEY-RELATIVE statistical profile:
+// The shipped profile below is a generic MUSIC-THEORY default (scale/chord-tone
+// weighted) - it is NOT derived from any songs. It holds a KEY-RELATIVE profile:
 //   * deg[12]        - how likely each semitone-from-root is (pitch histogram)
 //   * trans[12][12]  - first-order note transitions (which note follows which)
 //   * onset[16]      - onset density per 16th position in a bar (rhythm feel)

@@ -91,8 +91,7 @@ namespace dlchordmarkov
                 }
             };
 
-            // existing baked corpus at full weight, then the uploaded chords database blended in at
-            // 50% influence (its total statistical mass = 0.5x the existing corpus's).
+            // in-house chord corpus at full weight. (The former uploaded-chords source is now empty.)
             auto countChords = [] (const auto& pl) { size_t c = 0; for (auto& p : pl) c += p.size(); return c; };
             ingest (dlchorddb::kProgs, 1.0);
             const double oldMass = (double) countChords (dlchorddb::kProgs);

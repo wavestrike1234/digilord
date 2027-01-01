@@ -1,5 +1,5 @@
 #pragma once
-// BassMarkov - generate basslines that stay in the style of the bass MIDI database instead of
+// BassMarkov - generate basslines that stay in the style of the in-house bass corpus instead of
 // wandering. Lessons applied (for a small, consistent, loop-based corpus):
 //   * NO PITCH DRIFT: pitch is stored ABSOLUTELY as an offset (scale-degree + octave) from the song
 //     root, never as a cumulative interval - so the line can't random-walk out of key.

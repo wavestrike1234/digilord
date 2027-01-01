@@ -175,7 +175,7 @@ namespace dlmelodymarkov
     // Generate a NEW melodic line whose RHYTHM is the EXACT onset pattern + durations of ONE randomly
     // chosen corpus melody (same file for the whole line, picked fresh each call), laid out from step 0.
     // PITCHES still come from the 3-file phrase mosaic, so the tune is new but the groove traces back to
-    // a single submitted melody. `srcFile` returns which corpus file (index) the rhythm came from, -1 none.
+    // a single corpus melody. `srcFile` returns which corpus file (index) the rhythm came from, -1 none.
     inline std::vector<Note> generateOneRhythm (juce::Random& rng, int vlen, int& srcFile)
     {
         const Model& m = model();
