@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.446  2026-12-31"
+#define DL_BUILD "v10.447  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -1370,7 +1370,13 @@ void DigilordAudioProcessorEditor::placeKnob (Ctl& c, juce::Rectangle<int> cell,
     {
         c.slider.textFromValueFunction = [] (double v) -> juce::String
         { static const char* n[12] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
-          return n[juce::jlimit (0, 11, (int) std::round (v))]; };
+          const int t = juce::jlimit (-12, 12, (int) std::round (v));   // signed transpose, C centred
+          const int pc = ((t % 12) + 12) % 12;
+          const int oc = (int) std::floor (t / 12.0);
+          juce::String s = n[pc];
+          if (oc > 0) s += " +" + juce::String (oc);
+          else if (oc < 0) s += " " + juce::String (oc);
+          return s; };
         c.slider.updateText();
     }
     if (juce::String (dlp::PARAMS[c.def].id) == "master_scale")
