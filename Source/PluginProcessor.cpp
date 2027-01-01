@@ -1541,7 +1541,7 @@ void DigilordAudioProcessor::generateNotes()
     uiVoiceKill[gv].store (true);   // audio thread: stop any hanging notes on this voice before the new pattern plays
     const bool chords = (gv == 0);
     // base octave per voice so notes land in that voice's roll window (bass sits lower)
-    static const int gbase[5] = { 48, 36, 48, 48, 48 };
+    static const int gbase[5] = { 48, 36, 60, 48, 48 };   // MELODY (index 2) anchored an octave up (C3) - C2 was too low for a lead
     static const char* gStId[5] = { "chords_steps","bass_steps","melody_steps","melody_2_steps","sample_steps" };
     const int vlen = juce::jlimit (1, kRollSteps, (int) std::round (getParam (gStId[gv])));
 
