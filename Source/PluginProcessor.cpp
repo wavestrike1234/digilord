@@ -1463,15 +1463,37 @@ bool DigilordAudioProcessor::loadMidiToVoice (const juce::File& f, int voice)
     const double ppq = tf > 0 ? (double) tf : 96.0;          // ticks per quarter note
     const double stepTicks = ppq / 4.0;                       // one 16th-note step
 
-    // first viable track (has at least one note-on)
+    // Pick the most VIABLE track for the 64-step window: the one with the MOST note-ons that actually
+    // fall inside steps [0, kRollSteps). A multi-track file - e.g. a fugue whose voices enter a bar at a
+    // time - can have its first note-bearing track start BEYOND the window; the old "first track with any
+    // note" then imported nothing and collapsed the length. Ties break toward the higher-pitched (melody)
+    // voice. Everything past step 63 is ignored.
     const juce::MidiMessageSequence* src = nullptr;
+    int bestCount = 0; double bestPitch = -1.0;
     for (int t = 0; t < mf.getNumTracks(); ++t)
     {
         auto* seq = mf.getTrack (t);
+        int count = 0; double pitchSum = 0.0;
         for (int e = 0; e < seq->getNumEvents(); ++e)
-            if (seq->getEventPointer (e)->message.isNoteOn()) { src = seq; break; }
-        if (src != nullptr) break;
+        {
+            auto* ev = seq->getEventPointer (e);
+            if (! ev->message.isNoteOn() || ev->message.getVelocity() == 0) continue;
+            const int stp = (int) std::llround (ev->message.getTimeStamp() / stepTicks);
+            if (stp >= 0 && stp < kRollSteps) { ++count; pitchSum += ev->message.getNoteNumber(); }
+        }
+        if (count > 0)
+        {
+            const double avg = pitchSum / count;
+            if (count > bestCount || (count == bestCount && avg > bestPitch))
+            { bestCount = count; bestPitch = avg; src = seq; }
+        }
     }
+    // fallback: no track has notes inside the window -> first track with any note-on (old behaviour)
+    if (src == nullptr)
+        for (int t = 0; t < mf.getNumTracks() && src == nullptr; ++t)
+        { auto* seq = mf.getTrack (t);
+          for (int e = 0; e < seq->getNumEvents(); ++e)
+              if (seq->getEventPointer (e)->message.isNoteOn()) { src = seq; break; } }
     if (src == nullptr) return false;
 
     juce::MidiMessageSequence s (*src);
