@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.448  2026-12-31"
+#define DL_BUILD "v10.449  2026-12-31"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -619,6 +619,9 @@ DigilordAudioProcessorEditor::DigilordAudioProcessorEditor (DigilordAudioProcess
     if (auto* pp = proc.apvts.getParameter ("roll_page"))
     {
         pageSel = std::make_unique<LedSelector> (*pp, juce::StringArray { "1", "2" });
+        // repaint the roll on a PAGE click - while the transport is stopped the timer doesn't
+        // repaint the grid each frame, so without this the view wouldn't switch pages until play.
+        pageSel->onChange = [this] (int) { repaintDesign (rRollGrid); };
         addAndMakeVisible (*pageSel);
     }
     // PAGE FOLLOW: small square button + LED. On = the roll view auto-follows the playhead
