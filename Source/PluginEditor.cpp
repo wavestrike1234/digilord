@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.471  2027-01-01"
+#define DL_BUILD "v10.472  2027-01-02"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -1776,8 +1776,14 @@ void DigilordAudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcast
     loadCustomKit();                 // host restored project state
     // a whole-device state load restores the preset NAMES too -> show what each voice is actually playing
     for (int v = 0; v < 7; ++v)
-        if (presetCurName[v] != proc.uiPresetName[v])
-        { presetCurName[v] = proc.uiPresetName[v]; presetNameBtn[v].setButtonText (presetCurName[v]); }
+    {
+        presetCurName[v] = proc.uiPresetName[v];
+        presetNameBtn[v].setButtonText (presetCurName[v]);
+        // Re-seed the per-synth-type name memory for the roll voices. Without this, switching to a track's
+        // tab runs refreshSynthPresetName(), which would read the STALE memory (e.g. "Init") and overwrite
+        // the just-loaded name - so names appeared to load on some tracks but vanish as soon as you click them.
+        if (v >= 0 && v <= 3) presetNamePerSynth[v][proc.partSynthType (v)] = presetCurName[v];
+    }
     rollSampler.setPath (proc.getRollSample());
     // a drum-pattern load (or host state restore) may change the chosen KIT: mirror the CUSTOM
     // flag back into the editor so the KIT buttons and grid/EDIT view follow it.
