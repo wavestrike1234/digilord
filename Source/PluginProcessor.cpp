@@ -1888,17 +1888,17 @@ void DigilordAudioProcessor::generateNotes()
         const int n = (int) on.size();
         if (n > 0)
         {
+            const bool  bassAcid = (gv == 1);   // bass accents come from the Markov gesture - do NOT re-roll them
             auto gapAt = [&] (int idx)
             { const int s = on[(size_t) idx]; int g = vlen;
               for (int j = 0; j < n; ++j) { const int d = ((on[(size_t) j] - s) % vlen + vlen) % vlen; if (d > 0 && d < g) g = d; }
               return g; };
             for (int idx = 0; idx < n; ++idx)
             { const int g = gapAt (idx); auto& L = voiceLen[gv][on[(size_t) idx]];
-              L.store (juce::jmax (1, juce::jmin (L.load(), g))); voiceAcc[gv][on[(size_t) idx]].store (0); }
+              L.store (juce::jmax (1, juce::jmin (L.load(), g)));
+              if (! bassAcid) voiceAcc[gv][on[(size_t) idx]].store (0); }   // keep the BASS's Markov accents
 
-            // BASS in acid mode has its own ratios by rule: 10% slides, 30% accents. Other TB
-            // voices (MELODY / MEL 2 in TB mode) keep the ~25% / ~25% feel.
-            const bool  bassAcid = (gv == 1);   // bass (Markov-generated) always gets the 10% slide / 30% accent feel
+            // BASS in acid mode has its own ratios by rule: 10% slides, accents locked to the gesture.
             const bool  melTb    = (gv == 2 || gv == 3);   // melody + melody 2 tbPass: 10% slides, keep placed accents
             const int   qSlide = (int) std::round (n * ((bassAcid || melTb) ? 0.10 : 0.25));
             // bass accents are set by the Markov (locked to the gesture); melody TB adds none; others 25%
