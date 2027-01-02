@@ -1414,6 +1414,9 @@ void DigilordAudioProcessor::generatePattern()
 // ghost note. ACID favours the acid patterns (weight 4) and suppresses them when off.
 void DigilordAudioProcessor::genBeatDrums()
 {
+    // A freshly generated pattern starts clean: drop any right-click rolls / ghosts / ratchets so
+    // they don't linger on top of the new beat (they were persisting because only drumGrid was regenerated).
+    for (int l = 0; l < 8; ++l) for (int s = 0; s < kSteps; ++s) drumRatchet[l][s].store (1);
     const bool acidOn = getParam ("generate_acid") > 0.5f;
     static const int rowLane[7] = { 0, 3, 1, 4, 5, 6, 7 };   // DB row -> my lane (kick,rim,snare,clap,chat,ohat,cowbell)
     auto wFor = [&] (const DlBeat& b) { return acidOn ? (b.acid ? 4.0f : 1.0f) : (b.acid ? 0.001f : 1.0f); };
