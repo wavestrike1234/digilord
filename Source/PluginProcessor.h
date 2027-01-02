@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <deque>
 #include <array>
+#include "ChordDb.h"
 #include "JunoVoice.h"
 #include "Sh101Voice.h"
 #include "Sh101PolyVoice.h"
@@ -117,6 +118,11 @@ public:
     int  keyTranspose()   const { int t = ((masterKeyRoot() - effectiveKey()) % 12 + 12) % 12; return t > 6 ? t - 12 : t; }
     int  effectiveScale() const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load()));
                                   int d = detectedScale.load(); return d >= 0 ? d : juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load())); }
+
+    // HARMONIC MATCH: rank the baked chord progressions by how well they support the current MELODY
+    // (voice 2), comparing in the C-normalized domain, and return one of the best-matching. Used for
+    // DB-mode chord generation so the chords actually fit the melody. Empty melody -> a random progression.
+    std::vector<dlchorddb::Chord> pickChordProgForMelody (juce::Random& rng, int vlen);
     // live-record note tracking (to capture sustained length on note-off)
     long recOnsetAbs[128]  = { 0 };
     int  recOnsetStep[128];
