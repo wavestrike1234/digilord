@@ -12,7 +12,7 @@ static inline juce::Font skinFont (float h, bool bold = true)
 
 // Build stamp shown in the header so you can confirm which build is loaded.
 // Bump this every time we ship a change.
-#define DL_BUILD "v10.459  2027-01-01"
+#define DL_BUILD "v10.460  2027-01-01"
 
 namespace {
     // Per-part selectable synth: the param-namespace prefix for a given part (0 chords, 1 bass,
@@ -5231,9 +5231,12 @@ void DigilordAudioProcessorEditor::mouseDrag (const juce::MouseEvent& e)
                                               idx - rollDragOnset + 1);
                 if (len > 1) rollAccentCand = -1;             // a real drag -> lengthen, not an accent click
                 proc.voiceLen[av][rollDragOnset].store (len);
-                // clear any onsets covered by the sustained note so they don't retrigger
+                // Clear only SAME-pitch onsets the sustain swallows (they'd just retrigger the same note).
+                // A DIFFERENT-pitch note under the tail is a SLIDE target (overlap = slide, like a TB-303) -
+                // keep it, so dragging a note into another note makes a slide instead of deleting it.
                 for (int k = rollDragOnset + 1; k < rollDragOnset + len; ++k)
-                { proc.voiceSeq[av][k].store (-1); proc.voiceLen[av][k].store (1); proc.voiceAcc[av][k].store (0); }
+                    if (proc.voiceSeq[av][k].load() == rollPaintPitch)
+                    { proc.voiceSeq[av][k].store (-1); proc.voiceLen[av][k].store (1); proc.voiceAcc[av][k].store (0); }
                 repaintDesign (rRollGrid);
             }
         }
