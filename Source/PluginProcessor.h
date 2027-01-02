@@ -264,12 +264,11 @@ public:
     void undoDrumGrid();                         // UNDO: restore the last snapshot
     void redoDrumGrid();                         // REDO: re-apply the last undone snapshot
     int  computeBounceGaps (double qSamp, float tm, bool sync, bool rev, double* out) const; // Max bgaps()
-    void clearGrid()                            // CLEAR GRID: wipe all steps
+    void clearGrid()                            // DRUMS CLEAR GRID: wipe the drum lanes only
     {
         for (int l = 0; l < 9; ++l) for (int s = 0; s < kSteps; ++s) drumGrid[l][s].store (0);
-        const int v = juce::jlimit (0, 4, uiActiveVoice.load());        // clear only the viewed voice's line
-        for (int s = 0; s < kRollSteps; ++s) { voiceSeq[v][s].store (-1); voiceLen[v][s].store (1); voiceAcc[v][s].store (0); }
-        if (v == 0) for (int s = 0; s < kRollSteps; ++s) for (int k = 0; k < kChordPoly; ++k) chordPoly[s][k].store (-1);
+        // NOTE: the drum CLEAR GRID must NOT touch any piano-roll voice - the roll has its own
+        // CLEAR (clearRollVoice). Wiping the viewed voice here cleared e.g. the bass track by mistake.
     }
 
     float getParam (const char* id) const
