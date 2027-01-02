@@ -116,12 +116,13 @@ public:
     // the key the stored notes are actually in: the melody's detected key, else C (generated parts are
     // rooted at C in the base case and the KEY knob transposes them live - it is NOT the generation root).
     int  effectiveKey()   const { int d = detectedKey.load(); return d >= 0 ? d : 0; }
-    // live transpose. BASE (no detected key): the knob is a literal signed transpose, so far-left (-12) is
-    // a full octave below centre C and far-right (+12) a full octave above - matches the C/-1/+1 readout.
-    // DETECTED: re-key the dropped material by the minimal +/-6 amount; 0 on the detected key (verbatim).
+    // live transpose = the knob's literal signed value minus where the material sits (its "home" key as a
+    // C-centred signed offset: 0 in the base case, the detected key after a drop/record). So the knob is a
+    // true transpose in BOTH cases: 0 on the home key (verbatim), far-left (-12) a full octave below it and
+    // far-right (+12) a full octave above - matching the C / -1 / +1 readout. No mod-12 fold, so octaves work.
     int  keyTranspose()   const { const int d = detectedKey.load();
-                                  if (d < 0) return masterKeySemi();
-                                  int t = ((masterKeyRoot() - d) % 12 + 12) % 12; return t > 6 ? t - 12 : t; }
+                                  const int home = (d < 0) ? 0 : (d <= 6 ? d : d - 12);
+                                  return masterKeySemi() - home; }
     int  effectiveScale() const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load()));
                                   int d = detectedScale.load(); return d >= 0 ? d : juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load())); }
 
