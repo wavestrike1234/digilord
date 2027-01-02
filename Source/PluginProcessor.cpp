@@ -1550,76 +1550,16 @@ bool DigilordAudioProcessor::writeVoiceMidi (const juce::File& f, int voice)
     return mf.writeTo (out);
 }
 
-// HARMONIC MATCH ENGINE. Score every baked progression against the current MELODY and return one of the
-// best. Both are compared in the C-normalized domain (corpus notes are offsets from C; the melody is
-// shifted into C by subtracting its detected key), so no transposition is needed to evaluate fit - the
-// chosen progression is transposed to the key only when it is placed. Essentials from the design:
-//  * score each melody note against the chord sounding at its time (nearest chord-tone distance)
-//  * weight structural notes (downbeats, long notes) far more than passing notes
-//  * reject nothing outright, but penalise sustained semitone clashes
-//  * weighted-random among the top matches so it stays musical without being predictable
+// Chord progression selector. For now this is a plain RANDOM pick from the baked corpus (the curated
+// mosaic + voice-leading progressions), so DB-mode plays those real harmonic fragments directly rather
+// than re-synthesising them. The melody-match scoring lived here but biased toward a single static chord
+// (a chord that never moves fits any melody perfectly), so it is removed pending a movement-aware version.
 std::vector<dlchorddb::Chord> DigilordAudioProcessor::pickChordProgForMelody (juce::Random& rng, int vlen)
 {
+    juce::ignoreUnused (vlen);
     const auto& progs = dlchorddb::kProgs;
-    if (progs.empty() || vlen <= 0) return {};
-
-    const int keyRoot = ((effectiveKey() % 12) + 12) % 12;   // melody's key -> shift melody into C domain
-
-    struct MNote { int step; int pcC; double w; };
-    std::vector<MNote> mel;
-    for (int s = 0; s < vlen && s < kRollSteps; ++s)
-    {
-        const int n = voiceSeq[2][s].load();                 // voice 2 = MELODY
-        if (n < 0) continue;
-        const int dur = juce::jmax (1, voiceLen[2][s].load());
-        double w = 1.0;
-        if      ((s % 4) == 0) w *= 2.0;                     // downbeat
-        else if ((s % 2) == 0) w *= 1.5;                     // strong beat
-        if (dur >= 4) w *= 1.8;                              // long / sustained note
-        mel.push_back ({ s, (((n - keyRoot) % 12) + 12) % 12, juce::jmin (4.0, w) });
-    }
-    // no melody to match -> a random progression keeps GENERATE useful
-    if (mel.empty()) return progs[rng.nextInt ((int) progs.size())];
-
-    auto nearestDist = [] (int pc, const std::vector<int>& chordPCs) -> int
-    {
-        int best = 6;
-        for (int c : chordPCs) { int d = (((pc - c) % 12) + 12) % 12; d = juce::jmin (d, 12 - d); best = juce::jmin (best, d); }
-        return best;
-    };
-
-    std::vector<std::pair<int,double>> scored;               // (prog index, melody-fit score 0..1)
-    scored.reserve (progs.size());
-    for (int pi = 0; pi < (int) progs.size(); ++pi)
-    {
-        const auto& prog = progs[(size_t) pi];
-        if (prog.empty()) continue;
-        double sc = 0.0, tot = 0.0;
-        for (const auto& m : mel)
-        {
-            // the chord sounding at this melody step (timing overlap)
-            const dlchorddb::Chord* ch = nullptr;
-            for (size_t c = 0; c < prog.size(); ++c)
-            {
-                const int p0 = prog[c].pos;
-                const int p1 = (c + 1 < prog.size()) ? prog[c + 1].pos : vlen;
-                if (m.step >= p0 && m.step < p1) { ch = &prog[c]; break; }
-            }
-            if (ch == nullptr || ch->notes.empty()) continue;
-            std::vector<int> pcs; for (int off : ch->notes) pcs.push_back ((((off) % 12) + 12) % 12);
-            const int d = nearestDist (m.pcC, pcs);
-            // nearest chord-tone distance -> compatibility: chord tone = perfect, whole-step = colour (9th/
-            // sus), semitone = clash (heavily penalised on strong/long notes via m.w), tritone = tense.
-            const double ns = (d == 0) ? 1.0 : (d == 2) ? 0.8 : (d == 1) ? 0.12 : 0.45;
-            sc += ns * m.w; tot += m.w;
-        }
-        scored.push_back ({ pi, tot > 0.0 ? sc / tot : 0.3 });
-    }
-    if (scored.empty()) return progs[rng.nextInt ((int) progs.size())];
-
-    std::sort (scored.begin(), scored.end(), [] (auto& a, auto& b) { return a.second > b.second; });
-    const int topN = juce::jlimit (1, (int) scored.size(), (int) std::ceil (scored.size() * 0.12));   // top ~12%
-    return progs[(size_t) scored[rng.nextInt (topN)].first];   // weighted-random among the best -> variety
+    if (progs.empty()) return {};
+    return progs[rng.nextInt ((int) progs.size())];
 }
 
 void DigilordAudioProcessor::generateNotes()
