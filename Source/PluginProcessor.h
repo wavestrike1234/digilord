@@ -110,12 +110,18 @@ public:
     // so they conform without any playback snapping. The KEY knob also transposes: when it is turned away
     // from the detected key, keyTranspose() is the (minimal, in-scale) amount every note is shifted live.
     // The KEY knob value is a signed offset from C (0=C, -1=B, +2=D ...); its pitch class is the target key.
-    int  masterKeyRoot()  const { return ((((int) std::round (apvts.getRawParameterValue ("master_key")->load())) % 12) + 12) % 12; }
-    // the key the stored notes are actually in (the melody's detected key, else the manual KEY setting)
-    int  effectiveKey()   const { int d = detectedKey.load(); return d >= 0 ? d : masterKeyRoot(); }
-    // live transpose = how far the KEY knob is set from that native key; 0 when it sits on the detected
-    // key (the default after a drop/record), so notes play verbatim. Minimal direction (+/-6 semitones).
-    int  keyTranspose()   const { int t = ((masterKeyRoot() - effectiveKey()) % 12 + 12) % 12; return t > 6 ? t - 12 : t; }
+    int  masterKeyRoot()  const { return ((masterKeySemi() % 12) + 12) % 12; }                 // pitch class 0..11 of the knob
+    // the KEY knob's LITERAL signed value: semitones from C, -12..+12 (the number the knob displays)
+    int  masterKeySemi()  const { return juce::jlimit (-12, 12, (int) std::round (apvts.getRawParameterValue ("master_key")->load())); }
+    // the key the stored notes are actually in: the melody's detected key, else C (generated parts are
+    // rooted at C in the base case and the KEY knob transposes them live - it is NOT the generation root).
+    int  effectiveKey()   const { int d = detectedKey.load(); return d >= 0 ? d : 0; }
+    // live transpose. BASE (no detected key): the knob is a literal signed transpose, so far-left (-12) is
+    // a full octave below centre C and far-right (+12) a full octave above - matches the C/-1/+1 readout.
+    // DETECTED: re-key the dropped material by the minimal +/-6 amount; 0 on the detected key (verbatim).
+    int  keyTranspose()   const { const int d = detectedKey.load();
+                                  if (d < 0) return masterKeySemi();
+                                  int t = ((masterKeyRoot() - d) % 12 + 12) % 12; return t > 6 ? t - 12 : t; }
     int  effectiveScale() const { if (apvts.getRawParameterValue ("master_lock")->load() > 0.5f) return juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load()));
                                   int d = detectedScale.load(); return d >= 0 ? d : juce::jlimit (0, 4, (int) std::round (apvts.getRawParameterValue ("master_scale")->load())); }
 
